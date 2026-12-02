@@ -102,7 +102,9 @@ export function FitbaseCityBoard({
 }) {
   const summary = useMemo(() => fbMyCitySummary(payload), [payload]);
   const trend = useMemo(() => trendOf(summary), [summary]);
-  const canReviews = anCan(useAdminAccess()?.analytics, "reviews");
+  const analytics = useAdminAccess()?.analytics;
+  const canReviews = anCan(analytics, "reviews");
+  const canMarketing = anCan(analytics, "mkt.lj");
   const be = summary.breakEven;
   const city = payload.selectedCity;
 
@@ -129,12 +131,14 @@ export function FitbaseCityBoard({
               </Link>
             </Button>
           )}
-          <Button variant="outline" asChild>
-            <Link to="/analytics/crm/marketing/lady-jump">
-              <ExternalLink />
-              Маркетинговый отчет
-            </Link>
-          </Button>
+          {canMarketing && (
+            <Button variant="outline" asChild>
+              <Link to="/analytics/crm/marketing/lady-jump">
+                <ExternalLink />
+                Маркетинговый отчет
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

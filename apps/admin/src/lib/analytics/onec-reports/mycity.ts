@@ -522,6 +522,3 @@ export function studioRows(
 
 /** Доля для сортировки колонки процента (их pct без «—» → null). */
 export const ratio = (a: number, b: number) => (b ? a / b : null);
-
-/** Ссылка «Маркетинговый отчет» — их DataLens, как есть. */
-export const MARKETING_REPORT_URL = "https://datalens.yandex/2gcqcqyn2fkcm";

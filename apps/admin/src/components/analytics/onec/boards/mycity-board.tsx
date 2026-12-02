@@ -41,7 +41,6 @@ import { useTableSort } from "@/hooks/use-table-sort";
 import { anCan } from "@/lib/analytics/access";
 import {
   DIRECTION_SORT,
-  MARKETING_REPORT_URL,
   PRODUCT_SEGMENTS,
   TREND_CHART_HEIGHT,
   directionRows,
@@ -122,7 +121,9 @@ export function PartnerBoard({
 
   // Их «Оценки клиентов» (partner-reference.js): отзывы того же города за
   // период доски.
-  const canReviews = anCan(useAdminAccess()?.analytics, "reviews");
+  const analytics = useAdminAccess()?.analytics;
+  const canReviews = anCan(analytics, "reviews");
+  const canMarketing = anCan(analytics, "mkt.ls");
 
   const be = summary.breakEven;
 
@@ -169,12 +170,17 @@ export function PartnerBoard({
             </Link>
           </Button>
         )}
-        <Button variant="outline" asChild className="toolbar-full">
-          <a href={MARKETING_REPORT_URL} target="_blank" rel="noopener noreferrer">
-            <ExternalLink />
-            Маркетинговый отчет
-          </a>
-        </Button>
+        {canMarketing && (
+          <Button variant="outline" asChild className="toolbar-full">
+            <Link
+              to="/analytics/crm/marketing/lady-stretch"
+              search={{ city: city || undefined, month: payload.start.slice(0, 7) }}
+            >
+              <ExternalLink />
+              Маркетинговый отчет
+            </Link>
+          </Button>
+        )}
       </TableToolbar>
 
       <div
