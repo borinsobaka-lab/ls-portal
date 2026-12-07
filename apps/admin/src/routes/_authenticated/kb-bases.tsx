@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AdminShell } from "@/components/admin-shell";
 import { KbBaseForm } from "@/components/kb/base-dialog";
 import { KbStorageCard } from "@/components/kb/storage-card";
+import { KbPlatrumImagesCard } from "@/components/kb/platrum-images-card";
 import { DropIndicator } from "@/components/kb/drop-indicator";
 import { KbBasesPageSkeleton } from "@/components/page-skeletons";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -120,6 +121,7 @@ function KbBasesPage() {
           </p>
         )}
         {isOwner && <KbStorageCard />}
+        {isOwner && <KbPlatrumImagesCard />}
       </div>
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="max-w-lg">

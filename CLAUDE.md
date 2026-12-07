@@ -1393,6 +1393,15 @@ DEPLOY.md.
   `kb_audience_pairs`, `kb_article_audience`, `kb_mention_candidates`,
   `kb_copy_node` — здесь; корзина уносит и возвращает списки триггерами
   `kb_trash_access_bi` / `_ad`. Тесты — `db/knowledge-base.test.ts`.
+  **Картинки из Platrum** (решение владельца 2026-12-07): при переносе
+  статей картинки Platrum остались текстом `![](…platrum.ru/file/get?id=…
+  =ШxВ)`. `db/migrations/2026-12-07_kb_platrum_refs.sql` — RPC
+  `kb_platrum_docs` (статьи, черновики, шаблоны со ссылками на Platrum;
+  только `kb_is_admin`, security invoker); переносит браузер — разовый
+  инструмент «Картинки из Platrum» на `/kb-bases` (квадратики 13×13 → «☐»,
+  картинки из архива `<id>.png` — в `kb-media` и блоком «Картинка»; правка
+  документа — прежними политиками, без новой версии). Архив картинок в
+  репозиторий не кладём. Тесты — `db/kb-platrum.test.ts`.
   **Вход по логину и паролю Platrum** (решение владельца 2026-11-01):
   `db/migrations/2026-11-01_zz_portal_logins.sql` — `portal_logins`
   (человек × логин, уникален без регистра, хэш scrypt — считает сервер
