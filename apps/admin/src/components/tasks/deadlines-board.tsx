@@ -13,6 +13,7 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { TaskCard } from "@/components/tasks/task-card";
+import { BoardLimitNote } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { DeadlineText, PersonLine, UrgentMark } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import {
   taskErrorText,
   updateTask,
   useTaskClock,
+  BOARD_PAGES,
   useTaskList,
   useWorkCalendar,
 } from "@/lib/tasks/data";
@@ -75,7 +77,7 @@ export function DeadlinesBoard({
   const qc = useQueryClient();
   const { tz, workdayEnd } = useTaskClock();
   const calendar = useWorkCalendar(tz);
-  const { data, isPending } = useTaskList({ role }, 2);
+  const { data, isPending } = useTaskList({ role }, BOARD_PAGES);
   const [creating, setCreating] = useState(false);
   const [over, setOver] = useState<ColumnKey | null>(null);
   const [drag, setDrag] = useState<TaskRow | null>(null);
@@ -132,6 +134,7 @@ export function DeadlinesBoard({
             />
           }
         />
+        {data?.hasMore && <BoardLimitNote shown={rows.length} />}
         <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
           {COLUMNS.map((col) => {
             const list = byColumn.get(col.key) ?? [];

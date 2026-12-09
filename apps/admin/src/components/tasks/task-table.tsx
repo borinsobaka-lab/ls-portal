@@ -124,6 +124,16 @@ export function TaskSheet({
   );
 }
 
+/** Доска показала не всё: задач больше, чем она грузит. */
+export function BoardLimitNote({ shown }: { shown: number }) {
+  return (
+    <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+      Показаны первые {shown} задач по сроку — их больше. Сузьте выбор фильтрами или откройте
+      список.
+    </p>
+  );
+}
+
 type Item = { kind: "task"; task: TaskRow } | { kind: "batch"; id: string; tasks: TaskRow[] };
 
 function Rows({

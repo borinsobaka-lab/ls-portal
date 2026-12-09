@@ -56,20 +56,41 @@ const normalize = <T extends TaskRow>(t: T): T => ({
 
 export const PAGE_SIZE = 100;
 
+/**
+ * Список задач: `pages` страниц по PAGE_SIZE. Страницы запрашиваются по
+ * очереди со смещением (база отдаёт не больше 200 строк за вызов); строка,
+ * съехавшая между запросами на соседнюю страницу, не задваивается.
+ */
 export function useTaskList(filters: TaskFilters, pages = 1) {
   const live = useRealtimeConnected();
-  const params = filtersToParams(filters, 0, PAGE_SIZE * pages);
+  const params = filtersToParams(filters, 0, PAGE_SIZE);
   return useQuery({
-    queryKey: ["tasks", "list", params],
+    queryKey: ["tasks", "list", params, pages],
     queryFn: async () => {
-      const r = await taskRpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", { p: params });
-      return { rows: r.rows.map(normalize), hasMore: r.has_more };
+      const rows: TaskRow[] = [];
+      const seen = new Set<string>();
+      let hasMore = true;
+      for (let page = 0; page < pages && hasMore; page++) {
+        const r = await taskRpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", {
+          p: { ...params, offset: page * PAGE_SIZE },
+        });
+        for (const row of r.rows) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          rows.push(normalize(row));
+        }
+        hasMore = r.has_more;
+      }
+      return { rows, hasMore };
     },
     placeholderData: keepPreviousData,
     refetchInterval: live ? 120_000 : 30_000,
     meta: { errorMessage: "Не удалось загрузить задачи" },
   });
 }
+
+/** Сколько страниц грузят доски («Сроки», канбан проекта): до 500 задач. */
+export const BOARD_PAGES = 5;
 
 export const taskCardQuery = (number: number) =>
   queryOptions({

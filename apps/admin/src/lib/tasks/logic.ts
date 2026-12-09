@@ -603,7 +603,7 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
   const deadline = str("deadline");
   if (deadline && DEADLINE_KEYS.has(deadline as never))
     f.deadline = deadline as TaskFilters["deadline"];
-  for (const k of ["dfrom", "dto", "cfrom", "cto"] as const) {
+  for (const k of ["dfrom", "dto", "cfrom", "cto", "zfrom", "zto"] as const) {
     const v = str(k);
     if (v && DAY_RE.test(v)) f[k] = v;
   }
@@ -642,6 +642,9 @@ export function filtersToParams(f: TaskFilters, offset = 0, limit = 100): Record
     project: f.project ?? null,
     sort: f.sort ?? "deadline",
     tag: f.tag ?? null,
+    done_days: f.doneDays ?? null,
+    completed_from: f.zfrom ?? null,
+    completed_to: f.zto ?? null,
     limit,
     offset,
   };
