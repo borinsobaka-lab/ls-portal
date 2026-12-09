@@ -146,6 +146,22 @@ describe("права и действия", () => {
     const p = taskPerms({ status: "review", requires_review: true, my_roles: ["creator"] });
     expect(p.actions.map((a) => a.action)).toEqual(["accept", "return", "cancel"]);
   });
+
+  test("завершённая: постановщику — одна кнопка возврата, исполнителю — «Возобновить»", () => {
+    const done = { status: "done" as const, requires_review: false };
+    expect(taskPerms({ ...done, my_roles: ["creator"] }).actions.map((a) => a.action)).toEqual([
+      "return",
+    ]);
+    expect(taskPerms({ ...done, my_roles: ["assignee"] }).actions.map((a) => a.action)).toEqual([
+      "reopen",
+    ]);
+    const cancelled = taskPerms({
+      status: "cancelled",
+      requires_review: false,
+      my_roles: ["creator"],
+    });
+    expect(cancelled.actions.map((a) => a.action)).toEqual(["reopen"]);
+  });
 });
 
 describe("подписи", () => {

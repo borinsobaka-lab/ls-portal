@@ -270,91 +270,99 @@ function Board({
     );
   };
   return (
-    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-      {project.stages.map((s) => {
-        const list = rows.filter((t) => (t.stage_id ?? first) === s.id);
-        return (
-          <div
-            key={s.id}
-            onDragOver={(e) => {
-              if (!drag) return;
-              e.preventDefault();
-              setOver(s.id);
-            }}
-            onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(null);
-              if (drag) move(drag, s.id);
-              setDrag(null);
-            }}
-            className={cn(
-              "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
-              over === s.id && "border-chat-accent bg-chat-accent-soft",
-            )}
-          >
-            <div className="flex items-center gap-2 px-3 py-2">
-              <span className="text-sm font-semibold">{s.title}</span>
-              {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
-            </div>
-            <div className="flex min-h-24 flex-col gap-2 px-2 pb-2">
-              {isPending
-                ? Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20 w-full" />)
-                : list.map((t) => (
-                    <div
-                      key={t.id}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/plain", String(t.number));
-                        setDrag(t);
-                      }}
-                      onDragEnd={() => {
-                        setDrag(null);
-                        setOver(null);
-                      }}
-                      className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpen(t.number)}
-                        className="block w-full text-left"
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        Стадия — этап работы в проекте; статус задачи она не меняет. Завершить задачу — кнопкой
+        «Завершить» в её карточке.
+      </p>
+      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+        {project.stages.map((s) => {
+          const list = rows.filter((t) => (t.stage_id ?? first) === s.id);
+          return (
+            <div
+              key={s.id}
+              onDragOver={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                setOver(s.id);
+              }}
+              onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                if (drag) move(drag, s.id);
+                setDrag(null);
+              }}
+              className={cn(
+                "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
+                over === s.id && "border-chat-accent bg-chat-accent-soft",
+              )}
+            >
+              <div className="flex items-center gap-2 px-3 py-2">
+                <span className="text-sm font-semibold">{s.title}</span>
+                {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
+              </div>
+              <div className="flex min-h-24 flex-col gap-2 px-2 pb-2">
+                {isPending
+                  ? Array.from({ length: 2 }, (_, i) => (
+                      <Skeleton key={i} className="h-20 w-full" />
+                    ))
+                  : list.map((t) => (
+                      <div
+                        key={t.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(t.number));
+                          setDrag(t);
+                        }}
+                        onDragEnd={() => {
+                          setDrag(null);
+                          setOver(null);
+                        }}
+                        className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing"
                       >
-                        <span className="font-medium break-words">{t.title}</span>
-                        <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                          <span>#{t.number}</span>
-                          <DeadlineText task={t} tz={tz} />
-                        </span>
-                      </button>
-                      <div className="mt-2 flex items-center gap-2">
-                        <PersonLine
-                          id={assigneeOf(t)}
-                          size="xs"
-                          className="min-w-0 flex-1 text-xs"
-                        />
-                        {t.urgent && <UrgentMark />}
-                        <Select value={t.stage_id ?? first} onValueChange={(v) => move(t, v)}>
-                          <SelectTrigger
-                            className="h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none"
-                            aria-label="Стадия"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {project.stages.map((st) => (
-                              <SelectItem key={st.id} value={st.id}>
-                                {st.title}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <button
+                          type="button"
+                          onClick={() => onOpen(t.number)}
+                          className="block w-full text-left"
+                        >
+                          <span className="font-medium break-words">{t.title}</span>
+                          <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                            <span>#{t.number}</span>
+                            <DeadlineText task={t} tz={tz} />
+                          </span>
+                        </button>
+                        <div className="mt-2 flex items-center gap-2">
+                          <PersonLine
+                            id={assigneeOf(t)}
+                            size="xs"
+                            className="min-w-0 flex-1 text-xs"
+                          />
+                          {t.urgent && <UrgentMark />}
+                          <Select value={t.stage_id ?? first} onValueChange={(v) => move(t, v)}>
+                            <SelectTrigger
+                              className="h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none"
+                              aria-label="Стадия"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {project.stages.map((st) => (
+                                <SelectItem key={st.id} value={st.id}>
+                                  {st.title}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }

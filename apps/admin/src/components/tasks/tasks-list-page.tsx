@@ -109,6 +109,8 @@ export function TasksListPage({
     onFilters(cleanFilters({ ...filters, q: debounced || undefined, ...patch }));
   };
   const role = filters.role ?? "all";
+  // «Пункты на мне» и «Подчинённые» — виды списка, а не фильтры: «Сбросить» их не снимает.
+  const filtered = hasExtraFilters({ ...effective, mine: undefined, team: undefined });
   const projects = useMyProjects();
   const { data: tags = [] } = useQuery(tagsQuery);
   const title = filters.team
@@ -127,6 +129,12 @@ export function TasksListPage({
       }
     >
       <div className="space-y-3">
+        {filters.mine && (
+          <p className="text-sm text-muted-foreground">
+            Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
+            не вы.
+          </p>
+        )}
         <TableToolbar
           tabs={
             <SegmentedControl
@@ -278,11 +286,13 @@ export function TasksListPage({
             </Button>
           )}
           <ToolbarReset
-            active={hasExtraFilters(effective)}
+            active={filtered}
             onReset={() => {
               setQ("");
               setPages(1);
-              onFilters(cleanFilters({ role: filters.role }));
+              onFilters(
+                cleanFilters({ role: filters.role, mine: filters.mine, team: filters.team }),
+              );
             }}
           />
         </TableToolbar>
@@ -295,10 +305,16 @@ export function TasksListPage({
           onOpen={onTask}
           groupBatches={role === "assigned" || role === "all"}
           showProject={!filters.project}
+          showAssignee={filters.mine || filters.team || role !== "do"}
+          showCreator={filters.mine || filters.team || role !== "assigned"}
           empty={
-            hasExtraFilters(effective)
+            filtered
               ? "Под фильтр ничего не подошло."
-              : "Задач нет. Новая — кнопкой «Новая задача»."
+              : filters.mine
+                ? "Пунктов чек-листов, назначенных вам, сейчас нет."
+                : role === "all"
+                  ? "Задач нет. Новая — кнопкой «Новая задача»."
+                  : `В «${title}» задач нет.`
           }
           footer={
             data?.hasMore && (

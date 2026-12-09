@@ -185,6 +185,7 @@ export function SidebarNavContent({
   active,
   title,
   badge,
+  badgeTitle,
   badgeTone = "urgent",
 }: {
   icon?: NavIcon;
@@ -193,6 +194,8 @@ export function SidebarNavContent({
   active: boolean;
   title: ReactNode;
   badge?: number;
+  /** Что считает счётчик — подсказка при наведении и для экранного диктора. */
+  badgeTitle?: string;
   badgeTone?: "urgent" | "quiet";
 }) {
   return (
@@ -205,7 +208,13 @@ export function SidebarNavContent({
         )}
       </NavIconGlow>
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      {!!badge && <CountBadge count={badge} tone={badgeTone} />}
+      {!!badge && (
+        <CountBadge
+          count={badge}
+          tone={badgeTone}
+          title={badgeTitle ? `${badgeTitle}: ${badge}` : undefined}
+        />
+      )}
     </>
   );
 }

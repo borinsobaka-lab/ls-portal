@@ -92,13 +92,15 @@ export function PersonLine({
   const { name, person } = usePeople();
   if (!id) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-2", className)}>
       <StaffAvatar
         value={person(id)?.avatar_url ?? null}
         name={name(id)}
         className={size === "xs" ? "size-6 text-[9px]" : "size-7 text-[10px]"}
       />
-      <span className="truncate">{name(id)}</span>
+      <span className="truncate" title={name(id)}>
+        {name(id)}
+      </span>
     </span>
   );
 }
@@ -124,11 +126,11 @@ export function PeopleField({
   const [open, setOpen] = useState(false);
   const { name } = usePeople();
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
       {value.map((uid) => (
         <span
           key={uid}
-          className="inline-flex max-w-full items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-0.5 text-sm"
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-0.5 text-sm"
         >
           <PersonLine id={uid} size="xs" />
           {!disabled && (

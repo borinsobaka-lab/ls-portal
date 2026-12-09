@@ -177,16 +177,19 @@ function ChecklistBlock({
           className="px-3 py-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!text.trim()) return;
+            const value = text.trim();
+            if (!value) return;
+            // Поле очищается сразу: следующий пункт можно набирать, не дожидаясь ответа.
+            setText("");
             if (
-              await call("task_check_item_save", {
+              !(await call("task_check_item_save", {
                 p_checklist: list.id,
                 p_id: null,
-                p_text: text.trim(),
+                p_text: value,
                 p_assignee: null,
-              })
+              }))
             )
-              setText("");
+              setText((t) => t || value);
           }}
         >
           <Input

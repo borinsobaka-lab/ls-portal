@@ -58,7 +58,7 @@ const FREQS: { value: RecurrenceRule["freq"]; label: string }[] = [
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 const TIPS = {
-  mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Пропустить» — прежняя закроется как пропущенная.",
+  mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
 };
 
 export function RecurringPage() {
@@ -109,7 +109,7 @@ export function RecurringPage() {
                 <div className="font-medium">{r.title}</div>
                 <div className="text-sm text-muted-foreground">
                   {recurrenceText(r.rule, r.at_time)} · шаблон «{r.template_name}»
-                  {r.mode === "skip" ? " · прежняя — пропускается" : ""}
+                  {r.mode === "skip" ? " · незакрытая прежняя закрывается" : ""}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {r.active && r.next_run_at && (
@@ -345,15 +345,15 @@ function RecurrenceForm({
         <FormField label="Во сколько">
           <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </FormField>
-        <FormField label="Если прежняя ещё открыта" tip={TIPS.mode} htmlFor={null}>
+        <FormField label="Если прежняя задача ещё открыта" tip={TIPS.mode} htmlFor={null}>
           <SegmentedControl
             aria-label="Если прежняя открыта"
             fullWidth
             value={mode}
             onChange={setMode}
             options={[
-              { value: "wait", label: "Ждать закрытия" },
-              { value: "skip", label: "Пропустить прежнюю" },
+              { value: "wait", label: "Ждать её закрытия" },
+              { value: "skip", label: "Закрыть прежнюю, поставить новую" },
             ]}
           />
         </FormField>

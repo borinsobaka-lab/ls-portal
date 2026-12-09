@@ -142,7 +142,9 @@ export function TaskTagsField({
               ))}
               {options.length === 0 && !name && (
                 <p className="px-2 py-2 text-xs text-muted-foreground">
-                  Тегов пока нет — создайте первый.
+                  {tags.length === 0
+                    ? "Тегов пока нет — напишите название и создайте первый."
+                    : "Все теги уже выбраны. Новый — напишите его название."}
                 </p>
               )}
             </div>
