@@ -99,7 +99,13 @@ export function TasksListPage({
   const [q, setQ] = useState(filters.q ?? "");
   const debounced = useDebouncedValue(q.trim(), 300);
   const effective = useMemo(
-    () => cleanFilters({ ...filters, q: debounced || undefined }),
+    () =>
+      cleanFilters({
+        ...filters,
+        // В «Подчинённых» моя роль в задаче не выбирается.
+        role: filters.team ? undefined : filters.role,
+        q: debounced || undefined,
+      }),
     [filters, debounced],
   );
   const { data, isPending, isFetching } = useTaskList(effective, pages);
@@ -108,7 +114,7 @@ export function TasksListPage({
     setPages(1);
     onFilters(cleanFilters({ ...filters, q: debounced || undefined, ...patch }));
   };
-  const role = filters.role ?? "all";
+  const role = filters.team ? "all" : (filters.role ?? "all");
   // «Пункты на мне» и «Подчинённые» — виды списка, а не фильтры: «Сбросить» их не снимает.
   const filtered = hasExtraFilters({ ...effective, mine: undefined, team: undefined });
   const projects = useMyProjects();
@@ -137,12 +143,17 @@ export function TasksListPage({
         )}
         <TableToolbar
           tabs={
-            <SegmentedControl
-              aria-label="Моя роль в задаче"
-              value={role}
-              onChange={(v: RoleTab) => set({ role: v === "all" ? undefined : v, mine: undefined })}
-              options={ROLE_TABS.map((t) => ({ value: t.key, label: t.title }))}
-            />
+            // «Подчинённые» — задачи людей, а не мои роли: вкладок ролей нет.
+            filters.team ? undefined : (
+              <SegmentedControl
+                aria-label="Моя роль в задаче"
+                value={role}
+                onChange={(v: RoleTab) =>
+                  set({ role: v === "all" ? undefined : v, mine: undefined })
+                }
+                options={ROLE_TABS.map((t) => ({ value: t.key, label: t.title }))}
+              />
+            )
           }
         >
           <ToolbarSearch value={q} onChange={setQ} placeholder="Номер, название, описание" />

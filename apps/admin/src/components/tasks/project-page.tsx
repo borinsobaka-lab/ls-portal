@@ -8,7 +8,15 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, MessageSquare, Plus, Trash2, UserMinus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  MessageSquare,
+  Plus,
+  Trash2,
+  UserMinus,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -17,7 +25,7 @@ import { TableToolbar } from "@/components/table-toolbar";
 import { ProjectSettingsForm } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine, UrgentMark, DeadlineText } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import { TaskSheet, TaskTable } from "@/components/tasks/task-table";
+import { BoardLimitNote, TaskSheet, TaskTable } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +48,7 @@ import {
   taskAction,
   taskErrorText,
   useTaskClock,
+  BOARD_PAGES,
   useTaskList,
 } from "@/lib/tasks/data";
 import {
@@ -201,6 +210,9 @@ export function ProjectPage({
   );
 }
 
+/** Сколько дней завершённая задача остаётся на канбане проекта. */
+const BOARD_DONE_DAYS = 14;
+
 function ProjectTasks({
   project,
   view,
@@ -215,9 +227,12 @@ function ProjectTasks({
   onSearch: (s: { tab?: ProjectTab; view?: "list" | "board"; task?: number }) => void;
 }) {
   const { tz } = useTaskClock();
+  // Канбан: открытые и завершённые за последние две недели — в своей стадии.
   const { data, isPending } = useTaskList(
-    { project: project.id, done: view === "list" && done },
-    2,
+    view === "list"
+      ? { project: project.id, done }
+      : { project: project.id, doneDays: BOARD_DONE_DAYS },
+    BOARD_PAGES,
   );
   const rows = data?.rows ?? [];
   const open = (n: number | undefined) => onSearch({ tab: "tasks", view, task: n });
@@ -237,6 +252,7 @@ function ProjectTasks({
       ) : (
         <Board project={project} rows={rows} isPending={isPending} tz={tz} onOpen={open} />
       )}
+      {data?.hasMore && <BoardLimitNote shown={rows.length} />}
       <TaskSheet number={task} onClose={() => open(undefined)} />
     </div>
   );
@@ -273,7 +289,7 @@ function Board({
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
         Стадия — этап работы в проекте; статус задачи она не меняет. Завершить задачу — кнопкой
-        «Завершить» в её карточке.
+        «Завершить» в её карточке: завершённая остаётся в своей стадии ещё {BOARD_DONE_DAYS} дней.
       </p>
       <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
         {project.stages.map((s) => {
@@ -327,10 +343,23 @@ function Board({
                           onClick={() => onOpen(t.number)}
                           className="block w-full text-left"
                         >
-                          <span className="font-medium break-words">{t.title}</span>
-                          <span className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                          <span
+                            className={cn(
+                              "font-medium break-words",
+                              t.status === "done" && "text-muted-foreground line-through",
+                            )}
+                          >
+                            {t.title}
+                          </span>
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                             <span>#{t.number}</span>
-                            <DeadlineText task={t} tz={tz} />
+                            {t.status === "done" ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                                <CheckCircle2 className="size-3.5" /> Завершена
+                              </span>
+                            ) : (
+                              <DeadlineText task={t} tz={tz} />
+                            )}
                           </span>
                         </button>
                         <div className="mt-2 flex items-center gap-2">
