@@ -3,7 +3,8 @@
  * (db/migrations/2026-12-09_task_list_done_period.sql): список отдаёт
  * завершённые за последние дни вместе с открытыми (канбан проекта) и
  * завершённые за период, страницы со смещением не теряют и не задваивают
- * строки; отчёт руководителя (2026-12-09_z_task_team_report.sql).
+ * строки; отчёт руководителя (2026-12-09_z_task_team_report.sql); массовые
+ * действия и передача задач сотрудника (2026-12-09_zz_task_bulk_transfer.sql).
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
@@ -261,6 +262,148 @@ describe.skipIf(!url)("задачи: правки перед сдачей (ба�
       await as(tx, a);
       const [{ c: lead }] = await tx`select task_counters() as c`;
       expect((lead as { leader: boolean }).leader).toBe(true);
+    });
+  });
+
+  test("массовые действия: права — как у одной задачи, неудачные — в отчёте", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c, d } = await people(tx);
+      await as(tx, a);
+      const t1 = (await create(tx, { title: "Первая", assignees: [b] })).tasks[0];
+      const t2 = (await create(tx, { title: "Вторая", assignees: [b] })).tasks[0];
+      await as(tx, d);
+      const foreign = (await create(tx, { title: "Чужая", assignees: [d] })).tasks[0];
+      type Bulk = { ok: number; failed: { number: number | null; title: string | null; error: string }[] };
+      const bulk = async (ids: string[], p: Record<string, unknown>, reason: string | null = null) => {
+        const [{ r }] = await tx`select task_bulk(${ids}::uuid[], ${p}::jsonb, ${reason}) as r`;
+        return r as Bulk;
+      };
+      // Постановщик: исполнитель, срок и срочность — двум своим; чужая — мимо, без названия.
+      await as(tx, a);
+      const deadline = new Date(Date.now() + 3 * 86_400_000).toISOString();
+      const r1 = await bulk([t1.id, t2.id, foreign.id], { assignee: c, deadline, urgent: true });
+      expect(r1.ok).toBe(2);
+      expect(r1.failed).toEqual([{ number: null, title: null, error: "task_not_found" }]);
+      for (const t of [t1, t2]) {
+        const [{ r }] = await tx`select task_get(${t.number}) as r`;
+        const j = r as { urgent: boolean; deadline: string; members: { user_id: string; role: string }[] };
+        expect(j.urgent).toBe(true);
+        expect(new Date(j.deadline).toISOString()).toBe(deadline);
+        expect(j.members.find((m) => m.role === "assignee")?.user_id).toBe(c);
+      }
+      // Исполнитель переносит срок — только с причиной; срочность ему не дана.
+      await as(tx, c);
+      const later = new Date(Date.now() + 5 * 86_400_000).toISOString();
+      const r2 = await bulk([t1.id, t2.id], { deadline: later });
+      expect(r2.ok).toBe(0);
+      expect(r2.failed.map((f) => [f.title, f.error])).toEqual([
+        ["Первая", "task_reason_required"],
+        ["Вторая", "task_reason_required"],
+      ]);
+      expect((await bulk([t1.id, t2.id], { deadline: later }, "Жду макет")).ok).toBe(2);
+      expect((await bulk([t1.id], { urgent: false })).failed[0].error).toBe("task_forbidden");
+      // Статус: исполнитель завершает, отменить не может.
+      expect((await bulk([t1.id], { status: "complete" })).ok).toBe(1);
+      expect((await bulk([t2.id], { status: "cancel" })).failed[0].error).toBe("task_status_forbidden");
+      expect(await failure(tx, () => bulk([t1.id], { status: "accept" }))).toContain("task_bulk_invalid");
+      expect(await failure(tx, () => bulk([t1.id], { title: "Взлом" }))).toContain("task_bulk_invalid");
+    });
+  });
+
+  test("передача задач сотрудника: роли, пункты чек-листов, права, бывшие сотрудники", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c, d } = await people(tx);
+      const [{ id: unit }] = await tx`insert into org_units (name) values ('Маркетинг') returning id`;
+      for (const u of [a, b]) await tx`insert into portal_users (user_id) values (${u}) on conflict do nothing`;
+      await tx`insert into org_unit_members (unit_id, user_id, member_role) values (${unit}, ${a}, 'head')`;
+      await tx`insert into org_unit_members (unit_id, user_id, member_role) values (${unit}, ${b}, 'member')`;
+      await as(tx, d);
+      const doing = (
+        await create(tx, {
+          title: "Борис делает",
+          assignees: [b],
+          checklists: [{ title: "Шаги", items: [{ text: "Позвонить", assignee_id: b }] }],
+        })
+      ).tasks[0];
+      const helping = (await create(tx, { title: "Борис помогает", assignees: [d], coassignees: [b] })).tasks[0];
+      const closed = (await create(tx, { title: "Закрытая", assignees: [b] })).tasks[0];
+      await tx`select task_set_status(${closed.id}, 'complete')`;
+      await as(tx, b);
+      const set = (await create(tx, { title: "Борис поставил", assignees: [d] })).tasks[0];
+
+      // Таблицы закрыты браузеру — читаем сервером и возвращаемся к человеку.
+      let who = d;
+      const me = async (u: string) => {
+        who = u;
+        await as(tx, u);
+      };
+      const server = async <T>(run: () => Promise<T>): Promise<T> => {
+        await asServer(tx);
+        const out = await run();
+        await as(tx, who);
+        return out;
+      };
+      const members = (id: string) =>
+        server(async () => {
+          const rows = await tx`select user_id, role from task_members where task_id = ${id}`;
+          return rows.map((m: { user_id: string; role: string }) => `${m.role}:${m.user_id}`).sort();
+        });
+      // Посторонний и сам сотрудник — нельзя; руководитель — можно.
+      await me(d);
+      expect(await failure(tx, () => tx`select task_transfer_preview(${b})`)).toContain("task_transfer_forbidden");
+      await me(b);
+      expect(
+        await failure(tx, () => tx`select task_transfer_all(${b}, ${c}, array['assignee'])`),
+      ).toContain("task_transfer_forbidden");
+      await me(a);
+      const [{ r: preview }] = await tx`select task_transfer_preview(${b}) as r`;
+      expect(preview).toEqual({ assignee: 1, creator: 1, coassignee: 1 });
+      expect(
+        await failure(tx, () => tx`select task_transfer_all(${b}, ${b}, array['assignee'])`),
+      ).toContain("task_bad_assignee");
+      expect(
+        await failure(tx, () => tx`select task_transfer_all(${b}, ${c}, array['watcher'])`),
+      ).toContain("task_transfer_invalid");
+
+      // Только «исполнитель»: остальное остаётся за Борисом.
+      const [{ r: first }] = await tx`select task_transfer_all(${b}, ${c}, array['assignee']) as r`;
+      expect(first).toEqual({ assignee: 1, creator: 0, coassignee: 0 });
+      expect(await members(doing.id)).toEqual([`assignee:${c}`, `creator:${d}`].sort());
+      const [{ assignee_id }] = await server(
+        () => tx`select assignee_id from task_checklist_items where task_id = ${doing.id}`,
+      );
+      expect(assignee_id).toBe(c);
+      expect(await members(closed.id)).toContain(`assignee:${b}`);
+      const [{ n }] = await server(
+        () =>
+          tx`select count(*)::int as n from notif_items where user_id = ${c} and title = 'Вам передали задачи'`,
+      );
+      expect(n).toBe(1);
+
+      // Остальные роли.
+      const [{ r: rest }] =
+        await tx`select task_transfer_all(${b}, ${c}, array['creator', 'coassignee']) as r`;
+      expect(rest).toEqual({ assignee: 0, creator: 1, coassignee: 1 });
+      expect(await members(set.id)).toEqual([`assignee:${d}`, `creator:${c}`].sort());
+      expect(await members(helping.id)).toEqual([`assignee:${d}`, `coassignee:${c}`, `creator:${d}`].sort());
+      const hist = await server(
+        () => tx`select kind, reason from task_events where task_id = ${set.id} and kind = 'creator'`,
+      );
+      expect(hist.map((e: { reason: string }) => e.reason)).toEqual(["Передача задач сотрудника"]);
+      // Новый постановщик правит задачу.
+      await me(c);
+      await tx`select task_update(${set.id}, ${{ urgent: true }}::jsonb)`;
+
+      // Бывший сотрудник с открытыми задачами — в списке у «Администратора задач».
+      await asServer(tx);
+      await tx`insert into access_user_rights (user_id, rights, portal) values (${a}, array['tasks.admin'], true)
+               on conflict (user_id) do update set rights = array['tasks.admin'], portal = true`;
+      await tx`delete from user_roles where user_id = ${d}`;
+      await as(tx, a);
+      const [{ r: sources }] = await tx`select task_transfer_sources() as r`;
+      expect((sources as { user_id: string }[]).map((x) => x.user_id)).toContain(d);
+      const [{ r: gone }] = await tx`select task_transfer_all(${d}, ${c}, array['assignee', 'creator']) as r`;
+      expect((gone as { assignee: number }).assignee).toBeGreaterThan(0);
     });
   });
 });

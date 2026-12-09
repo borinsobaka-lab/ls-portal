@@ -1792,7 +1792,17 @@ DEPLOY.md.
   переносы срока исполнителем, возвраты с проверки; подразделения — для
   разреза), `task_counters.leader` — и «Администратору задач» (актуальное
   определение — здесь). Расчёты страницы и выгрузка CSV —
-  `apps/admin/src/lib/tasks/team-report.ts`. Тесты — `db/task-handover.test.ts`.
+  `apps/admin/src/lib/tasks/team-report.ts`. Массовые действия и передача
+  задач сотрудника: `db/migrations/2026-12-09_zz_task_bulk_transfer.sql` —
+  `task_bulk(p_tasks, p, p_reason)` (до 200 задач: `assignee`, `deadline`,
+  `project_id`, `urgent`, `status` complete / cancel; каждая задача — своей
+  функцией одной задачи в своей точке сохранения, права те же, неудачные —
+  в `failed`), `task_transfer_preview` / `task_transfer_all(p_from, p_to,
+  p_roles)` (открытые задачи человека — другому: исполнитель, постановщик,
+  соисполнитель, его пункты чек-листов; событие истории `creator`; одно
+  уведомление) и `task_transfer_sources` (люди без доступа к порталу с
+  открытыми задачами) — `tasks.admin` или руководитель / заместитель
+  человека (`task_transfer_allowed`). Тесты — `db/task-handover.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

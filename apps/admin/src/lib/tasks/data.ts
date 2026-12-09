@@ -302,6 +302,12 @@ export function taskErrorText(e: unknown): string {
     task_parent_invalid: "Задача не может быть подзадачей самой себя или своей подзадачи",
     task_source_invalid: "Сообщение не найдено или вы не в этом чате",
     task_too_many_filters: "Не больше 30 фильтров",
+    task_bulk_too_many: "За раз — не больше 200 задач",
+    task_bulk_invalid: "Такого действия нет",
+    task_transfer_forbidden:
+      "Передать задачи может руководитель сотрудника или «Администратор задач»",
+    task_transfer_invalid: "Выберите, какие задачи передать",
+    task_report_period: "Период — не больше года",
     project_forbidden: "Это может только владелец или модератор проекта",
     task_project_move_forbidden:
       "Перенести задачу в проект может её постановщик или тот, кто ведёт её нынешний проект",

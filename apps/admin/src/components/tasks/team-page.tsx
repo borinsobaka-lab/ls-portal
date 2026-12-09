@@ -10,12 +10,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { ArrowLeftRight, Download } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar } from "@/components/table-toolbar";
 import { PersonLine } from "@/components/tasks/task-bits";
+import { TransferDialog } from "@/components/tasks/transfer-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,6 +95,8 @@ export function TeamPage({
     teamReportQuery(period.from, period.to, !!search.all),
   );
   const [sort, setSort] = useState<TeamSort>({ key: "overdue", desc: true });
+  // Передача задач: окно открыто — для человека строки или с выбором человека.
+  const [transfer, setTransfer] = useState<{ from?: string } | null>(null);
   const byUnits = search.by === "units";
   const set = (patch: Partial<TeamSearch>) => onSearch({ ...search, ...patch });
 
@@ -146,18 +149,23 @@ export function TeamPage({
     <AdminShell
       title="Подчинённые"
       actions={
-        <Button
-          variant="outline"
-          disabled={rows.length === 0}
-          onClick={() =>
-            saveCsv(
-              teamReportCsv(rows, period, byUnits ? "Подразделение" : "Сотрудник"),
-              `Задачи ${period.from} — ${period.to}.csv`,
-            )
-          }
-        >
-          <Download className="size-4" /> Выгрузить в Excel
-        </Button>
+        <>
+          <Button variant="outline" onClick={() => setTransfer({})}>
+            <ArrowLeftRight className="size-4" /> Передать задачи
+          </Button>
+          <Button
+            variant="outline"
+            disabled={rows.length === 0}
+            onClick={() =>
+              saveCsv(
+                teamReportCsv(rows, period, byUnits ? "Подразделение" : "Сотрудник"),
+                `Задачи ${period.from} — ${period.to}.csv`,
+              )
+            }
+          >
+            <Download className="size-4" /> Выгрузить в Excel
+          </Button>
+        </>
       }
     >
       <div className="space-y-3">
@@ -281,6 +289,7 @@ export function TeamPage({
                     {c.title}
                   </TableHead>
                 ))}
+                {!byUnits && <TableHead className="w-10" />}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -289,7 +298,7 @@ export function TeamPage({
               ) : rows.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={TEAM_COLUMNS.length + 2}
+                    colSpan={TEAM_COLUMNS.length + 3}
                     className="py-10 text-center text-muted-foreground"
                   >
                     {search.unit
@@ -357,6 +366,21 @@ export function TeamPage({
                         </TableCell>
                       );
                     })}
+                    {!byUnits && (
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          aria-label={`Передать задачи: ${r.name}`}
+                          title="Передать задачи сотрудника"
+                          disabled={r.open + r.review === 0}
+                          onClick={() => setTransfer({ from: r.id })}
+                        >
+                          <ArrowLeftRight className="size-4" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
@@ -368,6 +392,7 @@ export function TeamPage({
           — на сейчас; остальное — за период. Считаются задачи, где человек исполнитель.
         </p>
       </div>
+      <TransferDialog open={!!transfer} from={transfer?.from} onClose={() => setTransfer(null)} />
     </AdminShell>
   );
 }
