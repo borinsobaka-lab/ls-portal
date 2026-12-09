@@ -38,6 +38,8 @@ import {
   PeopleField,
   PersonLine,
   ProjectTag,
+  TASK_BLOCK,
+  TaskBlockTitle,
   TaskStatusChip,
   UrgentMark,
 } from "@/components/tasks/task-bits";
@@ -332,10 +334,10 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
   const { state: saveState, schedule, setBaseline } = useAutosave(save, 1500);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       {/* ---- Основное ---- */}
-      <div className="min-w-0 space-y-6">
-        <header className="space-y-2">
+      <div className="min-w-0 space-y-4">
+        <header className={cn(TASK_BLOCK, "space-y-2")}>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <button
               type="button"
@@ -393,7 +395,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
           )}
         </header>
 
-        <section className="space-y-2">
+        <section className={cn(TASK_BLOCK, "space-y-3")}>
           <div className="flex items-center gap-2">
             <h3 className="font-semibold">Описание</h3>
             {perms.edit && (
@@ -417,8 +419,8 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
             <div
               // При чтении — без места под ручки блоков редактора слева.
               className={cn(
-                "rounded-lg border bg-background py-3",
-                editDesc ? "ring-2 ring-chat-accent/30" : "[&_.bn-editor]:px-4!",
+                "rounded-lg bg-background",
+                editDesc ? "border py-3 ring-2 ring-chat-accent/30" : "-mx-1 [&_.bn-editor]:px-1!",
               )}
             >
               <Suspense
@@ -454,7 +456,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
         <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
         <TaskSubtasks task={task} tz={tz} />
 
-        <Tabs defaultValue="discussion">
+        <Tabs defaultValue="discussion" className={TASK_BLOCK}>
           <TabsList>
             <TabsTrigger value="discussion">Обсуждение</TabsTrigger>
             <TabsTrigger value="history">История</TabsTrigger>
@@ -469,169 +471,178 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
       </div>
 
       {/* ---- Сбоку ---- */}
-      <aside className="min-w-0 space-y-5 lg:border-l lg:pl-6">
+      <aside className="min-w-0 space-y-4">
         {perms.actions.length > 0 && (
-          <div className="hidden flex-wrap gap-2 lg:flex">
+          <div className={cn(TASK_BLOCK, "hidden flex-wrap gap-2 lg:flex")}>
             <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
           </div>
         )}
-        <FormField label="Срок" htmlFor="task-card-deadline">
-          <DeadlinePicker
-            id="task-card-deadline"
-            value={task.deadline}
-            onChange={changeDeadline}
-            tz={tz}
-            workdayEnd={workdayEnd}
-            calendar={calendar}
-            allowClear={perms.boss}
-            disabled={!perms.deadline}
-            className={cn(late && "border-destructive text-destructive")}
-          />
-        </FormField>
-        <FormField label="Теги" htmlFor={null}>
-          <TaskTagsField
-            value={task.tags.map((t) => t.id)}
-            disabled={!perms.worker}
-            onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
-          />
-        </FormField>
-        <FormField label="Проект" htmlFor={null}>
-          {perms.edit ? (
-            <Select
-              value={task.project_id ?? NONE}
-              onValueChange={(v) =>
-                quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
-              }
-            >
-              <SelectTrigger aria-label="Проект">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Без проекта</SelectItem>
-                {task.project && !projects.some((p) => p.id === task.project_id) && (
-                  <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
-                )}
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : task.project ? (
-            <Link
-              to="/tasks/projects/$projectId"
-              params={{ projectId: task.project.id }}
-              className="text-sm hover:underline"
-            >
-              <ProjectTag project={task.project} />
-            </Link>
-          ) : (
-            <span className="text-sm text-muted-foreground">—</span>
+        <div className={cn(TASK_BLOCK, "space-y-4")}>
+          <TaskBlockTitle>Сроки и место</TaskBlockTitle>
+          <FormField label="Срок" htmlFor="task-card-deadline">
+            <DeadlinePicker
+              id="task-card-deadline"
+              value={task.deadline}
+              onChange={changeDeadline}
+              tz={tz}
+              workdayEnd={workdayEnd}
+              calendar={calendar}
+              allowClear={perms.boss}
+              disabled={!perms.deadline}
+              className={cn(late && "border-destructive text-destructive")}
+            />
+          </FormField>
+          <FormField label="Теги" htmlFor={null}>
+            <TaskTagsField
+              value={task.tags.map((t) => t.id)}
+              disabled={!perms.worker}
+              onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
+            />
+          </FormField>
+          <FormField label="Проект" htmlFor={null}>
+            {perms.edit ? (
+              <Select
+                value={task.project_id ?? NONE}
+                onValueChange={(v) =>
+                  quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
+                }
+              >
+                <SelectTrigger aria-label="Проект">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Без проекта</SelectItem>
+                  {task.project && !projects.some((p) => p.id === task.project_id) && (
+                    <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
+                  )}
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : task.project ? (
+              <Link
+                to="/tasks/projects/$projectId"
+                params={{ projectId: task.project.id }}
+                className="text-sm hover:underline"
+              >
+                <ProjectTag project={task.project} />
+              </Link>
+            ) : (
+              <span className="text-sm text-muted-foreground">—</span>
+            )}
+          </FormField>
+          {task.project_id && <StageField task={task} canMove={perms.worker} />}
+        </div>
+        <div className={cn(TASK_BLOCK, "space-y-4")}>
+          <TaskBlockTitle>Люди</TaskBlockTitle>
+          <FormField label="Постановщик" htmlFor={null}>
+            <PersonLine id={creator} />
+          </FormField>
+          <FormField label="Исполнитель" htmlFor={null}>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {perms.boss ? (
+                <PeopleField
+                  single
+                  value={assignee ? [assignee] : []}
+                  onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
+                />
+              ) : (
+                <>
+                  <PersonLine id={assignee} />
+                  {perms.delegate && <DelegateButton task={task} />}
+                </>
+              )}
+            </div>
+          </FormField>
+          {task.status !== "done" && task.status !== "cancelled" && (
+            <AbsentNote ids={[...(assignee ? [assignee] : []), ...co]} until={task.deadline} />
           )}
-        </FormField>
-        {task.project_id && <StageField task={task} canMove={perms.worker} />}
-        <FormField label="Постановщик" htmlFor={null}>
-          <PersonLine id={creator} />
-        </FormField>
-        <FormField label="Исполнитель" htmlFor={null}>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <FormField label="Соисполнители" htmlFor={null}>
             {perms.boss ? (
               <PeopleField
-                single
-                value={assignee ? [assignee] : []}
-                onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
+                value={co}
+                onChange={(ids) => setMembers({ co: ids })}
+                exclude={assignee ? [assignee] : []}
               />
+            ) : co.length ? (
+              <div className="flex flex-col gap-1.5">
+                {co.map((id) => (
+                  <PersonLine key={id} id={id} />
+                ))}
+              </div>
             ) : (
-              <>
-                <PersonLine id={assignee} />
-                {perms.delegate && <DelegateButton task={task} />}
-              </>
+              <span className="text-sm text-muted-foreground">—</span>
             )}
-          </div>
-        </FormField>
-        {task.status !== "done" && task.status !== "cancelled" && (
-          <AbsentNote ids={[...(assignee ? [assignee] : []), ...co]} until={task.deadline} />
-        )}
-        <FormField label="Соисполнители" htmlFor={null}>
-          {perms.boss ? (
-            <PeopleField
-              value={co}
-              onChange={(ids) => setMembers({ co: ids })}
-              exclude={assignee ? [assignee] : []}
-            />
-          ) : co.length ? (
-            <div className="flex flex-col gap-1.5">
-              {co.map((id) => (
-                <PersonLine key={id} id={id} />
-              ))}
-            </div>
-          ) : (
-            <span className="text-sm text-muted-foreground">—</span>
-          )}
-        </FormField>
-        <FormField label="Наблюдатели" htmlFor={null}>
-          {perms.boss ? (
-            <PeopleField
-              value={watchers}
-              onChange={(ids) => setMembers({ watchers: ids })}
-              exclude={[...(assignee ? [assignee] : []), ...co]}
-            />
-          ) : watchers.length ? (
-            <div className="flex flex-col gap-1.5">
-              {watchers.map((id) => (
-                <PersonLine key={id} id={id} />
-              ))}
-            </div>
-          ) : (
-            <span className="text-sm text-muted-foreground">—</span>
-          )}
-        </FormField>
-        <WatchButton task={task} me={me} />
-        {perms.edit && (
-          <div className="space-y-3">
-            <SwitchRow
-              title="Требует проверки"
-              tip={TIPS.review}
-              checked={task.requires_review}
-              onCheckedChange={(v) => quiet(updateTask(qc, task, { requires_review: v }))}
-            />
-            <SwitchRow
-              title="Нужен результат"
-              tip={TIPS.result}
-              checked={task.result_required}
-              onCheckedChange={(v) => quiet(updateTask(qc, task, { result_required: v }))}
-            />
-            <SwitchRow
-              title="Срочно"
-              checked={task.urgent}
-              onCheckedChange={(v) => quiet(updateTask(qc, task, { urgent: v }))}
-            />
-          </div>
-        )}
-        {!perms.edit && task.requires_review && (
-          <InfoNote>Требует проверки: постановщик примет работу или вернёт.</InfoNote>
-        )}
-        <Reminders task={task} tz={tz} />
-        {perms.member && (
-          <FormField label="Уведомления по задаче" tip={TIPS.notify}>
-            <Select
-              value={task.notify}
-              onValueChange={(v) =>
-                quiet(taskAction(qc, "task_set_notify", { p_task: task.id, p_level: v }))
-              }
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Все</SelectItem>
-                <SelectItem value="mine">Только когда нужно моё действие</SelectItem>
-                <SelectItem value="none">Ничего</SelectItem>
-              </SelectContent>
-            </Select>
           </FormField>
-        )}
+          <FormField label="Наблюдатели" htmlFor={null}>
+            {perms.boss ? (
+              <PeopleField
+                value={watchers}
+                onChange={(ids) => setMembers({ watchers: ids })}
+                exclude={[...(assignee ? [assignee] : []), ...co]}
+              />
+            ) : watchers.length ? (
+              <div className="flex flex-col gap-1.5">
+                {watchers.map((id) => (
+                  <PersonLine key={id} id={id} />
+                ))}
+              </div>
+            ) : (
+              <span className="text-sm text-muted-foreground">—</span>
+            )}
+          </FormField>
+          <WatchButton task={task} me={me} />
+        </div>
+        <div className={cn(TASK_BLOCK, "space-y-4")}>
+          <TaskBlockTitle>Настройки</TaskBlockTitle>
+          {perms.edit && (
+            <div className="space-y-3">
+              <SwitchRow
+                title="Требует проверки"
+                tip={TIPS.review}
+                checked={task.requires_review}
+                onCheckedChange={(v) => quiet(updateTask(qc, task, { requires_review: v }))}
+              />
+              <SwitchRow
+                title="Нужен результат"
+                tip={TIPS.result}
+                checked={task.result_required}
+                onCheckedChange={(v) => quiet(updateTask(qc, task, { result_required: v }))}
+              />
+              <SwitchRow
+                title="Срочно"
+                checked={task.urgent}
+                onCheckedChange={(v) => quiet(updateTask(qc, task, { urgent: v }))}
+              />
+            </div>
+          )}
+          {!perms.edit && task.requires_review && (
+            <InfoNote>Требует проверки: постановщик примет работу или вернёт.</InfoNote>
+          )}
+          <Reminders task={task} tz={tz} />
+          {perms.member && (
+            <FormField label="Уведомления по задаче" tip={TIPS.notify}>
+              <Select
+                value={task.notify}
+                onValueChange={(v) =>
+                  quiet(taskAction(qc, "task_set_notify", { p_task: task.id, p_level: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Все</SelectItem>
+                  <SelectItem value="mine">Только когда нужно моё действие</SelectItem>
+                  <SelectItem value="none">Ничего</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
+          )}
+        </div>
         {perms.edit && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => setAsTemplate(true)}>
@@ -644,7 +655,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
             )}
           </div>
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className="px-1 text-xs text-muted-foreground">
           {task.recurrence_id ? "Регулярная задача · " : ""}Поставлена{" "}
           {formatDateTime(task.created_at)}
           {task.completed_at ? ` · закрыта ${formatDateTime(task.completed_at)}` : ""}

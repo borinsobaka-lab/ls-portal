@@ -2,7 +2,7 @@
  * Мелкие части задач: статус, срок (красный — просрочен), срочность, человек
  * строкой, поле выбора людей (исполнитель, соисполнители, наблюдатели).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, CalendarOff, Plus, X } from "lucide-react";
 
 import { PeoplePicker } from "@/components/chats/dialogs";
@@ -16,6 +16,22 @@ import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
 import { formatDeadline, isOverdue, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
 import type { TaskRow, TaskStatus } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
+
+/**
+ * Блок карточки задачи — белая плашка на серой подложке (решение владельца
+ * 2026-12-09: карточка шла одним белым полотном, разделы не различались).
+ * Каждый раздел основной колонки и каждая группа полей сбоку — свой блок.
+ */
+export const TASK_BLOCK = "rounded-xl border bg-card p-4 shadow-xs sm:p-5";
+
+/** Подпись группы полей сбоку карточки («Сроки», «Люди», «Настройки»). */
+export function TaskBlockTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      {children}
+    </h3>
+  );
+}
 
 export function TaskStatusChip({ status, className }: { status: TaskStatus; className?: string }) {
   return (

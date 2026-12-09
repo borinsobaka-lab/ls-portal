@@ -4191,18 +4191,29 @@ export function TasksDeadlinesPageSkeleton() {
 export function TaskPageSkeleton() {
   return (
     <ShellSkeleton title="Задача">
-      <div className="grid gap-6 rounded-lg border bg-background p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-7 w-2/3" />
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-24 w-full" />
+          <div className="space-y-2 rounded-xl border bg-card p-4 sm:p-5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-7 w-2/3" />
+          </div>
+          {["h-28", "h-20", "h-20"].map((h, i) => (
+            <div key={i} className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className={`${h} w-full`} />
+            </div>
+          ))}
         </div>
         <div className="space-y-4">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="space-y-1.5">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-9 w-full" />
+          {[3, 4, 2].map((n, g) => (
+            <div key={g} className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+              <Skeleton className="h-3 w-20" />
+              {Array.from({ length: n }, (_, i) => (
+                <div key={i} className="space-y-1.5">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-9 w-full" />
+                </div>
+              ))}
             </div>
           ))}
         </div>

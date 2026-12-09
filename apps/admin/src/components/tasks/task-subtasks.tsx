@@ -10,7 +10,13 @@ import { CornerLeftUp, MessageSquareText, Pencil, Plus, Unlink } from "lucide-re
 import { toast } from "sonner";
 
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import { DeadlineText, PersonLine, TaskStatusChip, UrgentMark } from "@/components/tasks/task-bits";
+import {
+  DeadlineText,
+  PersonLine,
+  TASK_BLOCK,
+  TaskStatusChip,
+  UrgentMark,
+} from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { taskErrorText, updateTask } from "@/lib/tasks/data";
@@ -79,7 +85,7 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
   const [adding, setAdding] = useState(false);
   const hidden = Math.max(0, task.subtasks_total - task.subtasks.length);
   return (
-    <section className="space-y-2">
+    <section className={cn(TASK_BLOCK, "space-y-3")}>
       <div className="flex items-center gap-2">
         <h3 className="font-semibold">Подзадачи</h3>
         {task.subtasks_total > 0 && (
@@ -156,7 +162,7 @@ export function TaskResult({
   const open = task.status !== "done" && task.status !== "cancelled";
   if (!task.result && !task.result_required && !(doer && open)) return null;
   return (
-    <section className="space-y-2">
+    <section className={cn(TASK_BLOCK, "space-y-3")}>
       <div className="flex items-center gap-2">
         <h3 className="font-semibold">Результат</h3>
         {task.result_required && !task.result && (

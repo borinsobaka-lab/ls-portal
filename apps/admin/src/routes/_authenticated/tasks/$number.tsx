@@ -31,13 +31,12 @@ function TaskRoute() {
         </Button>
       }
     >
-      <div className="rounded-lg border bg-background p-4 sm:p-6">
-        {Number.isInteger(n) && n > 0 ? (
-          <TaskCard number={n} />
-        ) : (
-          <p className="text-muted-foreground">Нет такой задачи.</p>
-        )}
-      </div>
+      {/* Блоки карточки — белые плашки прямо на канве (без общей подложки). */}
+      {Number.isInteger(n) && n > 0 ? (
+        <TaskCard number={n} />
+      ) : (
+        <p className="rounded-xl border bg-card p-4 text-muted-foreground">Нет такой задачи.</p>
+      )}
     </AdminShell>
   );
 }

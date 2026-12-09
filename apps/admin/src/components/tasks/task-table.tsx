@@ -115,7 +115,7 @@ export function TaskSheet({
 }) {
   return (
     <Sheet open={!!number} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
+      <SheetContent className="w-full overflow-y-auto bg-canvas p-3 sm:max-w-5xl sm:p-5">
         <SheetTitle className="sr-only">Задача #{number}</SheetTitle>
         <SheetDescription className="sr-only">Карточка задачи</SheetDescription>
         {number && <TaskCard number={number} onClose={onClose} />}
