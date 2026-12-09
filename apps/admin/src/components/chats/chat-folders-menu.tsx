@@ -6,7 +6,7 @@
  * Блоки не сворачиваются. Выбранное — в адресе `?f=`.
  */
 import { useMemo, useState } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -20,7 +20,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  AddFolder,
+  AddCircle,
   Calendar,
   ChatRoundDots,
   ClipboardCheck,
@@ -67,6 +67,7 @@ const ICONS = {
 
 export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data: all = [] } = useChatList();
   // Темы — в строке своей группы: папки и счётчики считают группу один раз.
   const chats = useMemo(() => mergeTopics(all), [all]);
@@ -162,14 +163,25 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
       <SidebarNavGroup id="chats-own-folders" label="Папки" collapsible={false}>
         {own.map(row)}
         <SidebarMenuItem>
-          <SidebarNavButton active={false} className="text-white/70">
+          {/* Кнопка, а не папка: плюс, пунктирная рамка и «Создать…». */}
+          <SidebarNavButton
+            active={false}
+            className="mt-1 border border-dashed border-white/25 text-white/70"
+          >
             <button type="button" onClick={() => setEditing({})}>
-              <SidebarNavContent icon={AddFolder} active={false} title="Новая папка" />
+              <SidebarNavContent icon={AddCircle} active={false} title="Создать папку" />
             </button>
           </SidebarNavButton>
         </SidebarMenuItem>
       </SidebarNavGroup>
-      <FolderDialog folder={editing} onClose={() => setEditing(null)} />
+      <FolderDialog
+        folder={editing}
+        onClose={() => setEditing(null)}
+        onCreated={(id) => {
+          void navigate({ to: chatPath, search: { f: id } });
+          onNavigate?.();
+        }}
+      />
       {confirmDialog}
     </SidebarContent>
   );

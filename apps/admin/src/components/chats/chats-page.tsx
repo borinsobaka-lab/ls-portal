@@ -70,11 +70,15 @@ export function ChatsPage({
   const infoChat = group ?? chat;
   const search = folder === "all" ? {} : { f: folder };
 
-  const open = (id: string, seq?: number, g?: boolean) =>
+  const open = (id: string, seq?: number, g?: boolean, inFolder: FolderKey = folder) =>
     navigate({
       to: "/chats/$chatId",
       params: { chatId: id },
-      search: { ...search, ...(seq ? { m: seq } : {}), ...(g ? { g: true } : {}) },
+      search: {
+        ...(inFolder === "all" ? {} : { f: inFolder }),
+        ...(seq ? { m: seq } : {}),
+        ...(g ? { g: true } : {}),
+      },
     });
 
   const title = !chat
@@ -93,7 +97,15 @@ export function ChatsPage({
             group && "lg:max-xl:w-80",
           )}
         >
-          {me && <ChatList activeId={group?.id ?? chatId} folder={folder} me={me} onOpen={open} />}
+          {me && (
+            <ChatList
+              activeId={group?.id ?? chatId}
+              folder={folder}
+              me={me}
+              onOpen={open}
+              onOpenIn={(f, id, seq) => void open(id, seq, undefined, f)}
+            />
+          )}
         </div>
         {group && me && (wide || topicsOnly) && (
           <TopicsPane

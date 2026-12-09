@@ -110,7 +110,8 @@ export function TopicsPane({
           <span className="min-w-0">
             <span className="block truncate font-semibold">{title}</span>
             <span className="block truncate text-xs text-muted-foreground">
-              {topics.length ? `${topics.length} ${topicsWord(topics.length)}` : "Темы включены"}
+              {/* «Общая» — тоже тема: считаем её, чтобы число сходилось со списком. */}
+              {`${topics.length + 1} ${topicsWord(topics.length + 1)}`}
             </span>
           </span>
         </button>
@@ -141,8 +142,8 @@ export function TopicsPane({
         ))}
         {topics.length === 0 && (
           <p className="px-3 py-4 text-sm text-muted-foreground">
-            Тем пока нет. Разделите переписку по темам: «Отчёты», «Акции», «Вопросы по 1С» — так
-            сообщения не теряются в общем потоке.
+            Пока есть только «Общая» — в ней прежняя переписка группы. Добавьте свои темы: «Отчёты»,
+            «Акции», «Вопросы по 1С» — так сообщения не теряются в общем потоке.
           </p>
         )}
       </div>

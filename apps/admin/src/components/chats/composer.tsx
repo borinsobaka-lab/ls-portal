@@ -5,7 +5,11 @@
  * через «@» и «+» (без смены раскладки), файлы — кнопкой, вставкой и перетаскиванием,
  * ответ и правка — плашкой над полем, черновик чата — в браузере. Enter —
  * отправить, Shift+Enter — новая строка (на телефоне Enter — новая строка,
- * отправка — кнопкой). Отдельный чанк: TipTap грузится только в чатах.
+ * отправка — кнопкой). Shift+Enter — то же, что Enter в обычном редакторе:
+ * новый абзац, в списке — новый пункт, в пустом пункте — выход из списка
+ * (раньше — перенос внутри абзаца: список, начатый после него, забирал и
+ * строку выше, а второй пункт было не сделать). Отдельный чанк: TipTap
+ * грузится только в чатах.
  *
  * Голосовые (решение владельца 2026-11-08): пока в поле нет ни одного
  * символа и файлов, вместо «Отправить» — микрофон. Нажать и держать —
@@ -86,7 +90,10 @@ import {
 } from "@/lib/chats/voice-recorder";
 import { cn } from "@/lib/utils";
 
-const EmojiPicker = lazy(() => import("@/components/chats/emoji-picker"));
+// Окно эмодзи — отдельный чанк; грузим заранее (простой после открытия чата,
+// наведение на кнопку), чтобы первое открытие не ждало со спиннером.
+const loadEmojiPicker = () => import("@/components/chats/emoji-picker");
+const EmojiPicker = lazy(loadEmojiPicker);
 
 export type MentionCandidate = { id: string; name: string; avatar: string | null; hint?: string };
 
@@ -103,6 +110,8 @@ type Upload = {
   name: string;
   size: number;
   progress: number;
+  /** Картинка: превью до отправки (адрес blob, освобождается при уходе). */
+  preview?: string;
   done?: ChatAttachment;
   error?: string;
   /** Связь пропала — докачаем, когда появится. */
@@ -232,6 +241,8 @@ export const Composer = forwardRef<
   const candidatesRef = useRef(candidates);
   candidatesRef.current = candidates;
   const sendRef = useRef<() => void>(() => {});
+  /** Идёт «обычный Enter» редактора по Shift+Enter — не отправка. */
+  const plainEnter = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const typingAt = useRef(0);
   const editingRef = useRef(editing);
@@ -359,6 +370,18 @@ export const Composer = forwardRef<
       },
       handleKeyDown: (_view, event) => {
         if (suggestRef.current && suggestRef.current.items.length > 0) return false;
+        if (plainEnter.current) return false;
+        if (event.key === "Enter" && event.shiftKey && !event.isComposing && !isTouch()) {
+          // Новый абзац / пункт списка — штатным Enter редактора.
+          event.preventDefault();
+          plainEnter.current = true;
+          try {
+            editorRef.current?.commands.enter();
+          } finally {
+            plainEnter.current = false;
+          }
+          return true;
+        }
         if (
           event.key === "Enter" &&
           !event.shiftKey &&
@@ -432,10 +455,21 @@ export const Composer = forwardRef<
 
   // Загрузки по ключу: «Повторить», убрать файл, уход из чата.
   const handles = useRef(new Map<string, ChatUpload>());
+  const previews = useRef(new Set<string>());
   useEffect(() => {
     const map = handles.current;
+    const urls = previews.current;
     // Ушли из чата — останавливаем, но не стираем: тот же файл здесь докачается.
-    return () => map.forEach((h) => h.cancel(false));
+    return () => {
+      map.forEach((h) => h.cancel(false));
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  // Окно эмодзи — заранее, когда браузер свободен.
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadEmojiPicker().catch(() => {}), 2500);
+    return () => window.clearTimeout(t);
   }, []);
 
   const upload = useCallback(
@@ -443,7 +477,13 @@ export const Composer = forwardRef<
       const key = crypto.randomUUID();
       const patch = (p: Partial<Upload>) =>
         setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
-      setUploads((u) => [...u, { key, name: file.name, size: file.size, progress: 0, voice }]);
+      const preview =
+        !voice && file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+      if (preview) previews.current.add(preview);
+      setUploads((u) => [
+        ...u,
+        { key, name: file.name, size: file.size, progress: 0, voice, preview },
+      ]);
       const handle = startChatUpload(chatId, file, (s) => {
         if (s.status === "uploading")
           patch({ progress: s.share, waiting: false, error: undefined });
@@ -785,6 +825,13 @@ export const Composer = forwardRef<
               ) : (
                 !u.done && !u.error && <Loader2 className="size-3.5 shrink-0 animate-spin" />
               )}
+              {u.preview && (
+                <img
+                  src={u.preview}
+                  alt=""
+                  className="-my-0.5 -ml-1 size-9 shrink-0 rounded object-cover"
+                />
+              )}
               {u.voice && <Mic className="size-3.5 shrink-0 text-chat-accent" />}
               <span className="truncate">
                 {u.voice ? `Голосовое ${formatVoiceTime(u.voice.duration)}` : u.name}
@@ -973,6 +1020,8 @@ export const Composer = forwardRef<
                   className="mr-0.5 mb-0.5 size-9 shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
                   aria-label="Эмодзи"
                   title="Эмодзи"
+                  onPointerEnter={() => void loadEmojiPicker().catch(() => {})}
+                  onFocus={() => void loadEmojiPicker().catch(() => {})}
                   {...noBlur}
                 >
                   <Smile className="size-5" />

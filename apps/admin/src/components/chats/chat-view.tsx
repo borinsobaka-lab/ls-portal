@@ -130,7 +130,12 @@ export function ChatView({
   const pinned = useQuery(chatPinnedQuery(chat.id));
   // Видеозвонки (components/chats/call-layer.tsx): кнопка в шапке и плашка
   // «Идёт видеозвонок» у тех, кто не в нём.
-  const callsEnabled = useChatCallsEnabled() && chat.kind !== "self" && chat.kind !== "topic";
+  // В канале звонка нет: он позвонил бы всем подписчикам сразу.
+  const callsEnabled =
+    useChatCallsEnabled() &&
+    chat.kind !== "self" &&
+    chat.kind !== "topic" &&
+    !chat.settings?.channel;
   const myCall = useActiveCall();
   const liveCall = useQuery({
     ...activeChatCallQuery(chat.id),
@@ -239,7 +244,8 @@ export function ChatView({
       if (i < 0 || !list.current) return false;
       list.current.scrollToIndex(i, { align: "center" });
       setHighlight(seq);
-      window.setTimeout(() => setHighlight((h) => (h === seq ? null : h)), 2000);
+      // Подсветка держится 4 с: за 2 с её не успевали заметить после перехода.
+      window.setTimeout(() => setHighlight((h) => (h === seq ? null : h)), 4000);
       return true;
     },
     [messages],
@@ -572,7 +578,9 @@ export function ChatView({
           <ChatAvatar chat={chat} title={title} size="sm" />
           <span className="min-w-0">
             <span className="flex items-center gap-1.5">
-              <span className="truncate font-semibold">{title}</span>
+              <span className="truncate font-semibold" title={title}>
+                {title}
+              </span>
               {muted && (
                 <BellOff
                   className="size-3.5 shrink-0 text-muted-foreground"
@@ -856,7 +864,9 @@ export function ChatView({
         </div>
         {(floatDay || olderBusy) && messages.length > 0 && (
           <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center">
-            <span className="flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-0.5 text-xs font-medium text-muted-foreground shadow-xs ring-1 ring-border">
+            {/* Непрозрачная и с тенью: сквозь полупрозрачную читался текст
+                сообщений под ней. */}
+            <span className="flex items-center gap-1.5 rounded-full bg-background px-3 py-1 text-xs font-medium text-muted-foreground shadow-md ring-1 ring-border">
               {olderBusy && <Loader2 className="size-3 animate-spin" />}
               {floatDay ?? "Загружаем…"}
             </span>
