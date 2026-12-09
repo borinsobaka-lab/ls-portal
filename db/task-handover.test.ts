@@ -3,7 +3,7 @@
  * (db/migrations/2026-12-09_task_list_done_period.sql): список отдаёт
  * завершённые за последние дни вместе с открытыми (канбан проекта) и
  * завершённые за период, страницы со смещением не теряют и не задваивают
- * строки.
+ * строки; отчёт руководителя (2026-12-09_z_task_team_report.sql).
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
@@ -173,6 +173,94 @@ describe.skipIf(!url)("задачи: правки перед сдачей (ба�
         more = page.has_more;
       }
       expect(seen.size).toBe(7);
+    });
+  });
+
+  test("отчёт руководителя: в срок, переносы, возвраты, только свои подразделения", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c, d } = await people(tx);
+      const [{ id: unit }] = await tx`insert into org_units (name) values ('Маркетинг') returning id`;
+      const [{ id: sub }] =
+        await tx`insert into org_units (name, parent_id) values ('Таргет', ${unit}) returning id`;
+      for (const u of [a, b, c]) await tx`insert into portal_users (user_id) values (${u}) on conflict do nothing`;
+      await tx`insert into org_unit_members (unit_id, user_id, member_role) values (${unit}, ${a}, 'head')`;
+      await tx`insert into org_unit_members (unit_id, user_id, member_role) values (${unit}, ${b}, 'member')`;
+      await tx`insert into org_unit_members (unit_id, user_id, member_role) values (${sub}, ${c}, 'member')`;
+      const soon = new Date(Date.now() + 86_400_000).toISOString();
+      await as(tx, a);
+      const onTime = (await create(tx, { title: "В срок", assignees: [b], deadline: soon })).tasks[0];
+      const late = (await create(tx, { title: "Опоздал", assignees: [b], deadline: soon })).tasks[0];
+      const reviewed = (
+        await create(tx, { title: "С проверкой", assignees: [b], deadline: soon, requires_review: true })
+      ).tasks[0];
+      await create(tx, { title: "Просрочена", assignees: [c], deadline: soon });
+      await create(tx, { title: "Чужая", assignees: [d], deadline: soon });
+      // Борис: сдал одну в срок, одну с опозданием; одну вернули с проверки
+      // и приняли со второго раза; срок переносил один раз.
+      await as(tx, b);
+      await tx`select task_set_status(${onTime.id}, 'complete')`;
+      await tx`select task_set_status(${late.id}, 'complete')`;
+      await tx`select task_set_status(${reviewed.id}, 'complete')`;
+      await as(tx, a);
+      await tx`select task_set_status(${reviewed.id}, 'return', 'Доделать')`;
+      await as(tx, b);
+      const later = new Date(Date.now() + 2 * 86_400_000).toISOString();
+      await tx`select task_update(${reviewed.id}, ${{ deadline: later }}::jsonb, 'Не успеваю')`;
+      await tx`select task_set_status(${reviewed.id}, 'complete')`;
+      await as(tx, a);
+      await tx`select task_set_status(${reviewed.id}, 'accept')`;
+      await asServer(tx);
+      await tx`update tasks set deadline = now() - interval '1 hour' where id = ${late.id}`;
+      await tx`update tasks set deadline = now() - interval '1 hour' where title = 'Просрочена'`;
+
+      type Report = {
+        can_all: boolean;
+        all: boolean;
+        units: { id: string; name: string }[];
+        people: {
+          user_id: string;
+          units: string[];
+          open: number;
+          overdue: number;
+          closed: number;
+          on_time: number;
+          late: number;
+          moves: number;
+          returns: number;
+        }[];
+      };
+      const report = async (p: Record<string, unknown> = {}) => {
+        const [{ r }] = await tx`select task_team_report(${p}::jsonb) as r`;
+        return r as Report;
+      };
+      await as(tx, a);
+      const r = await report();
+      expect(r.can_all).toBe(false);
+      expect(r.units.map((u) => u.name)).toEqual(["Маркетинг", "Таргет"]);
+      expect(r.people.map((p) => p.user_id).sort()).toEqual([b, c].sort());
+      const boris = r.people.find((p) => p.user_id === b)!;
+      expect(boris).toMatchObject({ open: 0, closed: 3, on_time: 2, late: 1, moves: 1, returns: 1 });
+      expect(boris.units).toEqual([unit]);
+      const vera = r.people.find((p) => p.user_id === c)!;
+      expect(vera).toMatchObject({ open: 1, overdue: 1, closed: 0 });
+      expect(vera.units).toEqual([sub]);
+      // Вне периода закрытых нет, «сейчас» — то же.
+      const past = await report({ from: "2020-01-01", to: "2020-01-31" });
+      expect(past.people.find((p) => p.user_id === b)).toMatchObject({ closed: 0, moves: 0, returns: 0 });
+      expect(past.people.find((p) => p.user_id === c)).toMatchObject({ open: 1, overdue: 1 });
+      expect(await failure(tx, () => report({ from: "2020-01-01", to: "2022-01-01" }))).toContain(
+        "task_report_period",
+      );
+      // Не руководитель — пусто; «вся компания» без права не действует.
+      await as(tx, b);
+      const none = await report({ all: true });
+      expect(none.all).toBe(false);
+      expect(none.people).toEqual([]);
+      const [{ c: counters }] = await tx`select task_counters() as c`;
+      expect((counters as { leader: boolean }).leader).toBe(false);
+      await as(tx, a);
+      const [{ c: lead }] = await tx`select task_counters() as c`;
+      expect((lead as { leader: boolean }).leader).toBe(true);
     });
   });
 });

@@ -269,6 +269,24 @@ export function TasksListPage({
             value={filters.assignee}
             onChange={(id) => set({ assignee: id })}
           />
+          {(filters.zfrom || filters.zto) && (
+            <span className="inline-flex h-10 items-center gap-1 rounded-md border bg-background pr-1 pl-3 text-sm">
+              <span className="text-muted-foreground">Закрыты:</span>
+              <span className="whitespace-nowrap">
+                {[filters.zfrom, filters.zto]
+                  .map((d) => (d ? d.split("-").reverse().slice(0, 2).join(".") : "…"))
+                  .join("–")}
+              </span>
+              <button
+                type="button"
+                aria-label="Сбросить: закрыты за период"
+                className="rounded p-1 hover:bg-muted"
+                onClick={() => set({ zfrom: undefined, zto: undefined })}
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          )}
           <div className="flex h-10 items-center gap-2 px-1">
             <Switch
               id="tasks-done"

@@ -19,12 +19,12 @@ import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { usePortalSettings } from "@/lib/notifications/data";
 import { unwrap } from "@/lib/query";
 import { addDays, localDay, filtersToParams, type WorkCalendar } from "./logic";
+import type { TeamReport } from "./team-report";
 import type {
   Project,
   ProjectFull,
   Recurrence,
   SavedFilter,
-  Subordinate,
   TaskCounters,
   TaskEvent,
   TaskFilters,
@@ -186,11 +186,15 @@ export const projectQuery = (id: string) =>
     retry: false,
   });
 
-export const subordinatesQuery = queryOptions({
-  queryKey: ["tasks", "subordinates"],
-  queryFn: async () => (await taskRpc<Subordinate[] | null>("task_subordinates")) ?? [],
-  meta: { errorMessage: "Не удалось загрузить подчинённых" },
-});
+/** Отчёт руководителя: `all` — вся компания («Администратор задач»). */
+export const teamReportQuery = (from: string, to: string, all: boolean) =>
+  queryOptions({
+    queryKey: ["tasks", "team-report", from, to, all],
+    queryFn: () => taskRpc<TeamReport>("task_team_report", { p: { from, to, all } }),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    meta: { errorMessage: "Не удалось загрузить отчёт" },
+  });
 
 export const templatesQuery = queryOptions({
   queryKey: ["tasks", "templates"],

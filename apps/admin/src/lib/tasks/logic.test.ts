@@ -249,6 +249,20 @@ describe("веха 4: повтор и фильтры", () => {
     );
   });
 
+  test("статусы из адреса — массивом, как их пишет роутер", () => {
+    expect(parseTaskFilters({ status: ["review", "bad"] })).toEqual({ status: ["review"] });
+  });
+
+  test("завершённые за период — в адресе и в RPC", () => {
+    const f = parseTaskFilters({ zfrom: "2026-12-01", zto: "2026-12-07", all: true });
+    expect(f).toEqual({ zfrom: "2026-12-01", zto: "2026-12-07", all: true });
+    expect(filtersToParams(f)).toMatchObject({
+      completed_from: "2026-12-01",
+      completed_to: "2026-12-07",
+      scope: "all",
+    });
+  });
+
   test("проект и подчинённые — в адресе и в RPC", () => {
     const f = parseTaskFilters({ project: "11111111-1111-4111-8111-111111111111", team: "1" });
     expect(f).toEqual({ project: "11111111-1111-4111-8111-111111111111", team: true });
