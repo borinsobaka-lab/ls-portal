@@ -16,6 +16,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { PeoplePicker } from "@/components/chats/dialogs";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
+import { BulkBar } from "@/components/tasks/task-bulk";
 import { TaskSheet, TaskTable } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { DeadlineText, PersonLine, TaskStatusChip, UrgentMark } from "@/components/tasks/task-bits";
@@ -74,6 +75,7 @@ import {
   STATUS_LABEL,
   STATUS_ORDER,
 } from "@/lib/tasks/logic";
+import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters, TaskRow, TaskSort, TaskStatus } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -110,6 +112,12 @@ export function TasksListPage({
   );
   const { data, isPending, isFetching } = useTaskList(effective, pages);
   const rows = useMemo(() => data?.rows ?? [], [data]);
+  // Выбраны только задачи, которые сейчас в списке: ушедшие под фильтр — нет.
+  const selection = useTaskSelection();
+  const selected = useMemo(
+    () => rows.filter((r) => selection.ids.has(r.id)),
+    [rows, selection.ids],
+  );
   const set = (patch: Partial<TaskFilters>) => {
     setPages(1);
     onFilters(cleanFilters({ ...filters, q: debounced || undefined, ...patch }));
@@ -326,12 +334,14 @@ export function TasksListPage({
           />
         </TableToolbar>
 
+        {selected.length > 0 && <BulkBar tasks={selected} onClear={selection.clear} />}
         <TaskTable
           rows={rows}
           isPending={isPending}
           tz={tz}
           active={task}
           onOpen={onTask}
+          selection={selection}
           groupBatches={role === "assigned" || role === "all"}
           showProject={!filters.project}
           showAssignee={filters.mine || filters.team || role !== "do"}

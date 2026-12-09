@@ -487,6 +487,8 @@ export function eventText(e: TaskEvent, name: (id: string) => string, tz: string
     }
     case "delegated":
       return `передал(а) задачу: ${s("from") ? name(s("from")) : "—"} → ${name(s("to"))}`;
+    case "creator":
+      return `постановщик: ${s("from") ? name(s("from")) : "—"} → ${name(s("to"))}`;
     case "members": {
       const list = (k: string) =>
         ((d[k] as { user_id: string; role: TaskRole }[] | undefined) ?? []).map(

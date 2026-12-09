@@ -25,6 +25,7 @@ import { TableToolbar } from "@/components/table-toolbar";
 import { ProjectSettingsForm } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine, UrgentMark, DeadlineText } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
+import { BulkBar } from "@/components/tasks/task-bulk";
 import { BoardLimitNote, TaskSheet, TaskTable } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +59,7 @@ import {
   PROJECT_ROLE_LABEL,
   taskPerms,
 } from "@/lib/tasks/logic";
+import { useTaskSelection } from "@/lib/tasks/selection";
 import type { ProjectFull, ProjectRole, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -235,11 +237,17 @@ function ProjectTasks({
     BOARD_PAGES,
   );
   const rows = data?.rows ?? [];
+  const selection = useTaskSelection();
+  const selected = rows.filter((r) => selection.ids.has(r.id));
   const open = (n: number | undefined) => onSearch({ tab: "tasks", view, task: n });
   return (
     <div className="space-y-3">
+      {view === "list" && selected.length > 0 && (
+        <BulkBar tasks={selected} onClear={selection.clear} />
+      )}
       {view === "list" ? (
         <TaskTable
+          selection={selection}
           rows={rows}
           isPending={isPending}
           tz={tz}
