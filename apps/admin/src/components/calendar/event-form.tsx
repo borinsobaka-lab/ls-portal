@@ -130,7 +130,18 @@ function EventFormBody({
     return newEventForm(calId, tz, new Date(), draft.mode === "new" ? draft.pick : undefined);
   });
   const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<EventForm>) => setF((x) => ({ ...x, ...patch }));
+  // Что не так в форме — под своим полем, а не всплывающим сообщением.
+  const [problem, setProblem] = useState<string | null>(null);
+  const set = (patch: Partial<EventForm>) => {
+    setProblem(null);
+    setF((x) => ({ ...x, ...patch }));
+  };
+  const titleProblem = problem === "Напишите название" ? problem : null;
+  const repeatProblem =
+    problem === "Выберите дни недели" || problem === "Повтор заканчивается раньше начала"
+      ? problem
+      : null;
+  const timeProblem = problem && !titleProblem && !repeatProblem ? problem : null;
   // Серия целиком — с повтором; одно повторение и отдельное событие серии — без.
   const recurrenceShown = !editing || (!editing.series_id && scope !== "one");
   const calendarLocked = !!editing?.series_id || scope === "one";
@@ -153,9 +164,9 @@ function EventFormBody({
   }, [writable, currentCal, editing]);
 
   const submit = async () => {
-    const problem = formProblem(f, tz);
-    if (problem) {
-      toast.error(problem);
+    const found = formProblem(f, tz);
+    if (found) {
+      setProblem(found);
       return;
     }
     setBusy(true);
@@ -221,7 +232,7 @@ function EventFormBody({
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <FormField label="Название" required htmlFor="cal-title">
+        <FormField label="Название" required htmlFor="cal-title" error={titleProblem}>
           <Input
             id="cal-title"
             autoFocus={!editing}
@@ -274,7 +285,12 @@ function EventFormBody({
           }
         />
 
-        <div className="grid grid-cols-[1fr_auto] gap-3 sm:grid-cols-[1fr_8rem]">
+        <div
+          className={cn(
+            "grid gap-3",
+            f.allDay ? "grid-cols-2" : "grid-cols-[1fr_auto] sm:grid-cols-[1fr_8rem]",
+          )}
+        >
           <FormField label={f.allDay ? "С" : "Начало"} required htmlFor="cal-day-from">
             <Input
               id="cal-day-from"
@@ -302,7 +318,12 @@ function EventFormBody({
               />
             </FormField>
           )}
-          <FormField label={f.allDay ? "По" : "Окончание"} required htmlFor="cal-day-to">
+          <FormField
+            label={f.allDay ? "По" : "Окончание"}
+            required
+            htmlFor="cal-day-to"
+            error={timeProblem}
+          >
             <Input
               id="cal-day-to"
               type="date"
@@ -325,7 +346,7 @@ function EventFormBody({
 
         {recurrenceShown && (
           <div className="space-y-3">
-            <FormField label="Повтор">
+            <FormField label="Повтор" error={repeatProblem}>
               <Select value={f.freq} onValueChange={(v) => set({ freq: v as RRuleFreq | "none" })}>
                 <SelectTrigger>
                   <SelectValue />

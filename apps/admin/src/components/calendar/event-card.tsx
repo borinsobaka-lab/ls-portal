@@ -295,7 +295,8 @@ function EventCardView({
           </p>
         )}
 
-        {attendee && (
+        {/* Личное событие без приглашённых — отвечать некому. */}
+        {attendee && e.attendees.length > 1 && (
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">Ваш ответ</h3>
             <div className="flex flex-wrap gap-2">
@@ -433,8 +434,8 @@ function ScopeDialog({
 }) {
   return (
     <Dialog open={!!action} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
+      <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-sm">
+        <DialogHeader className="border-b px-4 py-4 sm:px-6">
           <DialogTitle>
             {action === "delete"
               ? "Удалить повторяющееся событие"
@@ -444,7 +445,7 @@ function ScopeDialog({
             Это событие повторяется. Что {action === "delete" ? "удалить" : "изменить"}?
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-2">
+        <DialogBody className="grid gap-2">
           <Button variant="outline" onClick={() => onPick("one")}>
             Только это событие
           </Button>
@@ -454,7 +455,7 @@ function ScopeDialog({
           >
             Все события серии
           </Button>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
