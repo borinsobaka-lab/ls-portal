@@ -43,7 +43,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { QUICK_REACTIONS, systemText, tasksWord, timeOf } from "@/lib/chats/content";
+import { isEmojiOnly, QUICK_REACTIONS, systemText, tasksWord, timeOf } from "@/lib/chats/content";
 import { isLocal } from "@/lib/chats/data";
 import type { ChatDoc, ChatMessage, ChatSystem } from "@/lib/chats/types";
 import { cn } from "@/lib/utils";
@@ -249,7 +249,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
         // и «хвостиков»: их различает цвет (решение владельца 2026-11-08).
         "chat-touch-menu group/msg relative max-w-full rounded-2xl px-3.5 py-2.5",
         mine ? "bg-chat-mine" : "bg-background",
-        highlighted && "ring-2 ring-chat-accent",
+        highlighted && "ring-2 ring-chat-accent ring-offset-2 ring-offset-chat-bg",
         local === "failed" && "ring-1 ring-destructive",
       )}
     >
@@ -287,7 +287,19 @@ export const MessageItem = memo(function MessageItem(p: Props) {
           {m.poll ? (
             <PollView m={m} canManage={p.canManage} />
           ) : (
-            m.text && <MessageContent doc={m.content as ChatDoc | null} text={m.text} mine={mine} />
+            m.text && (
+              <MessageContent
+                doc={m.content as ChatDoc | null}
+                text={m.text}
+                mine={mine}
+                className={
+                  // Сообщение из одних эмодзи (до трёх) — крупно.
+                  m.attachments.length === 0 && !m.reply && isEmojiOnly(m.text)
+                    ? "text-4xl leading-tight"
+                    : undefined
+                }
+              />
+            )
           )}
           {m.ack && !local && (
             <AckBar
@@ -343,7 +355,13 @@ export const MessageItem = memo(function MessageItem(p: Props) {
               <MoreHorizontal className="size-4" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align={mine ? "end" : "start"} className="w-56 p-1">
+          {/* Фокус после закрытия ставит само действие («Ответить» — в поле
+              ввода); иначе он возвращался на кнопку «⋯», и текст не набирался. */}
+          <PopoverContent
+            align={mine ? "end" : "start"}
+            className="w-56 p-1"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
             <div className="mb-1 flex justify-between gap-0.5 border-b px-1 pb-1">
               {QUICK_REACTIONS.map((e) => (
                 <button
@@ -387,7 +405,10 @@ export const MessageItem = memo(function MessageItem(p: Props) {
       id={`msg-${m.seq}`}
       data-seq={m.seq}
       className={cn(
-        "flex gap-2 px-3 sm:px-4",
+        "flex gap-2 px-3 transition-colors duration-500 sm:px-4",
+        // Сообщение, к которому перешли (поиск, ответ, ссылка), — полосой во
+        // всю ширину ленты и рамкой пузыря.
+        highlighted && "bg-chat-accent/10",
         first ? "mt-2" : "mt-0.5",
         mine ? "justify-end" : "justify-start",
       )}

@@ -152,7 +152,9 @@ export function SourcesEditor({
             onClick={() =>
               onChange([
                 ...value,
-                { kind: "unit", unit_id: free.id, scope: "all", with_subunits: true },
+                // Без подразделений ниже: верхнее подразделение «и ниже» — это
+                // почти вся компания; расширить состав — переключателем.
+                { kind: "unit", unit_id: free.id, scope: "all", with_subunits: false },
               ])
             }
           >

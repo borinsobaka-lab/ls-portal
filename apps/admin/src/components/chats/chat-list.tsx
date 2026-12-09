@@ -51,6 +51,7 @@ import {
 import {
   chatErrorText,
   chatFoldersQuery,
+  chatListQuery,
   chatRpc,
   markAllRead,
   openDirect,
@@ -74,11 +75,14 @@ export function ChatList({
   folder,
   me,
   onOpen,
+  onOpenIn,
 }: {
   activeId: string | null;
   folder: FolderKey;
   me: string;
   onOpen: (chatId: string, seq?: number) => void;
+  /** Открыть чат, сменив папку: чата нет в той, что открыта. */
+  onOpenIn: (folder: FolderKey, chatId: string, seq?: number) => void;
 }) {
   const qc = useQueryClient();
   const { data: chats = [], isPending } = useChatList();
@@ -86,6 +90,9 @@ export function ChatList({
   const { name, people } = usePeople();
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState<NewChatMode | null>(null);
+  const [newMenu, setNewMenu] = useState(false);
+  /** Кого открываем из «Людей» поиска — личный чат создаётся пару секунд. */
+  const [opening, setOpening] = useState<string | null>(null);
   const sourceOpts = useSourceOptions();
   const query = useDebouncedValue(q.trim(), 300);
   const searching = q.trim().length > 0;
@@ -113,14 +120,36 @@ export function ChatList({
     enabled: query.length >= 2,
   });
 
+  const startNew = (mode: NewChatMode) => {
+    setNewMenu(false);
+    setCreating(mode);
+  };
+
+  /**
+   * Открыть чат не из строки списка (новый, из поиска). Если его нет в
+   * открытой папке, переходим во «Все чаты» (обсуждение задачи — в «Задачи»):
+   * иначе чат открывался справа, а в списке слева его не было.
+   */
+  const openAny = (id: string, seq?: number) => {
+    const list = qc.getQueryData<ChatRow[]>(chatListQuery.queryKey) ?? chats;
+    const chat = list.find((c) => c.id === id);
+    const row = chat?.parent_id ? (list.find((c) => c.id === chat.parent_id) ?? chat) : chat;
+    if (!row || folderFilter(folder, folders)(row)) onOpen(id, seq);
+    else onOpenIn(row.kind === "task" ? "task" : "all", id, seq);
+  };
+
   const openPerson = async (id: string) => {
+    if (opening) return;
+    setOpening(id);
     try {
       const chatId = await openDirect(id);
       await qc.invalidateQueries({ queryKey: ["chat_list"] });
       setQ("");
-      onOpen(chatId);
+      openAny(chatId);
     } catch (e) {
       toast.error(chatErrorText(e));
+    } finally {
+      setOpening(null);
     }
   };
 
@@ -188,6 +217,7 @@ export function ChatList({
                     "min-w-0 flex-1 truncate",
                     chat.unread ? "font-semibold" : "font-medium",
                   )}
+                  title={title}
                 >
                   {title}
                 </span>
@@ -232,7 +262,7 @@ export function ChatList({
               void action("chat_set_pinned", { p_chat: chat.id, p_on: !chat.pinned_at })
             }
           >
-            {chat.pinned_at ? "Открепить" : "Закрепить наверху"}
+            {chat.pinned_at ? "Открепить в списке" : "Закрепить в списке"}
           </ContextMenuItem>
           {chat.kind !== "self" && (
             <ContextMenuItem
@@ -305,7 +335,7 @@ export function ChatList({
           wrapperClassName="flex-1"
           aria-label="Поиск по чатам"
         />
-        <Popover>
+        <Popover open={newMenu} onOpenChange={setNewMenu}>
           <PopoverTrigger asChild>
             <Button
               size="icon"
@@ -320,14 +350,14 @@ export function ChatList({
             <button
               type="button"
               className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
-              onClick={() => setCreating("direct")}
+              onClick={() => startNew("direct")}
             >
               <MessageSquarePlus className="size-4" /> Личный чат
             </button>
             <button
               type="button"
               className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
-              onClick={() => setCreating("group")}
+              onClick={() => startNew("group")}
             >
               <Users className="size-4" /> Группа
             </button>
@@ -335,7 +365,7 @@ export function ChatList({
               <button
                 type="button"
                 className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
-                onClick={() => setCreating("unit")}
+                onClick={() => startNew("unit")}
               >
                 <Building2 className="size-4" /> Чат подразделения
               </button>
@@ -344,7 +374,7 @@ export function ChatList({
               <button
                 type="button"
                 className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
-                onClick={() => setCreating("channel")}
+                onClick={() => startNew("channel")}
               >
                 <Megaphone className="size-4" /> Канал
               </button>
@@ -352,12 +382,15 @@ export function ChatList({
             <button
               type="button"
               className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
-              onClick={() =>
-                void chatRpc<string>("chat_open_self").then(async (id) => {
-                  await qc.invalidateQueries({ queryKey: ["chat_list"] });
-                  onOpen(id);
-                })
-              }
+              onClick={() => {
+                setNewMenu(false);
+                void chatRpc<string>("chat_open_self")
+                  .then(async (id) => {
+                    await qc.invalidateQueries({ queryKey: ["chat_list"] });
+                    openAny(id);
+                  })
+                  .catch((e) => toast.error(chatErrorText(e)));
+              }}
             >
               <FolderPlus className="size-4" /> Избранное
             </button>
@@ -388,7 +421,11 @@ export function ChatList({
                     key={p.user_id}
                     type="button"
                     onClick={() => void openPerson(p.user_id)}
-                    className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
+                    disabled={!!opening}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-muted",
+                      opening && opening !== p.user_id && "opacity-50",
+                    )}
                   >
                     <span className="relative">
                       <StaffAvatar
@@ -400,7 +437,7 @@ export function ChatList({
                         <span className="absolute right-0 bottom-0 size-3 rounded-full bg-emerald-500 ring-2 ring-background" />
                       )}
                     </span>
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{p.full_name}</span>
                       <span className="block truncate text-sm text-muted-foreground">
                         {[p.position_name, p.units[0]?.name, p.cities[0]]
@@ -408,6 +445,9 @@ export function ChatList({
                           .join(" · ")}
                       </span>
                     </span>
+                    {opening === p.user_id && (
+                      <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+                    )}
                   </button>
                 ))}
               </section>
@@ -436,7 +476,7 @@ export function ChatList({
                     <button
                       key={h.message_id}
                       type="button"
-                      onClick={() => onOpen(h.chat_id, h.seq)}
+                      onClick={() => openAny(h.chat_id, h.seq)}
                       className="flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
                     >
                       <ChatAvatar chat={chat} title={title} size="sm" />
@@ -500,7 +540,7 @@ export function ChatList({
       <NewChatDialog
         mode={creating}
         onClose={() => setCreating(null)}
-        onOpened={(id) => onOpen(id)}
+        onOpened={(id) => openAny(id)}
       />
     </div>
   );

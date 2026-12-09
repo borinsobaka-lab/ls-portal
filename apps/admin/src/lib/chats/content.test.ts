@@ -7,6 +7,7 @@ import {
   dayLabel,
   docMentions,
   docText,
+  isEmojiOnly,
   safeHref,
   snippetParts,
   systemText,
@@ -233,5 +234,23 @@ describe("отложенные сообщения и адрес", () => {
     });
     expect(chatsSearch({ f: "project" })).toEqual({ f: "project" });
     expect(chatsSearch({ f: "bad folder" })).toEqual({});
+  });
+});
+
+describe("isEmojiOnly", () => {
+  test("до трёх эмодзи — крупно", () => {
+    expect(isEmojiOnly("👍")).toBe(true);
+    expect(isEmojiOnly("😀 😀 🎉")).toBe(true);
+    expect(isEmojiOnly("👨‍👩‍👧")).toBe(true);
+    expect(isEmojiOnly("👍🏽")).toBe(true);
+    expect(isEmojiOnly("🇷🇺")).toBe(true);
+    expect(isEmojiOnly("❤️")).toBe(true);
+  });
+  test("текст, цифры и длинные ряды — обычным размером", () => {
+    expect(isEmojiOnly("")).toBe(false);
+    expect(isEmojiOnly("ок 👍")).toBe(false);
+    expect(isEmojiOnly("123")).toBe(false);
+    expect(isEmojiOnly("#")).toBe(false);
+    expect(isEmojiOnly("😀😀😀😀")).toBe(false);
   });
 });

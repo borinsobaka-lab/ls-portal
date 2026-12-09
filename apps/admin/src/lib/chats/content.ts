@@ -64,6 +64,18 @@ export function docText(doc: ChatNode | null | undefined): string {
     .trim();
 }
 
+const EMOJI_ONLY_RE =
+  /^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*)$/u;
+
+/** Сообщение из одних эмодзи (от одного до трёх, пробелы не в счёт) — показываем крупно. */
+export function isEmojiOnly(text: string): boolean {
+  const t = text.replace(/\s+/g, "");
+  if (!t || t.length > 40) return false;
+  if (typeof Intl === "undefined" || !("Segmenter" in Intl)) return false;
+  const parts = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t)];
+  return parts.length <= 3 && parts.every((p) => EMOJI_ONLY_RE.test(p.segment));
+}
+
 /** Документ из обычного текста (пересланное без документа, старые данные). */
 export function textDoc(text: string): ChatDoc {
   return {

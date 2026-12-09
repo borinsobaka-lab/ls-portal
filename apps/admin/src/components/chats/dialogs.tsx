@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { StaffAvatar } from "@/components/employee-photo";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,7 +34,6 @@ import {
   createChatEx,
   createGroup,
   openDirect,
-  useSourceOptions,
 } from "@/lib/chats/data";
 import { usePeople } from "@/lib/chats/people";
 import type { ChatMessage, ChatRow, ChatSource } from "@/lib/chats/types";
@@ -47,11 +47,17 @@ export function PeoplePicker({
   onToggle,
   exclude = [],
   single = false,
+  autoFocus = true,
+  busyId = null,
 }: {
   selected: string[];
   onToggle: (id: string) => void;
   exclude?: string[];
   single?: boolean;
+  /** Курсор в поиск. В форме с названием — нет: курсор стоит в названии. */
+  autoFocus?: boolean;
+  /** Кого открываем (личный чат): у строки — индикатор, остальные ждут. */
+  busyId?: string | null;
 }) {
   const { people, loading } = usePeople();
   const [q, setQ] = useState("");
@@ -61,7 +67,12 @@ export function PeoplePicker({
   );
   return (
     <div className="space-y-2">
-      <SearchInput value={q} onChange={setQ} placeholder="Имя, должность, отдел, город" autoFocus />
+      <SearchInput
+        value={q}
+        onChange={setQ}
+        placeholder="Имя, должность, отдел, город"
+        autoFocus={autoFocus}
+      />
       <div className="max-h-80 overflow-y-auto rounded-md border">
         {loading ? (
           <div className="flex h-24 items-center justify-center">
@@ -77,9 +88,11 @@ export function PeoplePicker({
                 key={p.user_id}
                 type="button"
                 onClick={() => onToggle(p.user_id)}
+                disabled={!!busyId}
                 className={cn(
                   "flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted",
                   on && "bg-muted",
+                  busyId && busyId !== p.user_id && "opacity-50",
                 )}
               >
                 <StaffAvatar
@@ -93,6 +106,9 @@ export function PeoplePicker({
                     {[p.position_name, p.units[0]?.name, p.cities[0]].filter(Boolean).join(" · ")}
                   </span>
                 </span>
+                {busyId === p.user_id && (
+                  <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+                )}
                 {!single && (
                   <span
                     className={cn(
@@ -168,21 +184,22 @@ function NewChatForm({
   onOpened: (chatId: string) => void;
 }) {
   const qc = useQueryClient();
-  const opts = useSourceOptions();
   const [selected, setSelected] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [sources, setSources] = useState<ChatSource[]>(() =>
-    mode === "unit" && opts.units[0]
-      ? [{ kind: "unit", unit_id: opts.units[0], scope: "all", with_subunits: true }]
-      : mode === "channel" && opts.announce
-        ? [{ kind: "all", unit_id: null, scope: "all", with_subunits: true }]
-        : [],
-  );
+  // Состав по умолчанию пуст: «Вся компания» у канала и первое подразделение
+  // «с подразделениями ниже» у чата разослали бы чат почти всем сотрудникам
+  // одним нажатием «Создать». Кого добавить — выбирают явно.
+  const [sources, setSources] = useState<ChatSource[]>([]);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [titleError, setTitleError] = useState("");
+  const [sourceError, setSourceError] = useState("");
+  const { confirm, confirmDialog } = useConfirm();
 
   const openWith = async (id: string) => {
     setBusy(true);
+    setOpening(id);
     try {
       const chatId = await openDirect(id);
       await qc.invalidateQueries({ queryKey: ["chat_list"] });
@@ -192,17 +209,36 @@ function NewChatForm({
       toast.error(chatErrorText(e));
     } finally {
       setBusy(false);
+      setOpening(null);
     }
   };
 
   const create = async () => {
-    if (!title.trim()) {
-      toast.error(mode === "channel" ? "Укажите название канала" : "Укажите название");
-      return;
-    }
-    if (mode === "unit" && !sources.some((x) => x.kind === "unit")) {
-      toast.error("Выберите подразделение");
-      return;
+    if (busy) return;
+    const noTitle = !title.trim();
+    const noUnit = mode === "unit" && !sources.some((x) => x.kind === "unit" && x.unit_id);
+    setTitleError(
+      noTitle ? (mode === "channel" ? "Укажите название канала" : "Укажите название") : "",
+    );
+    setSourceError(noUnit ? "Выберите подразделение" : "");
+    if (noTitle || noUnit) return;
+    const what = mode === "channel" ? "канале" : mode === "unit" ? "чате" : "группе";
+    if (selected.length === 0 && sources.length === 0) {
+      const ok = await confirm({
+        title: "Создать без участников?",
+        description: `В ${what} будете только вы. Участников можно добавить позже — в сведениях о чате.`,
+        confirmLabel: "Создать",
+        destructive: false,
+      });
+      if (!ok) return;
+    } else if (sources.some((x) => x.kind === "all")) {
+      const ok = await confirm({
+        title: "Добавить всю компанию?",
+        description: `В ${what} окажутся все люди портала, и каждый получит уведомления о сообщениях.`,
+        confirmLabel: "Создать",
+        destructive: false,
+      });
+      if (!ok) return;
     }
     setBusy(true);
     try {
@@ -234,7 +270,12 @@ function NewChatForm({
           <DialogDescription>Выберите, кому написать.</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <PeoplePicker selected={[]} single onToggle={(id) => !busy && void openWith(id)} />
+          <PeoplePicker
+            selected={[]}
+            single
+            busyId={opening}
+            onToggle={(id) => !busy && void openWith(id)}
+          />
         </DialogBody>
       </>
     );
@@ -247,12 +288,16 @@ function NewChatForm({
         <DialogDescription>{text.description}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <FormField label="Название" required>
+        <FormField label="Название" required error={titleError || undefined}>
           <Input
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setTitleError("");
+            }}
             maxLength={100}
             placeholder={text.placeholder}
+            autoFocus
           />
         </FormField>
         {mode !== "group" && (
@@ -268,12 +313,19 @@ function NewChatForm({
             <FormField
               label="Состав из оргструктуры"
               required={mode === "unit"}
+              error={sourceError || undefined}
               hint={
                 mode === "channel" ? "Можно оставить пустым и добавить людей вручную" : undefined
               }
               htmlFor={null}
             >
-              <SourcesEditor value={sources} onChange={setSources} />
+              <SourcesEditor
+                value={sources}
+                onChange={(v) => {
+                  setSources(v);
+                  setSourceError("");
+                }}
+              />
             </FormField>
           </>
         )}
@@ -286,6 +338,7 @@ function NewChatForm({
         >
           <PeoplePicker
             selected={selected}
+            autoFocus={false}
             onToggle={(id) =>
               setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
             }
@@ -300,6 +353,7 @@ function NewChatForm({
           {busy && <Loader2 className="animate-spin" />} {text.submit}
         </Button>
       </DialogFooter>
+      {confirmDialog}
     </>
   );
 }
@@ -507,15 +561,25 @@ export function ForwardDialog({
 export function FolderDialog({
   folder,
   onClose,
+  onCreated,
 }: {
   /** null — закрыто, {} — новая папка. */
   folder: { id?: string; title?: string; chat_ids?: string[] } | null;
   onClose: () => void;
+  /** Новая папка создана — меню открывает её. */
+  onCreated?: (id: string) => void;
 }) {
   return (
     <Dialog open={!!folder} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
-        {folder && <FolderForm key={folder.id ?? "new"} folder={folder} onClose={onClose} />}
+        {folder && (
+          <FolderForm
+            key={folder.id ?? "new"}
+            folder={folder}
+            onClose={onClose}
+            onCreated={onCreated}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -524,9 +588,11 @@ export function FolderDialog({
 function FolderForm({
   folder,
   onClose,
+  onCreated,
 }: {
   folder: { id?: string; title?: string; chat_ids?: string[] };
   onClose: () => void;
+  onCreated?: (id: string) => void;
 }) {
   const qc = useQueryClient();
   const { data: chats = [] } = useQuery(chatListQuery);
@@ -535,21 +601,24 @@ function FolderForm({
   const [ids, setIds] = useState<string[]>(folder.chat_ids ?? []);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [titleError, setTitleError] = useState("");
   const list = chats.filter((c: ChatRow) => chatMatches(chatTitle(c, name), q));
 
   const save = async () => {
     if (!title.trim()) {
-      toast.error("Укажите название папки");
+      setTitleError("Укажите название папки");
       return;
     }
     setBusy(true);
     try {
-      await chatRpc("chat_folder_save", {
+      const id = await chatRpc<string>("chat_folder_save", {
         p_id: folder.id ?? null,
         p_title: title.trim(),
         p_chat_ids: ids,
       });
       await qc.invalidateQueries({ queryKey: ["chat_folders"] });
+      toast.success(folder.id ? "Папка сохранена" : `Папка «${title.trim()}» создана`);
+      if (!folder.id && id) onCreated?.(id);
       onClose();
     } catch (e) {
       toast.error(chatErrorText(e));
@@ -565,12 +634,16 @@ function FolderForm({
         <DialogDescription>Название и чаты, которые в неё входят.</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <FormField label="Название" required>
+        <FormField label="Название" required error={titleError || undefined}>
           <Input
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setTitleError("");
+            }}
             maxLength={40}
             placeholder="Например, Партнёры"
+            autoFocus
           />
         </FormField>
         <FormField label={`Чаты${ids.length ? ` · ${ids.length}` : ""}`} htmlFor={null}>
