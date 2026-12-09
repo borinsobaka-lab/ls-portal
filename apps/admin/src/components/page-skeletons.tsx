@@ -4192,13 +4192,13 @@ export function TaskPageSkeleton() {
   return (
     <ShellSkeleton title="Задача">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          <div className="space-y-2 rounded-xl border bg-card p-4 sm:p-5">
+        <div className="divide-y rounded-xl border bg-card p-4 sm:p-5">
+          <div className="space-y-2 pb-5">
             <Skeleton className="h-4 w-40" />
             <Skeleton className="h-7 w-2/3" />
           </div>
           {["h-28", "h-20", "h-20"].map((h, i) => (
-            <div key={i} className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+            <div key={i} className="space-y-3 py-5 last:pb-0">
               <Skeleton className="h-5 w-32" />
               <Skeleton className={`${h} w-full`} />
             </div>

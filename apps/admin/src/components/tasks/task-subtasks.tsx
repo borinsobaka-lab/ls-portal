@@ -13,7 +13,7 @@ import { NewTaskDialog } from "@/components/tasks/task-form";
 import {
   DeadlineText,
   PersonLine,
-  TASK_BLOCK,
+  TASK_SECTION,
   TaskStatusChip,
   UrgentMark,
 } from "@/components/tasks/task-bits";
@@ -85,7 +85,7 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
   const [adding, setAdding] = useState(false);
   const hidden = Math.max(0, task.subtasks_total - task.subtasks.length);
   return (
-    <section className={cn(TASK_BLOCK, "space-y-3")}>
+    <section className={cn(TASK_SECTION, "space-y-3")}>
       <div className="flex items-center gap-2">
         <h3 className="font-semibold">Подзадачи</h3>
         {task.subtasks_total > 0 && (
@@ -162,7 +162,7 @@ export function TaskResult({
   const open = task.status !== "done" && task.status !== "cancelled";
   if (!task.result && !task.result_required && !(doer && open)) return null;
   return (
-    <section className={cn(TASK_BLOCK, "space-y-3")}>
+    <section className={cn(TASK_SECTION, "space-y-3")}>
       <div className="flex items-center gap-2">
         <h3 className="font-semibold">Результат</h3>
         {task.result_required && !task.result && (

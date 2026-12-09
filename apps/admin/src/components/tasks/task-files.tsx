@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { FileText, Loader2, Paperclip, RotateCw, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { TASK_BLOCK } from "@/components/tasks/task-bits";
+import { TASK_SECTION } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
   downloadStorageFile,
@@ -69,7 +69,7 @@ export function TaskFiles({
   if (!task.files.length && !canWork) return null;
   return (
     <section
-      className={cn(TASK_BLOCK, "space-y-3")}
+      className={cn(TASK_SECTION, "space-y-3")}
       onDragOver={(e) => {
         if (canWork && e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}

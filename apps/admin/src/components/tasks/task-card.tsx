@@ -39,6 +39,7 @@ import {
   PersonLine,
   ProjectTag,
   TASK_BLOCK,
+  TASK_SECTION,
   TaskBlockTitle,
   TaskStatusChip,
   UrgentMark,
@@ -336,8 +337,8 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       {/* ---- Основное ---- */}
-      <div className="min-w-0 space-y-4">
-        <header className={cn(TASK_BLOCK, "space-y-2")}>
+      <div className={cn(TASK_BLOCK, "min-w-0 divide-y")}>
+        <header className={cn(TASK_SECTION, "space-y-2")}>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <button
               type="button"
@@ -395,7 +396,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
           )}
         </header>
 
-        <section className={cn(TASK_BLOCK, "space-y-3")}>
+        <section className={cn(TASK_SECTION, "space-y-3")}>
           <div className="flex items-center gap-2">
             <h3 className="font-semibold">Описание</h3>
             {perms.edit && (
@@ -456,7 +457,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
         <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
         <TaskSubtasks task={task} tz={tz} />
 
-        <Tabs defaultValue="discussion" className={TASK_BLOCK}>
+        <Tabs defaultValue="discussion" className={TASK_SECTION}>
           <TabsList>
             <TabsTrigger value="discussion">Обсуждение</TabsTrigger>
             <TabsTrigger value="history">История</TabsTrigger>

@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 import { PeoplePicker } from "@/components/chats/dialogs";
 import { useConfirm } from "@/components/confirm-dialog";
-import { PersonLine, TASK_BLOCK } from "@/components/tasks/task-bits";
+import { PersonLine, TASK_SECTION } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,7 @@ export function TaskChecklists({
 
   if (!task.checklists.length && !canWork) return null;
   return (
-    <section className={cn(TASK_BLOCK, "space-y-3")}>
+    <section className={cn(TASK_SECTION, "space-y-3")}>
       <div className="flex items-center gap-2">
         <h3 className="flex items-center gap-2 font-semibold">
           <ListChecks className="size-4 text-muted-foreground" /> Чек-листы
