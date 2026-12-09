@@ -67,6 +67,7 @@ function MenuLink({
   title,
   active,
   count,
+  countTitle,
   urgent,
   onNavigate,
   ...item
@@ -77,6 +78,8 @@ function MenuLink({
   title: string;
   active: boolean;
   count?: number;
+  /** Что считает счётчик — подсказкой при наведении. */
+  countTitle?: string;
   urgent?: boolean;
   onNavigate?: () => void;
 }) {
@@ -90,6 +93,7 @@ function MenuLink({
             active={active}
             title={title}
             badge={count}
+            badgeTitle={countTitle}
             badgeTone={urgent ? "urgent" : "quiet"}
           />
         </Link>
@@ -108,6 +112,11 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
   const search = (location.search ?? {}) as TaskFilters & { task?: number };
   const { task: _task, ...current } = search;
   void _task;
+  // Вкладка роли подсвечена и с фильтрами поверх неё (статус, срок, поиск) —
+  // кроме «Пунктов на мне», «Подчинённых» и своего сохранённого фильтра.
+  const savedActive = onList && saved.some((f) => same(current, f.params));
+  const roleActive = (key: RoleTab) =>
+    onList && !current.mine && !current.team && !savedActive && (current.role ?? "all") === key;
 
   return (
     <SidebarContent aria-label="Задачи" className="sidebar-scroll gap-1">
@@ -121,7 +130,14 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
               search={filters}
               icon={ROLE_ICONS[t.key]}
               title={t.title}
-              active={onList && same(current, filters)}
+              active={roleActive(t.key)}
+              countTitle={
+                t.key === "do"
+                  ? "Просрочено у вас"
+                  : t.key === "assigned"
+                    ? "Ждут вашей проверки"
+                    : undefined
+              }
               count={
                 t.key === "do"
                   ? counters.overdue
@@ -155,7 +171,7 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           search={{ mine: true }}
           icon={ChecklistMinimalistic}
           title="Пункты на мне"
-          active={onList && same(current, { mine: true })}
+          active={onList && !!current.mine && !savedActive}
           onNavigate={onNavigate}
         />
         {counters.leader && (

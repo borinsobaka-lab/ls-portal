@@ -72,9 +72,9 @@ export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {
 };
 
 export const DEADLINE_RULE_LABEL: Record<DeadlineRule, string> = {
-  free: "Исполнитель меняет срок свободно",
-  reason: "Исполнитель меняет срок с причиной",
-  forbid: "Срок меняет только постановщик",
+  free: "Срок: исполнитель переносит сам",
+  reason: "Срок: исполнитель переносит, указав причину",
+  forbid: "Срок переносит только постановщик",
 };
 
 /** Цвета проектов — спокойные, читаются белым текстом и точкой в меню. */
@@ -201,7 +201,9 @@ export function taskPerms(
     });
   if (worker && (t.status === "new" || t.status === "in_progress"))
     actions.push({ action: "defer", label: "Отложить" });
-  if ((boss || assignee) && closed) actions.push({ action: "reopen", label: "Возобновить" });
+  // У завершённой постановщику хватает «Вернуть в работу» (то же, но с комментарием).
+  if ((boss || assignee) && closed && !(boss && t.status === "done"))
+    actions.push({ action: "reopen", label: "Возобновить" });
   if (boss && !closed) actions.push({ action: "cancel", label: "Отменить задачу", danger: true });
   const rule = t.deadline_rule ?? "reason";
   return {

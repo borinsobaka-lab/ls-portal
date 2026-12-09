@@ -157,6 +157,9 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState(false);
   const [asTemplate, setAsTemplate] = useState(false);
+  // После смены статуса кнопки на миг не нажимаются: на месте «Начать»
+  // оказывается «Завершить», и второй щелчок завершал бы задачу.
+  const [statusLock, setStatusLock] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   const projects = useMyProjects();
   const assignee = assigneeOf(task);
@@ -214,7 +217,13 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
       void complete();
       return;
     }
-    quiet(setTaskStatus(qc, task, action));
+    changeStatus(action);
+  };
+  const changeStatus = (action: StatusAction) => {
+    setStatusLock(true);
+    void run(setTaskStatus(qc, task, action))
+      .catch(() => {})
+      .finally(() => window.setTimeout(() => setStatusLock(false), 700));
   };
 
   const editResult = () =>
@@ -229,18 +238,28 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
       run: (text) => run(setTaskResult(qc, task, text)),
     });
 
-  // «Завершить»: открытые подзадачи — спросить; «Нужен результат» — сначала результат.
+  // «Завершить»: открытые подзадачи и неотмеченные пункты чек-листов —
+  // спросить; «Нужен результат» — сначала результат.
   const complete = async () => {
     const open = task.subtasks.filter((s) => s.status !== "done" && s.status !== "cancelled");
+    const unchecked = task.check_total - task.check_done;
+    const left = [
+      open.length > 0
+        ? `Не завершены ${open.length} ${plural(open.length, "подзадача", "подзадачи", "подзадач")}: ${open
+            .slice(0, 3)
+            .map((s) => `#${s.number}`)
+            .join(", ")}${open.length > 3 ? "…" : ""} — они останутся в работе.`
+        : "",
+      unchecked > 0
+        ? `В чек-листах не ${plural(unchecked, "отмечен", "отмечены", "отмечено")} ${unchecked} ${plural(unchecked, "пункт", "пункта", "пунктов")} из ${task.check_total}.`
+        : "",
+    ].filter(Boolean);
     if (
-      open.length > 0 &&
+      left.length > 0 &&
       !(await confirm({
         title: "Завершить задачу?",
-        description: `Не завершены ${open.length} ${plural(open.length, "подзадача", "подзадачи", "подзадач")}: ${open
-          .slice(0, 3)
-          .map((s) => `#${s.number}`)
-          .join(", ")}${open.length > 3 ? "…" : ""}. Они останутся в работе.`,
-        confirmLabel: "Завершить",
+        description: left.join(" "),
+        confirmLabel: task.requires_review && !perms.boss ? "На проверку" : "Завершить",
         destructive: false,
       }))
     )
@@ -260,7 +279,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
       });
       return;
     }
-    quiet(setTaskStatus(qc, task, "complete"));
+    changeStatus("complete");
   };
 
   const attachParent = () =>
@@ -369,7 +388,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
           <TaskOrigin task={task} canEdit={perms.edit} />
           {perms.actions.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1 lg:hidden">
-              <StatusButtons perms={perms} onAction={status} />
+              <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
             </div>
           )}
         </header>
@@ -396,9 +415,10 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
           </div>
           {editDesc || (task.description && task.description.length > 0) ? (
             <div
+              // При чтении — без места под ручки блоков редактора слева.
               className={cn(
                 "rounded-lg border bg-background py-3",
-                editDesc && "ring-2 ring-chat-accent/30",
+                editDesc ? "ring-2 ring-chat-accent/30" : "[&_.bn-editor]:px-4!",
               )}
             >
               <Suspense
@@ -449,10 +469,10 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
       </div>
 
       {/* ---- Сбоку ---- */}
-      <aside className="space-y-5 lg:border-l lg:pl-6">
+      <aside className="min-w-0 space-y-5 lg:border-l lg:pl-6">
         {perms.actions.length > 0 && (
           <div className="hidden flex-wrap gap-2 lg:flex">
-            <StatusButtons perms={perms} onAction={status} />
+            <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
           </div>
         )}
         <FormField label="Срок" htmlFor="task-card-deadline">
@@ -515,7 +535,7 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
           <PersonLine id={creator} />
         </FormField>
         <FormField label="Исполнитель" htmlFor={null}>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {perms.boss ? (
               <PeopleField
                 single
@@ -705,9 +725,11 @@ function StageField({ task, canMove }: { task: TaskFull; canMove: boolean }) {
 function StatusButtons({
   perms,
   onAction,
+  disabled,
 }: {
   perms: ReturnType<typeof taskPerms>;
   onAction: (a: StatusAction) => void;
+  disabled?: boolean;
 }) {
   return (
     <>
@@ -716,6 +738,7 @@ function StatusButtons({
           key={a.action}
           size="sm"
           variant={a.primary ? "default" : a.danger ? "ghost" : "outline"}
+          disabled={disabled}
           className={cn(a.danger && "text-destructive hover:text-destructive")}
           onClick={() => onAction(a.action)}
         >

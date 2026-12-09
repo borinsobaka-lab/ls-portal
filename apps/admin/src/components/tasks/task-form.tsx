@@ -224,6 +224,7 @@ function TaskForm({
   const [description, setDescription] = useState(() => fromMessage?.text ?? "");
   const [lists, setLists] = useState<DraftList[]>([]);
   const [project, setProject] = useState(initialProject ?? NONE);
+  const [templateId, setTemplateId] = useState(template?.id ?? "");
   // Описание из шаблона — документ; пока текст не трогали, уходит он (с оформлением).
   const [descDoc, setDescDoc] = useState<unknown[] | null>(() =>
     fromMessage ? messageDoc(fromMessage) : null,
@@ -438,10 +439,12 @@ function TaskForm({
             {templates.length > 0 && (
               <FormField label="Из шаблона">
                 <Select
-                  value=""
+                  value={templates.some((x) => x.id === templateId) ? templateId : ""}
                   onValueChange={(id) => {
                     const tp = templates.find((x) => x.id === id);
-                    if (tp) applyTemplate(tp);
+                    if (!tp) return;
+                    setTemplateId(id);
+                    applyTemplate(tp);
                   }}
                 >
                   <SelectTrigger>
@@ -497,7 +500,17 @@ function TaskForm({
             ]}
           />
         )}
-        <FormField label="Срок" htmlFor="task-deadline">
+        <FormField
+          label="Срок"
+          htmlFor="task-deadline"
+          hint={
+            deadline && new Date(deadline) < new Date() ? (
+              <span className="font-medium text-destructive">
+                Срок уже прошёл — задача сразу будет просроченной.
+              </span>
+            ) : undefined
+          }
+        >
           <DeadlinePicker
             id="task-deadline"
             value={deadline}

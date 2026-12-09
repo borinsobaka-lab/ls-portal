@@ -32,7 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { assigneeOf, batchText, creatorOf } from "@/lib/tasks/logic";
+import { assigneeOf, batchText, creatorOf, isOverdue } from "@/lib/tasks/logic";
 import type { TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +44,8 @@ export function TaskTable({
   onOpen,
   groupBatches = false,
   showProject = true,
+  showAssignee = true,
+  showCreator = true,
   empty,
   footer,
 }: {
@@ -54,28 +56,33 @@ export function TaskTable({
   onOpen: (n: number) => void;
   groupBatches?: boolean;
   showProject?: boolean;
+  /** «Делаю»: исполнитель в каждой строке — вы, колонка не нужна. */
+  showAssignee?: boolean;
+  /** «Поручил»: постановщик в каждой строке — вы. */
+  showCreator?: boolean;
   empty: string;
   footer?: ReactNode;
 }) {
+  const columns = 4 + (showAssignee ? 1 : 0) + (showCreator ? 1 : 0);
   return (
     <div className="rounded-lg border bg-background">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead className="w-20">№</TableHead>
-            <TableHead>Задача</TableHead>
-            <TableHead className="w-44">Срок</TableHead>
-            <TableHead className="w-48">Исполнитель</TableHead>
-            <TableHead className="w-48">Постановщик</TableHead>
+            <TableHead className="min-w-64">Задача</TableHead>
+            <TableHead className="w-40">Срок</TableHead>
+            {showAssignee && <TableHead className="w-44">Исполнитель</TableHead>}
+            {showCreator && <TableHead className="w-44">Постановщик</TableHead>}
             <TableHead className="w-32">Статус</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {isPending ? (
-            <TableSkeletonRows rows={8} columns={6} />
+            <TableSkeletonRows rows={8} columns={columns} />
           ) : rows.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+              <TableCell colSpan={columns} className="py-12 text-center text-muted-foreground">
                 {empty}
               </TableCell>
             </TableRow>
@@ -87,6 +94,8 @@ export function TaskTable({
               onOpen={onOpen}
               groupBatches={groupBatches}
               showProject={showProject}
+              showAssignee={showAssignee}
+              showCreator={showCreator}
             />
           )}
         </TableBody>
@@ -124,6 +133,8 @@ function Rows({
   onOpen,
   groupBatches,
   showProject,
+  showAssignee,
+  showCreator,
 }: {
   rows: TaskRow[];
   tz: string;
@@ -131,6 +142,8 @@ function Rows({
   onOpen: (n: number) => void;
   groupBatches: boolean;
   showProject: boolean;
+  showAssignee: boolean;
+  showCreator: boolean;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const items = useMemo(() => {
@@ -166,6 +179,8 @@ function Rows({
             active={active === it.task.number}
             onOpen={onOpen}
             showProject={showProject}
+            showAssignee={showAssignee}
+            showCreator={showCreator}
           />
         ) : (
           <BatchLines
@@ -183,6 +198,8 @@ function Rows({
             }
             active={active}
             onOpen={onOpen}
+            showAssignee={showAssignee}
+            showCreator={showCreator}
           />
         ),
       )}
@@ -197,6 +214,8 @@ function TaskLine({
   onOpen,
   nested,
   showProject = true,
+  showAssignee = true,
+  showCreator = true,
 }: {
   task: TaskRow;
   tz: string;
@@ -204,10 +223,18 @@ function TaskLine({
   onOpen: (n: number) => void;
   nested?: boolean;
   showProject?: boolean;
+  showAssignee?: boolean;
+  showCreator?: boolean;
 }) {
+  const late = isOverdue(task);
   return (
     <TableRow
-      className={cn("cursor-pointer", active && "bg-selected/8", nested && "bg-muted/30")}
+      className={cn(
+        "cursor-pointer",
+        nested && "bg-muted/30",
+        late && "bg-destructive/5",
+        active && "bg-selected/8",
+      )}
       onClick={() => onOpen(task.number)}
     >
       <TableCell className="text-muted-foreground tabular-nums">#{task.number}</TableCell>
@@ -255,17 +282,20 @@ function TaskLine({
             {task.subtasks_total > 0 && (
               <span className="inline-flex items-center gap-1" title="Подзадачи: готово из всех">
                 <ListTodo className="size-3.5" />
-                {task.subtasks_done}/{task.subtasks_total}
+                Подзадачи {task.subtasks_done}/{task.subtasks_total}
               </span>
             )}
             {task.check_total > 0 && (
-              <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-flex items-center gap-1"
+                title="Чек-лист: отмечено пунктов из всех"
+              >
                 <ListChecks className="size-3.5" />
-                {task.check_done}/{task.check_total}
+                Чек-лист {task.check_done}/{task.check_total}
               </span>
             )}
             {task.files_count > 0 && (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1" title="Файлы">
                 <FileText className="size-3.5" />
                 {task.files_count}
               </span>
@@ -275,13 +305,18 @@ function TaskLine({
       </TableCell>
       <TableCell>
         <DeadlineText task={task} tz={tz} />
+        {late && <div className="text-xs font-medium text-destructive">Просрочена</div>}
       </TableCell>
-      <TableCell>
-        <PersonLine id={assigneeOf(task)} />
-      </TableCell>
-      <TableCell>
-        <PersonLine id={creatorOf(task)} />
-      </TableCell>
+      {showAssignee && (
+        <TableCell>
+          <PersonLine id={assigneeOf(task)} />
+        </TableCell>
+      )}
+      {showCreator && (
+        <TableCell>
+          <PersonLine id={creatorOf(task)} />
+        </TableCell>
+      )}
       <TableCell>
         <TaskStatusChip status={task.status} />
       </TableCell>
@@ -296,6 +331,8 @@ function BatchLines({
   onToggle,
   active,
   onOpen,
+  showAssignee,
+  showCreator,
 }: {
   tasks: TaskRow[];
   tz: string;
@@ -303,6 +340,8 @@ function BatchLines({
   onToggle: () => void;
   active: number | undefined;
   onOpen: (n: number) => void;
+  showAssignee: boolean;
+  showCreator: boolean;
 }) {
   const first = tasks[0];
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -316,15 +355,20 @@ function BatchLines({
           <div className="font-medium">{first.title}</div>
           <div className="text-xs text-muted-foreground">
             {first.batch ? batchText(first.batch) : `${tasks.length} задач`} · отдельно каждому
+            {showAssignee ? "" : ` · ${tasks.length} исполнителей`}
           </div>
         </TableCell>
         <TableCell>
           <DeadlineText task={first} tz={tz} />
         </TableCell>
-        <TableCell className="text-muted-foreground">{tasks.length} исполнителей</TableCell>
-        <TableCell>
-          <PersonLine id={creatorOf(first)} />
-        </TableCell>
+        {showAssignee && (
+          <TableCell className="text-muted-foreground">{tasks.length} исполнителей</TableCell>
+        )}
+        {showCreator && (
+          <TableCell>
+            <PersonLine id={creatorOf(first)} />
+          </TableCell>
+        )}
         <TableCell />
       </TableRow>
       {open &&
@@ -336,6 +380,8 @@ function BatchLines({
             active={active === t.number}
             onOpen={onOpen}
             nested
+            showAssignee={showAssignee}
+            showCreator={showCreator}
           />
         ))}
     </>

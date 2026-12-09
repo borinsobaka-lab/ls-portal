@@ -2,6 +2,7 @@
  * Чек-листы в форме постановки и шаблона: несколько списков с названием,
  * пункты (Enter — следующий пункт).
  */
+import { useEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,17 @@ export function ChecklistsEditor({
   onChange: (l: DraftList[]) => void;
 }) {
   const setList = (i: number, l: DraftList) => onChange(lists.map((x, j) => (j === i ? l : x)));
+  // Новый пункт (Enter, «+ Пункт») — курсор сразу в нём.
+  const root = useRef<HTMLDivElement>(null);
+  const focusItem = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusItem.current) return;
+    const key = focusItem.current;
+    focusItem.current = null;
+    root.current?.querySelector<HTMLInputElement>(`[data-check-item="${key}"]`)?.focus();
+  }, [lists]);
   return (
-    <div className="space-y-3">
+    <div ref={root} className="space-y-3">
       {lists.map((l, i) => (
         <div key={i} className="space-y-1.5 rounded-lg border p-2.5">
           <div className="flex gap-1.5">
@@ -41,6 +51,7 @@ export function ChecklistsEditor({
             <div key={k} className="flex gap-1.5 pl-3">
               <Input
                 value={it.text}
+                data-check-item={`${i}-${k}`}
                 placeholder={`Пункт ${k + 1}`}
                 onChange={(e) =>
                   setList(i, {
@@ -51,6 +62,7 @@ export function ChecklistsEditor({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
+                    focusItem.current = `${i}-${k + 1}`;
                     setList(i, {
                       ...l,
                       items: [...l.items.slice(0, k + 1), { text: "" }, ...l.items.slice(k + 1)],
@@ -72,7 +84,10 @@ export function ChecklistsEditor({
             variant="ghost"
             size="sm"
             className="ml-3"
-            onClick={() => setList(i, { ...l, items: [...l.items, { text: "" }] })}
+            onClick={() => {
+              focusItem.current = `${i}-${l.items.length}`;
+              setList(i, { ...l, items: [...l.items, { text: "" }] });
+            }}
           >
             <Plus className="size-4" /> Пункт
           </Button>

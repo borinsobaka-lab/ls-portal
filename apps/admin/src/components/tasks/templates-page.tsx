@@ -366,7 +366,10 @@ function TemplateForm({
           <ChecklistsEditor lists={lists} onChange={setLists} />
         </FormField>
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Срок — через рабочих дней" hint="Пусто — без срока; 0 — в тот же день">
+          <FormField
+            label="Срок: через сколько рабочих дней"
+            hint="Считается со дня постановки. Пусто — без срока; 0 — в тот же день"
+          >
             <Input
               type="number"
               min={0}
