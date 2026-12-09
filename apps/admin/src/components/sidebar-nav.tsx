@@ -73,18 +73,34 @@ function useGroupOpen(key: string): [boolean, (open: boolean) => void] {
 
 /**
  * Блок меню: подпись, линия до края и шеврон. Свёрнутость — по `id`
- * (уникален на всё меню: «chats-folders», «tasks-roles»…).
+ * (уникален на всё меню: «chats-folders», «tasks-roles»…). `collapsible={false}`
+ * — блок не сворачивается: подпись и линия без шеврона.
  */
 export function SidebarNavGroup({
   id,
   label,
+  collapsible = true,
   children,
 }: {
   id: string;
   label: string;
+  collapsible?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useGroupOpen(id);
+  if (!collapsible) {
+    return (
+      <SidebarGroup className="py-1">
+        <SidebarGroupLabel className="h-7 gap-2 text-[13px] text-white/50">
+          <span className="shrink-0">{label}</span>
+          <span className="h-px flex-1 bg-white/15" />
+        </SidebarGroupLabel>
+        <SidebarGroupContent>
+          <SidebarMenu>{children}</SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    );
+  }
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <SidebarGroup className="py-1">

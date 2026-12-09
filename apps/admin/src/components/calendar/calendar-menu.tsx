@@ -1,23 +1,19 @@
 /**
- * Меню раздела «Календарь»: «Все события», «Ждут ответа», мои и общие
- * календари (нажатие — показать / скрыть, «⋯» — настройки), «Новый
- * календарь» и слои (сроки задач, дни рождения, отсутствия). Что показано —
- * у человека в браузере (`useCalendarPrefs`). Окна открывает страница по
- * адресу: `?settings=<id|new>`, `?invites=1`.
+ * Меню раздела «Календарь». Две разные сущности — и выглядят по-разному:
+ * - «Разделы» — переходы, обычные пункты меню (иконка, подсветка выбранного):
+ *   «Все события», «Ждут ответа»;
+ * - «Показывать на сетке» — фильтры: строки с флажком (мельче, без иконок
+ *   разделов): мои и общие календари (флажок цвета календаря, «⋯» —
+ *   настройки), «Новый календарь» — тихой ссылкой, и слои (сроки задач, дни
+ *   рождения, отсутствия).
+ * Что показано — у человека в браузере (`useCalendarPrefs`). Окна открывает
+ * страница по адресу: `?settings=<id|new>`, `?invites=1`.
  */
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal, Plus } from "lucide-react";
 
-import {
-  AddCircle,
-  Calendar as CalendarIcon,
-  CalendarMinimalistic,
-  ClipboardCheck,
-  Gift,
-  Letter,
-  type NavIcon,
-} from "@/components/nav-icons";
+import { Calendar as CalendarIcon, Letter } from "@/components/nav-icons";
 import {
   SidebarNavButton,
   SidebarNavContent,
@@ -31,11 +27,62 @@ import type { CalLayer, Calendar } from "@/lib/calendar/types";
 import { CALENDAR_URL } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
 
-const LAYERS: { key: CalLayer; title: string; icon: NavIcon }[] = [
-  { key: "tasks", title: "Сроки моих задач", icon: ClipboardCheck },
-  { key: "birthdays", title: "Дни рождения", icon: Gift },
-  { key: "absences", title: "Отсутствия коллег", icon: CalendarMinimalistic },
+const LAYERS: { key: CalLayer; title: string }[] = [
+  { key: "tasks", title: "Сроки моих задач" },
+  { key: "birthdays", title: "Дни рождения" },
+  { key: "absences", title: "Отсутствия коллег" },
 ];
+
+const FILTER_ROW_CLASS =
+  "flex h-7 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-white/80 outline-none transition-colors hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring";
+
+/** Флажок фильтра: залит цветом календаря (или белым) с галочкой, пустой — рамка. */
+function FilterCheck({ on, color }: { on: boolean; color?: string }) {
+  const c = color ?? "rgba(255,255,255,0.85)";
+  return (
+    <span
+      aria-hidden
+      className="flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border-[1.5px]"
+      style={{ borderColor: on ? c : "rgba(255,255,255,0.35)", background: on ? c : "transparent" }}
+    >
+      {on && (
+        <Check
+          className="size-2.5"
+          strokeWidth={3.5}
+          style={{ color: color ? "#fff" : "rgb(24,24,27)" }}
+        />
+      )}
+    </span>
+  );
+}
+
+/** Строка-фильтр: флажок и название; приглушена, когда выключена. */
+function FilterRow({
+  on,
+  color,
+  title,
+  onToggle,
+  withAction,
+}: {
+  on: boolean;
+  color?: string;
+  title: string;
+  onToggle: () => void;
+  withAction?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      className={cn(FILTER_ROW_CLASS, withAction && "pr-8")}
+      onClick={onToggle}
+    >
+      <FilterCheck on={on} color={color} />
+      <span className={cn("min-w-0 flex-1 truncate", !on && "text-white/45")}>{title}</span>
+    </button>
+  );
+}
 
 export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
@@ -60,24 +107,16 @@ export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
     const shown = !prefs.hidden.includes(c.id);
     return (
       <SidebarMenuItem key={c.id}>
-        <SidebarNavButton active={false}>
-          <button
-            type="button"
-            className={cn(SIDEBAR_NAV_LINK_CLASS, "w-full pr-8 text-left")}
-            aria-pressed={shown}
-            title={shown ? "Скрыть с сетки" : "Показать на сетке"}
-            onClick={() => prefs.toggleCalendar(c.id)}
-          >
-            <SidebarNavContent
-              marker={shown ? calColor(c.color) : "rgba(255,255,255,0.28)"}
-              active={false}
-              title={<span className={cn(!shown && "text-white/45")}>{c.name}</span>}
-            />
-          </button>
-        </SidebarNavButton>
+        <FilterRow
+          on={shown}
+          color={calColor(c.color)}
+          title={c.name}
+          onToggle={() => prefs.toggleCalendar(c.id)}
+          withAction
+        />
         <SidebarMenuAction
           showOnHover
-          className="text-white/60 hover:bg-white/10 hover:text-white"
+          className="top-1 text-white/60 hover:bg-white/10 hover:text-white"
           aria-label={`Настройки: ${c.name}`}
           onClick={() => openSettings(c.id)}
         >
@@ -89,7 +128,7 @@ export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <SidebarContent className="sidebar-scroll gap-1">
-      <SidebarNavGroup id="cal-main" label="Календарь">
+      <SidebarNavGroup id="cal-main" label="Разделы">
         <SidebarMenuItem>
           <SidebarNavButton active={onPage && !search.invites}>
             <Link to={CALENDAR_URL} onClick={onNavigate} className={SIDEBAR_NAV_LINK_CLASS}>
@@ -127,40 +166,27 @@ export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
       <SidebarNavGroup id="cal-shared" label="Общие календари">
         {shared.map(item)}
         <SidebarMenuItem>
-          <SidebarNavButton active={false}>
-            <button
-              type="button"
-              className={cn(SIDEBAR_NAV_LINK_CLASS, "w-full text-left")}
-              onClick={() => openSettings("new")}
-            >
-              <SidebarNavContent icon={AddCircle} active={false} title="Новый календарь" />
-            </button>
-          </SidebarNavButton>
+          <button
+            type="button"
+            className={cn(FILTER_ROW_CLASS, "text-white/50")}
+            onClick={() => openSettings("new")}
+          >
+            <Plus className="size-3.5 shrink-0" />
+            <span>Новый календарь</span>
+          </button>
         </SidebarMenuItem>
       </SidebarNavGroup>
 
       <SidebarNavGroup id="cal-layers" label="Также показывать">
-        {LAYERS.map((l) => {
-          const on = prefs.layers[l.key];
-          return (
-            <SidebarMenuItem key={l.key}>
-              <SidebarNavButton active={false}>
-                <button
-                  type="button"
-                  className={cn(SIDEBAR_NAV_LINK_CLASS, "w-full text-left")}
-                  aria-pressed={on}
-                  onClick={() => prefs.toggleLayer(l.key)}
-                >
-                  <SidebarNavContent
-                    icon={l.icon}
-                    active={false}
-                    title={<span className={cn(!on && "text-white/45")}>{l.title}</span>}
-                  />
-                </button>
-              </SidebarNavButton>
-            </SidebarMenuItem>
-          );
-        })}
+        {LAYERS.map((l) => (
+          <SidebarMenuItem key={l.key}>
+            <FilterRow
+              on={prefs.layers[l.key]}
+              title={l.title}
+              onToggle={() => prefs.toggleLayer(l.key)}
+            />
+          </SidebarMenuItem>
+        ))}
       </SidebarNavGroup>
     </SidebarContent>
   );

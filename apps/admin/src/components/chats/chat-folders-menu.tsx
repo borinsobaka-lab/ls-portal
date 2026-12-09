@@ -1,8 +1,9 @@
 /**
- * Меню раздела «Чаты» в боковой панели — папки (бриф 2.6, боль № 27):
- * «Все чаты», «Личные», «Группы» и свои папки с числом чатов с
- * непрочитанным; правой кнопкой — «Прочитать всё» (Д.3), у своей —
- * «Изменить» и «Удалить»; внизу — «Новая папка». Папка — в адресе `?f=`.
+ * Меню раздела «Чаты» в боковой панели (бриф 2.6, боль № 27): блок «Чаты»
+ * — «Все чаты», «Личные», «Группы»… (виды чатов), блок «Папки» — свои
+ * папки и «Новая папка». У пункта — число чатов с непрочитанным; правой
+ * кнопкой — «Прочитать всё» (Д.3), у своей папки — «Изменить» и «Удалить».
+ * Блоки не сворачиваются. Выбранное — в адресе `?f=`.
  */
 import { useMemo, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -81,16 +82,15 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
   const hasProjectChats = chats.some((c) => c.kind === "project");
   const hasEventChats = chats.some((c) => c.kind === "event");
   const hasChannels = chats.some(isChannel);
-  const items: { key: FolderKey; title: string; folder?: ChatFolder }[] = [
-    ...SYSTEM_FOLDERS.filter(
-      (f) =>
-        (f.key !== "task" || hasTaskChats || current === "task") &&
-        (f.key !== "project" || hasProjectChats || current === "project") &&
-        (f.key !== "event" || hasEventChats || current === "event") &&
-        (f.key !== "channel" || hasChannels || current === "channel"),
-    ),
-    ...folders.map((f) => ({ key: f.id, title: f.title, folder: f })),
-  ];
+  type Item = { key: FolderKey; title: string; folder?: ChatFolder };
+  const kinds: Item[] = SYSTEM_FOLDERS.filter(
+    (f) =>
+      (f.key !== "task" || hasTaskChats || current === "task") &&
+      (f.key !== "project" || hasProjectChats || current === "project") &&
+      (f.key !== "event" || hasEventChats || current === "event") &&
+      (f.key !== "channel" || hasChannels || current === "channel"),
+  );
+  const own: Item[] = folders.map((f) => ({ key: f.id, title: f.title, folder: f }));
 
   const readAll = (key: FolderKey) => {
     const groups = new Set(chats.filter(folderFilter(key, folders)).map((c) => c.id));
@@ -115,54 +115,52 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
     }
   };
 
+  const row = (it: Item) => {
+    const unread = folderUnread(chats, folderFilter(it.key, folders));
+    const icon = ICONS[it.key as keyof typeof ICONS] ?? Folder;
+    const active = current === it.key;
+    return (
+      <ContextMenu key={it.key}>
+        <ContextMenuTrigger asChild>
+          <SidebarMenuItem>
+            <SidebarNavButton active={active}>
+              <Link
+                to={chatPath}
+                search={it.key === "all" ? {} : { f: it.key }}
+                onClick={onNavigate}
+                className={SIDEBAR_NAV_LINK_CLASS}
+              >
+                <SidebarNavContent icon={icon} active={active} title={it.title} badge={unread} />
+              </Link>
+            </SidebarNavButton>
+          </SidebarMenuItem>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-48">
+          <ContextMenuItem onSelect={() => readAll(it.key)}>Прочитать всё</ContextMenuItem>
+          {it.folder && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => setEditing(it.folder!)}>Изменить</ContextMenuItem>
+              <ContextMenuItem
+                className="text-destructive"
+                onSelect={() => void remove(it.folder!)}
+              >
+                Удалить папку
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    );
+  };
+
   return (
-    <SidebarContent aria-label="Папки чатов" className="sidebar-scroll gap-1">
-      <SidebarNavGroup id="chats-folders" label="Папки">
-        {items.map((it) => {
-          const unread = folderUnread(chats, folderFilter(it.key, folders));
-          const icon = ICONS[it.key as keyof typeof ICONS] ?? Folder;
-          const active = current === it.key;
-          return (
-            <ContextMenu key={it.key}>
-              <ContextMenuTrigger asChild>
-                <SidebarMenuItem>
-                  <SidebarNavButton active={active}>
-                    <Link
-                      to={chatPath}
-                      search={it.key === "all" ? {} : { f: it.key }}
-                      onClick={onNavigate}
-                      className={SIDEBAR_NAV_LINK_CLASS}
-                    >
-                      <SidebarNavContent
-                        icon={icon}
-                        active={active}
-                        title={it.title}
-                        badge={unread}
-                      />
-                    </Link>
-                  </SidebarNavButton>
-                </SidebarMenuItem>
-              </ContextMenuTrigger>
-              <ContextMenuContent className="w-48">
-                <ContextMenuItem onSelect={() => readAll(it.key)}>Прочитать всё</ContextMenuItem>
-                {it.folder && (
-                  <>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => setEditing(it.folder!)}>
-                      Изменить
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      className="text-destructive"
-                      onSelect={() => void remove(it.folder!)}
-                    >
-                      Удалить папку
-                    </ContextMenuItem>
-                  </>
-                )}
-              </ContextMenuContent>
-            </ContextMenu>
-          );
-        })}
+    <SidebarContent aria-label="Чаты и папки" className="sidebar-scroll gap-1">
+      <SidebarNavGroup id="chats-folders" label="Чаты" collapsible={false}>
+        {kinds.map(row)}
+      </SidebarNavGroup>
+      <SidebarNavGroup id="chats-own-folders" label="Папки" collapsible={false}>
+        {own.map(row)}
         <SidebarMenuItem>
           <SidebarNavButton active={false} className="text-white/70">
             <button type="button" onClick={() => setEditing({})}>
