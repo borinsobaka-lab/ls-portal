@@ -6,6 +6,7 @@ import {
   deadlineColumn,
   eventText,
   filtersToParams,
+  hasExtraFilters,
   formatDeadline,
   localDay,
   localTime,
@@ -267,6 +268,73 @@ describe("веха 4: повтор и фильтры", () => {
     const f = parseTaskFilters({ project: "11111111-1111-4111-8111-111111111111", team: "1" });
     expect(f).toEqual({ project: "11111111-1111-4111-8111-111111111111", team: true });
     expect(filtersToParams(f)).toMatchObject({ scope: "team", project: f.project });
+  });
+});
+
+describe("группировка списка", () => {
+  const task = (
+    title: string,
+    patch: { project?: string; assignee?: string; status?: string; deadline?: string | null },
+  ) => ({
+    title,
+    project: patch.project ? { id: patch.project, title: patch.project, color: null } : null,
+    members: patch.assignee ? [{ user_id: patch.assignee, role: "assignee" as const }] : [],
+    status: (patch.status ?? "new") as "new",
+    deadline: patch.deadline ?? null,
+  });
+  const ctx = { now: new Date("2026-12-09T09:00:00Z"), tz: MSK, name: (id: string) => id };
+  const titles = (gs: { title: string; rows: { title: string }[] }[]) =>
+    gs.map((g) => [g.title, g.rows.map((r) => r.title)]);
+
+  test("по проекту и исполнителю: по алфавиту, «без» — в конце, порядок строк сохраняется", async () => {
+    const { groupTasks } = await import("./logic");
+    const rows = [
+      task("1", { project: "Яхта", assignee: "Борис" }),
+      task("2", {}),
+      task("3", { project: "Афиша", assignee: "Анна" }),
+      task("4", { project: "Яхта", assignee: "Анна" }),
+    ];
+    expect(titles(groupTasks(rows, "project", ctx))).toEqual([
+      ["Афиша", ["3"]],
+      ["Яхта", ["1", "4"]],
+      ["Без проекта", ["2"]],
+    ]);
+    expect(titles(groupTasks(rows, "assignee", ctx))).toEqual([
+      ["Анна", ["3", "4"]],
+      ["Борис", ["1"]],
+      ["Без исполнителя", ["2"]],
+    ]);
+  });
+
+  test("по статусу и сроку: свой порядок, завершённые по сроку — отдельно", async () => {
+    const { groupTasks } = await import("./logic");
+    const rows = [
+      task("готова", { status: "done", deadline: "2026-12-01T10:00:00Z" }),
+      task("позже", { deadline: "2027-03-01T10:00:00Z" }),
+      task("сегодня", { status: "in_progress", deadline: "2026-12-09T15:00:00Z" }),
+      task("просрочена", { deadline: "2026-12-08T10:00:00Z" }),
+      task("без срока", {}),
+    ];
+    expect(groupTasks(rows, "deadline", ctx).map((g) => g.title)).toEqual([
+      "Просрочены",
+      "Сегодня",
+      "Позже",
+      "Без срока",
+      "Завершены",
+    ]);
+    expect(groupTasks(rows, "status", ctx).map((g) => g.title)).toEqual([
+      "Новая",
+      "В работе",
+      "Завершена",
+    ]);
+  });
+
+  test("группировка — в адресе, но не фильтр и не уходит в базу", () => {
+    const f = parseTaskFilters({ group: "assignee", role: "do" });
+    expect(f).toEqual({ group: "assignee", role: "do" });
+    expect(parseTaskFilters({ group: "bad" })).toEqual({});
+    expect(hasExtraFilters(f)).toBe(false);
+    expect(filtersToParams(f)).not.toHaveProperty("group");
   });
 });
 

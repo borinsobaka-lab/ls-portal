@@ -1,11 +1,12 @@
 /**
  * Проект (TASKS_CHATS_PLAN.md, 4.10): «Задачи» — списком или канбаном по
- * стадиям проекта (перетаскивание меняет стадию, статус — нет), «Участники»
+ * стадиям проекта (перетаскивание меняет стадию, статус — нет), с поиском,
+ * фильтрами, группировкой списка и дорожками канбана по исполнителям, «Участники»
  * (роли, из подразделения, добавить, выйти), «Настройки» (владелец и
  * модераторы: проект, стадии, архив, удаление). Чат проекта — в «Чатах» →
  * «Проекты».
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,7 +22,8 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
-import { TableToolbar } from "@/components/table-toolbar";
+import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
+import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { ProjectSettingsForm } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine, UrgentMark, DeadlineText } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
@@ -42,7 +44,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CountBadge, StatusChip } from "@/components/ui/status-chip";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { usePeople } from "@/lib/chats/people";
 import {
   invalidateTasks,
   projectQuery,
@@ -54,13 +58,16 @@ import {
 } from "@/lib/tasks/data";
 import {
   assigneeOf,
+  cleanFilters,
   DEADLINE_RULE_LABEL,
+  groupTasks,
+  hasExtraFilters,
   PROJECT_KIND_LABEL,
   PROJECT_ROLE_LABEL,
   taskPerms,
 } from "@/lib/tasks/logic";
 import { useTaskSelection } from "@/lib/tasks/selection";
-import type { ProjectFull, ProjectRole, TaskRow } from "@/lib/tasks/types";
+import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 export type ProjectTab = "tasks" | "members" | "settings";
@@ -80,7 +87,29 @@ export function ProjectPage({
 }) {
   const { data: project, isPending, error } = useQuery(projectQuery(projectId));
   const [creating, setCreating] = useState(false);
-  const [done, setDone] = useState(false);
+  // Фильтры задач проекта — на время открытой страницы (в адресе — вкладка и вид).
+  const [filters, setFilters] = useState<TaskFilters>({});
+  const [q, setQ] = useState("");
+  const debounced = useDebouncedValue(q.trim(), 300);
+  const refs = useTaskFilterRefs();
+  const patch = (p: Partial<TaskFilters>) => setFilters((f) => cleanFilters({ ...f, ...p }));
+  // У списка и канбана фильтры свои: статус и «Завершённые» — только списку.
+  const shown = useMemo(
+    () =>
+      cleanFilters(
+        view === "list"
+          ? { ...filters, q: debounced || undefined }
+          : {
+              ...filters,
+              q: debounced || undefined,
+              status: undefined,
+              done: undefined,
+              sort: undefined,
+              group: filters.group === "assignee" ? "assignee" : undefined,
+            },
+      ),
+    [filters, debounced, view],
+  );
 
   if (isPending)
     return (
@@ -170,20 +199,37 @@ export function ProjectPage({
                 ]}
               />
             )}
-            {tab === "tasks" && view === "list" && (
-              <div className="flex h-10 items-center gap-2 px-1">
-                <Switch id="project-done" checked={done} onCheckedChange={setDone} />
-                <Label htmlFor="project-done" className="cursor-pointer whitespace-nowrap">
-                  Завершённые
-                </Label>
-              </div>
+            {tab === "tasks" && (
+              <ToolbarSearch value={q} onChange={setQ} placeholder="Номер, название, описание" />
+            )}
+            {tab === "tasks" &&
+              taskFilterItems({
+                filters: shown,
+                set: patch,
+                refs,
+                id: "project",
+                show:
+                  view === "list"
+                    ? ["status", "deadline", "tag", "sort", "group", "creator", "assignee", "done"]
+                    : ["deadline", "tag", "group", "creator", "assignee"],
+                groups: view === "list" ? ["assignee", "status", "deadline"] : ["assignee"],
+                groupLabel: view === "list" ? "Без группировки" : "Без дорожек",
+              })}
+            {tab === "tasks" && (
+              <ToolbarReset
+                active={hasExtraFilters(shown)}
+                onReset={() => {
+                  setQ("");
+                  setFilters(cleanFilters({ group: filters.group, sort: filters.sort }));
+                }}
+              />
             )}
           </TableToolbar>
           <TabsContent value="tasks" className="mt-3">
             <ProjectTasks
               project={project}
               view={view}
-              done={done}
+              filters={shown}
               task={task}
               onSearch={onSearch}
             />
@@ -218,13 +264,13 @@ const BOARD_DONE_DAYS = 14;
 function ProjectTasks({
   project,
   view,
-  done,
+  filters,
   task,
   onSearch,
 }: {
   project: ProjectFull;
   view: "list" | "board";
-  done: boolean;
+  filters: TaskFilters;
   task: number | undefined;
   onSearch: (s: { tab?: ProjectTab; view?: "list" | "board"; task?: number }) => void;
 }) {
@@ -232,13 +278,14 @@ function ProjectTasks({
   // Канбан: открытые и завершённые за последние две недели — в своей стадии.
   const { data, isPending } = useTaskList(
     view === "list"
-      ? { project: project.id, done }
-      : { project: project.id, doneDays: BOARD_DONE_DAYS },
+      ? { ...filters, project: project.id }
+      : { ...filters, project: project.id, doneDays: BOARD_DONE_DAYS },
     BOARD_PAGES,
   );
   const rows = data?.rows ?? [];
   const selection = useTaskSelection();
   const selected = rows.filter((r) => selection.ids.has(r.id));
+  const filtered = hasExtraFilters(filters);
   const open = (n: number | undefined) => onSearch({ tab: "tasks", view, task: n });
   return (
     <div className="space-y-3">
@@ -253,12 +300,21 @@ function ProjectTasks({
           tz={tz}
           active={task}
           onOpen={open}
-          groupBatches
+          groupBy={filters.group}
+          groupBatches={!filters.group}
           showProject={false}
-          empty="В проекте пока нет задач."
+          empty={filtered ? "Под фильтр ничего не подошло." : "В проекте пока нет задач."}
         />
       ) : (
-        <Board project={project} rows={rows} isPending={isPending} tz={tz} onOpen={open} />
+        <Board
+          project={project}
+          rows={rows}
+          lanes={filters.group === "assignee"}
+          filtered={filtered}
+          isPending={isPending}
+          tz={tz}
+          onOpen={open}
+        />
       )}
       {data?.hasMore && <BoardLimitNote shown={rows.length} />}
       <TaskSheet number={task} onClose={() => open(undefined)} />
@@ -269,17 +325,23 @@ function ProjectTasks({
 function Board({
   project,
   rows,
+  lanes,
+  filtered,
   isPending,
   tz,
   onOpen,
 }: {
   project: ProjectFull;
   rows: TaskRow[];
+  /** Дорожки по исполнителям: у каждого — свой ряд колонок. */
+  lanes: boolean;
+  filtered: boolean;
   isPending: boolean;
   tz: string;
   onOpen: (n: number) => void;
 }) {
   const qc = useQueryClient();
+  const { name } = usePeople();
   const [drag, setDrag] = useState<TaskRow | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const first = project.stages[0]?.id;
@@ -293,113 +355,132 @@ function Board({
       toast.error(taskErrorText(e)),
     );
   };
+  const columns = (laneRows: TaskRow[], lane: string) => (
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+      {project.stages.map((s) => {
+        const list = laneRows.filter((t) => (t.stage_id ?? first) === s.id);
+        const id = `${lane}:${s.id}`;
+        return (
+          <div
+            key={s.id}
+            onDragOver={(e) => {
+              if (!drag) return;
+              e.preventDefault();
+              setOver(id);
+            }}
+            onDragLeave={() => setOver((o) => (o === id ? null : o))}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(null);
+              if (drag) move(drag, s.id);
+              setDrag(null);
+            }}
+            className={cn(
+              "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
+              over === id && "border-chat-accent bg-chat-accent-soft",
+            )}
+          >
+            <div className="flex items-center gap-2 px-3 py-2">
+              <span className="text-sm font-semibold">{s.title}</span>
+              {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
+            </div>
+            <div className={cn("flex flex-col gap-2 px-2 pb-2", lanes ? "min-h-10" : "min-h-24")}>
+              {isPending
+                ? Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20 w-full" />)
+                : list.map((t) => (
+                    <div
+                      key={t.id}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(t.number));
+                        setDrag(t);
+                      }}
+                      onDragEnd={() => {
+                        setDrag(null);
+                        setOver(null);
+                      }}
+                      className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpen(t.number)}
+                        className="block w-full text-left"
+                      >
+                        <span
+                          className={cn(
+                            "font-medium break-words",
+                            t.status === "done" && "text-muted-foreground line-through",
+                          )}
+                        >
+                          {t.title}
+                        </span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                          <span>#{t.number}</span>
+                          {t.status === "done" ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 className="size-3.5" /> Завершена
+                            </span>
+                          ) : (
+                            <DeadlineText task={t} tz={tz} />
+                          )}
+                        </span>
+                      </button>
+                      <div className="mt-2 flex items-center gap-2">
+                        <PersonLine
+                          id={assigneeOf(t)}
+                          size="xs"
+                          className="min-w-0 flex-1 text-xs"
+                        />
+                        {t.urgent && <UrgentMark />}
+                        <Select value={t.stage_id ?? first} onValueChange={(v) => move(t, v)}>
+                          <SelectTrigger
+                            className="h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none"
+                            aria-label="Стадия"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {project.stages.map((st) => (
+                              <SelectItem key={st.id} value={st.id}>
+                                {st.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+  const groups = lanes ? groupTasks(rows, "assignee", { now: new Date(), tz, name }) : [];
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
         Стадия — этап работы в проекте; статус задачи она не меняет. Завершить задачу — кнопкой
         «Завершить» в её карточке: завершённая остаётся в своей стадии ещё {BOARD_DONE_DAYS} дней.
       </p>
-      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-        {project.stages.map((s) => {
-          const list = rows.filter((t) => (t.stage_id ?? first) === s.id);
-          return (
-            <div
-              key={s.id}
-              onDragOver={(e) => {
-                if (!drag) return;
-                e.preventDefault();
-                setOver(s.id);
-              }}
-              onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(null);
-                if (drag) move(drag, s.id);
-                setDrag(null);
-              }}
-              className={cn(
-                "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
-                over === s.id && "border-chat-accent bg-chat-accent-soft",
-              )}
-            >
-              <div className="flex items-center gap-2 px-3 py-2">
-                <span className="text-sm font-semibold">{s.title}</span>
-                {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
-              </div>
-              <div className="flex min-h-24 flex-col gap-2 px-2 pb-2">
-                {isPending
-                  ? Array.from({ length: 2 }, (_, i) => (
-                      <Skeleton key={i} className="h-20 w-full" />
-                    ))
-                  : list.map((t) => (
-                      <div
-                        key={t.id}
-                        draggable
-                        onDragStart={(e) => {
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", String(t.number));
-                          setDrag(t);
-                        }}
-                        onDragEnd={() => {
-                          setDrag(null);
-                          setOver(null);
-                        }}
-                        className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onOpen(t.number)}
-                          className="block w-full text-left"
-                        >
-                          <span
-                            className={cn(
-                              "font-medium break-words",
-                              t.status === "done" && "text-muted-foreground line-through",
-                            )}
-                          >
-                            {t.title}
-                          </span>
-                          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                            <span>#{t.number}</span>
-                            {t.status === "done" ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                                <CheckCircle2 className="size-3.5" /> Завершена
-                              </span>
-                            ) : (
-                              <DeadlineText task={t} tz={tz} />
-                            )}
-                          </span>
-                        </button>
-                        <div className="mt-2 flex items-center gap-2">
-                          <PersonLine
-                            id={assigneeOf(t)}
-                            size="xs"
-                            className="min-w-0 flex-1 text-xs"
-                          />
-                          {t.urgent && <UrgentMark />}
-                          <Select value={t.stage_id ?? first} onValueChange={(v) => move(t, v)}>
-                            <SelectTrigger
-                              className="h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none"
-                              aria-label="Стадия"
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {project.stages.map((st) => (
-                                <SelectItem key={st.id} value={st.id}>
-                                  {st.title}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-                    ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {!lanes || isPending ? (
+        columns(rows, "")
+      ) : groups.length === 0 ? (
+        <p className="rounded-lg border bg-background py-12 text-center text-muted-foreground">
+          {filtered ? "Под фильтр ничего не подошло." : "В проекте пока нет задач."}
+        </p>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key} className="space-y-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              {g.userId ? <PersonLine id={g.userId} size="xs" /> : g.title}
+              <CountBadge count={g.rows.length} tone="quiet" />
+            </h3>
+            {columns(g.rows, g.key)}
+          </section>
+        ))
+      )}
     </div>
   );
 }

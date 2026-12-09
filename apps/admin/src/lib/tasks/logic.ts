@@ -15,6 +15,7 @@ import type {
   RoleTab,
   TaskEvent,
   TaskFilters,
+  TaskGroupBy,
   TaskRole,
   TaskRow,
   TaskStatus,
@@ -583,6 +584,81 @@ export function planMoveOrder(
   return ids;
 }
 
+// ---- Группировка списка и дорожки досок ---------------------------------------------------
+
+export const GROUP_OPTIONS: { key: TaskGroupBy; title: string }[] = [
+  { key: "project", title: "По проекту" },
+  { key: "assignee", title: "По исполнителю" },
+  { key: "status", title: "По статусу" },
+  { key: "deadline", title: "По сроку" },
+];
+const GROUP_KEYS = new Set<TaskGroupBy>(GROUP_OPTIONS.map((g) => g.key));
+
+export type TaskGroup<T> = {
+  key: string;
+  title: string;
+  /** Группа проекта — его цвет; исполнителя — он сам (аватарка). */
+  color?: string | null;
+  userId?: string | null;
+  rows: T[];
+};
+
+type Groupable = Pick<TaskRow, "project" | "members" | "status" | "deadline">;
+
+/**
+ * Задачи группами, порядок строк внутри сохраняется. Проекты и люди — по
+ * алфавиту, «без проекта» / «без исполнителя» — в конце; статусы — как в
+ * фильтре; сроки — как колонки «Сроков», завершённые — отдельной группой.
+ */
+export function groupTasks<T extends Groupable>(
+  rows: T[],
+  by: TaskGroupBy,
+  ctx: { now: Date; tz: string; name: (id: string) => string },
+): TaskGroup<T>[] {
+  const groups = new Map<string, TaskGroup<T>>();
+  const put = (key: string, make: () => Omit<TaskGroup<T>, "rows" | "key">, row: T) => {
+    let g = groups.get(key);
+    if (!g) {
+      g = { key, ...make(), rows: [] };
+      groups.set(key, g);
+    }
+    g.rows.push(row);
+  };
+  for (const t of rows) {
+    if (by === "project") {
+      put(
+        t.project?.id ?? "",
+        () => ({ title: t.project?.title ?? "Без проекта", color: t.project?.color ?? null }),
+        t,
+      );
+    } else if (by === "assignee") {
+      const id = assigneeOf(t);
+      put(id ?? "", () => ({ title: id ? ctx.name(id) : "Без исполнителя", userId: id }), t);
+    } else if (by === "status") {
+      put(t.status, () => ({ title: STATUS_LABEL[t.status] }), t);
+    } else if (isClosed(t.status)) {
+      put("closed", () => ({ title: "Завершены" }), t);
+    } else {
+      const col = deadlineColumn(t.deadline, ctx.now, ctx.tz);
+      put(col, () => ({ title: COLUMNS.find((c) => c.key === col)!.title }), t);
+    }
+  }
+  const list = [...groups.values()];
+  const fixed: string[] | null =
+    by === "status"
+      ? STATUS_ORDER
+      : by === "deadline"
+        ? [...COLUMNS.map((c) => c.key), "closed"]
+        : null;
+  return list.sort((a, b) =>
+    fixed
+      ? fixed.indexOf(a.key) - fixed.indexOf(b.key)
+      : a.key === "" || b.key === ""
+        ? (a.key === "" ? 1 : 0) - (b.key === "" ? 1 : 0)
+        : a.title.localeCompare(b.title, "ru"),
+  );
+}
+
 // ---- Фильтры: адрес ↔ RPC -------------------------------------------------------------
 
 const ROLE_KEYS = new Set<RoleTab>(["do", "help", "assigned", "watch", "all"]);
@@ -623,6 +699,8 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
   if (flag("team")) f.team = true;
   const sort = str("sort");
   if (sort === "urgent" || sort === "created") f.sort = sort;
+  const group = str("group");
+  if (group && GROUP_KEYS.has(group as TaskGroupBy)) f.group = group as TaskGroupBy;
   return f;
 }
 
@@ -653,10 +731,10 @@ export function filtersToParams(f: TaskFilters, offset = 0, limit = 100): Record
   };
 }
 
-/** Есть ли фильтры, кроме вкладки роли и порядка. */
+/** Есть ли фильтры, кроме вкладки роли, порядка и группировки. */
 export function hasExtraFilters(f: TaskFilters): boolean {
   return Object.entries(f).some(
-    ([k, v]) => k !== "role" && k !== "sort" && v !== undefined && v !== false,
+    ([k, v]) => k !== "role" && k !== "sort" && k !== "group" && v !== undefined && v !== false,
   );
 }
 

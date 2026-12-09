@@ -4,7 +4,8 @@
  * срока» — по поясу человека, задачи переезжают сами. Перетаскивание
  * карточки в колонку меняет срок (конец рабочего дня, рабочие дни
  * производственного календаря); исполнитель — с причиной (правило срока).
- * На телефоне — «Перенести» у карточки.
+ * На телефоне — «Перенести» у карточки. Поиск и фильтры (проект, тег,
+ * постановщик, исполнитель), дорожки — по проектам или исполнителям.
  */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,10 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { TableToolbar } from "@/components/table-toolbar";
+import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
+import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { usePeople } from "@/lib/chats/people";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,14 +49,17 @@ import {
 } from "@/lib/tasks/data";
 import {
   assigneeOf,
+  cleanFilters,
   columnDeadline,
   COLUMNS,
   deadlineColumn,
   formatMoment,
+  groupTasks,
+  hasExtraFilters,
   taskPerms,
   type ColumnKey,
 } from "@/lib/tasks/logic";
-import type { RoleTab, TaskRow } from "@/lib/tasks/types";
+import type { RoleTab, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 const ROLES: { value: RoleTab; label: string }[] = [
@@ -77,15 +84,27 @@ export function DeadlinesBoard({
   const qc = useQueryClient();
   const { tz, workdayEnd } = useTaskClock();
   const calendar = useWorkCalendar(tz);
-  const { data, isPending } = useTaskList({ role }, BOARD_PAGES);
+  const { name } = usePeople();
+  // Фильтры доски — на время открытой страницы.
+  const [filters, setFilters] = useState<TaskFilters>({});
+  const [q, setQ] = useState("");
+  const debounced = useDebouncedValue(q.trim(), 300);
+  const refs = useTaskFilterRefs();
+  // «Делаю» — исполнитель в каждой карточке вы: ни фильтра, ни дорожек по нему.
+  const shown = cleanFilters({
+    ...filters,
+    q: debounced || undefined,
+    assignee: role === "do" ? undefined : filters.assignee,
+    group: role === "do" && filters.group === "assignee" ? undefined : filters.group,
+  });
+  const { data, isPending } = useTaskList({ ...shown, role }, BOARD_PAGES);
   const [creating, setCreating] = useState(false);
-  const [over, setOver] = useState<ColumnKey | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const [drag, setDrag] = useState<TaskRow | null>(null);
   const [reasonFor, setReasonFor] = useState<Move | null>(null);
   const now = new Date();
   const rows = data?.rows ?? [];
-  const byColumn = new Map<ColumnKey, TaskRow[]>(COLUMNS.map((c) => [c.key, []]));
-  for (const t of rows) byColumn.get(deadlineColumn(t.deadline, now, tz))!.push(t);
+  const lanes = shown.group ? groupTasks(rows, shown.group, { now, tz, name }) : null;
 
   const move = (t: TaskRow, to: ColumnKey) => {
     const perms = taskPerms(t);
@@ -114,6 +133,77 @@ export function DeadlinesBoard({
     );
   };
 
+  const columns = (laneRows: TaskRow[], lane: string) => {
+    const byColumn = new Map<ColumnKey, TaskRow[]>(COLUMNS.map((c) => [c.key, []]));
+    for (const t of laneRows) byColumn.get(deadlineColumn(t.deadline, now, tz))!.push(t);
+    return (
+      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+        {COLUMNS.map((col) => {
+          const list = byColumn.get(col.key) ?? [];
+          const id = `${lane}:${col.key}`;
+          return (
+            <div
+              key={col.key}
+              onDragOver={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                setOver(id);
+              }}
+              onDragLeave={() => setOver((o) => (o === id ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                if (drag) move(drag, col.key);
+                setDrag(null);
+              }}
+              className={cn(
+                "flex w-64 shrink-0 flex-col rounded-lg border bg-background transition-colors",
+                over === id && "border-chat-accent bg-chat-accent-soft",
+              )}
+            >
+              <div className="flex items-center gap-2 px-3 py-2">
+                <span
+                  className={cn(
+                    "text-sm font-semibold",
+                    col.key === "overdue" && list.length > 0 && "text-destructive",
+                  )}
+                >
+                  {col.title}
+                </span>
+                {list.length > 0 && (
+                  <CountBadge
+                    count={list.length}
+                    tone={col.key === "overdue" ? "urgent" : "quiet"}
+                  />
+                )}
+              </div>
+              <div className={cn("flex flex-col gap-2 px-2 pb-2", lanes ? "min-h-10" : "min-h-24")}>
+                {isPending
+                  ? Array.from({ length: 2 }, (_, i) => (
+                      <Skeleton key={i} className="h-20 w-full" />
+                    ))
+                  : list.map((t) => (
+                      <Card
+                        key={t.id}
+                        task={t}
+                        tz={tz}
+                        onOpen={() => onTask(t.number)}
+                        onDragStart={() => setDrag(t)}
+                        onDragEnd={() => {
+                          setDrag(null);
+                          setOver(null);
+                        }}
+                        onMove={(to) => move(t, to)}
+                      />
+                    ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <AdminShell
       title="Сроки"
@@ -133,71 +223,52 @@ export function DeadlinesBoard({
               options={ROLES}
             />
           }
-        />
-        {data?.hasMore && <BoardLimitNote shown={rows.length} />}
-        <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-          {COLUMNS.map((col) => {
-            const list = byColumn.get(col.key) ?? [];
-            return (
-              <div
-                key={col.key}
-                onDragOver={(e) => {
-                  if (!drag) return;
-                  e.preventDefault();
-                  setOver(col.key);
-                }}
-                onDragLeave={() => setOver((o) => (o === col.key ? null : o))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setOver(null);
-                  if (drag) move(drag, col.key);
-                  setDrag(null);
-                }}
-                className={cn(
-                  "flex w-64 shrink-0 flex-col rounded-lg border bg-background transition-colors",
-                  over === col.key && "border-chat-accent bg-chat-accent-soft",
-                )}
-              >
-                <div className="flex items-center gap-2 px-3 py-2">
-                  <span
-                    className={cn(
-                      "text-sm font-semibold",
-                      col.key === "overdue" && list.length > 0 && "text-destructive",
-                    )}
-                  >
-                    {col.title}
-                  </span>
-                  {list.length > 0 && (
-                    <CountBadge
-                      count={list.length}
-                      tone={col.key === "overdue" ? "urgent" : "quiet"}
-                    />
-                  )}
-                </div>
-                <div className="flex min-h-24 flex-col gap-2 px-2 pb-2">
-                  {isPending
-                    ? Array.from({ length: 2 }, (_, i) => (
-                        <Skeleton key={i} className="h-20 w-full" />
-                      ))
-                    : list.map((t) => (
-                        <Card
-                          key={t.id}
-                          task={t}
-                          tz={tz}
-                          onOpen={() => onTask(t.number)}
-                          onDragStart={() => setDrag(t)}
-                          onDragEnd={() => {
-                            setDrag(null);
-                            setOver(null);
-                          }}
-                          onMove={(to) => move(t, to)}
-                        />
-                      ))}
-                </div>
-              </div>
-            );
+        >
+          <ToolbarSearch value={q} onChange={setQ} placeholder="Номер, название, описание" />
+          {taskFilterItems({
+            filters: shown,
+            set: (p) => setFilters((f) => cleanFilters({ ...f, ...p })),
+            refs,
+            id: "deadlines",
+            show:
+              role === "do"
+                ? ["project", "tag", "group", "creator"]
+                : ["project", "tag", "group", "creator", "assignee"],
+            groups: role === "do" ? ["project"] : ["project", "assignee"],
+            groupLabel: "Без дорожек",
           })}
-        </div>
+          <ToolbarReset
+            active={hasExtraFilters(shown)}
+            onReset={() => {
+              setQ("");
+              setFilters(cleanFilters({ group: filters.group }));
+            }}
+          />
+        </TableToolbar>
+        {data?.hasMore && <BoardLimitNote shown={rows.length} />}
+        {!lanes || isPending ? (
+          columns(rows, "")
+        ) : lanes.length === 0 ? (
+          <p className="rounded-lg border bg-background py-12 text-center text-muted-foreground">
+            {hasExtraFilters(shown) ? "Под фильтр ничего не подошло." : "Задач нет."}
+          </p>
+        ) : (
+          lanes.map((g) => (
+            <section key={g.key} className="space-y-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                {shown.group === "project" && (
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ background: g.color ?? "var(--muted-foreground)" }}
+                  />
+                )}
+                {g.userId ? <PersonLine id={g.userId} size="xs" /> : g.title}
+                <CountBadge count={g.rows.length} tone="quiet" />
+              </h3>
+              {columns(g.rows, g.key)}
+            </section>
+          ))
+        )}
       </div>
       <Sheet open={!!task} onOpenChange={(o) => !o && onTask(undefined)}>
         <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-5xl sm:p-6">

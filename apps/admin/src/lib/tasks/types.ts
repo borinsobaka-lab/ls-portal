@@ -129,6 +129,9 @@ export type TaskCounters = {
 
 export type TaskSort = "deadline" | "urgent" | "created";
 
+/** Группировка списка и дорожки досок. */
+export type TaskGroupBy = "project" | "assignee" | "status" | "deadline";
+
 /** Вкладки «Мои задачи» (роль в задаче). */
 export type RoleTab = "do" | "help" | "assigned" | "watch" | "all";
 
@@ -155,6 +158,8 @@ export type TaskFilters = {
   sort?: TaskSort;
   /** Задачи с этим тегом. */
   tag?: string;
+  /** Группировка списка (вид, в базу не уходит). */
+  group?: TaskGroupBy;
   /** Вместе с открытыми — завершённые за последние N дней (канбан проекта). */
   doneDays?: number;
   /** Завершённые за период (переход из отчёта руководителя). */
