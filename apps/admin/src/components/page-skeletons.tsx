@@ -4258,7 +4258,7 @@ export function TasksTeamPageSkeleton() {
   return (
     <ShellSkeleton title="Подчинённые">
       <TableCardSkeleton
-        headers={["Сотрудник", "В работе", "Просрочено", "На проверке", "Закрыто за неделю"]}
+        headers={["Сотрудник", "В работе", "Просрочено", "На проверке", "Закрыто", "В срок"]}
       />
     </ShellSkeleton>
   );

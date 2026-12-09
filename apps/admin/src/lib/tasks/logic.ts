@@ -595,11 +595,12 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
   const str = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string) : undefined);
   const role = str("role");
   if (role && ROLE_KEYS.has(role as RoleTab)) f.role = role as RoleTab;
-  const status = str("status");
-  if (status) {
-    const list = status.split(",").filter((x): x is TaskStatus => STATUS_KEYS.has(x as TaskStatus));
-    if (list.length) f.status = list;
-  }
+  // В адресе статусы — массивом (так их пишет роутер) или строкой через запятую.
+  const status = Array.isArray(raw.status)
+    ? raw.status.map(String)
+    : (str("status")?.split(",") ?? []);
+  const statuses = status.filter((x): x is TaskStatus => STATUS_KEYS.has(x as TaskStatus));
+  if (statuses.length) f.status = statuses;
   const deadline = str("deadline");
   if (deadline && DEADLINE_KEYS.has(deadline as never))
     f.deadline = deadline as TaskFilters["deadline"];

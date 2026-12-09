@@ -192,14 +192,6 @@ export type ProjectFull = Project & {
   stages: { id: string; title: string }[];
 };
 
-export type Subordinate = {
-  user_id: string;
-  open_count: number;
-  overdue_count: number;
-  review_count: number;
-  done_week: number;
-};
-
 /** Поля новой задачи в шаблоне. */
 export type TemplateTask = {
   title: string;
