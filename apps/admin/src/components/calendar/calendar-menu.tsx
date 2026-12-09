@@ -79,7 +79,9 @@ function FilterRow({
       onClick={onToggle}
     >
       <FilterCheck on={on} color={color} />
-      <span className={cn("min-w-0 flex-1 truncate", !on && "text-white/45")}>{title}</span>
+      <span className={cn("min-w-0 flex-1 truncate", !on && "text-white/45")} title={title}>
+        {title}
+      </span>
     </button>
   );
 }
