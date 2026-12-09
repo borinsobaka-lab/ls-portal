@@ -3,7 +3,7 @@
  * задачи панелью справа. Задачи одной постановки «отдельно каждому» —
  * строкой-сводкой (раскрывается).
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -33,9 +33,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { assigneeOf, batchText, creatorOf, isOverdue } from "@/lib/tasks/logic";
+import { usePeople } from "@/lib/chats/people";
+import { assigneeOf, batchText, creatorOf, groupTasks, isOverdue } from "@/lib/tasks/logic";
 import type { TaskSelection } from "@/lib/tasks/selection";
-import type { TaskRow } from "@/lib/tasks/types";
+import type { TaskGroupBy, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 export function TaskTable({
@@ -49,6 +50,7 @@ export function TaskTable({
   showAssignee = true,
   showCreator = true,
   selection,
+  groupBy,
   empty,
   footer,
 }: {
@@ -65,11 +67,32 @@ export function TaskTable({
   showCreator?: boolean;
   /** Выбор строк для массовых действий — колонка с галочками. */
   selection?: TaskSelection;
+  /** Строки группами с заголовком и числом задач; группа сворачивается. */
+  groupBy?: TaskGroupBy;
   empty: string;
   footer?: ReactNode;
 }) {
   const columns = 4 + (showAssignee ? 1 : 0) + (showCreator ? 1 : 0) + (selection ? 1 : 0);
   const picked = selection ? rows.filter((r) => selection.ids.has(r.id)).length : 0;
+  const { name } = usePeople();
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const groups = useMemo(
+    () => (groupBy ? groupTasks(rows, groupBy, { now: new Date(), tz, name }) : null),
+    [rows, groupBy, tz, name],
+  );
+  const lines = (list: TaskRow[]) => (
+    <Rows
+      rows={list}
+      tz={tz}
+      active={active}
+      onOpen={onOpen}
+      groupBatches={groupBatches}
+      showProject={showProject && groupBy !== "project"}
+      showAssignee={showAssignee}
+      showCreator={showCreator}
+      selection={selection}
+    />
+  );
   return (
     <div className="rounded-lg border bg-background">
       <Table>
@@ -113,18 +136,46 @@ export function TaskTable({
                 {empty}
               </TableCell>
             </TableRow>
+          ) : !groups ? (
+            lines(rows)
           ) : (
-            <Rows
-              rows={rows}
-              tz={tz}
-              active={active}
-              onOpen={onOpen}
-              groupBatches={groupBatches}
-              showProject={showProject}
-              showAssignee={showAssignee}
-              showCreator={showCreator}
-              selection={selection}
-            />
+            groups.map((g) => {
+              const open = !closed.has(g.key);
+              const Chevron = open ? ChevronDown : ChevronRight;
+              return (
+                <Fragment key={g.key}>
+                  <TableRow
+                    className="cursor-pointer bg-muted/50 hover:bg-muted"
+                    aria-expanded={open}
+                    onClick={() =>
+                      setClosed((s) => {
+                        const n = new Set(s);
+                        if (n.has(g.key)) n.delete(g.key);
+                        else n.add(g.key);
+                        return n;
+                      })
+                    }
+                  >
+                    <TableCell colSpan={columns} className="py-2">
+                      <span className="flex items-center gap-2 text-sm font-semibold">
+                        <Chevron className="size-4 text-muted-foreground" />
+                        {groupBy === "project" && (
+                          <span
+                            className="size-2.5 rounded-full"
+                            style={{ background: g.color ?? "var(--muted-foreground)" }}
+                          />
+                        )}
+                        {g.title}
+                        <span className="font-normal text-muted-foreground tabular-nums">
+                          {g.rows.length}
+                        </span>
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                  {open && lines(g.rows)}
+                </Fragment>
+              );
+            })
           )}
         </TableBody>
       </Table>
