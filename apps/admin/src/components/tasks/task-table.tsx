@@ -23,6 +23,7 @@ import {
   TaskStatusChip,
   UrgentMark,
 } from "@/components/tasks/task-bits";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
   Table,
@@ -33,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { assigneeOf, batchText, creatorOf, isOverdue } from "@/lib/tasks/logic";
+import type { TaskSelection } from "@/lib/tasks/selection";
 import type { TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +48,7 @@ export function TaskTable({
   showProject = true,
   showAssignee = true,
   showCreator = true,
+  selection,
   empty,
   footer,
 }: {
@@ -60,15 +63,39 @@ export function TaskTable({
   showAssignee?: boolean;
   /** «Поручил»: постановщик в каждой строке — вы. */
   showCreator?: boolean;
+  /** Выбор строк для массовых действий — колонка с галочками. */
+  selection?: TaskSelection;
   empty: string;
   footer?: ReactNode;
 }) {
-  const columns = 4 + (showAssignee ? 1 : 0) + (showCreator ? 1 : 0);
+  const columns = 4 + (showAssignee ? 1 : 0) + (showCreator ? 1 : 0) + (selection ? 1 : 0);
+  const picked = selection ? rows.filter((r) => selection.ids.has(r.id)).length : 0;
   return (
     <div className="rounded-lg border bg-background">
       <Table>
         <TableHeader>
           <TableRow>
+            {selection && (
+              <TableHead className="w-10">
+                <Checkbox
+                  aria-label="Выбрать все задачи на странице"
+                  disabled={rows.length === 0}
+                  checked={
+                    rows.length > 0 && picked === rows.length
+                      ? true
+                      : picked > 0
+                        ? "indeterminate"
+                        : false
+                  }
+                  onCheckedChange={(v) =>
+                    selection.toggle(
+                      rows.map((r) => r.id),
+                      v === true,
+                    )
+                  }
+                />
+              </TableHead>
+            )}
             <TableHead className="w-20">№</TableHead>
             <TableHead className="min-w-64">Задача</TableHead>
             <TableHead className="w-40">Срок</TableHead>
@@ -96,6 +123,7 @@ export function TaskTable({
               showProject={showProject}
               showAssignee={showAssignee}
               showCreator={showCreator}
+              selection={selection}
             />
           )}
         </TableBody>
@@ -124,6 +152,16 @@ export function TaskSheet({
   );
 }
 
+/** Доска показала не всё: задач больше, чем она грузит. */
+export function BoardLimitNote({ shown }: { shown: number }) {
+  return (
+    <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+      Показаны первые {shown} задач по сроку — их больше. Сузьте выбор фильтрами или откройте
+      список.
+    </p>
+  );
+}
+
 type Item = { kind: "task"; task: TaskRow } | { kind: "batch"; id: string; tasks: TaskRow[] };
 
 function Rows({
@@ -135,6 +173,7 @@ function Rows({
   showProject,
   showAssignee,
   showCreator,
+  selection,
 }: {
   rows: TaskRow[];
   tz: string;
@@ -144,6 +183,7 @@ function Rows({
   showProject: boolean;
   showAssignee: boolean;
   showCreator: boolean;
+  selection?: TaskSelection;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const items = useMemo(() => {
@@ -181,6 +221,7 @@ function Rows({
             showProject={showProject}
             showAssignee={showAssignee}
             showCreator={showCreator}
+            selection={selection}
           />
         ) : (
           <BatchLines
@@ -200,6 +241,7 @@ function Rows({
             onOpen={onOpen}
             showAssignee={showAssignee}
             showCreator={showCreator}
+            selection={selection}
           />
         ),
       )}
@@ -216,6 +258,7 @@ function TaskLine({
   showProject = true,
   showAssignee = true,
   showCreator = true,
+  selection,
 }: {
   task: TaskRow;
   tz: string;
@@ -225,18 +268,29 @@ function TaskLine({
   showProject?: boolean;
   showAssignee?: boolean;
   showCreator?: boolean;
+  selection?: TaskSelection;
 }) {
   const late = isOverdue(task);
+  const checked = !!selection?.ids.has(task.id);
   return (
     <TableRow
       className={cn(
         "cursor-pointer",
         nested && "bg-muted/30",
         late && "bg-destructive/5",
-        active && "bg-selected/8",
+        (active || checked) && "bg-selected/8",
       )}
       onClick={() => onOpen(task.number)}
     >
+      {selection && (
+        <TableCell onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            aria-label={`Выбрать задачу #${task.number}`}
+            checked={checked}
+            onCheckedChange={(v) => selection.toggle([task.id], v === true)}
+          />
+        </TableCell>
+      )}
       <TableCell className="text-muted-foreground tabular-nums">#{task.number}</TableCell>
       <TableCell>
         <div className={cn("flex items-center gap-2", nested && "pl-4")}>
@@ -333,6 +387,7 @@ function BatchLines({
   onOpen,
   showAssignee,
   showCreator,
+  selection,
 }: {
   tasks: TaskRow[];
   tz: string;
@@ -342,12 +397,28 @@ function BatchLines({
   onOpen: (n: number) => void;
   showAssignee: boolean;
   showCreator: boolean;
+  selection?: TaskSelection;
 }) {
   const first = tasks[0];
   const Chevron = open ? ChevronDown : ChevronRight;
+  const picked = selection ? tasks.filter((t) => selection.ids.has(t.id)).length : 0;
   return (
     <>
       <TableRow className="cursor-pointer" onClick={onToggle}>
+        {selection && (
+          <TableCell onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              aria-label={`Выбрать все задачи постановки «${first.title}»`}
+              checked={picked === tasks.length ? true : picked > 0 ? "indeterminate" : false}
+              onCheckedChange={(v) =>
+                selection.toggle(
+                  tasks.map((t) => t.id),
+                  v === true,
+                )
+              }
+            />
+          </TableCell>
+        )}
         <TableCell className="text-muted-foreground">
           <Chevron className="size-4" />
         </TableCell>
@@ -382,6 +453,7 @@ function BatchLines({
             nested
             showAssignee={showAssignee}
             showCreator={showCreator}
+            selection={selection}
           />
         ))}
     </>

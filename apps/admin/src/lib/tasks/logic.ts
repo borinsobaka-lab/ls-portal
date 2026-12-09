@@ -487,6 +487,8 @@ export function eventText(e: TaskEvent, name: (id: string) => string, tz: string
     }
     case "delegated":
       return `передал(а) задачу: ${s("from") ? name(s("from")) : "—"} → ${name(s("to"))}`;
+    case "creator":
+      return `постановщик: ${s("from") ? name(s("from")) : "—"} → ${name(s("to"))}`;
     case "members": {
       const list = (k: string) =>
         ((d[k] as { user_id: string; role: TaskRole }[] | undefined) ?? []).map(
@@ -595,15 +597,16 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
   const str = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string) : undefined);
   const role = str("role");
   if (role && ROLE_KEYS.has(role as RoleTab)) f.role = role as RoleTab;
-  const status = str("status");
-  if (status) {
-    const list = status.split(",").filter((x): x is TaskStatus => STATUS_KEYS.has(x as TaskStatus));
-    if (list.length) f.status = list;
-  }
+  // В адресе статусы — массивом (так их пишет роутер) или строкой через запятую.
+  const status = Array.isArray(raw.status)
+    ? raw.status.map(String)
+    : (str("status")?.split(",") ?? []);
+  const statuses = status.filter((x): x is TaskStatus => STATUS_KEYS.has(x as TaskStatus));
+  if (statuses.length) f.status = statuses;
   const deadline = str("deadline");
   if (deadline && DEADLINE_KEYS.has(deadline as never))
     f.deadline = deadline as TaskFilters["deadline"];
-  for (const k of ["dfrom", "dto", "cfrom", "cto"] as const) {
+  for (const k of ["dfrom", "dto", "cfrom", "cto", "zfrom", "zto"] as const) {
     const v = str(k);
     if (v && DAY_RE.test(v)) f[k] = v;
   }
@@ -642,6 +645,9 @@ export function filtersToParams(f: TaskFilters, offset = 0, limit = 100): Record
     project: f.project ?? null,
     sort: f.sort ?? "deadline",
     tag: f.tag ?? null,
+    done_days: f.doneDays ?? null,
+    completed_from: f.zfrom ?? null,
+    completed_to: f.zto ?? null,
     limit,
     offset,
   };

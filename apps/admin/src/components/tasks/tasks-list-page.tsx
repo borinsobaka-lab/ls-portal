@@ -16,6 +16,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { PeoplePicker } from "@/components/chats/dialogs";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
+import { BulkBar } from "@/components/tasks/task-bulk";
 import { TaskSheet, TaskTable } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { DeadlineText, PersonLine, TaskStatusChip, UrgentMark } from "@/components/tasks/task-bits";
@@ -74,6 +75,7 @@ import {
   STATUS_LABEL,
   STATUS_ORDER,
 } from "@/lib/tasks/logic";
+import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters, TaskRow, TaskSort, TaskStatus } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -99,16 +101,28 @@ export function TasksListPage({
   const [q, setQ] = useState(filters.q ?? "");
   const debounced = useDebouncedValue(q.trim(), 300);
   const effective = useMemo(
-    () => cleanFilters({ ...filters, q: debounced || undefined }),
+    () =>
+      cleanFilters({
+        ...filters,
+        // В «Подчинённых» моя роль в задаче не выбирается.
+        role: filters.team ? undefined : filters.role,
+        q: debounced || undefined,
+      }),
     [filters, debounced],
   );
   const { data, isPending, isFetching } = useTaskList(effective, pages);
   const rows = useMemo(() => data?.rows ?? [], [data]);
+  // Выбраны только задачи, которые сейчас в списке: ушедшие под фильтр — нет.
+  const selection = useTaskSelection();
+  const selected = useMemo(
+    () => rows.filter((r) => selection.ids.has(r.id)),
+    [rows, selection.ids],
+  );
   const set = (patch: Partial<TaskFilters>) => {
     setPages(1);
     onFilters(cleanFilters({ ...filters, q: debounced || undefined, ...patch }));
   };
-  const role = filters.role ?? "all";
+  const role = filters.team ? "all" : (filters.role ?? "all");
   // «Пункты на мне» и «Подчинённые» — виды списка, а не фильтры: «Сбросить» их не снимает.
   const filtered = hasExtraFilters({ ...effective, mine: undefined, team: undefined });
   const projects = useMyProjects();
@@ -137,12 +151,17 @@ export function TasksListPage({
         )}
         <TableToolbar
           tabs={
-            <SegmentedControl
-              aria-label="Моя роль в задаче"
-              value={role}
-              onChange={(v: RoleTab) => set({ role: v === "all" ? undefined : v, mine: undefined })}
-              options={ROLE_TABS.map((t) => ({ value: t.key, label: t.title }))}
-            />
+            // «Подчинённые» — задачи людей, а не мои роли: вкладок ролей нет.
+            filters.team ? undefined : (
+              <SegmentedControl
+                aria-label="Моя роль в задаче"
+                value={role}
+                onChange={(v: RoleTab) =>
+                  set({ role: v === "all" ? undefined : v, mine: undefined })
+                }
+                options={ROLE_TABS.map((t) => ({ value: t.key, label: t.title }))}
+              />
+            )
           }
         >
           <ToolbarSearch value={q} onChange={setQ} placeholder="Номер, название, описание" />
@@ -258,6 +277,24 @@ export function TasksListPage({
             value={filters.assignee}
             onChange={(id) => set({ assignee: id })}
           />
+          {(filters.zfrom || filters.zto) && (
+            <span className="inline-flex h-10 items-center gap-1 rounded-md border bg-background pr-1 pl-3 text-sm">
+              <span className="text-muted-foreground">Закрыты:</span>
+              <span className="whitespace-nowrap">
+                {[filters.zfrom, filters.zto]
+                  .map((d) => (d ? d.split("-").reverse().slice(0, 2).join(".") : "…"))
+                  .join("–")}
+              </span>
+              <button
+                type="button"
+                aria-label="Сбросить: закрыты за период"
+                className="rounded p-1 hover:bg-muted"
+                onClick={() => set({ zfrom: undefined, zto: undefined })}
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          )}
           <div className="flex h-10 items-center gap-2 px-1">
             <Switch
               id="tasks-done"
@@ -297,12 +334,14 @@ export function TasksListPage({
           />
         </TableToolbar>
 
+        {selected.length > 0 && <BulkBar tasks={selected} onClear={selection.clear} />}
         <TaskTable
           rows={rows}
           isPending={isPending}
           tz={tz}
           active={task}
           onOpen={onTask}
+          selection={selection}
           groupBatches={role === "assigned" || role === "all"}
           showProject={!filters.project}
           showAssignee={filters.mine || filters.team || role !== "do"}

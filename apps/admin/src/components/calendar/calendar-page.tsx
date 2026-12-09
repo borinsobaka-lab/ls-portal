@@ -39,7 +39,9 @@ import { usePeople } from "@/lib/chats/people";
 import { ABSENCE_KIND_LABEL, type AbsenceKind } from "@/lib/people-calendar";
 import { addDays, localDay, localTime, zoned } from "@/lib/tasks/logic";
 import { useTaskClock } from "@/lib/tasks/data";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+
+import { useConfirm } from "@/components/confirm-dialog";
 
 const CalendarGrid = lazy(() => import("@/components/calendar/calendar-grid"));
 
@@ -84,7 +86,14 @@ export function CalendarPage({
   const prefs = useCalendarPrefs();
   const [mounted, setMounted] = useState(false);
   const [view, setView] = useState<CalView>("timeGridWeek");
-  const [range, setRange] = useState<{ from: string; to: string; title: string } | null>(null);
+  const [range, setRange] = useState<{
+    from: string;
+    to: string;
+    title: string;
+    day: string;
+    dayEnd: string;
+  } | null>(null);
+  const { confirm, confirmDialog } = useConfirm();
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [person, setPerson] = useState<string | null>(null);
   const api = useRef<GridApi | null>(null);
@@ -117,19 +126,29 @@ export function CalendarPage({
 
   const events = useMemo<EventInput[]>(
     () => [
-      ...occurrences.map((o) => toInput(o, tz)),
+      // Событие скрытого календаря не показываем и «приглашением» в личном
+      // (организатор — тоже участник, база отдала бы его цветом личного).
+      ...occurrences
+        .filter((o) => !prefs.hidden.includes(o.calendar_id))
+        .map((o) => toInput(o, tz)),
       ...overlayInputs(overlays, prefs.layers, tz, name),
     ],
-    [occurrences, overlays, prefs.layers, tz, name],
+    [occurrences, overlays, prefs.hidden, prefs.layers, tz, name],
   );
 
-  const onRange = (r: { start: Date; end: Date; title: string }) => {
+  const onRange = (r: { start: Date; end: Date; title: string; day: string; dayEnd: string }) => {
     // Запас в день по краям: события «весь день» в других поясах.
     const from = fromWallClock(r.start, tz);
     const to = fromWallClock(r.end, tz);
     from.setUTCDate(from.getUTCDate() - 1);
     to.setUTCDate(to.getUTCDate() + 1);
-    setRange({ from: from.toISOString(), to: to.toISOString(), title: r.title });
+    setRange({
+      from: from.toISOString(),
+      to: to.toISOString(),
+      title: r.title,
+      day: r.day,
+      dayEnd: r.dayEnd,
+    });
   };
 
   const onSelect = (arg: DateSelectArg) => {
@@ -168,9 +187,22 @@ export function CalendarPage({
     else if (p.kind === "person") setPerson(p.userId);
   };
 
-  const onEventChange = (arg: EventChangeArg) => {
+  const onEventChange = async (arg: EventChangeArg) => {
     const p = arg.event.extendedProps as Extended;
     if (p.kind !== "event" || !arg.event.start) {
+      arg.revert();
+      return;
+    }
+    // Встреча с участниками: перенос уйдёт им уведомлением — сначала спросить.
+    if (
+      p.attendees > 1 &&
+      !(await confirm({
+        title: `Перенести «${arg.event.title}»?`,
+        description: "Участники получат уведомление о новом времени.",
+        confirmLabel: "Перенести",
+        destructive: false,
+      }))
+    ) {
       arg.revert();
       return;
     }
@@ -206,7 +238,16 @@ export function CalendarPage({
     <AdminShell
       title="Календарь"
       actions={
-        <Button onClick={() => setDraft({ mode: "new" })}>
+        <Button
+          onClick={() =>
+            // Открыт другой период — событие в его первый день, а не сегодня.
+            setDraft(
+              range && (today < range.day || today >= range.dayEnd)
+                ? { mode: "new", pick: { day: range.day, time: "10:00" } }
+                : { mode: "new" },
+            )
+          }
+        >
           <Plus className="size-4" /> Новое событие
         </Button>
       }
@@ -262,7 +303,7 @@ export function CalendarPage({
                 onRange={onRange}
                 onSelect={onSelect}
                 onEventClick={onEventClick}
-                onEventChange={onEventChange}
+                onEventChange={(arg) => void onEventChange(arg)}
               />
             </Suspense>
           ) : (
@@ -271,7 +312,10 @@ export function CalendarPage({
         </div>
         <p className="text-xs text-muted-foreground max-md:hidden">
           Выделите время на сетке — новое событие; перетащите своё событие — перенести. Время — по
-          поясу из настроек уведомлений ({tz}), сегодня {today.split("-").reverse().join(".")}.
+          вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
+          <Link to="/notifications/settings" className="underline underline-offset-2">
+            Сменить пояс
+          </Link>
         </p>
       </div>
 
@@ -302,12 +346,13 @@ export function CalendarPage({
         onOpen={(id) => setSearch({ invites: undefined, event: id })}
       />
       <PersonCardDialog userId={person} onClose={() => setPerson(null)} />
+      {confirmDialog}
     </AdminShell>
   );
 }
 
 type Extended =
-  | { kind: "event"; eventId: string; occ: string; recurring: boolean }
+  | { kind: "event"; eventId: string; occ: string; recurring: boolean; attendees: number }
   | { kind: "task"; number: number }
   | { kind: "person"; userId: string };
 
@@ -333,6 +378,7 @@ function toInput(o: CalOccurrence, tz: string): EventInput {
       eventId: o.id,
       occ: o.occ,
       recurring: o.recurring,
+      attendees: o.attendees,
     } satisfies Extended,
   };
 }
@@ -348,11 +394,17 @@ function overlayInputs(
   if (layers.tasks) {
     for (const t of o.tasks) {
       const d = new Date(t.deadline);
+      const day = localDay(d, tz);
+      const time = localTime(d, tz);
+      // Срок — на своём часе сетки (плашка в полчаса); у самого конца дня
+      // плашка не поместилась бы — такой срок в строке «Весь день» со временем.
+      const timed = time <= "23:30";
       out.push({
         id: `task|${t.number}`,
-        title: `${localTime(d, tz)} · #${t.number} ${t.title}`,
-        start: localDay(d, tz),
-        allDay: true,
+        title: timed ? `Срок: #${t.number} ${t.title}` : `${time} · #${t.number} ${t.title}`,
+        start: timed ? `${day}T${time}:00` : day,
+        end: timed ? halfHourLater(day, time) : undefined,
+        allDay: !timed,
         editable: false,
         classNames: ["cal-ev-task", t.urgent ? "cal-ev-urgent" : ""].filter(Boolean),
         extendedProps: { kind: "task", number: t.number } satisfies Extended,
@@ -387,6 +439,14 @@ function overlayInputs(
     }
   }
   return out;
+}
+
+/** «2026-12-09», «18:00» → «2026-12-09T18:30:00» (стенное время сетки). */
+function halfHourLater(day: string, time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const total = h * 60 + m + 30;
+  if (total >= 24 * 60) return `${addDays(day, 1)}T00:00:00`;
+  return `${day}T${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}:00`;
 }
 
 function GridSkeleton() {

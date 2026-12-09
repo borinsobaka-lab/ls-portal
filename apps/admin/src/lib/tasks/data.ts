@@ -19,12 +19,12 @@ import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { usePortalSettings } from "@/lib/notifications/data";
 import { unwrap } from "@/lib/query";
 import { addDays, localDay, filtersToParams, type WorkCalendar } from "./logic";
+import type { TeamReport } from "./team-report";
 import type {
   Project,
   ProjectFull,
   Recurrence,
   SavedFilter,
-  Subordinate,
   TaskCounters,
   TaskEvent,
   TaskFilters,
@@ -56,20 +56,41 @@ const normalize = <T extends TaskRow>(t: T): T => ({
 
 export const PAGE_SIZE = 100;
 
+/**
+ * Список задач: `pages` страниц по PAGE_SIZE. Страницы запрашиваются по
+ * очереди со смещением (база отдаёт не больше 200 строк за вызов); строка,
+ * съехавшая между запросами на соседнюю страницу, не задваивается.
+ */
 export function useTaskList(filters: TaskFilters, pages = 1) {
   const live = useRealtimeConnected();
-  const params = filtersToParams(filters, 0, PAGE_SIZE * pages);
+  const params = filtersToParams(filters, 0, PAGE_SIZE);
   return useQuery({
-    queryKey: ["tasks", "list", params],
+    queryKey: ["tasks", "list", params, pages],
     queryFn: async () => {
-      const r = await taskRpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", { p: params });
-      return { rows: r.rows.map(normalize), hasMore: r.has_more };
+      const rows: TaskRow[] = [];
+      const seen = new Set<string>();
+      let hasMore = true;
+      for (let page = 0; page < pages && hasMore; page++) {
+        const r = await taskRpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", {
+          p: { ...params, offset: page * PAGE_SIZE },
+        });
+        for (const row of r.rows) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          rows.push(normalize(row));
+        }
+        hasMore = r.has_more;
+      }
+      return { rows, hasMore };
     },
     placeholderData: keepPreviousData,
     refetchInterval: live ? 120_000 : 30_000,
     meta: { errorMessage: "Не удалось загрузить задачи" },
   });
 }
+
+/** Сколько страниц грузят доски («Сроки», канбан проекта): до 500 задач. */
+export const BOARD_PAGES = 5;
 
 export const taskCardQuery = (number: number) =>
   queryOptions({
@@ -165,11 +186,15 @@ export const projectQuery = (id: string) =>
     retry: false,
   });
 
-export const subordinatesQuery = queryOptions({
-  queryKey: ["tasks", "subordinates"],
-  queryFn: async () => (await taskRpc<Subordinate[] | null>("task_subordinates")) ?? [],
-  meta: { errorMessage: "Не удалось загрузить подчинённых" },
-});
+/** Отчёт руководителя: `all` — вся компания («Администратор задач»). */
+export const teamReportQuery = (from: string, to: string, all: boolean) =>
+  queryOptions({
+    queryKey: ["tasks", "team-report", from, to, all],
+    queryFn: () => taskRpc<TeamReport>("task_team_report", { p: { from, to, all } }),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    meta: { errorMessage: "Не удалось загрузить отчёт" },
+  });
 
 export const templatesQuery = queryOptions({
   queryKey: ["tasks", "templates"],
@@ -277,6 +302,12 @@ export function taskErrorText(e: unknown): string {
     task_parent_invalid: "Задача не может быть подзадачей самой себя или своей подзадачи",
     task_source_invalid: "Сообщение не найдено или вы не в этом чате",
     task_too_many_filters: "Не больше 30 фильтров",
+    task_bulk_too_many: "За раз — не больше 200 задач",
+    task_bulk_invalid: "Такого действия нет",
+    task_transfer_forbidden:
+      "Передать задачи может руководитель сотрудника или «Администратор задач»",
+    task_transfer_invalid: "Выберите, какие задачи передать",
+    task_report_period: "Период — не больше года",
     project_forbidden: "Это может только владелец или модератор проекта",
     task_project_move_forbidden:
       "Перенести задачу в проект может её постановщик или тот, кто ведёт её нынешний проект",

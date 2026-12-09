@@ -155,6 +155,11 @@ export type TaskFilters = {
   sort?: TaskSort;
   /** Задачи с этим тегом. */
   tag?: string;
+  /** Вместе с открытыми — завершённые за последние N дней (канбан проекта). */
+  doneDays?: number;
+  /** Завершённые за период (переход из отчёта руководителя). */
+  zfrom?: string;
+  zto?: string;
 };
 
 // ---- Проекты (веха 4) ----------------------------------------------------------
@@ -185,14 +190,6 @@ export type Project = ProjectBrief & {
 export type ProjectFull = Project & {
   members: { user_id: string; role: ProjectRole; source: "manual" | "unit" }[];
   stages: { id: string; title: string }[];
-};
-
-export type Subordinate = {
-  user_id: string;
-  open_count: number;
-  overdue_count: number;
-  review_count: number;
-  done_week: number;
 };
 
 /** Поля новой задачи в шаблоне. */

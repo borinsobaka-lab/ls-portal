@@ -34,7 +34,7 @@ export default function CalendarGrid({
   view: CalView;
   tz: string;
   events: EventInput[];
-  onRange: (r: { start: Date; end: Date; title: string }) => void;
+  onRange: (r: { start: Date; end: Date; title: string; day: string; dayEnd: string }) => void;
   onSelect: (arg: DateSelectArg) => void;
   onEventClick: (arg: EventClickArg) => void;
   onEventChange: (arg: EventChangeArg) => void;
@@ -83,7 +83,19 @@ export default function CalendarGrid({
       slotLabelFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
       noEventsText="Событий нет"
       events={events}
-      datesSet={(arg) => onRange({ start: arg.start, end: arg.end, title: arg.view.title })}
+      // Длинное название в сетке обрезается — целиком оно в подсказке.
+      eventDidMount={(arg) => {
+        arg.el.title = arg.event.title;
+      }}
+      datesSet={(arg) =>
+        onRange({
+          start: arg.start,
+          end: arg.end,
+          title: arg.view.title,
+          day: arg.view.currentStart.toISOString().slice(0, 10),
+          dayEnd: arg.view.currentEnd.toISOString().slice(0, 10),
+        })
+      }
       select={(arg) => {
         onSelect(arg);
         ref.current?.getApi().unselect();
