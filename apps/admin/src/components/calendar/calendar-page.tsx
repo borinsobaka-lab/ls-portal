@@ -82,7 +82,7 @@ export function CalendarPage({
   const { tz } = useTaskClock();
   const mobile = useIsMobile();
   const { name } = usePeople();
-  const { data: calendars, isPending: calendarsPending } = useQuery(calendarsQuery);
+  const { data: calendars } = useQuery(calendarsQuery);
   const prefs = useCalendarPrefs();
   const [mounted, setMounted] = useState(false);
   const [view, setView] = useState<CalView>("timeGridWeek");
@@ -120,6 +120,7 @@ export function CalendarPage({
     range?.from ?? null,
     range?.to ?? null,
     visibleIds,
+    calendars !== undefined,
   );
   const anyLayer = prefs.layers.tasks || prefs.layers.birthdays || prefs.layers.absences;
   const { data: overlays } = useCalendarOverlays(range?.from ?? null, range?.to ?? null, anyLayer);
@@ -292,7 +293,9 @@ export function CalendarPage({
           />
         </TableToolbar>
         <div className="cal-grid min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">
-          {mounted && !calendarsPending ? (
+          {/* Сетку не держим до списка календарей: её код и период нужны
+              раньше — события запрашиваются, как только пришёл список. */}
+          {mounted ? (
             <Suspense fallback={<GridSkeleton />}>
               <CalendarGrid
                 key={tz}

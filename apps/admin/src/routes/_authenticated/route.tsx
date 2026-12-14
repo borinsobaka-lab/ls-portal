@@ -6,6 +6,7 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -21,6 +22,8 @@ import { kbBasesQuery, kbOwnGrantsQuery } from "@/lib/kb/data";
 import { acadAccessQuery } from "@/lib/academy/data";
 import { anMeQuery } from "@/lib/analytics/data";
 import { accessMeQuery } from "@/lib/access/data";
+import { portalSettingsQuery } from "@/lib/notifications/data";
+import { clearBootCache, restoreBootCache, saveBootCache, watchBootCache } from "@/lib/boot-cache";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { canOpenPath, firstAllowedUrl } from "@/lib/nav-sections";
 import { usePreloadSections } from "@/hooks/use-preload-sections";
@@ -52,9 +55,11 @@ let verifiedUserId: string | null = null;
  */
 let tabSession: Session | null = null;
 if (typeof window !== "undefined") {
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
     tabSession = session;
     if (!session) verifiedUserId = null;
+    // Вышел — копия прав и меню на устройстве не остаётся.
+    if (event === "SIGNED_OUT") clearBootCache();
   });
 }
 const TOKEN_MARGIN_MS = 30_000;
@@ -88,6 +93,80 @@ function nextPaint(): Promise<void> {
   });
 }
 
+/**
+ * Запросы каркаса: права, меню, профиль, свои настройки (часовой пояс нужен
+ * задачам и календарю до первого запроса). Их копия с прошлого открытия —
+ * `lib/boot-cache.ts`. Новый запрос, без которого каркас не рисуется
+ * (`useAdminAccess`), — и сюда, и в `warmShell`.
+ */
+const SHELL_KEYS = [
+  studiosQuery.queryKey,
+  adminPermissionsQuery.queryKey,
+  staffProfileQuery.queryKey,
+  kbBasesQuery.queryKey,
+  kbOwnGrantsQuery.queryKey,
+  acadAccessQuery.queryKey,
+  anMeQuery.queryKey,
+  accessMeQuery.queryKey,
+  portalSettingsQuery.queryKey,
+];
+
+/**
+ * Меню, права и профиль нужны любой странице — грузим их сразу и параллельно
+ * с проверкой, а не после неё по очереди. `fresh` — перезапросить, даже если
+ * в кэше что-то есть (там копия с прошлого открытия).
+ */
+function warmShell(queryClient: QueryClient, fresh = false) {
+  const time = fresh ? { staleTime: 0 } : {};
+  void queryClient.prefetchQuery({ ...studiosQuery, ...time });
+  void queryClient.prefetchQuery({ ...adminPermissionsQuery, ...time });
+  void queryClient.prefetchQuery({ ...staffProfileQuery, ...time });
+  void queryClient.prefetchQuery({ ...kbBasesQuery, ...time });
+  void queryClient.prefetchQuery({ ...kbOwnGrantsQuery, ...time });
+  void queryClient.prefetchQuery({ ...acadAccessQuery, ...time });
+  void queryClient.prefetchQuery({ ...anMeQuery, ...time });
+  void queryClient.prefetchQuery({ ...accessMeQuery, ...time });
+  void queryClient.prefetchQuery({ ...portalSettingsQuery, ...time });
+}
+
+let watchedClient: QueryClient | null = null;
+/** Свежие ответы запросов каркаса — в копию на устройстве (проверенному человеку). */
+function keepBootCache(queryClient: QueryClient) {
+  if (watchedClient === queryClient) return;
+  watchedClient = queryClient;
+  watchBootCache(queryClient, () => verifiedUserId, SHELL_KEYS);
+}
+
+/**
+ * Полная проверка входа фоном — для того, кого пустили по копии с прошлого
+ * открытия: сессия на сервере (локальная могла быть отозвана) и право на
+ * портал. Отказ — выход и экран входа; сбой сети отказом не считается
+ * (человек остаётся, данные всё равно отдаёт база по RLS).
+ */
+async function verifyInBackground(userId: string) {
+  const [user, staff] = await Promise.allSettled([
+    supabase.auth.getUser(),
+    hasStaffRole(supabase, userId),
+  ]);
+  let rejected = staff.status === "fulfilled" && !staff.value;
+  if (user.status === "fulfilled") {
+    const { data, error } = user.value;
+    const status = error?.status;
+    // 4xx — ответ сервера «сессии нет»; без кода — сеть.
+    if (typeof status === "number" && status >= 400 && status < 500) rejected = true;
+    if (data.user && data.user.id !== userId) rejected = true;
+  }
+  if (!rejected) return;
+  // Пока шла проверка, во вкладке вошёл другой человек — его не трогаем.
+  // (Сам отказ supabase-js мог уже снять сессию — тогда она пустая.)
+  if (tabSession && tabSession.user.id !== userId) return;
+  verifiedUserId = null;
+  clearBootCache();
+  // scope local — не трогаем сессии на других устройствах.
+  await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  window.location.replace("/auth");
+}
+
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ context: { queryClient }, location, preload }) => {
@@ -99,16 +178,24 @@ export const Route = createFileRoute("/_authenticated")({
       throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
 
-    // Меню, права и профиль нужны любой странице — грузим их сразу и
-    // параллельно с проверкой, а не после неё по очереди.
-    void queryClient.prefetchQuery(studiosQuery);
-    void queryClient.prefetchQuery(adminPermissionsQuery);
-    void queryClient.prefetchQuery(staffProfileQuery);
-    void queryClient.prefetchQuery(kbBasesQuery);
-    void queryClient.prefetchQuery(kbOwnGrantsQuery);
-    void queryClient.prefetchQuery(acadAccessQuery);
-    void queryClient.prefetchQuery(anMeQuery);
-    void queryClient.prefetchQuery(accessMeQuery);
+    keepBootCache(queryClient);
+    // Первый раз во вкладке, а на устройстве есть копия прав и меню этого
+    // человека (он уже проходил полную проверку): пускаем сразу — страница
+    // запрашивает свои данные одновременно с проверкой, а не после неё.
+    // Проверка входа и свежие права идут фоном.
+    if (
+      typeof window !== "undefined" &&
+      verifiedUserId !== sessionUser.id &&
+      restoreBootCache(queryClient, sessionUser.id, SHELL_KEYS)
+    ) {
+      verifiedUserId = sessionUser.id;
+      warmShell(queryClient, true);
+      void verifyInBackground(sessionUser.id);
+      if (!preload) lastGuardedPath = location.pathname;
+      return { user: sessionUser };
+    }
+
+    warmShell(queryClient);
 
     if (verifiedUserId === sessionUser.id) {
       if (!preload) {
@@ -141,7 +228,12 @@ export const Route = createFileRoute("/_authenticated")({
 
     // Кэш — только в браузере: на сервере (если когда-нибудь включат SSR
     // этого роута) модуль общий для всех посетителей.
-    if (typeof window !== "undefined") verifiedUserId = data.user.id;
+    if (typeof window !== "undefined") {
+      verifiedUserId = data.user.id;
+      // Права могли ответить раньше проверки — тогда копия сохраняется здесь,
+      // иначе её допишет keepBootCache с их ответом.
+      saveBootCache(queryClient, data.user.id, SHELL_KEYS);
+    }
     if (!preload) lastGuardedPath = location.pathname;
     return { user: data.user };
   },
