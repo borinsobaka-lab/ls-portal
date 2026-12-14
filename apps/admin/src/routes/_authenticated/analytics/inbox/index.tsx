@@ -29,7 +29,11 @@ import {
   type InboxFilters,
   type InboxQueueDialog,
 } from "@/lib/analytics/inbox/data";
-import { kickInboxProfiles } from "@/lib/analytics/inbox.functions";
+import { toast } from "sonner";
+import { IS_STAND } from "@/lib/brand";
+import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { enablePush } from "@/lib/notifications/push-client";
+import { initInboxDemo, kickInboxProfiles } from "@/lib/analytics/inbox.functions";
 import { inboxCustomerName, inboxPreview, inboxTime } from "@/lib/analytics/inbox/rules";
 import { AN_TITLES } from "@/lib/analytics/labels";
 import { cn } from "@/lib/utils";
@@ -38,6 +42,7 @@ import { avatarStyle } from "@/lib/avatar-color";
 type InboxSearch = {
   community?: number;
   unread?: 1;
+  favorites?: 1;
   q?: string;
   dialog?: number;
   before?: number;
@@ -55,6 +60,7 @@ export const Route = createFileRoute("/_authenticated/analytics/inbox/")({
   head: () => ({ meta: [{ title: "Диалоги VK — Аналитика — LadyFitPro" }] }),
   validateSearch: (s: Record<string, unknown>): InboxSearch => ({
     community: id(s.community),
+    favorites: String(s.favorites) === "1" ? 1 : undefined,
     unread: String(s.unread ?? "") === "1" ? 1 : undefined,
     q: typeof s.q === "string" && s.q.trim() ? s.q.slice(0, 200) : undefined,
     dialog: id(s.dialog),
@@ -70,7 +76,7 @@ const nearBottom = (el: HTMLElement | null) =>
 /**
  * «Диалоги VK» → «Все диалоги» — их центр сообщений (/admin/vk-inbox):
  * очередь всех доступных групп (поиск по имени и тексту, группа, «Все /
- * Непрочитанные»), переписка и ответ в VK. Прочтение — своё у каждого:
+ * Непрочитанные»), переписка и ответ в VK. Прочтение общее для команды:
  * открыл диалог — прочитан. Раз в 8 секунд — проверка новых сообщений (их
  * inbox-live.js): очередь и переписка обновляются, поле ответа не трогается.
  */
@@ -78,14 +84,62 @@ function AnalyticsInboxPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const qc = useQueryClient();
+  const { data: profile } = useStaffProfile();
+  const [loadingDemo, setLoadingDemo] = useState(false);
+  const [sound, setSound] = useState(false);
+  const audio = useRef<AudioContext | null>(null);
+  useEffect(
+    () => () => {
+      void audio.current?.close();
+    },
+    [],
+  );
+  const alerts = useQuery({
+    queryKey: [...INBOX_KEY, "alerts"],
+    queryFn: () => inboxRpc<boolean>("an_inbox_alerts", { p_enabled: null }),
+  });
+  const switchAlerts = async () => {
+    if (!profile) return;
+    try {
+      if (!alerts.data) {
+        const status = await enablePush(profile.id);
+        if (!status.subscribed)
+          toast.info(
+            "Уведомления останутся в портале. Проверьте разрешение на push в настройках устройства.",
+          );
+      }
+      await inboxRpc("an_inbox_alerts", { p_enabled: !alerts.data });
+      await alerts.refetch();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+  const demo = async () => {
+    try {
+      setLoadingDemo(true);
+      await initInboxDemo();
+      await qc.invalidateQueries({ queryKey: INBOX_KEY });
+      toast.success("Тестовые диалоги готовы");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setLoadingDemo(false);
+    }
+  };
   const [query, setQuery] = useState(search.q ?? "");
   const debounced = useDebouncedValue(query, 400);
   const filters: InboxFilters = {
     community: search.community ?? null,
-    unread: search.unread === 1,
+    unread: search.unread === 1 && !search.favorites,
+    favorites: !!search.favorites,
     q: search.q ?? "",
   };
-  const keep = { community: search.community, unread: search.unread, q: search.q };
+  const keep = {
+    community: search.community,
+    unread: search.unread,
+    favorites: search.favorites,
+    q: search.q,
+  };
 
   useEffect(() => {
     const q = debounced.trim() ? debounced : undefined;
@@ -109,6 +163,26 @@ function AnalyticsInboxPage() {
     meta: { errorMessage: "Не удалось загрузить диалоги VK" },
   });
   const first = queue.data?.pages[0];
+  const previousIncoming = useRef<number | null>(null);
+  const incoming = first?.incoming ?? null;
+  useEffect(() => {
+    if (incoming === null) return;
+    if (previousIncoming.current !== null && incoming > previousIncoming.current) {
+      toast.info("Новое сообщение в Диалогах VK");
+      if (sound && audio.current) {
+        const ctx = audio.current;
+        const tone = ctx.createOscillator();
+        const volume = ctx.createGain();
+        volume.gain.setValueAtTime(0.06, ctx.currentTime);
+        volume.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+        tone.frequency.value = 740;
+        tone.connect(volume).connect(ctx.destination);
+        tone.start();
+        tone.stop(ctx.currentTime + 0.3);
+      }
+    }
+    previousIncoming.current = incoming;
+  }, [incoming, sound]);
   const dialogs = useMemo(() => {
     const seen = new Set<number>();
     const out: InboxQueueDialog[] = [];
@@ -125,7 +199,7 @@ function AnalyticsInboxPage() {
   const explicit = search.dialog ?? null;
   const selected = explicit ?? dialogs[0]?.id ?? null;
   const before = search.before ?? null;
-  const markNext = useRef(explicit !== null);
+  const markNext = useRef(explicit !== null && before === null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const sendingRef = useRef(false);
 
@@ -153,7 +227,11 @@ function AnalyticsInboxPage() {
   }, [firstMarker]);
   const refreshAll = async () => {
     // Их preserve_read: история, не внизу переписки или окно не в фокусе — не читать.
-    markNext.current = before === null && nearBottom(messagesRef.current) && document.hasFocus();
+    markNext.current =
+      explicit !== null &&
+      before === null &&
+      nearBottom(messagesRef.current) &&
+      document.hasFocus();
     liveQueue.current = true;
     if (selected !== null && before === null) await thread.refetch();
     else markNext.current = false;
@@ -196,6 +274,42 @@ function AnalyticsInboxPage() {
       ) : (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
+            {(IS_STAND ||
+              (typeof window !== "undefined" &&
+                window.location.hostname === "analytics.ladyfitpro.ru")) &&
+              first?.admin && (
+                <Button size="sm" disabled={loadingDemo} onClick={() => void demo()}>
+                  Тестовые диалоги
+                </Button>
+              )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={alerts.isPending || !profile}
+              onClick={() => void switchAlerts()}
+              aria-pressed={!!alerts.data}
+            >
+              {alerts.data ? "Отключить уведомления" : "Включить уведомления"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={sound}
+              onClick={async () => {
+                if (!sound) {
+                  try {
+                    audio.current ??= new AudioContext();
+                    await audio.current.resume();
+                  } catch {
+                    toast.error("Звук недоступен");
+                    return;
+                  }
+                }
+                setSound(!sound);
+              }}
+            >
+              {sound ? "Выключить звук" : "Включить звук"}
+            </Button>
             <Button asChild variant="outline" size="sm">
               <Link to="/analytics/inbox/templates">
                 <FileText />
@@ -238,6 +352,7 @@ function AnalyticsInboxPage() {
                     void navigate({
                       search: {
                         unread: search.unread,
+                        favorites: search.favorites,
                         q: search.q,
                         community: v === ALL ? undefined : Number(v),
                       },
@@ -261,19 +376,21 @@ function AnalyticsInboxPage() {
                     aria-label="Какие диалоги показать"
                     className="flex-1"
                     fullWidth
-                    value={filters.unread ? "unread" : "all"}
+                    value={filters.favorites ? "fav" : filters.unread ? "unread" : "all"}
                     onChange={(v) =>
                       void navigate({
                         search: {
                           community: search.community,
                           q: search.q,
                           unread: v === "unread" ? 1 : undefined,
+                          favorites: v === "fav" ? 1 : undefined,
                         },
                       })
                     }
                     options={[
                       { value: "all", label: `Все ${counts.total}` },
-                      { value: "unread", label: `Непрочитанные ${counts.unread}` },
+                      { value: "unread", label: "Новые " + counts.unread },
+                      { value: "fav", label: "Избранное" },
                     ]}
                   />
                   <Button
@@ -337,17 +454,20 @@ function AnalyticsInboxPage() {
 }
 
 function EmptyThread({ filters, total }: { filters: InboxFilters; total: number }) {
-  const [title, text] = filters.q
-    ? ["Диалоги не найдены", "Попробуйте другое имя или текст сообщения либо сбросьте фильтры."]
-    : filters.unread && total
-      ? [
-          "Нет непрочитанных диалогов",
-          "Все сообщения в выбранных группах прочитаны. Переключитесь на «Все», чтобы открыть переписку.",
-        ]
-      : [
-          "Диалогов пока нет",
-          "После первого сообщения клиента в подключённую группу VK диалог появится здесь автоматически.",
-        ];
+  const [title, text] =
+    filters.favorites && !filters.q
+      ? ["Нет избранных", "Отметьте диалог звёздочкой в заголовке переписки."]
+      : filters.q
+        ? ["Диалоги не найдены", "Попробуйте другое имя или текст сообщения либо сбросьте фильтры."]
+        : filters.unread && total
+          ? [
+              "Нет непрочитанных диалогов",
+              "Все сообщения в выбранных группах прочитаны. Переключитесь на «Все», чтобы открыть переписку.",
+            ]
+          : [
+              "Диалогов пока нет",
+              "После первого сообщения клиента в подключённую группу VK диалог появится здесь автоматически.",
+            ];
   return (
     <div className="flex flex-1 flex-col items-center justify-center rounded-lg border bg-background p-8 text-center">
       <h2 className="text-lg font-semibold">{title}</h2>
@@ -417,16 +537,20 @@ function QueueList({
           <h3 className="text-sm font-semibold">
             {filters.q
               ? "Ничего не найдено"
-              : filters.unread && totalAll
-                ? "Нет непрочитанных"
-                : "Пока нет сообщений"}
+              : filters.favorites
+                ? "Нет избранных"
+                : filters.unread && totalAll
+                  ? "Нет непрочитанных"
+                  : "Пока нет сообщений"}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {filters.q
               ? "Измените запрос или сбросьте фильтры."
-              : filters.unread && totalAll
-                ? "Все сообщения уже прочитаны."
-                : "Когда клиенты напишут в группу, их диалоги появятся здесь."}
+              : filters.favorites
+                ? "Отметьте диалог звёздочкой."
+                : filters.unread && totalAll
+                  ? "Все сообщения уже прочитаны."
+                  : "Когда клиенты напишут в группу, их диалоги появятся здесь."}
           </p>
         </div>
       )}
@@ -445,7 +569,7 @@ function QueueItem({
 }) {
   const name = inboxCustomerName(d);
   const avatar = d.customer_avatar_url?.startsWith("https://") ? d.customer_avatar_url : "";
-  const title = d.has_unread ? "Есть непрочитанные сообщения" : "Сообщения прочитаны вами";
+  const title = d.has_unread ? "Есть непрочитанные сообщения" : "Сообщения прочитаны командой";
   return (
     <button
       type="button"
@@ -485,6 +609,7 @@ function QueueItem({
             className={cn("truncate text-sm", d.has_unread ? "font-semibold" : "font-medium")}
             title={name}
           >
+            {d.favorite ? "★ " : ""}
             {name}
           </b>
           <time className="shrink-0 text-[11px] text-muted-foreground">
@@ -493,7 +618,7 @@ function QueueItem({
         </span>
         <small className="block truncate text-xs text-muted-foreground">{d.community_name}</small>
         <small className="block truncate text-xs text-muted-foreground">
-          {d.city}
+          {d.partner_city || d.city}
           {d.has_unread && <span className="font-semibold text-brand-on-light"> · Новое</span>}
         </small>
         <em className="mt-0.5 block truncate text-xs text-foreground/80 not-italic">

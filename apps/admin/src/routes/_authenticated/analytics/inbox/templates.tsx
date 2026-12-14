@@ -115,6 +115,9 @@ function TemplateForm({
 }) {
   const qc = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
+  const { data: available } = useQuery(inboxTemplatesQuery);
+  const [groups, setGroups] = useState<number[] | null>(template?.community_ids ?? null);
+  const [filter, setFilter] = useState("");
   const [title, setTitle] = useState(template?.title ?? "");
   const [body, setBody] = useState(template?.body ?? "");
   const [saving, setSaving] = useState(false);
@@ -125,6 +128,7 @@ function TemplateForm({
       await qc.invalidateQueries({ queryKey: [...INBOX_KEY, "templates"] });
       toast.success("Шаблоны обновлены.");
       if (!template) {
+        setGroups(null);
         setTitle("");
         setBody("");
       }
@@ -141,7 +145,8 @@ function TemplateForm({
       onSubmit={(e) => {
         e.preventDefault();
         void run(() =>
-          inboxRpc("an_inbox_template_save", {
+          inboxRpc("an_inbox_template_save_v2", {
+            p_groups: groups,
             p_id: template?.id ?? null,
             p_title: title,
             p_body: body,
@@ -169,8 +174,66 @@ function TemplateForm({
           onChange={(e) => setBody(e.target.value)}
         />
       </FormField>
+      {visibility === "personal" && (
+        <fieldset className="space-y-2 text-sm">
+          <legend className="mb-1 font-medium">Где использовать шаблон</legend>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={groups === null}
+              onChange={(e) => setGroups(e.target.checked ? null : [])}
+            />
+            Все группы
+          </label>
+          {groups !== null && (
+            <>
+              <Input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Найти группу или город"
+                aria-label="Найти группу или город"
+              />
+              <div className="max-h-44 overflow-y-auto">
+                {available?.communities
+                  .filter((c) =>
+                    (c.city + " " + c.display_name).toLowerCase().includes(filter.toLowerCase()),
+                  )
+                  .map((c) => (
+                    <label key={c.id} className="flex gap-2 py-1">
+                      <input
+                        type="checkbox"
+                        checked={groups.includes(c.id)}
+                        onChange={(e) =>
+                          setGroups(
+                            e.target.checked
+                              ? [...groups, c.id]
+                              : groups.filter((id) => id !== c.id),
+                          )
+                        }
+                      />
+                      {c.city} · {c.display_name}
+                    </label>
+                  ))}
+              </div>
+              {groups.some((id) => !available?.communities.some((c) => c.id === id)) && (
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setGroups(
+                      groups.filter((id) => available?.communities.some((c) => c.id === id)),
+                    )
+                  }
+                >
+                  Убрать недоступные группы
+                </Button>
+              )}
+              <p className="text-xs">Выбрано групп — {groups.length}</p>
+            </>
+          )}
+        </fieldset>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || groups?.length === 0}>
           {saving && <Loader2 className="animate-spin" />}
           {template ? "Сохранить" : "Добавить шаблон"}
         </Button>

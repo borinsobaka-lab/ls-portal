@@ -14,6 +14,7 @@ export type InboxCommunity = {
   display_name: string;
   brand: string;
   city: string;
+  is_demo: boolean;
   is_active: boolean;
   connected_at: string;
   last_verified_at: string | null;
@@ -45,6 +46,10 @@ export const inboxCommunitiesQuery = {
 export type InboxQueueDialog = {
   id: number;
   community_id: number;
+  is_demo: boolean;
+  is_partner: boolean;
+  partner_city: string;
+  favorite: boolean;
   peer_id: number;
   customer_vk_id: number | null;
   customer_name: string;
@@ -66,15 +71,22 @@ export type InboxQueue = {
   communities: { id: number; display_name: string; brand: string; city: string }[];
   dialogs: InboxQueueDialog[];
   counts: { total: number; unread: number };
+  incoming: number;
   marker: string;
   next_offset: number | null;
 };
 
-export type InboxFilters = { community: number | null; unread: boolean; q: string };
+export type InboxFilters = {
+  community: number | null;
+  unread: boolean;
+  favorites?: boolean;
+  q: string;
+};
 
 /** Их первая страница очереди — 200 диалогов, дальше — по 100. */
 export const inboxQueuePage = (f: InboxFilters, offset: number) =>
-  inboxRpc<InboxQueue>("an_inbox_queue", {
+  inboxRpc<InboxQueue>("an_inbox_queue_v2", {
+    p_favorites: f.favorites ?? false,
     p_community: f.community,
     p_unread: f.unread,
     p_search: f.q,
@@ -83,7 +95,14 @@ export const inboxQueuePage = (f: InboxFilters, offset: number) =>
   });
 
 export const inboxQueueKey = (f: InboxFilters) =>
-  [...INBOX_KEY, "queue", String(f.community ?? ""), f.unread ? "1" : "", f.q] as const;
+  [
+    ...INBOX_KEY,
+    "queue",
+    String(f.community ?? ""),
+    f.unread ? "1" : "",
+    f.favorites,
+    f.q,
+  ] as const;
 
 export type InboxMessage = {
   id: number;
@@ -122,11 +141,17 @@ export type InboxTemplate = {
   id: number;
   title: string;
   body: string;
+  community_ids: number[] | null;
   visibility: "personal" | "shared";
 };
 
 export const inboxTemplatesQuery = {
   queryKey: [...INBOX_KEY, "templates"],
-  queryFn: () => inboxRpc<{ admin: boolean; templates: InboxTemplate[] }>("an_inbox_templates"),
+  queryFn: () =>
+    inboxRpc<{
+      admin: boolean;
+      communities: InboxQueue["communities"];
+      templates: InboxTemplate[];
+    }>("an_inbox_templates"),
   meta: { errorMessage: "Не удалось загрузить шаблоны ответов" },
 };

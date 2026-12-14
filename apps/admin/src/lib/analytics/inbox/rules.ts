@@ -301,13 +301,13 @@ export const inboxCallbackUrl = (origin: string, id: number) =>
 // --- Ответ из портала (их send_operator_message и загрузка фото) ---
 
 /** Их MAX_INBOX_IMAGES / MAX_INBOX_IMAGE_BYTES; поле ответа в форме — 4000 знаков. */
-export const INBOX_MAX_IMAGES = 4;
+export const INBOX_MAX_IMAGES = 10;
 export const INBOX_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const INBOX_REPLY_MAX = 4000;
 export const INBOX_VK_TEXT_MAX = 4096;
 
 export const INBOX_SEND_TEXT = {
-  images: "Можно отправить до 4 картинок общим размером до 8 МБ.",
+  images: `Можно отправить до ${INBOX_MAX_IMAGES} фото общим размером до 8 МБ.`,
   imageType: "Выберите картинки в формате JPG или PNG.",
   empty: "Введите текст сообщения или выберите картинку.",
   tooLong: "Сообщение VK не может быть длиннее 4096 символов.",
@@ -335,7 +335,7 @@ export const INBOX_SEND_TEXT = {
 
 export type InboxImage = { name: string; data: Uint8Array; mime: string };
 
-/** Их validate_reply_images: до 4 картинок, всего до 8 МБ, JPG или PNG по первым байтам. */
+/** Их validate_reply_images: до 10 картинок, всего до 8 МБ, JPG или PNG по первым байтам. */
 export function validateReplyImages(images: InboxImage[]): void {
   const total = images.reduce((s, i) => s + i.data.length, 0);
   if (images.length > INBOX_MAX_IMAGES || total > INBOX_MAX_IMAGE_BYTES)

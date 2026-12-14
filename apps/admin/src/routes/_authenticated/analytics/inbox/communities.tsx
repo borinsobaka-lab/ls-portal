@@ -304,6 +304,22 @@ function RegisterForm({ onClose, onDone }: { onClose: () => void; onDone: (s: Se
 type Edit = { kind: "details" | "code" | "secret"; c: InboxCommunity };
 
 function CommunitiesCard({ data }: { data: InboxCommunities }) {
+  const qc = useQueryClient();
+  const disconnect = async (c: InboxCommunity) => {
+    if (
+      !window.confirm(
+        "Отключить «" + c.display_name + "»? Доступы будут сняты. История сохранится.",
+      )
+    )
+      return;
+    try {
+      await inboxRpc("an_inbox_disconnect", { p_id: c.id });
+      await qc.invalidateQueries({ queryKey: INBOX_KEY });
+      toast.success("Группа отключена. История сохранена.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
   const [edit, setEdit] = useState<Edit | null>(null);
   return (
     <section className="space-y-3">
@@ -334,7 +350,11 @@ function CommunitiesCard({ data }: { data: InboxCommunities }) {
                 </TableCell>
                 <TableCell className="tabular-nums">{c.vk_community_id}</TableCell>
                 <TableCell>
-                  {c.last_verified_at ? (
+                  {!c.is_active ? (
+                    <StatusChip tone="warning">Отключена</StatusChip>
+                  ) : c.is_demo ? (
+                    <StatusChip tone="positive">Тест</StatusChip>
+                  ) : c.last_verified_at ? (
                     <StatusChip tone="positive">Подтверждено</StatusChip>
                   ) : (
                     <StatusChip tone="warning">Ожидает настройки VK</StatusChip>
@@ -344,41 +364,50 @@ function CommunitiesCard({ data }: { data: InboxCommunities }) {
                 <TableCell className="text-right tabular-nums">{c.dialogs}</TableCell>
                 <TableCell>
                   <div className="flex flex-wrap justify-end gap-1.5 md:flex-nowrap md:whitespace-nowrap">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEdit({ kind: "details", c })}
-                    >
-                      <Pencil />
-                      Изменить
-                    </Button>
-                    {!c.last_verified_at && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setEdit({ kind: "code", c })}
-                      >
-                        <ShieldCheck />
-                        Код VK
+                    {c.is_active && (
+                      <Button variant="outline" size="sm" onClick={() => void disconnect(c)}>
+                        Отключить
                       </Button>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEdit({ kind: "secret", c })}
-                    >
-                      <KeyRound />
-                      Секрет
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-8"
-                      aria-label="Скопировать URL Callback API"
-                      onClick={() => copy(callbackUrl(c.id), "URL Callback API")}
-                    >
-                      <Copy />
-                    </Button>
+                    {c.is_active && !c.is_demo && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEdit({ kind: "details", c })}
+                        >
+                          <Pencil />
+                          Изменить
+                        </Button>
+                        {!c.last_verified_at && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEdit({ kind: "code", c })}
+                          >
+                            <ShieldCheck />
+                            Код VK
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEdit({ kind: "secret", c })}
+                        >
+                          <KeyRound />
+                          Секрет
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="size-8"
+                          aria-label="Скопировать URL Callback API"
+                          onClick={() => copy(callbackUrl(c.id), "URL Callback API")}
+                        >
+                          <Copy />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </TableCell>
               </TableRow>

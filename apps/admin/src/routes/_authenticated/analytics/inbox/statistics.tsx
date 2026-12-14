@@ -309,12 +309,19 @@ function Report({ view }: { view: InboxStatsView }) {
           менеджеров.
         </InfoNote>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         <StatTile label="Новые лиды" value={view.kpi.leads} />
+        <StatTile label="Впервые написали" value={view.kpi.writers} />
+        <StatTile label="Из новых лидов" value={view.kpi.fresh} />
         <StatTile label="Получены уникальные телефоны" value={view.kpi.phones} />
         <StatTile label="Телефоны от новых лидов" value={view.kpi.converted} />
         <StatTile label="Конверсия лид → телефон" value={view.kpi.conversion} />
       </div>
+      <p className="text-xs text-muted-foreground">
+        «Впервые написали» учитывает первое сообщение клиента за всю сохранённую историю. «Из новых
+        лидов» учитывает тех, кто также начал диалог в выбранный период.{" "}
+        {view.kpi.pending > 0 && "Ожидают сверки даты начала диалога — " + view.kpi.pending + "."}
+      </p>
       <StatTableCard
         title="Статистика по менеджерам"
         description={TEXT.managers}

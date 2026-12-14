@@ -275,7 +275,12 @@ describe("прочее", () => {
 describe("ответ из портала (их send_operator_message)", () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
   const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0]);
-  test("картинки: до 4, до 8 МБ, JPG/PNG по первым байтам", () => {
+  test("картинки: до 10, до 8 МБ, JPG/PNG по первым байтам", () => {
+    expect(() =>
+      validateReplyImages(
+        Array.from({ length: 10 }, () => ({ name: "a", data: png, mime: "image/png" })),
+      ),
+    ).not.toThrow();
     expect(() => validateReplyImages([{ name: "a", data: png, mime: "image/png" }])).not.toThrow();
     expect(() => validateReplyImages([{ name: "a", data: jpg, mime: "image/jpeg" }])).not.toThrow();
     expect(() => validateReplyImages([{ name: "a", data: jpg, mime: "image/png" }])).toThrow(
@@ -283,7 +288,7 @@ describe("ответ из портала (их send_operator_message)", () => {
     );
     expect(() =>
       validateReplyImages(
-        Array.from({ length: 5 }, () => ({ name: "a", data: png, mime: "image/png" })),
+        Array.from({ length: 11 }, () => ({ name: "a", data: png, mime: "image/png" })),
       ),
     ).toThrow(INBOX_SEND_TEXT.images);
     expect(() =>

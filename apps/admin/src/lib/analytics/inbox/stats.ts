@@ -564,7 +564,15 @@ export type InboxStatsView = {
   error: string | null;
   managers: { id: string; name: string }[];
   groups: { id: number; name: string }[];
-  kpi: { leads: number; phones: number; converted: number; conversion: string };
+  kpi: {
+    writers: number;
+    fresh: number;
+    pending: number;
+    leads: number;
+    phones: number;
+    converted: number;
+    conversion: string;
+  };
   pending: number;
   managerTable: StatTable;
   groupTable: StatTable;
@@ -576,6 +584,8 @@ export const MANAGER_HEADERS = [
   "Групп",
   "Менеджер",
   "Новые лиды",
+  "Впервые написали",
+  "Из новых лидов",
   "Номера от новых лидов",
   "Скорость первого ответа",
   "Первых ответов",
@@ -589,6 +599,8 @@ export const GROUP_HEADERS = [
   "Группа",
   "Город",
   "Новые лиды",
+  "Впервые написали",
+  "Из новых лидов",
   "Получены телефоны",
   "Телефоны от новых лидов",
   "Лид → телефон",
@@ -603,6 +615,7 @@ export const ACTIVITY_HEADERS = [
 ];
 
 /** Их таблицы, плитки и состояние страницы из посчитанного. */
+export type WriterGroup = { community_id: number; writers: number; fresh: number; pending: number };
 export function inboxStatsView(
   ctx: StatsContext,
   scope: StatsScope,
@@ -610,7 +623,29 @@ export function inboxStatsView(
   funnel: LeadSummary | null,
   speed: ReturnType<typeof summarizeResponseStatistics> | null,
   error: string | null,
+  writers: WriterGroup[] = [],
 ): InboxStatsView {
+  const byGroup = new Map(
+    writers.filter((w) => scope.scopeGroups.has(w.community_id)).map((w) => [w.community_id, w]),
+  );
+  const totals = (ids: Iterable<number>) => {
+    let writers = 0,
+      fresh = 0,
+      pending = 0;
+    for (const id of ids) {
+      const row = byGroup.get(id);
+      if (row) {
+        writers += row.writers;
+        fresh += row.fresh;
+        pending += row.pending;
+      }
+    }
+    return { writers, fresh, pending };
+  };
+  const extra = (ids: Iterable<number>) => {
+    const x = totals(ids);
+    return [{ text: String(x.writers) }, { text: String(x.fresh) }];
+  };
   const people = new Map(ctx.people.map((p) => [p.user_id, p]));
   const nameOf = (uid: string) => {
     const p = people.get(uid);
@@ -650,6 +685,7 @@ export function inboxStatsView(
           { text: String(item.group_count) },
           { text: nameOf(item.user_id) },
           { text: String(item.leads) },
+          ...extra(scope.assignments.get(item.user_id) ?? []),
           { text: String(item.phones) },
           { text: inboxDuration(personal?.median_seconds), sort: personal?.median_seconds ?? -1 },
           { text: String(personal?.first_responses ?? 0) },
@@ -664,7 +700,19 @@ export function inboxStatsView(
         ],
       };
     });
-  const groupRows = f.groups
+  const allGroups = [...f.groups];
+  for (const c of ctx.communities)
+    if (byGroup.has(c.id) && !allGroups.some((g) => g.community_id === c.id))
+      allGroups.push({
+        community_id: c.id,
+        pending_history: 0,
+        name: c.display_name,
+        city: c.city,
+        leads: 0,
+        converted: 0,
+        phones: 0,
+      });
+  const groupRows = allGroups
     .filter((g) => ctx.admin || scope.allowedGroups.has(g.community_id))
     .map((g) => ({
       key: String(g.community_id),
@@ -672,6 +720,7 @@ export function inboxStatsView(
         { text: g.name },
         { text: g.city },
         { text: String(g.leads) },
+        ...extra([g.community_id]),
         { text: String(g.phones) },
         { text: String(g.converted) },
         { text: inboxConversion(g.converted, g.leads) },
@@ -716,6 +765,7 @@ export function inboxStatsView(
       .map((p) => ({ id: p.user_id, name: p.full_name })),
     groups: ctx.communities.map((c) => ({ id: c.id, name: c.display_name })),
     kpi: {
+      ...totals(scope.scopeGroups),
       leads: f.leads,
       phones: f.phones,
       converted: f.converted,
@@ -725,6 +775,6 @@ export function inboxStatsView(
     managerTable: { headers: MANAGER_HEADERS, rows: managerRows },
     groupTable: { headers: GROUP_HEADERS, rows: groupRows },
     activity,
-    empty: !error && !scope.assignments.size && !f.groups.length && !stats.size,
+    empty: !error && !scope.assignments.size && !allGroups.length && !stats.size,
   };
 }

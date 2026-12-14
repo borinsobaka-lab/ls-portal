@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getSupabaseAdmin } from "@/integrations/supabase/client.server";
+import { IS_STAND } from "@/lib/brand";
 import { mskToday } from "./core";
 import {
   STATS_TEXT,
@@ -20,6 +21,7 @@ import {
 } from "./inbox/stats";
 import {
   INBOX_MAX_IMAGE_BYTES,
+  INBOX_MAX_IMAGES,
   INBOX_SEND_TEXT,
   INBOX_TEXT,
   InboxError,
@@ -121,7 +123,7 @@ export const syncInboxSecret = createServerFn({ method: "POST" })
   });
 
 /**
- * Их /admin/vk-inbox/dialogs/<id>/send: текст и до 4 картинок (FormData:
+ * Их /admin/vk-inbox/dialogs/<id>/send: текст и до 10 картинок (FormData:
  * dialog, body, images). Ошибка VK — их текстом; сбой после отправки — «Не
  * удалось подтвердить отправку…» (сообщение могло уйти).
  */
@@ -138,6 +140,7 @@ export const sendInboxReply = createServerFn({ method: "POST" })
     const text = typeof body === "string" ? body : "";
     if (Buffer.byteLength(text, "utf8") > 20_000) throw new Error(INBOX_SEND_TEXT.fieldTooLong);
     const files = data.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+    if (files.length > INBOX_MAX_IMAGES) throw new Error(INBOX_SEND_TEXT.images);
     if (files.reduce((s, f) => s + f.size, 0) > INBOX_MAX_IMAGE_BYTES + 80_000)
       throw new Error(INBOX_SEND_TEXT.formTooLarge);
     const images = await Promise.all(
@@ -155,6 +158,22 @@ export const sendInboxReply = createServerFn({ method: "POST" })
       throw new Error(INBOX_SEND_TEXT.unconfirmed);
     }
     return { ok: true, message: "Сообщение отправлено в VK." };
+  });
+
+export const initInboxDemo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    if (
+      !IS_STAND &&
+      process.env.ADMIN_APP_URL?.replace(/\/$/, "") !== "https://analytics.ladyfitpro.ru"
+    )
+      throw new Error("Доступно только на тестовом стенде");
+    await requireAnAdmin(context.supabase);
+    const { error } = await getSupabaseAdmin().rpc("an_inbox_demo_init", {
+      p_admin: context.userId,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
 
 let lastProfilesKick = 0;
@@ -205,7 +224,7 @@ export const loadInboxStatistics = createServerFn({ method: "POST" })
     const iso = (sec: number) => new Date(sec * 1000).toISOString();
     try {
       const admin = getSupabaseAdmin();
-      const [stat, replies, leads] = await Promise.all([
+      const [stat, replies, leads, writers] = await Promise.all([
         must(
           admin.rpc("an_inbox_stat_managers", {
             p_start: iso(scope.start),
@@ -223,6 +242,13 @@ export const loadInboxStatistics = createServerFn({ method: "POST" })
         ),
         must(
           admin.rpc("an_inbox_stat_lead_rows", {
+            p_start: iso(scope.start),
+            p_end: iso(scope.end),
+            p_groups: groups,
+          }),
+        ),
+        must(
+          admin.rpc("an_inbox_writers", {
             p_start: iso(scope.start),
             p_end: iso(scope.end),
             p_groups: groups,
@@ -261,7 +287,15 @@ export const loadInboxStatistics = createServerFn({ method: "POST" })
         median_seconds: r.median_seconds === null ? null : Number(r.median_seconds),
         p90_seconds: r.p90_seconds === null ? null : Number(r.p90_seconds),
       }));
-      return inboxStatsView(c, scope, rows, funnel, speed, null);
+      return inboxStatsView(
+        c,
+        scope,
+        rows,
+        funnel,
+        speed,
+        null,
+        writers as import("./inbox/stats").WriterGroup[],
+      );
     } catch (e) {
       console.error("[inbox] статистика:", (e as Error).message.slice(0, 200));
       return inboxStatsView(c, scope, [], null, null, STATS_TEXT.failed);
