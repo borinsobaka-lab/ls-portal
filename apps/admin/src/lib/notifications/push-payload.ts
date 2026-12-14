@@ -1,10 +1,11 @@
 /**
  * Содержимое пуша сотруднику (портал, не клиентское приложение): заголовок,
- * текст, куда ведёт нажатие, метка группы и число непрочитанного для значка
- * на иконке. Читает его service worker портала (public/sw.js). Поля короткие:
+ * текст (у задач — со строкой «кто»), куда ведёт нажатие, метка группы,
+ * аватарка автора и число непрочитанного для значка на иконке. Читает его service worker портала (public/sw.js). Поля короткие:
  * тело пуша — до ~4 КБ, а русские буквы — по 2 байта.
  */
 import { MAX_PAYLOAD_BYTES } from "@/lib/push/payload";
+import { avatarPublicUrl, notifBodyWithActor } from "./present";
 
 export type PortalPushRow = {
   notif_id: string;
@@ -13,6 +14,11 @@ export type PortalPushRow = {
   url: string | null;
   tag: string;
   unread: number;
+  /** Вид уведомления (`chat.direct`, `task.assigned`…). */
+  kind?: string | null;
+  /** Кто написал или сделал: строка «кто» в тексте и аватарка значком. */
+  actor_name?: string | null;
+  actor_avatar?: string | null;
 };
 
 export type PortalPushPayload = {
@@ -28,6 +34,8 @@ export type PortalPushPayload = {
   n: string;
   /** Непрочитанных уведомлений — значок на иконке приложения. */
   c: number;
+  /** Значок уведомления — аватарка автора (нет — значок портала). */
+  i?: string;
 };
 
 const MAX_TITLE = 150;
@@ -51,14 +59,26 @@ export function portalPath(url: string | null | undefined): string | null {
   return value.startsWith("/") && !value.startsWith("//") ? value : null;
 }
 
-export function buildPortalPushPayload(row: PortalPushRow): string {
+export function buildPortalPushPayload(
+  row: PortalPushRow,
+  opts: { supabaseUrl?: string | null } = {},
+): string {
+  const title = row.title.trim() || "Уведомление";
+  const body = notifBodyWithActor({
+    kind: row.kind ?? "",
+    title,
+    body: row.body,
+    actor_name: row.actor_name ?? null,
+  });
+  const icon = avatarPublicUrl(opts.supabaseUrl, row.actor_avatar);
   const payload: PortalPushPayload = {
-    t: clip(row.title.trim() || "Уведомление", MAX_TITLE),
-    b: clip((row.body ?? "").trim(), MAX_BODY),
+    t: clip(title, MAX_TITLE),
+    b: clip(body, MAX_BODY),
     u: portalPath(row.url),
     g: clip(row.tag, 200),
     n: row.notif_id,
     c: Math.max(0, Math.floor(row.unread || 0)),
+    ...(icon && icon.length <= 500 ? { i: icon } : {}),
   };
   let json = JSON.stringify(payload);
   while (bytes(json) > MAX_PAYLOAD_BYTES && payload.b.length > 0) {

@@ -414,6 +414,10 @@ describe.skipIf(!url)("задачи (база)", () => {
       expect(t4).toMatchObject({ overdue: 0 });
       // Одна строка ленты на задачу — с последним событием; пуши — на каждое.
       expect((await notifs(tx, b)).map((n) => n.kind)).toEqual(["task.overdue"]);
+      // В тексте — номер, название и срок в поясе получателя.
+      const [overdue] =
+        await tx`select body from notif_items where user_id = ${b} and kind = 'task.overdue'`;
+      expect(overdue.body).toMatch(/^#\d+ .+\nСрок: (сегодня|вчера|завтра|\d{2}\.\d{2}(\.\d{4})?), \d{2}:\d{2}$/);
       await asServer(tx);
       const [{ count }] = await tx`select count from notif_items where user_id = ${b}`;
       expect(count).toBe(4);

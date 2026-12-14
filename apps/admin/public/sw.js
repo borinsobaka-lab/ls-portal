@@ -6,7 +6,8 @@
  * нет сети — отдаём offline.html из кэша. Меняя offline.html, подними VERSION.
  *
  * Пуш (src/lib/notifications/push-payload.ts): { t: заголовок, b: текст,
- * u: путь в портале, g: метка группы, n: id уведомления, c: непрочитанных }.
+ * u: путь в портале, g: метка группы, n: id уведомления, c: непрочитанных,
+ * i: аватарка автора — значок уведомления (видно, кто написал) }.
  * Уведомления одной группы (одного чата) заменяют друг друга. По нажатию —
  * открытое окно портала переходит по ссылке (или открывается новое), а
  * уведомление в ленте отмечается прочитанным (параметр ?notif= — его
@@ -56,7 +57,8 @@ self.addEventListener("push", (event) => {
     tag: data.g || undefined,
     // Новое сообщение в той же группе — снова со звуком, а не молча.
     renotify: Boolean(data.g),
-    icon: "/icon-192.png",
+    icon: typeof data.i === "string" && data.i.startsWith("https://") ? data.i : "/icon-192.png",
+    timestamp: Date.now(),
     badge: "/icon-192.png",
     data: { u: data.u || "/notifications", n: data.n || null },
   });

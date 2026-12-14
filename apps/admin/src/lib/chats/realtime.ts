@@ -12,6 +12,8 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
+import { emitNotifEvent } from "@/lib/notifications/live";
+import type { NotifLiveEvent } from "@/lib/notifications/present";
 import { invalidateCalls } from "./calls";
 import { loadNewer, messagesKey, refreshMessage, type ChatWindow } from "./data";
 import { emitChatEvent, setRealtimeConnected, type ChatEvent } from "./realtime-state";
@@ -109,6 +111,11 @@ export function useChatRealtime(userId: string | null) {
         // Календарь (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql,
         // cal_broadcast): приглашение, перенос, ответ — дозапрос календаря.
         .on("broadcast", { event: "calendar" }, () => invalidateCalendarSoon(qc))
+        // Уведомление (notif_broadcast в базе): всплывающее в открытом портале
+        // и счётчик «Уведомлений» — components/notifications/use-notif-toasts.tsx.
+        .on("broadcast", { event: "notif" }, ({ payload }) =>
+          emitNotifEvent(payload as NotifLiveEvent),
+        )
         .subscribe((status) => {
           const ok = status === "SUBSCRIBED";
           setRealtimeConnected(ok);
@@ -119,6 +126,7 @@ export function useChatRealtime(userId: string | null) {
             void qc.invalidateQueries({ queryKey: ["chat_unread"] });
             void qc.invalidateQueries({ queryKey: ["tasks"] });
             void qc.invalidateQueries({ queryKey: ["cal"] });
+            void qc.invalidateQueries({ queryKey: ["notif_items"] });
             for (const q of qc.getQueryCache().findAll({ queryKey: ["chat_messages"] })) {
               const chatId = q.queryKey[1];
               if (typeof chatId === "string") void loadNewer(qc, chatId);

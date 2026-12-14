@@ -15,11 +15,13 @@ import {
   useNotifUnread,
   type NotifItem,
 } from "@/lib/notifications/data";
+import { groupByDay } from "@/lib/notifications/present";
 import { NOTIFICATIONS_SETTINGS_URL, NOTIFICATIONS_URL } from "@/lib/nav-sections";
 
 /**
  * Все уведомления человека (TASKS_CHATS_PLAN.md, «Уведомления»): лента за 90
- * дней, «Непрочитанные», «Прочитать все». Строка — прочитано и переход.
+ * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», «Прочитать все».
+ * Строка — прочитано и переход.
  */
 export const Route = createFileRoute("/_authenticated/notifications/")({
   head: () => ({ meta: [{ title: `Уведомления — ${PORTAL_NAME}` }] }),
@@ -85,14 +87,21 @@ function NotificationsPage() {
             <div className="px-6 py-12 text-center text-sm text-muted-foreground">
               {filter === "unread"
                 ? "Непрочитанных нет."
-                : "Пока уведомлений нет. Здесь появятся упоминания, личные сообщения и задачи."}
+                : "Пока уведомлений нет. Здесь появятся упоминания и ответы в чатах, задачи, сроки и встречи. Сами сообщения чатов — в «Чатах»."}
             </div>
           ) : (
-            <div className="divide-y">
-              {items.map((item) => (
-                <NotifRow key={item.id} item={item} onOpen={openItem} />
-              ))}
-            </div>
+            groupByDay(items).map((group) => (
+              <section key={group.label} aria-label={group.label}>
+                <h2 className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {group.label}
+                </h2>
+                <div className="divide-y">
+                  {group.items.map((item) => (
+                    <NotifRow key={item.id} item={item} onOpen={openItem} />
+                  ))}
+                </div>
+              </section>
+            ))
           )}
         </div>
 

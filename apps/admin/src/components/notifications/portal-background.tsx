@@ -2,9 +2,13 @@
  * Фоновые дела открытой вкладки портала (монтируется один раз в каркасе,
  * routes/_authenticated/route.tsx):
  *
- * - пульс «в сети» (portal_ping): раз в минуту, при возврате во вкладку и при
- *   уходе из неё. «Активна» — вкладка видна и в фокусе: тогда пуши не нужны,
- *   человек и так видит счётчик «Уведомлений» в рейке (notif_send);
+ * - пульс «в сети» (portal_ping): раз в минуту и при возврате во вкладку.
+ *   «Активна» — вкладка видна и в фокусе: тогда пуши не нужны, уведомление
+ *   всплывает в самом портале (use-notif-toasts.tsx). Ушёл с вкладки — сразу
+ *   portal_leave: пуши идут без минутной задержки;
+ * - всплывающие уведомления открытого портала (useNotifToasts);
+ * - системные уведомления (пуши) страницы, на которую человек пришёл сам,
+ *   убираются с экрана: чат открыт — его пуш больше не висит;
  * - подписка этого браузера на пуши в базе — если разрешение уже дано
  *   (syncPushDevice раз в сутки);
  * - нажатие на пуш при открытом портале: service worker присылает
@@ -21,6 +25,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { useMarkNotifRead, useNotifUnread } from "@/lib/notifications/data";
 import { useChatRealtime } from "@/lib/chats/realtime";
+import { pathOf } from "@/lib/notifications/present";
+import { useNotifToasts } from "./use-notif-toasts";
 import { readPushPermission, setAppBadge, syncPushDevice } from "@/lib/notifications/push-client";
 // Ловит beforeinstallprompt с загрузки страницы — для «Установить приложение».
 import "@/lib/notifications/install";
@@ -42,21 +48,64 @@ export function PortalBackground() {
   // Живое обновление чатов (личная тема Realtime).
   useChatRealtime(userId);
 
+  // Всплывающие уведомления, пока портал открыт перед глазами.
+  useNotifToasts();
+
+  // Человек сам пришёл на страницу — её системные уведомления больше не нужны.
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const close = () => {
+      if (!isActive()) return;
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((registration) => registration?.getNotifications())
+        .then((list) => {
+          const here = pathOf(window.location.pathname);
+          for (const n of list ?? []) {
+            const u = (n.data as { u?: unknown } | null)?.u;
+            const target = typeof u === "string" ? pathOf(u) : null;
+            if (target === here || here === "/notifications") n.close();
+          }
+        })
+        .catch(() => {});
+    };
+    close();
+    window.addEventListener("focus", close);
+    return () => window.removeEventListener("focus", close);
+  }, [pathname]);
+
   // «В сети».
   useEffect(() => {
     if (!userId) return;
     let last = 0;
     let lastActive = false;
-    const ping = (force = false) => {
-      const active = isActive();
-      // Не чаще раза в 10 секунд, если состояние не поменялось.
-      if (!force && active === lastActive && Date.now() - last < 10_000) return;
-      last = Date.now();
-      lastActive = active;
-      void supabase.rpc("portal_ping", { p_active: active }).then(
+    let confirm: number | null = null;
+    const send = (active: boolean, left: boolean) =>
+      void (
+        left ? supabase.rpc("portal_leave") : supabase.rpc("portal_ping", { p_active: active })
+      ).then(
         () => {},
         () => {},
       );
+    const ping = (force = false) => {
+      const active = isActive();
+      const changed = active !== lastActive;
+      // Не чаще раза в 10 секунд, если состояние не поменялось.
+      if (!force && !changed && Date.now() - last < 10_000) return;
+      last = Date.now();
+      // Ушёл с вкладки — «не смотрит» сразу, а не через минуту: пуши идут.
+      send(active, changed && !active);
+      if (confirm) window.clearTimeout(confirm);
+      confirm = null;
+      // Пришёл из другой вкладки портала: её «ушёл» мог прийти в базу позже
+      // нашего «смотрю» — подтверждаем через пару секунд.
+      if (changed && active) {
+        confirm = window.setTimeout(() => {
+          if (isActive()) send(true, false);
+        }, 3_000);
+      }
+      lastActive = active;
     };
     ping(true);
     const timer = window.setInterval(() => ping(true), PING_MS);
@@ -65,6 +114,7 @@ export function PortalBackground() {
     window.addEventListener("focus", onChange);
     window.addEventListener("blur", onChange);
     return () => {
+      if (confirm) window.clearTimeout(confirm);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onChange);
       window.removeEventListener("focus", onChange);

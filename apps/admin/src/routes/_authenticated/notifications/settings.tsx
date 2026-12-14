@@ -33,6 +33,8 @@ import {
   type PortalSettings,
 } from "@/lib/notifications/data";
 import { promptInstall, useCanInstall } from "@/lib/notifications/install";
+import { setNotifSound, useNotifSound } from "@/lib/notifications/live";
+import { playNotifChime, unlockCallAudio } from "@/lib/chats/calls";
 import {
   emailEnabled,
   emailKindsCount,
@@ -129,6 +131,7 @@ function ThisDeviceCard() {
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const installed = typeof window !== "undefined" && isInstalledApp();
   const ios = typeof window !== "undefined" && isIos();
+  const sound = useNotifSound();
 
   useEffect(() => {
     void hasPushSubscription().then(setSubscribed);
@@ -199,13 +202,25 @@ function ThisDeviceCard() {
   return (
     <Section
       title="Уведомления на этом устройстве"
-      description="Пуш придёт, даже когда портал закрыт. Пока вы на портале, пуши не приходят — новое видно в «Уведомлениях» в меню слева."
+      description="Пуш придёт, даже когда портал закрыт или свёрнут: видно, кто написал и о чём, нажатие открывает нужный чат или задачу. Пока портал открыт перед вами, вместо пуша уведомление всплывает в углу экрана."
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm">Сейчас:</span>
         {status}
         <div className="ml-auto">{action}</div>
       </div>
+      <SwitchRow
+        title="Звук в открытом портале"
+        hint="Короткий сигнал, когда уведомление всплывает на экране. Настройка этого устройства."
+        checked={sound}
+        onCheckedChange={(on) => {
+          setNotifSound(on);
+          if (on) {
+            unlockCallAudio();
+            playNotifChime();
+          }
+        }}
+      />
       {permission === "denied" && (
         <InfoNote>
           Браузер запомнил запрет. Разрешите уведомления для этого сайта: значок замка слева от
@@ -375,7 +390,7 @@ function KindsCard({ settings, update }: { settings: PortalSettings; update: Upd
   return (
     <Section
       title="Что и куда присылать"
-      description="В «Уведомления» на портале приходит всё. Здесь — что дублировать пушем на телефон и компьютер и что письмом на почту: можно одно, оба или ничего."
+      description="В «Уведомления» на портале приходит всё, кроме обычных сообщений чатов — они в самих чатах. Здесь — о чём сообщать сразу. «Пуш» — уведомление на телефон и компьютер, а если портал открыт перед вами — всплывающее в углу экрана. «Почта» — письмо. Можно одно, оба или ничего."
     >
       <EmailNote settings={settings} />
       {groups.map((group) => (

@@ -206,7 +206,12 @@ describe.skipIf(!url)("чаты (база)", () => {
       const reply = await send(tx, chat, "Отвечаю", { reply: m.seq });
       await as(tx, a);
       const feed = await tx`select * from notif_list()`;
-      expect(feed.some((n: { title: string }) => n.title === "Ответ от Борис")).toBe(true);
+      expect(
+        feed.some(
+          (n: { title: string; body: string }) =>
+            n.title === "Борис · Отдел" && n.body === "Ответ вам: Отвечаю",
+        ),
+      ).toBe(true);
       expect(reply.seq).toBe(4);
 
       await as(tx, a);

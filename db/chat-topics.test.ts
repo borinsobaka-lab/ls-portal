@@ -256,8 +256,8 @@ describe.skipIf(!url)("темы в группах (база)", () => {
       await asServer(tx);
       const [n1] =
         await tx`select title, body from notif_items where user_id = ${b} and kind = 'chat.mention'`;
-      expect(n1).toMatchObject({ title: "Упоминание от Анна Владелец" });
-      expect(n1.body).toStartWith("«Казань › Отчёты»: ");
+      expect(n1).toMatchObject({ title: "Анна Владелец · Казань › Отчёты" });
+      expect(n1.body).toStartWith("Вас упомянули: ");
       // Уведомления группы выключены — тема молчит и с упоминанием.
       await tx`delete from notif_items where user_id = ${b}`;
       await tx`update chat_members set notify = 'none' where chat_id = ${g} and user_id = ${b}`;

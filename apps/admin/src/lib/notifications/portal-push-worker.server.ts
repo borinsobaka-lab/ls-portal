@@ -15,6 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getSupabaseAdmin } from "@/integrations/supabase/client.server";
+import { SUPABASE_URL } from "@/integrations/supabase/env";
 import { getSigner, pushWorkerEnabled, resetSigner } from "@/lib/push/push-worker.server";
 import { sendWebPush, type PushOutcome } from "@/lib/push/web-push.server";
 import { buildPortalPushPayload, type PortalPushRow } from "./push-payload";
@@ -134,7 +135,7 @@ async function tick() {
     const results = await mapLimit(batch, CONCURRENCY, async (d): Promise<Result> => {
       const sent = await sendWebPush(
         { endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth },
-        buildPortalPushPayload(d),
+        buildPortalPushPayload(d, { supabaseUrl: SUPABASE_URL }),
         signer,
         { ttl: TTL_S },
       );

@@ -216,6 +216,20 @@ function beep(ctx: AudioContext, at: number, freq: number, length: number, volum
 }
 
 /**
+ * Короткий сигнал нового уведомления в открытом портале (две тихие ноты).
+ * Молчит, пока человек ни разу не нажал на странице, — правило браузеров.
+ */
+export function playNotifChime() {
+  const ctx = context();
+  if (!ctx) return;
+  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+  if (ctx.state !== "running") return;
+  const t = ctx.currentTime + 0.03;
+  beep(ctx, t, 880, 0.12, 0.1);
+  beep(ctx, t + 0.13, 1175, 0.16, 0.1);
+}
+
+/**
  * Входящий — три ноты вверх дважды, раз в 2,5 с; исходящий — гудок 425 Гц
  * 1 с через 4 с (как в телефонной сети). Возвращает «выключить».
  */

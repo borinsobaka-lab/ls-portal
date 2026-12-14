@@ -153,6 +153,13 @@ export const NOTIF_KINDS: NotifKind[] = [
     defaultPush: false,
   },
   {
+    key: "inbox.vk",
+    group: "Аналитика",
+    label: "Новые сообщения в «Диалогах VK»",
+    hint: "Приходят тем, кто включил уведомления в самих «Диалогах VK»",
+    defaultPush: true,
+  },
+  {
     key: "test",
     group: "Служебные",
     label: "Проверка уведомлений",

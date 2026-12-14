@@ -21,7 +21,7 @@ Tailwind 4 + shadcn/radix. Пакетный менеджер — bun.
   содержимое пуша `lib/push/payload.test.ts`, каталог триггеров
   `lib/push-triggers.test.ts`; сортировка таблиц — `lib/table-sort.test.ts`;
   вкладка «Приложение» карточки клиента —
-  `lib/client-app.test.ts`; версия админки — `lib/app-version.test.ts`; уведомления портала — виды, каналы, пуш и письмо `lib/notifications/notifications.test.ts`; возврат после входа —
+  `lib/client-app.test.ts`; версия админки — `lib/app-version.test.ts`; уведомления портала — виды, каналы, пуш и письмо `lib/notifications/notifications.test.ts`, подача (раздел, «кто», всплывающее, лента по дням) `lib/notifications/present.test.ts`; возврат после входа —
   `lib/auth-redirect.test.ts`; пароли входа по логину Platrum —
   `lib/password.test.ts`;
   подробные отчёты плиток дашборда — `lib/dashboard-details.test.ts`;
@@ -1636,10 +1636,32 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   значка на иконке). Приём — `public/sw.js` (`push`, `notificationclick`:
   открытое окно получает `portal-open` и переходит без перезагрузки, иначе —
   новое окно с `?notif=`). Выход (`RailAccount`) отвязывает браузер.
+- **Понятные уведомления** (решение владельца 2026-12-14; схема —
+  `2026-12-14_z_notif_clarity.sql`). Подача — `lib/notifications/present.ts`
+  (+ тест): раздел по виду (`notifSection`), строка «кто», когда автора не
+  видно из заголовка и текста (`notifActorLine` — у задач; в пуше и
+  всплывающем она дописывается в текст, в ленте — подпись «Задачи · Иван
+  Петров»), лента по дням (`groupByDay`), значок пуша — аватарка автора
+  (`avatarPublicUrl`, бакет `avatars` публичный; поле `i` пуша).
+  **Всплывающие уведомления открытого портала** —
+  `components/notifications/use-notif-toasts.tsx` + `notif-toast-card.tsx`:
+  событие Realtime `notif` (`lib/notifications/live.ts`, подписка в
+  `lib/chats/realtime.ts`) → карточка в углу (аватарка, раздел, заголовок,
+  текст; нажатие — переход и «прочитано»; одна карточка на чат или задачу),
+  счётчик «Уведомлений» обновляется сразу. Не всплывают (`shouldToast`):
+  вид с выключенным пушем и «Не беспокоить» (`toast` из базы), звонок (у
+  него своё окно), сообщение чата, который открыт, вкладка без фокуса при
+  включённых пушах (придёт пуш). Звук — `playNotifChime`
+  (`lib/chats/calls.ts`), выключатель в настройках — этого браузера
+  (`portal.notifSound` в localStorage). Новый вид уведомления — строка в
+  `kinds.ts` и префикс в `notifSection`.
 - **Фон вкладки** — `components/notifications/portal-background.tsx` в
-  каркасе: пульс «в сети» (`portal_ping` раз в минуту и при смене
-  фокуса), подписка браузера раз в сутки, переход по пушу, `?notif=` —
-  прочитано, значок на иконке приложения. Окно установки Chrome/Edge —
+  каркасе: пульс «в сети» (`portal_ping` раз в минуту и при возврате во
+  вкладку; уход с вкладки — сразу `portal_leave`, пуши идут без задержки),
+  всплывающие уведомления, системные уведомления открытой страницы
+  убираются с экрана (чат открыт — его пуш не висит), подписка браузера раз
+  в сутки, переход по пушу, `?notif=` — прочитано, значок на иконке
+  приложения. Окно установки Chrome/Edge —
   `lib/notifications/install.ts` (ловит `beforeinstallprompt` с загрузки).
 - **«Компания»** — раздел рейки (`/company`, `/company/structure`), любому
   человеку портала: справочник (`company_people`: поиск по словам в имени,

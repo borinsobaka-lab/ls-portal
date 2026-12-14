@@ -1,6 +1,7 @@
 /**
- * Строка уведомления на странице «Уведомления». Нажатие — прочитано и
- * переход по ссылке.
+ * Строка уведомления на странице «Уведомления»: аватарка автора, что
+ * случилось, текст и подпись «раздел · кто» (если автора не видно из
+ * текста). Нажатие — прочитано и переход по ссылке.
  */
 import { formatDistanceToNowStrict, isToday, format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -8,15 +9,16 @@ import { Bell } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
 import type { NotifItem } from "@/lib/notifications/data";
+import { notifMeta } from "@/lib/notifications/present";
 import { cn } from "@/lib/utils";
 
 function notifWhen(iso: string, now = new Date()): string {
   const d = new Date(iso);
   if (now.getTime() - d.getTime() < 60_000) return "только что";
-  if (isToday(d)) return formatDistanceToNowStrict(d, { locale: ru, addSuffix: true });
-  return format(d, now.getFullYear() === d.getFullYear() ? "d MMM, HH:mm" : "d MMM yyyy", {
-    locale: ru,
-  });
+  if (isToday(d) && now.getTime() - d.getTime() < 60 * 60_000)
+    return formatDistanceToNowStrict(d, { locale: ru, addSuffix: true });
+  // День виден из заголовка группы в ленте — в строке только время.
+  return format(d, "HH:mm");
 }
 
 export function NotifRow({
@@ -65,13 +67,14 @@ export function NotifRow({
         {item.body && (
           <span
             className={cn(
-              "mt-0.5 block text-sm text-muted-foreground",
+              "mt-0.5 block whitespace-pre-line text-sm text-muted-foreground",
               compact ? "line-clamp-2" : "line-clamp-3",
             )}
           >
             {item.body}
           </span>
         )}
+        <span className="mt-1 block truncate text-xs text-muted-foreground">{notifMeta(item)}</span>
       </span>
       <span
         aria-label={unread ? "Не прочитано" : undefined}

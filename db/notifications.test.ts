@@ -116,6 +116,76 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
     });
   });
 
+  test("открытому порталу — событие: кто, что, куда; «смотрит» снимается уходом с вкладки", async () => {
+    await scenario(async (tx) => {
+      const a = await staff(tx, "Иванова Анна");
+      const b = await staff(tx, "Петров Борис");
+      await device(tx, a, 1);
+      const events = async () =>
+        (await tx`select payload from realtime.messages
+                   where topic = ${"user:" + a} and event = 'notif' order by id`) as {
+          payload: Record<string, unknown>;
+        }[];
+
+      // Человек на портале: пуша нет, но событие для всплывающего — есть.
+      await as(tx, a);
+      await tx`select portal_ping(true)`;
+      await asServer(tx);
+      await tx`select notif_send_ex(${a}, 'chat.direct', 'Петров Борис', 'Привет', '/chats/1', ${b},
+                                    'chat:1', false, false)`;
+      expect(await queued(tx, a)).toBe(0);
+      let list = await events();
+      expect(list.length).toBe(1);
+      expect(list[0].payload).toMatchObject({
+        kind: "chat.direct",
+        title: "Петров Борис",
+        body: "Привет",
+        url: "/chats/1",
+        actor_name: "Петров Борис",
+        feed: false,
+        toast: true,
+      });
+
+      // Вид без пуша — без всплывающего (toast = false), счётчик обновится.
+      await tx`select notif_send_ex(${a}, 'chat.group', 'Отдел', 'Борис: привет', '/chats/2', ${b},
+                                    'chat:2', false, false)`;
+      list = await events();
+      expect(list[1].payload).toMatchObject({ kind: "chat.group", toast: false });
+
+      // Ушёл с вкладки — пуш идёт сразу, не через минуту.
+      await as(tx, a);
+      await tx`select portal_leave()`;
+      await asServer(tx);
+      const [{ id }] =
+        await tx`select notif_send_ex(${a}, 'chat.direct', 'Петров Борис', 'Вы тут?', '/chats/1', ${b},
+                                      'chat:1', false, false) as id`;
+      expect(await queued(tx, a)).toBe(1);
+      list = await events();
+      expect(list[2].payload).toMatchObject({ id, count: 1 });
+
+      // Пуш знает вид и автора.
+      const claimed = await tx`select * from portal_push_claim(10)`;
+      expect(claimed[0]).toMatchObject({ kind: "chat.direct", actor_name: "Петров Борис" });
+    });
+  });
+
+  test("письмо о задаче — со строкой «кто»", async () => {
+    await scenario(async (tx) => {
+      const a = await staff(tx, "Иванова Анна");
+      const b = await staff(tx, "Петров Борис");
+      await as(tx, a);
+      await tx`select portal_settings_save(${{ prefs: { "task.assigned": { email: true }, "chat.mention": { email: true } } }}::jsonb)`;
+      await asServer(tx);
+      await tx`select notif_send(${a}, 'task.assigned', 'Вам поставили задачу', '#5 Отчёт', '/tasks/5', ${b})`;
+      await tx`select notif_send(${a}, 'chat.mention', 'Петров Борис · Отдел', 'Вас упомянули: привет', '/chats/1', ${b})`;
+      const mails = (await tx`select kind, body from portal_email_deliveries where user_id = ${a} order by kind`) as {
+        kind: string;
+        body: string;
+      }[];
+      expect(mails.map((m) => m.body)).toEqual(["Вас упомянули: привет", "#5 Отчёт\nПетров Борис"]);
+    });
+  });
+
   test("себе, не человеку портала и без адреса — не шлётся; ссылка только внутренняя", async () => {
     await scenario(async (tx) => {
       const a = await staff(tx);
