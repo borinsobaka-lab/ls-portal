@@ -1337,6 +1337,20 @@ DEPLOY.md.
   оснований, неквалифицирующие основания, имена ответственных «Интеграции
   amoCRM»). Сбор — только GET, токен — `an_secrets` kind `amocrm`. Таблицы
   закрыты браузеру.
+  «Диалоги VK», доработки (2026-12-14, ANALYTICS.md):
+  `db/migrations/2026-12-14_analytics_inbox.sql` — общее прочтение
+  командой `an_inbox_shared_reads` (непрочитанное — с 18.11.2026 МСК),
+  избранное `an_inbox_favorites`, город партнёрского обращения
+  `an_inbox_dialogs.partner_city` (`an_inbox_flag`), партнёрская группа VK
+  `244074187` — всем лид-менеджерам и вне статистики лидов, шаблоны по
+  группам (`community_ids`, `an_inbox_template_save_v2`), очередь
+  `an_inbox_queue_v2` (прежнюю портал не вызывает), уведомления
+  `an_inbox_alerts` + триггер `an_inbox_message_notify` (`notif_send` вида
+  `inbox.vk`), `an_inbox_writers`, `an_inbox_disconnect`, демогруппы стенда
+  (`is_demo`, `an_inbox_demo_init` / `_message`); актуальные определения
+  `an_inbox_scope`, `an_inbox_stats_context`, `an_inbox_open`,
+  `an_inbox_callback`, `an_inbox_communities`, `an_inbox_community_register`
+  — здесь; `…_inbox_photos.sql` — до 10 фото в тестовом ответе.
   Клубы и собственники (решение владельца 2026-10-27, ACCESS.md):
   `db/migrations/2026-10-27_zz_studio_owners.sql` — `studio_owners`
   (клуб × пользователь портала; пишут только RPC `org_studio_owners_set` /

@@ -4217,6 +4217,77 @@ describe.skipIf(!url)("аналитика: фундамент (база)", () =>
     });
   });
 
+  test("Inbox • права, прочтение, избранное, ответы, статистика, отключение", async () => {
+    await scenario(async (tx) => {
+      const admin = await person(tx, "Администратор", ["an.admin"]);
+      const a = await person(tx, "Менеджер", ["an.inbox"]);
+      const b = await person(tx, "Менеджер 2", ["an.inbox"]);
+      const no = await person(tx, "Без доступа", []);
+      await tx`select an_inbox_demo_init(${admin})`;
+      await tx`select an_inbox_demo_init(${admin})`;
+      const queue = async () =>
+        (await tx`select an_inbox_queue_v2(null,false,'',0,200,false) q`)[0].q;
+      await as(tx, admin);
+      let q = await queue();
+      expect(q.dialogs.length).toBe(7);
+      expect(q.counts.unread).toBe(5);
+      type FixtureDialog = { city: string; has_unread: boolean; is_partner: boolean; id: number };
+      const d = q.dialogs.find((x: FixtureDialog) => x.city === "Анапа" && x.has_unread);
+      const p = q.dialogs.find((x: FixtureDialog) => x.is_partner);
+      const other = q.dialogs.find((x: FixtureDialog) => x.city === "Казань");
+      await tx`select an_inbox_access_save(${a},array[${d.community_id}::bigint])`;
+      await tx`select an_inbox_access_save(${b},array[${d.community_id}::bigint])`;
+      expect(await failure(tx, () => tx`select an_inbox_demo_init(auth.uid())`)).toBeTruthy();
+      await as(tx, no);
+      expect(await failure(tx, queue)).toBeTruthy();
+      await as(tx, a);
+      expect((await queue()).dialogs.length).toBe(4);
+      expect(await failure(tx, () => tx`select an_inbox_flag(${other.id},true,null)`)).toBeTruthy();
+      expect(
+        await failure(tx, () => tx`select an_inbox_demo_message(${other.id},false,'Ответ',0)`),
+      ).toBeTruthy();
+      expect(await failure(tx, () => tx`select an_inbox_disconnect(${d.community_id})`)).toBeTruthy();
+      expect(
+        await failure(
+          tx,
+          () =>
+            tx`select an_inbox_template_save_v2(null,'T','T','personal',array[${other.community_id}::bigint])`,
+        ),
+      ).toBeTruthy();
+      await tx`select an_inbox_template_save_v2(null,'T','T','personal',array[${d.community_id}::bigint])`;
+      expect((await tx`select an_inbox_templates() t`)[0].t.templates[0].community_ids).toEqual([
+        d.community_id,
+      ]);
+      await tx`select an_inbox_flag(${p.id},null,'Самара')`;
+      await tx`select an_inbox_flag(${d.id},true,null)`;
+      expect(
+        (await tx`select an_inbox_queue_v2(null,false,'',0,200,true) q`)[0].q.dialogs.length,
+      ).toBe(1);
+      await tx`select an_inbox_open(${d.id},null,true,null)`;
+      await as(tx, b);
+      q = await queue();
+      expect(q.dialogs.find((x: FixtureDialog) => x.id === d.id).has_unread).toBe(false);
+      expect(q.dialogs.find((x: FixtureDialog) => x.id === d.id).favorite).toBe(false);
+      expect(q.dialogs.find((x: FixtureDialog) => x.id === p.id).partner_city).toBe("Самара");
+      expect((await tx`select an_inbox_stats_context() s`)[0].s.active.length).toBe(2);
+      await tx`select an_inbox_demo_message(${d.id},false,'Проверка',1)`;
+      await tx`select an_inbox_demo_message(${d.id},true,'',0)`;
+      expect((await queue()).dialogs.find((x: FixtureDialog) => x.id === d.id).has_unread).toBe(true);
+      await asServer(tx);
+      const stats = (
+        await tx`select an_inbox_writers(now()-interval '1 hour',now()+interval '1 minute',array[${d.community_id}::bigint]) s`
+      )[0].s;
+      expect(stats[0].writers).toBe(3);
+      expect(stats[0].fresh).toBe(2);
+      expect((await tx`select an_inbox_profiles_pending(100) items`)[0].items).toEqual([]);
+      await as(tx, admin);
+      await tx`select an_inbox_disconnect(${d.community_id})`;
+      expect((await queue()).dialogs.length).toBe(4);
+      await asServer(tx);
+      expect(Number((await tx`select count(*) n from an_inbox_dialogs`)[0].n)).toBe(7);
+    });
+  }, 30000);
+
   test("Диалоги VK: подключения, доступ лид-менеджеров, приём Callback, профили и первые сообщения", async () => {
     await scenario(async (tx) => {
       const admin = await person(tx, "Админ диалогов", ["an.admin"]);
@@ -4442,13 +4513,13 @@ describe.skipIf(!url)("аналитика: фундамент (база)", () =>
 
       // Без групп — их «Нет доступа к диалогам VK».
       await as(tx, idle);
-      expect(await failure(tx, () => tx`select an_inbox_queue(null, false, '', 0, 200)`)).toContain(
+      expect(await failure(tx, () => tx`select an_inbox_queue_v2(null, false, '', 0, 200, false)`)).toContain(
         "Нет доступа к диалогам VK",
       );
       // Лид-менеджер — только своя группа; первый вход — всё прочитано.
       await as(tx, lead);
       const q = async (community: unknown = null, unread = false, search = "") =>
-        (await tx`select an_inbox_queue(${community}, ${unread}, ${search}, 0, 200) as q`)[0].q;
+        (await tx`select an_inbox_queue_v2(${community}, ${unread}, ${search}, 0, 200, false) as q`)[0].q;
       let lq = await q();
       expect(lq.dialogs.map((d: { peer_id: number }) => Number(d.peer_id))).toEqual([502, 501]);
       expect(lq.counts).toEqual({ total: 2, unread: 0 });
@@ -4460,10 +4531,9 @@ describe.skipIf(!url)("аналитика: фундамент (база)", () =>
       expect(
         await failure(tx, () => tx`select an_inbox_open(${d601}, null, true, null)`),
       ).toContain("Диалог не найден или сообщество отключено.");
-
-      // Новое сообщение — непрочитанное; открыть — прочитано.
+      // Новое сообщение (после порога непрочитанных 18.11.2026) — непрочитанное; открыть — прочитано у всех.
       await asServer(tx);
-      await msg(c1, 4, 501, 4000, "Ещё вопрос");
+      await msg(c1, 4, 501, Math.floor(Date.now() / 1000), "Ещё вопрос");
       await as(tx, lead);
       lq = await q();
       expect(lq.counts.unread).toBe(1);
