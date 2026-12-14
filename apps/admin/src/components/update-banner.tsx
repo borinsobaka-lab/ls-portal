@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { ADMIN_VERSION } from "@/lib/app-version";
+import { runningVersion } from "@/lib/running-version";
 import { isNewerVersion, isStaleChunkError } from "@/lib/update-check";
 
 const CHECK_EVERY_MS = 5 * 60_000;
@@ -30,7 +30,7 @@ export function UpdateBanner() {
         const res = await fetch("/api/version", { cache: "no-store" });
         if (!res.ok) return;
         const body = (await res.json()) as { version?: unknown };
-        if (!cancelled && isNewerVersion(ADMIN_VERSION, body.version)) setStale(true);
+        if (!cancelled && isNewerVersion(runningVersion(), body.version)) setStale(true);
       } catch {
         // Нет сети — спросим в следующий раз.
       }

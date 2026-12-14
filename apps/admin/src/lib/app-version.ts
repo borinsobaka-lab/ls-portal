@@ -4,7 +4,8 @@
  * админки (merge в main с правками apps/admin или db/ — их пересобирает
  * club40-admin) повышает версию** — `bun run version:bump` в apps/admin
  * (scripts/bump-version.ts переписывает строку ниже). Показывается в рейке
- * под «Выходом» (components/rail-account.tsx).
+ * под «Выходом» (components/rail-account.tsx). Компоненты читают номер через
+ * `runningVersion()` (lib/running-version.ts), не импортом отсюда.
  */
 export const ADMIN_VERSION = "2.3";
 

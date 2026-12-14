@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "test": "bun test && VITE_SHOW_CLUBS=true bun test src/lib/admin-access.test.ts src/lib/access/logic.test.ts",
     "format": "prettier --write .",
-    "version:bump": "bun scripts/bump-version.ts"
+    "version:bump": "bun scripts/bump-version.ts",
+    "check:chunks": "bun scripts/check-chunks.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.130",

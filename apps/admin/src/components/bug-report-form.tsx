@@ -15,7 +15,7 @@ import {
 import { FormField, InfoNote } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
-import { ADMIN_VERSION } from "@/lib/app-version";
+import { runningVersion } from "@/lib/running-version";
 
 /** Ошибки RPC portal_bug_report_submit — понятным текстом. */
 function submitErrorText(message: string): string {
@@ -54,7 +54,7 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
         p_page_path: page.path,
         p_page_title: page.title,
         p_message: message.trim(),
-        p_app_version: ADMIN_VERSION,
+        p_app_version: runningVersion(),
         p_user_agent: navigator.userAgent,
         p_viewport: `${window.innerWidth}×${window.innerHeight}`,
       });

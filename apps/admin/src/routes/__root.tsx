@@ -19,6 +19,12 @@ import { KB_THEME_BOOT } from "@/lib/kb/theme";
 import { supabase } from "@/integrations/supabase/client";
 import { StandBadge } from "@/components/stand-badge";
 import { PORTAL_NAME, PORTAL_TITLE } from "@/lib/brand";
+import { ADMIN_VERSION } from "@/lib/app-version";
+import { setRunningVersion } from "@/lib/running-version";
+
+// Номер версии — компонентам каркаса (lib/running-version.ts): до первой
+// отрисовки, и на сервере, и в браузере.
+setRunningVersion(ADMIN_VERSION);
 
 function NotFoundComponent() {
   return (

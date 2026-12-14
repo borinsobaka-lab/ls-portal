@@ -5,6 +5,17 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
+// Что считать библиотекой для отдельных чанков (см. codeSplitting ниже).
+// Пакеты TanStack Start сюда не входят: их входной модуль импортирует код
+// приложения (router.tsx, routeTree), и группа утащила бы его за собой.
+const isVendor = (id: string) => /node_modules/.test(id) && !/@tanstack[\\/][a-z-]*start/.test(id);
+
+// Общий код приложения, нужный с первой загрузки (без файлов маршрутов —
+// они остаются во входном файле).
+const isAppCore = (id: string) =>
+  /[\\/]src[\\/]/.test(id) &&
+  !/node_modules|[\\/]src[\\/](routes[\\/]|routeTree|router\.|start\.)/.test(id);
+
 export default defineConfig(({ command }) => ({
   server: { host: "::", port: 8080 },
   // Vite uses PostCSS in dev and Lightning CSS only at build; running Lightning
@@ -26,6 +37,52 @@ export default defineConfig(({ command }) => ({
       "@tanstack/react-query",
       "@tanstack/query-core",
     ],
+  },
+  // Чанки браузерной сборки (2026-12-14) — чтобы после выкладки браузеры
+  // качали только изменившееся. Имя файла — хэш содержимого, а в содержимом —
+  // имена импортируемых файлов: изменился чанк — меняются имена всех, кто его
+  // импортирует. По умолчанию общие модули (React, Supabase, роутер, общий
+  // код) лежали во входном файле, его импортировали 214 чанков из 359, а
+  // сам он меняется с каждой сборкой (в нём имена всех чанков страниц):
+  // любая правка и любая «Версия портала» переименовывала 4,8 МБ из 7,4 МБ
+  // — редактор базы знаний, графики, календарь качались заново. Теперь:
+  // - mergeCommonChunks: false — общие модули не вливаются во входной файл;
+  // - icons — оба набора иконок (меняются редко);
+  // - vendor-core / app-core — библиотеки и общий код приложения, нужные с
+  //   первой загрузки ($initial); vendor — остальные библиотеки, по тому,
+  //   каким страницам нужны (entriesAware: ленивое остаётся ленивым).
+  // Итог: «Версия портала» или правка страницы — ~0,8 МБ новых файлов
+  // (сами страницы), библиотеки остаются в кэше браузера. Чтобы так и
+  // оставалось: номер версии общие чанки не импортируют
+  // (lib/running-version.ts). Проверка — CLAUDE.md, «Быстродействие».
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          experimental: { chunkOptimization: { mergeCommonChunks: false } },
+          output: {
+            codeSplitting: {
+              groups: [
+                {
+                  name: "icons",
+                  test: /src[\\/](lib[\\/]icons|components[\\/]nav-icons)\.tsx$|node_modules[\\/]@hugeicons/,
+                  priority: 3,
+                },
+                { name: "vendor-core", test: isVendor, tags: ["$initial"], priority: 2 },
+                { name: "app-core", test: isAppCore, tags: ["$initial"], priority: 2 },
+                {
+                  name: "vendor",
+                  test: isVendor,
+                  priority: 1,
+                  entriesAware: true,
+                  entriesAwareMergeThreshold: 4_000,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
   },
   optimizeDeps: {
     include: [
