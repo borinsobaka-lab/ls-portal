@@ -191,6 +191,16 @@ export function unlockCallAudio() {
   if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
 }
 
+/**
+ * Завести звуковой контекст заранее, в простое: его создание занимает
+ * десятки миллисекунд, и раньше оно приходилось на первое нажатие человека
+ * на странице (кнопка меню на телефоне отвечала с задержкой). Созданный до
+ * нажатия контекст «спит» — будит его `unlockCallAudio` в самом нажатии.
+ */
+export function prepareCallAudio() {
+  context();
+}
+
 function beep(ctx: AudioContext, at: number, freq: number, length: number, volume: number) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();

@@ -142,7 +142,8 @@ export function NavIconGlow({
         "relative isolate inline-flex size-[18px] shrink-0 items-center justify-center before:absolute before:-inset-1 before:-z-10 before:rounded-full before:bg-current before:opacity-0 before:blur-[6px] before:transition-opacity before:duration-200",
         active
           ? "before:opacity-45 group-hover/nav:before:opacity-70"
-          : "group-hover/nav:before:opacity-45",
+          : // Только под курсором: на сенсорном экране размытых слоёв нет.
+            "group-hover/nav:before:opacity-45 pointer-coarse:before:hidden",
         !color && (active ? "text-brand-on-dark" : "text-white"),
       )}
       style={color ? { color } : undefined}

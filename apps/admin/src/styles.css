@@ -399,6 +399,9 @@ html.dark.kb-dark .kb-own-checks {
     /* Без этого macOS рендерит текст жирнее, чем задумано. */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* Нажатие срабатывает сразу: браузер не ждёт второго касания «а вдруг
+       это увеличение двойным тапом» (щипок и прокрутка остаются). */
+    touch-action: manipulation;
   }
 
   body {

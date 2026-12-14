@@ -6,6 +6,7 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -41,11 +42,57 @@ const CallLayer = lazy(() =>
  */
 let verifiedUserId: string | null = null;
 
+/**
+ * Сессия вкладки — её держит в актуальном виде сам клиент Supabase (вход,
+ * выход, в том числе в другой вкладке, обновление токена). Проверенному
+ * человеку с живым токеном guard отвечает по ней сразу, без
+ * `auth.getSession()`: тот каждый раз ждёт блокировку хранилища, а переход
+ * между разделами всё это время стоял. Токен на исходе или сессии нет —
+ * прежний путь через getSession (он и обновит токен).
+ */
+let tabSession: Session | null = null;
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    tabSession = session;
+    if (!session) verifiedUserId = null;
+  });
+}
+const TOKEN_MARGIN_MS = 30_000;
+
+function verifiedTabUser() {
+  const session = tabSession;
+  if (!session || session.user.id !== verifiedUserId) return null;
+  if ((session.expires_at ?? 0) * 1000 - Date.now() < TOKEN_MARGIN_MS) return null;
+  return session.user;
+}
+
+/** Страница, на которую guard пускал в прошлый раз, — отличить переход в другой раздел. */
+let lastGuardedPath: string | null = null;
+
+/**
+ * Дать браузеру нарисовать кадр. Переход в другой раздел сначала показывает
+ * отклик — подсветку пункта и меню раздела, они меняются сразу по нажатию, —
+ * и только потом строит страницу: иначе на телефоне всё это ждало одной
+ * долгой отрисовки новой страницы. В фоновой вкладке кадров нет — не дольше
+ * 50 мс (меньше defaultPendingMs роутера: скелетон из-за паузы не мелькнёт).
+ */
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, 50);
+    requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        window.clearTimeout(timer);
+        resolve();
+      }, 0),
+    );
+  });
+}
+
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async ({ context: { queryClient }, location }) => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const sessionUser = sessionData.session?.user;
+  beforeLoad: async ({ context: { queryClient }, location, preload }) => {
+    const verifiedUser = verifiedTabUser();
+    const sessionUser = verifiedUser ?? (await supabase.auth.getSession()).data.session?.user;
     if (!sessionUser) {
       verifiedUserId = null;
       // После входа — обратно сюда: ссылку на статью прислали тому, кто не вошёл.
@@ -63,7 +110,14 @@ export const Route = createFileRoute("/_authenticated")({
     void queryClient.prefetchQuery(anMeQuery);
     void queryClient.prefetchQuery(accessMeQuery);
 
-    if (verifiedUserId === sessionUser.id) return { user: sessionUser };
+    if (verifiedUserId === sessionUser.id) {
+      if (!preload) {
+        const changed = lastGuardedPath !== null && lastGuardedPath !== location.pathname;
+        lastGuardedPath = location.pathname;
+        if (verifiedUser && changed) await nextPaint();
+      }
+      return { user: sessionUser };
+    }
 
     // Одной авторизации мало: клиент мобильного приложения — тоже
     // авторизованный пользователь этого же проекта Supabase. В админку
@@ -88,6 +142,7 @@ export const Route = createFileRoute("/_authenticated")({
     // Кэш — только в браузере: на сервере (если когда-нибудь включат SSR
     // этого роута) модуль общий для всех посетителей.
     if (typeof window !== "undefined") verifiedUserId = data.user.id;
+    if (!preload) lastGuardedPath = location.pathname;
     return { user: data.user };
   },
   // Пока проверяется вход (и при ssr: false — в HTML с сервера) — скелетон

@@ -8,13 +8,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -141,6 +134,140 @@ const SidebarProvider = React.forwardRef<
 );
 SidebarProvider.displayName = "SidebarProvider";
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Меню на телефоне — шторка сбоку. Не Radix Sheet (2026-12-14, жалоба
+ * владельца на медленное меню): тот при каждом открытии строил всё меню
+ * заново (рейка, пункты, иконки — на телефоне 100–200 мс до первого кадра),
+ * выезжал полсекунды и размывал страницу под собой. Здесь меню строится один
+ * раз — в простое после загрузки или при первом открытии — и дальше только
+ * сдвигается (translate идёт мимо основного потока: шторка едет плавно, даже
+ * когда под ней уже рисуется новая страница); закрытая — `inert` и
+ * невидима. Окна и меню Radix внутри шторки работают как прежде: они в
+ * порталах поверх неё.
+ */
+function MobileSidebar({
+  open,
+  onOpenChange,
+  side,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  side: "left" | "right";
+  children: React.ReactNode;
+}) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const [built, setBuilt] = React.useState(false);
+  // Открыли раньше, чем дошла очередь в простое, — строим сразу и насовсем.
+  if (open && !built) setBuilt(true);
+
+  React.useEffect(() => {
+    type IdleWindow = Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const w = window as IdleWindow;
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => setBuilt(true), { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => setBuilt(true), 300);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // Открыли — фокус в шторку, закрыли — назад, откуда пришли (если тот
+  // элемент ещё на странице: после перехода шапка уже другая). Клавиши
+  // слушаем на документе: после закрытия окна поверх шторки (подтверждение
+  // выхода) фокус может остаться вне её.
+  React.useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panel?.focus({ preventScroll: true });
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!panel) return;
+      // Escape сначала закрывает открытое поверх меню или окно (Radix
+      // помечает событие обработанным), и только потом — саму шторку.
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        onOpenChange(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const active = document.activeElement;
+      // Фокус в окне или меню поверх шторки — там свой порядок обхода.
+      if (active && active !== document.body && !panel.contains(active)) return;
+      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = !!active && panel.contains(active) && active !== panel;
+      if (!inside || active === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      const active = document.activeElement;
+      // Закрытая шторка фокус уже отдала (inert) — он на body.
+      if (
+        previous?.isConnected &&
+        (!active || active === document.body || panel?.contains(active))
+      ) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [open, onOpenChange]);
+
+  return (
+    <>
+      <div
+        aria-hidden
+        className={cn(
+          "fixed inset-0 z-50 bg-black/40 transition-opacity ease-out motion-reduce:transition-none",
+          open ? "opacity-100 duration-200" : "pointer-events-none opacity-0 duration-150",
+        )}
+        onClick={() => onOpenChange(false)}
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Меню"
+        tabIndex={-1}
+        inert={!open}
+        data-sidebar="sidebar"
+        data-mobile="true"
+        data-state={open ? "open" : "closed"}
+        className={cn(
+          "fixed inset-y-0 z-50 flex h-full w-(--sidebar-width) max-w-full flex-col overscroll-contain bg-sidebar text-sidebar-foreground shadow-lg outline-none",
+          "ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform motion-reduce:transition-none",
+          side === "left" ? "left-0" : "right-0",
+          // Закрытая скрыта (visibility) — но только когда уехала: у закрытия
+          // visibility в переходе. У открытия её там нет: в первый миг
+          // перехода элемент ещё «невидим», и фокус в шторку не вставал.
+          open
+            ? "visible translate-x-0 transition-[translate] duration-200"
+            : cn(
+                "invisible transition-[translate,visibility] duration-150",
+                side === "left" ? "-translate-x-full" : "translate-x-full",
+              ),
+        )}
+        style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as React.CSSProperties}
+      >
+        {built && children}
+      </div>
+    </>
+  );
+}
+
 const Sidebar = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<"div"> & {
@@ -185,25 +312,9 @@ const Sidebar = React.forwardRef<
 
     if (isMobile) {
       return (
-        <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-          <SheetContent
-            data-sidebar="sidebar"
-            data-mobile="true"
-            className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-            style={
-              {
-                "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-              } as React.CSSProperties
-            }
-            side={side}
-          >
-            <SheetHeader className="sr-only">
-              <SheetTitle>Меню</SheetTitle>
-              <SheetDescription>Разделы админки</SheetDescription>
-            </SheetHeader>
-            <div className="flex h-full w-full flex-col">{children}</div>
-          </SheetContent>
-        </Sheet>
+        <MobileSidebar open={openMobile} onOpenChange={setOpenMobile} side={side}>
+          {children}
+        </MobileSidebar>
       );
     }
 

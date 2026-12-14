@@ -36,6 +36,7 @@ import {
   patchActiveCall,
   setActiveCall,
   startCallTone,
+  prepareCallAudio,
   unlockCallAudio,
   useActiveCall,
   type ActiveCall,
@@ -53,16 +54,20 @@ export function CallLayer() {
   const enabled = useChatCallsEnabled();
   const me = profile?.id ?? null;
 
-  // Звук звонка браузер даёт только после нажатия на странице.
+  // Звук звонка браузер даёт только после нажатия на странице. Звонки на
+  // сервере не настроены — звук не нужен, нажатие ничего не ждёт.
   useEffect(() => {
+    if (!enabled) return;
+    const prepare = window.setTimeout(prepareCallAudio, 3000);
     const unlock = () => unlockCallAudio();
     window.addEventListener("pointerdown", unlock, { once: true });
     window.addEventListener("keydown", unlock, { once: true });
     return () => {
+      window.clearTimeout(prepare);
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
     };
-  }, []);
+  }, [enabled]);
 
   if (!me || !enabled) return null;
   return (
