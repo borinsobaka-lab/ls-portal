@@ -40,7 +40,13 @@ export const calendarsQuery = queryOptions({
   meta: { errorMessage: "Не удалось загрузить календари" },
 });
 
-export function useCalendarEvents(from: string | null, to: string | null, calendars: string[]) {
+/** `ready` — список календарей уже известен (без него запрос ушёл бы с пустым набором). */
+export function useCalendarEvents(
+  from: string | null,
+  to: string | null,
+  calendars: string[],
+  ready = true,
+) {
   const live = useRealtimeConnected();
   const ids = [...calendars].sort();
   return useQuery({
@@ -51,7 +57,7 @@ export function useCalendarEvents(from: string | null, to: string | null, calend
         p_to: to,
         p_calendars: ids,
       })) ?? [],
-    enabled: !!from && !!to,
+    enabled: ready && !!from && !!to,
     placeholderData: keepPreviousData,
     refetchInterval: live ? 120_000 : 30_000,
     meta: { errorMessage: "Не удалось загрузить события" },
