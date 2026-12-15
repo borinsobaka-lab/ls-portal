@@ -342,6 +342,10 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       expect(anna.units[0]).toMatchObject({ name: "Отдел развития", role: "head" });
       expect(boris.last_seen_at).not.toBeNull();
 
+      // «В сети» отдельным запросом: только те, кто был недавно.
+      const presence = await tx`select * from company_presence()`;
+      expect(presence.map((p: { user_id: string }) => p.user_id)).toEqual([b]);
+
       const structure = await tx`select * from company_structure()`;
       const dept = structure.find((u: { id: string }) => u.id === unit);
       expect(dept.members).toEqual([{ user_id: a, role: "head" }]);
@@ -350,6 +354,7 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       const stranger = await user(tx);
       await as(tx, stranger);
       expect(await failure(tx, () => tx`select * from company_people()`)).toContain("forbidden");
+      expect(await failure(tx, () => tx`select * from company_presence()`)).toContain("forbidden");
       // Пульс постороннего ничего не пишет.
       await tx`select portal_ping(true)`;
       await asServer(tx);

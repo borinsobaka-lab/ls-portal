@@ -37,10 +37,47 @@ export type CompanyUnit = {
 export const companyPeopleQuery = queryOptions({
   queryKey: ["company_people"],
   queryFn: async () => (await unwrap<CompanyPerson[] | null>(supabase.rpc("company_people"))) ?? [],
-  // «В сети» меняется — раз в минуту, пока страница открыта.
-  refetchInterval: 60_000,
+  // Справочник (~500 человек с клубами и подразделениями) меняется редко —
+  // держим 10 минут. «В сети» приходит отдельно и лёгким запросом
+  // (companyPresenceQuery), его ответ вписывается сюда же — mergePresence.
+  staleTime: 10 * 60_000,
   meta: { errorMessage: "Не удалось загрузить сотрудников" },
 });
+
+export type CompanyPresence = { user_id: string; last_seen_at: string };
+
+/** Кто был на портале за последние 10 минут — раз в минуту, пока страница открыта. */
+export const companyPresenceQuery = queryOptions({
+  queryKey: ["company_presence"],
+  queryFn: async () =>
+    (await unwrap<CompanyPresence[] | null>(supabase.rpc("company_presence"))) ?? [],
+  refetchInterval: 60_000,
+  // Без «в сети» портал работает — ошибку не показываем.
+  retry: false,
+});
+
+/**
+ * Вписать свежие «в сети» в справочник. Меняются только строки тех, у кого
+ * отметка новее; не поменялось ничего — возвращается тот же массив (никто
+ * не перерисовывается).
+ */
+export function mergePresence(
+  people: CompanyPerson[],
+  presence: CompanyPresence[],
+): CompanyPerson[] {
+  if (!presence.length) return people;
+  const seen = new Map(presence.map((p) => [p.user_id, p.last_seen_at]));
+  let changed = false;
+  const next = people.map((person) => {
+    const at = seen.get(person.user_id);
+    if (!at || (person.last_seen_at && new Date(at) <= new Date(person.last_seen_at))) {
+      return person;
+    }
+    changed = true;
+    return { ...person, last_seen_at: at };
+  });
+  return changed ? next : people;
+}
 
 export const companyStructureQuery = queryOptions({
   queryKey: ["company_structure"],
