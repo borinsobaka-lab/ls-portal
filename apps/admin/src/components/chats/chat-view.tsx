@@ -83,6 +83,7 @@ import { onChatEvent, useRealtimeConnected } from "@/lib/chats/realtime-state";
 import type { ChatDoc, ChatMessage, ChatRow } from "@/lib/chats/types";
 import { attachmentsLabel } from "@/lib/chats/voice";
 import { lastSeenLabel } from "@/lib/company";
+import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { cn } from "@/lib/utils";
 
 const Composer = lazy(() => import("@/components/chats/composer"));
@@ -153,7 +154,8 @@ export function ChatView({
   const liveCall = useQuery({
     ...activeChatCallQuery(chat.id),
     enabled: callsEnabled,
-    refetchInterval: live ? 60_000 : 10_000,
+    // С Realtime звонок приходит событием «call»; опрос — редкая страховка.
+    refetchInterval: live ? LIVE_GUARD_MS : 10_000,
   });
   const [calling, setCalling] = useState(false);
   const inThisCall = !!myCall && myCall.chatId === chat.id;

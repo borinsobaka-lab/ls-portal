@@ -9,8 +9,8 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
+import { shellPartQuery } from "@/lib/shell/counts";
 import type {
-  AcadAccessInfo,
   AcadCompletion,
   AcadAssignment,
   AcadAttempt,
@@ -44,12 +44,14 @@ export function invalidateAcademy(qc: QueryClient) {
   return qc.invalidateQueries({ queryKey: [ACAD_KEY] });
 }
 
-/** Свои права и счётчики (рейка, меню); заранее грузит проверка входа. */
+/**
+ * Свои права и счётчики (рейка, меню); заранее грузит проверка входа. Часть
+ * общего запроса счётчиков каркаса (lib/shell/counts.ts): своего таймера
+ * нет, опрос ведёт useShellCountsTicker. Ключ прежний — ["acad", "access"].
+ */
 export const acadAccessQuery = queryOptions({
-  queryKey: [ACAD_KEY, "access"],
-  queryFn: () => rpc<AcadAccessInfo>("acad_access"),
+  ...shellPartQuery("academy"),
   staleTime: 60_000,
-  refetchInterval: 120_000,
   meta: { errorMessage: "Не удалось загрузить права в «Академии»" },
 });
 

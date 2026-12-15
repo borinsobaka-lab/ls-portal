@@ -14,6 +14,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { emitNotifEvent } from "@/lib/notifications/live";
 import type { NotifLiveEvent } from "@/lib/notifications/present";
+import { isShellPart, partsForNotif } from "@/lib/shell/batch";
+import { refreshShell, refreshShellSoon } from "@/lib/shell/counts";
 import { invalidateTaskEvent, type TaskEventPayload } from "@/lib/tasks/data";
 import { invalidateCalls } from "./calls";
 import { applyReadEvent, loadNewer, messagesKey, refreshMessage, type ChatWindow } from "./data";
@@ -21,25 +23,54 @@ import { emitChatEvent, setRealtimeConnected, type ChatEvent } from "./realtime-
 
 let listTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Список и счётчики — не чаще раза в 400 мс (пачка сообщений — один запрос). */
+/**
+ * Список — не чаще раза в 400 мс (пачка сообщений — один запрос); счётчик
+ * рейки — общим запросом счётчиков каркаса (вместе с уведомлением, которое
+ * приходит с тем же сообщением).
+ */
 function invalidateList(qc: QueryClient) {
+  refreshShellSoon(qc, ["chats"]);
   if (listTimer) return;
   listTimer = setTimeout(() => {
     listTimer = null;
     void qc.invalidateQueries({ queryKey: ["chat_list"] });
-    void qc.invalidateQueries({ queryKey: ["chat_unread"] });
   }, 400);
 }
 
 let calendarTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Календарь — не чаще раза в 500 мс. */
+/** Календарь — не чаще раза в 500 мс; «Ждут ответа» — общим запросом счётчиков. */
 function invalidateCalendarSoon(qc: QueryClient) {
+  refreshShellSoon(qc, ["calendar"]);
   if (calendarTimer) return;
   calendarTimer = setTimeout(() => {
     calendarTimer = null;
-    void qc.invalidateQueries({ queryKey: ["cal"] });
+    void qc.invalidateQueries({
+      queryKey: ["cal"],
+      predicate: (q) => q.queryKey[1] !== "counters",
+    });
   }, 500);
+}
+
+/**
+ * Уведомление (notif_broadcast): всплывающее и лента — подписчикам
+ * (use-notif-toasts.tsx), счётчики — свой и раздела; звонок — ещё и окно
+ * входящего (второй путь к нему, кроме события «call»).
+ */
+function handleNotifEvent(qc: QueryClient, e: NotifLiveEvent) {
+  if (!e || typeof e.kind !== "string") return;
+  refreshShellSoon(qc, partsForNotif(e.kind, !!e.feed));
+  if (e.kind === "chat.call") invalidateCalls(qc);
+  emitNotifEvent(e);
+}
+
+/**
+ * «Пересчитай счётчики» (portal_shell_broadcast в базе): уведомления
+ * прочитаны или задача открыта на другом устройстве, сообщение об ошибке.
+ */
+function handleShellEvent(qc: QueryClient, payload: unknown) {
+  const parts = (payload as { parts?: unknown } | null)?.parts;
+  if (Array.isArray(parts)) refreshShellSoon(qc, parts.filter(isShellPart));
 }
 
 export function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null = null) {
@@ -65,7 +96,11 @@ export function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null
       // правим на месте. Список и счётчики перезапрашиваем, только если это
       // моё чтение с другого устройства; своё из этой вкладки уже учтено.
       if (e.user_id && e.seq) {
-        if (!applyReadEvent(qc, e.chat_id, e.user_id, Number(e.seq), me)) invalidateList(qc);
+        if (!applyReadEvent(qc, e.chat_id, e.user_id, Number(e.seq), me)) {
+          invalidateList(qc);
+          // Дочитанный чат гасит и свои уведомления (chat_mark_read).
+          refreshShellSoon(qc, ["notifications"]);
+        }
       } else {
         void qc.invalidateQueries({ queryKey: ["chat_members", e.chat_id] });
         invalidateList(qc);
@@ -114,8 +149,9 @@ export function useChatRealtime(userId: string | null) {
         // Уведомление (notif_broadcast в базе): всплывающее в открытом портале
         // и счётчик «Уведомлений» — components/notifications/use-notif-toasts.tsx.
         .on("broadcast", { event: "notif" }, ({ payload }) =>
-          emitNotifEvent(payload as NotifLiveEvent),
+          handleNotifEvent(qc, payload as NotifLiveEvent),
         )
+        .on("broadcast", { event: "shell" }, ({ payload }) => handleShellEvent(qc, payload))
         .subscribe((status) => {
           const ok = status === "SUBSCRIBED";
           setRealtimeConnected(ok);
@@ -123,7 +159,9 @@ export function useChatRealtime(userId: string | null) {
           if (ok && wasConnected) {
             invalidateCalls(qc);
             void qc.invalidateQueries({ queryKey: ["chat_list"] });
-            void qc.invalidateQueries({ queryKey: ["chat_unread"] });
+            // Счётчики рейки — все и одним запросом (и те, чьи ключи ниже
+            // сбрасываются вместе с разделом: запрос всё равно общий).
+            refreshShell(qc);
             void qc.invalidateQueries({ queryKey: ["tasks"] });
             void qc.invalidateQueries({ queryKey: ["cal"] });
             void qc.invalidateQueries({ queryKey: ["notif_items"] });

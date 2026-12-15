@@ -7,12 +7,16 @@
  *   дозапрашиваются «после последнего seq» — пропусков не бывает.
  * - Живое обновление — Realtime (lib/chats/realtime.ts): событие {type,
  *   chat_id, seq} → дозапрос. Нет соединения — опрос: список раз в 10 с,
- *   открытый чат — раз в 4 с.
+ *   открытый чат — раз в 4 с. С соединением опрос списка — страховка раз в
+ *   5 минут. Счётчик рейки — из общего запроса счётчиков каркаса
+ *   (lib/shell/counts.ts).
  */
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
+import { LIVE_GUARD_MS } from "@/lib/shell/batch";
+import { useShellPart, type ChatUnread } from "@/lib/shell/counts";
 import { useRealtimeConnected } from "./realtime-state";
 import type {
   ChatDoc,
@@ -47,22 +51,20 @@ export const chatListQuery = queryOptions({
 
 export function useChatList() {
   const live = useRealtimeConnected();
-  return useQuery({ ...chatListQuery, refetchInterval: live ? 60_000 : 10_000 });
+  return useQuery({
+    ...chatListQuery,
+    // С Realtime список обновляют события; опрос — редкая страховка.
+    refetchInterval: live ? LIVE_GUARD_MS : 10_000,
+    // Без Realtime вкладка, вернувшись из фона, не ждёт следующего шага опроса.
+    refetchOnWindowFocus: !live,
+  });
 }
 
-export type ChatUnread = { chats: number; muted: number };
+export type { ChatUnread };
 
+/** Непрочитанные чаты для рейки — часть общего запроса счётчиков каркаса. */
 export function useChatUnread(enabled = true): ChatUnread {
-  const live = useRealtimeConnected();
-  const { data } = useQuery({
-    queryKey: ["chat_unread"],
-    queryFn: async () =>
-      (await rpc<ChatUnread | null>("chat_unread_summary")) ?? { chats: 0, muted: 0 },
-    refetchInterval: live ? 60_000 : 15_000,
-    refetchOnWindowFocus: true,
-    enabled,
-  });
-  return data ?? { chats: 0, muted: 0 };
+  return useShellPart("chats", enabled).data ?? { chats: 0, muted: 0 };
 }
 
 export const chatFoldersQuery = queryOptions({

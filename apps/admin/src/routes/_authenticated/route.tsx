@@ -20,6 +20,7 @@ import { staffProfileQuery } from "@/hooks/use-staff-profile";
 import { adminPermissionsQuery, useAdminAccess } from "@/hooks/use-admin-access";
 import { kbBasesQuery, kbOwnGrantsQuery } from "@/lib/kb/data";
 import { acadAccessQuery } from "@/lib/academy/data";
+import { warmShellCounts } from "@/lib/shell/counts";
 import { anMeQuery } from "@/lib/analytics/data";
 import { accessMeQuery } from "@/lib/access/data";
 import { portalSettingsQuery } from "@/lib/notifications/data";
@@ -127,6 +128,10 @@ function warmShell(queryClient: QueryClient, fresh = false) {
   void queryClient.prefetchQuery({ ...anMeQuery, ...time });
   void queryClient.prefetchQuery({ ...accessMeQuery, ...time });
   void queryClient.prefetchQuery({ ...portalSettingsQuery, ...time });
+  // Счётчики рейки — тем же мгновением: уходят одним запросом со счётчиками
+  // «Академии» (lib/shell/counts.ts). В копию на устройстве не кладём:
+  // вчерашние значки хуже пустых.
+  warmShellCounts(queryClient, fresh);
 }
 
 let watchedClient: QueryClient | null = null;

@@ -14,6 +14,7 @@ import { useCallback } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
+import { shellPartQuery, useShellPart } from "@/lib/shell/counts";
 import type { NotifPrefs } from "./kinds";
 
 export type NotifItem = {
@@ -53,16 +54,15 @@ export type PushDeviceRow = {
 
 const KEY = "notif_items";
 
-/** Счётчик «Уведомлений» в рейке: раз в 30 секунд и при возврате во вкладку. */
-export const notifUnreadQuery = queryOptions({
-  queryKey: [KEY, "unread"],
-  queryFn: async () => (await unwrap<number | null>(supabase.rpc("notif_unread_count"))) ?? 0,
-  refetchInterval: 30_000,
-  refetchOnWindowFocus: true,
-});
+/**
+ * Счётчик «Уведомлений» в рейке — часть общего запроса счётчиков каркаса
+ * (lib/shell/counts.ts): по событию Realtime, при возврате во вкладку и
+ * страховочным опросом. Ключ прежний — ["notif_items", "unread"].
+ */
+export const notifUnreadQuery = shellPartQuery("notifications");
 
 export function useNotifUnread(): number {
-  return useQuery(notifUnreadQuery).data ?? 0;
+  return useShellPart("notifications").data ?? 0;
 }
 
 const PAGE = 30;

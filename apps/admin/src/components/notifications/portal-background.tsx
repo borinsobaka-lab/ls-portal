@@ -29,6 +29,7 @@ import { useMarkNotifRead, useNotifUnread } from "@/lib/notifications/data";
 import { useChatRealtime } from "@/lib/chats/realtime";
 import { pathOf } from "@/lib/notifications/present";
 import { useNotifToasts } from "./use-notif-toasts";
+import { useShellCountsTicker } from "@/lib/shell/counts";
 import { companyPeopleQuery, companyPresenceQuery, mergePresence } from "@/lib/company";
 import { readPushPermission, setAppBadge, syncPushDevice } from "@/lib/notifications/push-client";
 // Ловит beforeinstallprompt с загрузки страницы — для «Установить приложение».
@@ -54,6 +55,10 @@ export function PortalBackground() {
 
   // Всплывающие уведомления, пока портал открыт перед глазами.
   useNotifToasts();
+
+  // Счётчики рейки: страховочный опрос и обновление при возврате во вкладку
+  // (сами счётчики приходят одним запросом — lib/shell/counts.ts).
+  useShellCountsTicker(!!userId);
 
   // Человек сам пришёл на страницу — её системные уведомления больше не нужны.
   const pathname = useRouterState({ select: (s) => s.location.pathname });
