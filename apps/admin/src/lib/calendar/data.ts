@@ -13,6 +13,8 @@ import { useCallback, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { unwrap } from "@/lib/query";
+import { LIVE_GUARD_MS } from "@/lib/shell/batch";
+import { useShellPart } from "@/lib/shell/counts";
 import type {
   CalEvent,
   CalInvite,
@@ -59,7 +61,9 @@ export function useCalendarEvents(
       })) ?? [],
     enabled: ready && !!from && !!to,
     placeholderData: keepPreviousData,
-    refetchInterval: live ? 120_000 : 30_000,
+    // С Realtime сетку обновляют события календаря; опрос — редкая страховка.
+    refetchInterval: live ? LIVE_GUARD_MS : 30_000,
+    refetchOnWindowFocus: !live,
     meta: { errorMessage: "Не удалось загрузить события" },
   });
 }
@@ -81,16 +85,9 @@ export const calEventQuery = (id: string, occ: string | null) =>
     retry: false,
   });
 
+/** «Ждут ответа» — часть общего запроса счётчиков каркаса (lib/shell/counts.ts). */
 export function useCalCounters(enabled = true) {
-  const live = useRealtimeConnected();
-  const { data } = useQuery({
-    queryKey: ["cal", "counters"],
-    queryFn: () => calRpc<{ invites: number }>("cal_counters"),
-    refetchInterval: live ? 300_000 : 60_000,
-    refetchOnWindowFocus: true,
-    enabled,
-  });
-  return data ?? { invites: 0 };
+  return useShellPart("calendar", enabled).data ?? { invites: 0 };
 }
 
 export const calInvitesQuery = queryOptions({

@@ -24,6 +24,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { usePortalSettings } from "@/lib/notifications/data";
 import { unwrap } from "@/lib/query";
+import { LIVE_GUARD_MS } from "@/lib/shell/batch";
+import { refreshShellSoon, useShellPart } from "@/lib/shell/counts";
 import { addDays, localDay, filtersToParams, type WorkCalendar } from "./logic";
 import type { TeamReport } from "./team-report";
 import type {
@@ -73,6 +75,8 @@ const invalidateTasksExceptCard = (qc: QueryClient, number: number) =>
  * счётчики, план — как invalidateTasks, а карточка и история — только этой
  * задачи и тех, где она родительская или подзадача. Не чаще раза в 500 мс
  * (массовая постановка — один дозапрос); событие без номера — весь ["tasks"].
+ * Счётчики идут общим запросом счётчиков каркаса — вместе с уведомлением,
+ * которое обычно приходит с тем же событием (refreshShellSoon).
  */
 export type TaskEventPayload = { task_id?: string | null; number?: number | string | null };
 
@@ -87,6 +91,7 @@ export function invalidateTaskEvent(qc: QueryClient, e?: TaskEventPayload | null
     eventNumbers.add(number);
     eventIds.add(e.task_id);
   } else eventAll = true;
+  refreshShellSoon(qc, ["tasks"]);
   if (eventTimer) return;
   eventTimer = setTimeout(() => {
     eventTimer = null;
@@ -99,8 +104,9 @@ export function invalidateTaskEvent(qc: QueryClient, e?: TaskEventPayload | null
     void qc.invalidateQueries({
       queryKey: ["tasks"],
       predicate: (q) => {
-        if (all) return true;
         const [, kind, key] = q.queryKey;
+        if (kind === "counters") return false;
+        if (all) return true;
         if (kind === "history") return typeof key === "string" && ids.has(key);
         if (kind !== "card") return true;
         if (typeof key === "number" && numbers.has(key)) return true;
@@ -170,7 +176,9 @@ export function useTaskList(filters: TaskFilters, pages = 1) {
       return { rows, hasMore };
     },
     placeholderData: keepPreviousData,
-    refetchInterval: live ? 120_000 : 30_000,
+    // С Realtime список обновляют события задач; опрос — редкая страховка.
+    refetchInterval: live ? LIVE_GUARD_MS : 30_000,
+    refetchOnWindowFocus: !live,
     meta: { errorMessage: "Не удалось загрузить задачи" },
   });
 }
@@ -203,16 +211,9 @@ export function useTaskHistory(taskId: string | null) {
   });
 }
 
+/** Счётчики задач — часть общего запроса счётчиков каркаса (lib/shell/counts.ts). */
 export function useTaskCounters(enabled = true): TaskCounters {
-  const live = useRealtimeConnected();
-  const { data } = useQuery({
-    queryKey: ["tasks", "counters"],
-    queryFn: () => taskRpc<TaskCounters>("task_counters"),
-    refetchInterval: live ? 120_000 : 30_000,
-    refetchOnWindowFocus: true,
-    enabled,
-  });
-  return data ?? { overdue: 0, review: 0, unseen: 0, badge: 0 };
+  return useShellPart("tasks", enabled).data ?? { overdue: 0, review: 0, unseen: 0, badge: 0 };
 }
 
 export const taskFiltersQuery = queryOptions({
@@ -354,7 +355,8 @@ export function useTaskPlan() {
       const p = await taskRpc<TaskPlan>("task_plan_get");
       return { ...p, cards: p.cards.map((c) => ({ ...c, task: normalize(c.task) })) };
     },
-    refetchInterval: live ? 120_000 : 30_000,
+    refetchInterval: live ? LIVE_GUARD_MS : 30_000,
+    refetchOnWindowFocus: !live,
     meta: { errorMessage: "Не удалось загрузить план" },
   });
 }

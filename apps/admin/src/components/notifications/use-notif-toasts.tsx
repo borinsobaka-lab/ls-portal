@@ -36,8 +36,9 @@ export function useNotifToasts() {
     let lastSound = 0;
 
     return onNotifEvent((event) => {
-      // Счётчик и лента — сразу, не дожидаясь опроса раз в 30 секунд.
-      if (event.feed) void queryClient.invalidateQueries({ queryKey: ["notif_items"] });
+      // Лента — сразу; счётчик рейки обновляет приём события
+      // (lib/chats/realtime.ts, общий запрос счётчиков каркаса).
+      if (event.feed) void queryClient.invalidateQueries({ queryKey: ["notif_items", "feed"] });
       const show = shouldToast(event, {
         visible: document.visibilityState === "visible",
         focused: document.hasFocus(),
