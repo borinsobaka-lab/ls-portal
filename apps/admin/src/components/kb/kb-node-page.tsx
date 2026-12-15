@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -103,13 +103,12 @@ import { formatUpdatedAgo } from "@/lib/kb/analytics";
 import { nodesWithTag, tagArticleCounts } from "@/lib/kb/tags";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { KbContent } from "@/components/kb/kb-content";
+import { preloadKbEditor, preloadKbEditorWhenIdle } from "@/lib/kb/editor-chunk";
 import type { KbArticleLink } from "@/components/kb/kb-document";
 
 // Редактор (BlockNote, ProseMirror) — отдельным чанком: остальным разделам
 // админки он не нужен, а читателю грузится вместе со статьёй.
-const KbDocument = lazy(() =>
-  import("@/components/kb/kb-document").then((m) => ({ default: m.KbDocument })),
-);
 
 /**
  * Страница базы знаний: главная базы (nodeId — null), папка или статья.
@@ -1079,6 +1078,9 @@ function ArticleView({
     setSession((n) => n + 1);
     setEditing(true);
   };
+  // Редактор — отдельный кусок: при чтении он не грузится; тому, кто может
+  // править, — заранее, в простое, чтобы «Редактировать» открывалось сразу.
+  useEffect(() => (canEdit ? preloadKbEditorWhenIdle() : undefined), [canEdit]);
   const [headings, setHeadings] = useState<KbHeading[]>([]);
   const [dialog, setDialog] = useState<
     | "rename"
@@ -1262,7 +1264,7 @@ function ArticleView({
 
   return (
     <EditorShell
-      key={editing ? `edit:${session}` : "read"}
+      scope={editing ? `edit:${session}` : "read"}
       title={baseTitle}
       editing={editing}
       nodeId={node.id}
@@ -1442,33 +1444,30 @@ function ArticleView({
                       : "Статья пока пустая."}
                   </p>
                 ) : (
-                  <Suspense
-                    fallback={
+                  <KbContent
+                    key={
+                      editing
+                        ? `edit:${session}`
+                        : showDraft
+                          ? `draft:${draft?.updated_at}`
+                          : `pub:${full?.published_at ?? ""}`
+                    }
+                    baseId={baseId}
+                    nodeId={node.id}
+                    initial={doc}
+                    editable={editing}
+                    onChange={editing ? autosave.schedule : undefined}
+                    onReady={editing ? autosave.setBaseline : undefined}
+                    onHeadings={setHeadings}
+                    onPickArticle={pickArticle}
+                    onPickHeading={pickHeading}
+                    checks={editing ? undefined : checks}
+                    loading={
                       <div className="flex items-center gap-2 px-3 text-sm text-muted-foreground sm:px-[54px]">
                         <Loader2 className="size-4 animate-spin" /> Открываем статью…
                       </div>
                     }
-                  >
-                    <KbDocument
-                      key={
-                        editing
-                          ? `edit:${session}`
-                          : showDraft
-                            ? `draft:${draft?.updated_at}`
-                            : `pub:${full?.published_at ?? ""}`
-                      }
-                      baseId={baseId}
-                      nodeId={node.id}
-                      initial={doc}
-                      editable={editing}
-                      onChange={editing ? autosave.schedule : undefined}
-                      onReady={editing ? autosave.setBaseline : undefined}
-                      onHeadings={setHeadings}
-                      onPickArticle={pickArticle}
-                      onPickHeading={pickHeading}
-                      checks={editing ? undefined : checks}
-                    />
-                  </Suspense>
+                  />
                 )}
               </div>
               {!editing && (
@@ -1644,12 +1643,14 @@ function ArticleAuthor({
 /**
  * Шапка страницы статьи: в режиме чтения — плавающая «Редактировать», в
  * режиме правки плавающих кнопок нет (панель правки — сверху статьи,
- * `EditBar`). Здесь же живёт автосохранение: оно заводится заново на каждое
- * открытие редактора (метка черновика — его).
+ * `EditBar`). Автосохранение заводится заново на каждое открытие редактора
+ * (`scope`; метка черновика — его) — в `AutosaveScope`, а каркас страницы
+ * остаётся тем же: место прокрутки при входе в правку и выходе не теряется.
  */
 function EditorShell({
   title,
   editing,
+  scope,
   nodeId,
   expected,
   onStartEdit,
@@ -1658,6 +1659,8 @@ function EditorShell({
 }: {
   title: string;
   editing: boolean;
+  /** Открытие редактора (или чтение): новое значение — новое автосохранение. */
+  scope: string;
   nodeId: string;
   expected: string | null;
   onStartEdit?: () => void;
@@ -1665,23 +1668,34 @@ function EditorShell({
   /** Окна и подтверждения страницы. */
   children?: React.ReactNode;
 }) {
-  const autosave = useDraftAutosave(nodeId, expected);
   return (
     <AdminShell
       title={title}
       actions={
         !editing && onStartEdit ? (
-          <Button onClick={onStartEdit}>
+          <Button onClick={onStartEdit} onPointerEnter={preloadKbEditor} onFocus={preloadKbEditor}>
             <Pencil />
             Редактировать
           </Button>
         ) : null
       }
     >
-      {render(autosave)}
+      <AutosaveScope key={scope} nodeId={nodeId} expected={expected} render={render} />
       {children}
     </AdminShell>
   );
+}
+
+function AutosaveScope({
+  nodeId,
+  expected,
+  render,
+}: {
+  nodeId: string;
+  expected: string | null;
+  render: (autosave: ReturnType<typeof useDraftAutosave>) => React.ReactNode;
+}) {
+  return <>{render(useDraftAutosave(nodeId, expected))}</>;
 }
 
 /**

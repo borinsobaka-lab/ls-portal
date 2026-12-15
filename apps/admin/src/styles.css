@@ -882,6 +882,33 @@ input[type="number"]::-webkit-outer-spin-button {
 .kb-own-checks [data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
   text-decoration: none;
 }
+/* Лёгкий показ (components/kb/kb-reader.tsx): своя отметка — признаком на
+   блоке, без вставленного стиля. */
+.kb-own-checks
+  [data-content-type="checkListItem"][data-own-checked="true"]
+  > div:has(> input)::before {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  background-image: var(--kb-check-mark);
+}
+.kb-own-checks [data-content-type="checkListItem"][data-own-checked="true"] .bn-inline-content {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+/* Правила, которые редактор (TipTap) вставляет в страницу кодом, — лёгкому
+   показу (components/kb/kb-reader.tsx) они нужны без него: пробелы и
+   переносы текста как набраны, без лигатур. */
+.kb-document-read .ProseMirror {
+  position: relative;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+}
+.kb-document-read .ProseMirror [contenteditable="false"] {
+  white-space: normal;
+}
 /* Защита содержимого статьи (components/kb/protected-area.tsx): читателю —
    без выделения, долгого нажатия «Сохранить картинку», перехода по
    картинке галереи; печать — вместо статьи надпись. */

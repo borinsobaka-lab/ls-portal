@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -32,9 +32,7 @@ import {
 } from "@/lib/kb/data";
 import { copyKbFiles, kbTemplateFolder, pruneKbFolder } from "@/lib/kb/files";
 
-const KbDocument = lazy(() =>
-  import("@/components/kb/kb-document").then((m) => ({ default: m.KbDocument })),
-);
+import { KbContent } from "@/components/kb/kb-content";
 
 /** Файлы, которые не удалось скопировать (нет доступа к исходной базе), — предупреждение. */
 function warnFailedFiles(failed: number) {
@@ -301,23 +299,21 @@ export function KbTemplateEditor({
                   <Loader2 className="size-4 animate-spin" /> Загружаем шаблон…
                 </div>
               ) : (
-                <Suspense fallback={null}>
-                  <KbDocument
-                    baseId={baseId}
-                    nodeId={template.id}
-                    filesFolder={kbTemplateFolder(template.id)}
-                    initial={initial}
-                    editable
-                    onReady={(ready) => {
-                      baseline.current = JSON.stringify(ready);
-                    }}
-                    onChange={(next) => {
-                      if (JSON.stringify(next) === baseline.current) return;
-                      doc.current = next;
-                      touch();
-                    }}
-                  />
-                </Suspense>
+                <KbContent
+                  baseId={baseId}
+                  nodeId={template.id}
+                  filesFolder={kbTemplateFolder(template.id)}
+                  initial={initial}
+                  editable
+                  onReady={(ready) => {
+                    baseline.current = JSON.stringify(ready);
+                  }}
+                  onChange={(next) => {
+                    if (JSON.stringify(next) === baseline.current) return;
+                    doc.current = next;
+                    touch();
+                  }}
+                />
               )}
             </div>
           </div>

@@ -194,6 +194,16 @@ function signPath(path: string): Promise<string> {
   return promise;
 }
 
+/**
+ * Адрес для показа, если он уже известен без запроса: чужой адрес — как
+ * есть, свой файл — подписанная ссылка из кэша (её заранее кладёт
+ * `presignKbDocument`). Лёгкий показ статьи рисует картинку сразу с ним.
+ */
+export function cachedKbFileUrl(url: string): string | null {
+  if (!url) return null;
+  return isKbFile(url) ? cached(kbFilePath(url)) : url;
+}
+
 /** Адрес для показа: у своих файлов — подписанная ссылка на час. */
 export async function resolveKbFileUrl(url: string): Promise<string> {
   if (!isKbFile(url)) return url;
