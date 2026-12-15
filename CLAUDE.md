@@ -1903,6 +1903,21 @@ DEPLOY.md.
   любому `is_portal_user` — портал опрашивает её раз в минуту вместо всего
   справочника `company_people`) и индекс `task_checklist_items_task_idx`.
   Тесты — `db/notifications.test.ts`.
+  **Счётчики каркаса одним запросом** (2026-12-15):
+  `db/migrations/2026-12-15_zz_shell_counts.sql` — RPC
+  `portal_shell_counts(p_parts)` (любому `is_portal_user`; части
+  `notifications`, `chats`, `tasks`, `calendar`, `academy`, `bugs`, null —
+  все; внутри — `notif_unread_count`, `chat_unread_summary`, `task_counters`,
+  `cal_counters`, `acad_access`, `portal_bug_reports_open_count`; часть, что
+  не посчиталась, и `bugs` без `portal.admin` — null). Событие Realtime
+  `shell` в личную тему — `portal_shell_broadcast(user, parts)` (только
+  service_role и функции базы): шлют `notif_mark_read` (уведомления
+  прочитаны), `task_get` (задача была «с новым»), триггер
+  `portal_bug_reports_shell_aiud` (суперадминистраторам); `chat_set_notify` —
+  событие `chat` себе. Актуальные определения `notif_mark_read`, `task_get`,
+  `chat_set_notify` — здесь. **Новый счётчик рейки** — часть в
+  `portal_shell_counts` и событие `shell` там, где он меняется. Тесты —
+  `db/shell-counts.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

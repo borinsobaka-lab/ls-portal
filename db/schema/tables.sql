@@ -5207,6 +5207,7 @@ create table portal_bug_reports (
 CREATE INDEX portal_bug_reports_created_idx ON public.portal_bug_reports USING btree (created_at DESC);
 CREATE INDEX portal_bug_reports_user_created_idx ON public.portal_bug_reports USING btree (user_id, created_at DESC);
 -- RLS: включена
+CREATE TRIGGER portal_bug_reports_shell_aiud AFTER INSERT OR DELETE OR UPDATE ON portal_bug_reports FOR EACH STATEMENT EXECUTE FUNCTION portal_bug_reports_shell_aiud();
 -- права anon: нет
 -- права authenticated: нет
 

@@ -11632,6 +11632,13 @@
     "definer": true
    }
   ],
+  "portal_bug_reports_shell_aiud": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "portal_email_claim": [
    {
     "args": [
@@ -11842,6 +11849,39 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "portal_shell_broadcast": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_parts",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "portal_shell_counts": [
+   {
+    "args": [
+     {
+      "name": "p_parts",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }

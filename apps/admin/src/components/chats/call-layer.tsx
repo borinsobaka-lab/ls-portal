@@ -45,7 +45,6 @@ import {
 import { useChatCallsEnabled } from "@/lib/chats/calls-config";
 import { usePeople } from "@/lib/chats/people";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
-import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { cn } from "@/lib/utils";
 
 const PING_MS = 20_000;
@@ -105,9 +104,9 @@ function IncomingCall({ me }: { me: string }) {
   const { data = [] } = useQuery({
     ...incomingCallsQuery,
     // С Realtime звонок приходит событием «call» и уведомлением chat.call;
-    // опрос — редкая страховка. Пока звонят — раз в 5 с в любом случае.
-    refetchInterval: (q) =>
-      (q.state.data?.length ?? 0) > 0 ? 5_000 : live ? LIVE_GUARD_MS : 4_000,
+    // опрос раз в 30 с — страховка: звонят 45 с, а пуш тому, кто смотрит на
+    // портал, не уходит — потерянное событие иначе было бы пропущенным звонком.
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 0 ? 5_000 : live ? 30_000 : 4_000),
     refetchOnWindowFocus: true,
   });
   const call = data.find((c) => c.id !== active?.callId && !dismissed.includes(c.id)) ?? null;
