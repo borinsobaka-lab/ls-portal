@@ -11900,6 +11900,43 @@
     "definer": true
    }
   ],
+  "portal_telemetry_housekeeping": [
+   {
+    "args": [],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "portal_telemetry_overview": [
+   {
+    "args": [
+     {
+      "name": "p_days",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "portal_telemetry_submit": [
+   {
+    "args": [
+     {
+      "name": "p_events",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "portal_tz_valid": [
    {
     "args": [
@@ -18271,6 +18308,30 @@
     "created_at",
     "updated_at",
     "last_sent_at"
+   ]
+  },
+  "portal_telemetry": {
+   "view": false,
+   "columns": [
+    "id",
+    "created_at",
+    "user_id",
+    "kind",
+    "name",
+    "value",
+    "weight",
+    "route",
+    "version",
+    "device",
+    "detail"
+   ]
+  },
+  "portal_telemetry_quota": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "hour_start",
+    "used"
    ]
   },
   "portal_user_settings": {

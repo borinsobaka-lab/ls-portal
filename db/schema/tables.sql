@@ -5327,6 +5327,43 @@ CREATE INDEX portal_push_subscriptions_user_idx ON public.portal_push_subscripti
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица portal_telemetry
+create table portal_telemetry (
+  id bigint generated always as identity not null,
+  created_at timestamp with time zone default now() not null,
+  user_id uuid,
+  kind text not null,
+  name text not null,
+  value real,
+  weight smallint default 1 not null,
+  route text,
+  version text,
+  device text,
+  detail jsonb,
+  constraint portal_telemetry_device_check CHECK (device = ANY (ARRAY['phone'::text, 'desktop'::text])),
+  constraint portal_telemetry_kind_check CHECK (kind = ANY (ARRAY['error'::text, 'vital'::text, 'nav'::text, 'rpc'::text])),
+  constraint portal_telemetry_lengths_check CHECK (char_length(name) >= 1 AND char_length(name) <= 200 AND char_length(COALESCE(route, ''::text)) <= 120 AND char_length(COALESCE(version, ''::text)) <= 20 AND (detail IS NULL OR pg_column_size(detail) <= 4096)),
+  constraint portal_telemetry_pkey PRIMARY KEY (id)
+);
+CREATE INDEX portal_telemetry_created_idx ON public.portal_telemetry USING btree (created_at);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица portal_telemetry_quota
+create table portal_telemetry_quota (
+  user_id uuid not null,
+  hour_start timestamp with time zone not null,
+  used integer default 0 not null,
+  constraint portal_telemetry_quota_pkey PRIMARY KEY (user_id),
+  constraint portal_telemetry_quota_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица portal_user_settings
 create table portal_user_settings (
   user_id uuid not null,
