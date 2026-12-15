@@ -2118,6 +2118,37 @@ export function BugReportsPageSkeleton() {
   );
 }
 
+/** «Скорость и ошибки» (/portal-speed): вкладки, фильтры и таблица. */
+export function PortalSpeedPageSkeleton() {
+  return (
+    <ShellSkeleton title="Скорость и ошибки">
+      <div className="space-y-3">
+        <ToolbarSkeleton
+          search={false}
+          tabs={<TabsSkeleton labels={["Страницы", "Запросы", "Ошибки"]} />}
+        >
+          <Skeleton className="h-10 w-52 rounded-full" />
+          <Skeleton className="h-10 w-64 rounded-full" />
+          <Skeleton className="h-10 w-56 rounded-full sm:ml-auto" />
+        </ToolbarSkeleton>
+        <TableCardSkeleton
+          pagination
+          headers={[
+            "Страница",
+            "Замеров",
+            "Загрузка",
+            "Переход",
+            "Отклик",
+            "Сдвиги",
+            "Ответ сервера",
+          ]}
+        />
+        <Skeleton className="h-12 w-full rounded-md" />
+      </div>
+    </ShellSkeleton>
+  );
+}
+
 /** «Базы знаний» (/kb): список баз. */
 export function KbBasesPageSkeleton() {
   return (

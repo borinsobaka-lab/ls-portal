@@ -74,6 +74,8 @@ describe.skipIf(process.env.VITE_SHOW_CLUBS === "true")(
       expect(canOpenPath(admin, "s1", "/bug-reports")).toBe(true);
       const manager: AdminAccess = { ...admin, rights: ["users.manage", "roles.manage"] };
       expect(canOpenPath(manager, "s1", "/bug-reports")).toBe(false);
+      expect(canOpenPath(admin, "s1", "/portal-speed")).toBe(true);
+      expect(canOpenPath(manager, "s1", "/portal-speed")).toBe(false);
     });
 
     test("страницы скрытых разделов закрыты даже суперадминистратору", () => {

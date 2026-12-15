@@ -29,6 +29,7 @@ import { Route as AuthenticatedRequestsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedPushTriggersRouteImport } from './routes/_authenticated/push-triggers'
 import { Route as AuthenticatedPushRouteImport } from './routes/_authenticated/push'
 import { Route as AuthenticatedPromocodesRouteImport } from './routes/_authenticated/promocodes'
+import { Route as AuthenticatedPortalSpeedRouteImport } from './routes/_authenticated/portal-speed'
 import { Route as AuthenticatedPayrollRouteImport } from './routes/_authenticated/payroll'
 import { Route as AuthenticatedPayRatesRouteImport } from './routes/_authenticated/pay-rates'
 import { Route as AuthenticatedPackagesRouteImport } from './routes/_authenticated/packages'
@@ -263,6 +264,12 @@ const AuthenticatedPromocodesRoute = AuthenticatedPromocodesRouteImport.update({
   path: '/promocodes',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPortalSpeedRoute =
+  AuthenticatedPortalSpeedRouteImport.update({
+    id: '/portal-speed',
+    path: '/portal-speed',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPayrollRoute = AuthenticatedPayrollRouteImport.update({
   id: '/payroll',
   path: '/payroll',
@@ -1064,6 +1071,7 @@ export interface FileRoutesByFullPath {
   '/packages': typeof AuthenticatedPackagesRoute
   '/pay-rates': typeof AuthenticatedPayRatesRoute
   '/payroll': typeof AuthenticatedPayrollRoute
+  '/portal-speed': typeof AuthenticatedPortalSpeedRoute
   '/promocodes': typeof AuthenticatedPromocodesRoute
   '/push': typeof AuthenticatedPushRoute
   '/push-triggers': typeof AuthenticatedPushTriggersRoute
@@ -1217,6 +1225,7 @@ export interface FileRoutesByTo {
   '/packages': typeof AuthenticatedPackagesRoute
   '/pay-rates': typeof AuthenticatedPayRatesRoute
   '/payroll': typeof AuthenticatedPayrollRoute
+  '/portal-speed': typeof AuthenticatedPortalSpeedRoute
   '/promocodes': typeof AuthenticatedPromocodesRoute
   '/push': typeof AuthenticatedPushRoute
   '/push-triggers': typeof AuthenticatedPushTriggersRoute
@@ -1373,6 +1382,7 @@ export interface FileRoutesById {
   '/_authenticated/packages': typeof AuthenticatedPackagesRoute
   '/_authenticated/pay-rates': typeof AuthenticatedPayRatesRoute
   '/_authenticated/payroll': typeof AuthenticatedPayrollRoute
+  '/_authenticated/portal-speed': typeof AuthenticatedPortalSpeedRoute
   '/_authenticated/promocodes': typeof AuthenticatedPromocodesRoute
   '/_authenticated/push': typeof AuthenticatedPushRoute
   '/_authenticated/push-triggers': typeof AuthenticatedPushTriggersRoute
@@ -1530,6 +1540,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/pay-rates'
     | '/payroll'
+    | '/portal-speed'
     | '/promocodes'
     | '/push'
     | '/push-triggers'
@@ -1683,6 +1694,7 @@ export interface FileRouteTypes {
     | '/packages'
     | '/pay-rates'
     | '/payroll'
+    | '/portal-speed'
     | '/promocodes'
     | '/push'
     | '/push-triggers'
@@ -1838,6 +1850,7 @@ export interface FileRouteTypes {
     | '/_authenticated/packages'
     | '/_authenticated/pay-rates'
     | '/_authenticated/payroll'
+    | '/_authenticated/portal-speed'
     | '/_authenticated/promocodes'
     | '/_authenticated/push'
     | '/_authenticated/push-triggers'
@@ -2126,6 +2139,13 @@ declare module '@tanstack/react-router' {
       path: '/promocodes'
       fullPath: '/promocodes'
       preLoaderRoute: typeof AuthenticatedPromocodesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/portal-speed': {
+      id: '/_authenticated/portal-speed'
+      path: '/portal-speed'
+      fullPath: '/portal-speed'
+      preLoaderRoute: typeof AuthenticatedPortalSpeedRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/payroll': {
@@ -3085,6 +3105,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPackagesRoute: typeof AuthenticatedPackagesRoute
   AuthenticatedPayRatesRoute: typeof AuthenticatedPayRatesRoute
   AuthenticatedPayrollRoute: typeof AuthenticatedPayrollRoute
+  AuthenticatedPortalSpeedRoute: typeof AuthenticatedPortalSpeedRoute
   AuthenticatedPromocodesRoute: typeof AuthenticatedPromocodesRoute
   AuthenticatedPushRoute: typeof AuthenticatedPushRoute
   AuthenticatedPushTriggersRoute: typeof AuthenticatedPushTriggersRoute
@@ -3228,6 +3249,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPackagesRoute: AuthenticatedPackagesRoute,
   AuthenticatedPayRatesRoute: AuthenticatedPayRatesRoute,
   AuthenticatedPayrollRoute: AuthenticatedPayrollRoute,
+  AuthenticatedPortalSpeedRoute: AuthenticatedPortalSpeedRoute,
   AuthenticatedPromocodesRoute: AuthenticatedPromocodesRoute,
   AuthenticatedPushRoute: AuthenticatedPushRoute,
   AuthenticatedPushTriggersRoute: AuthenticatedPushTriggersRoute,

@@ -10,6 +10,7 @@ import { startPortalPushWorker } from "./lib/notifications/portal-push-worker.se
 import { runPushQueue, startPushWorker } from "./lib/push/push-worker.server";
 import { startStorageCleanup } from "./lib/storage-cleanup.server";
 import { startTaskWorker } from "./lib/tasks/worker.server";
+import { startTelemetryHousekeeping } from "./lib/telemetry/housekeeping.server";
 import { startWorkerKicks } from "./lib/worker-kicks.server";
 
 // Серверная точка входа (vite.config: tanstackStart({ server: { entry: "server" } })).
@@ -32,6 +33,7 @@ startKbTrashPurge();
 // Файлы удалённого (чаты, задачи, проекты, аватарки, клубы, «Аналитика»)
 // — из хранилища, если на них больше ничто не ссылается.
 startStorageCleanup();
+startTelemetryHousekeeping();
 // Сроки ролей и «Доступ до»: доступ включается и выключается сам.
 startAccessSync();
 // «Аналитика»: сборщики модулей и служебные задачи (ANALYTICS_PLAN.md).
