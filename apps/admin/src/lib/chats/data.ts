@@ -113,13 +113,14 @@ const normalize = (m: ChatMessage): ChatMessage => ({
 async function fetchPage(
   chatId: string,
   args: { before?: number; after?: number; around?: number },
+  limit: number = PAGE,
 ) {
   const rows = await rpc<ChatMessage[] | null>("chat_messages_page", {
     p_chat: chatId,
     p_before: args.before ?? null,
     p_after: args.after ?? null,
     p_around: args.around ?? null,
-    p_limit: PAGE,
+    p_limit: limit,
   });
   return (rows ?? []).map(normalize);
 }
@@ -132,9 +133,14 @@ export function chatWindowQuery(chatId: string, around: number | null) {
     queryKey: messagesKey(chatId),
     queryFn: async (): Promise<ChatWindow> => {
       const messages = await fetchPage(chatId, around ? { around } : {});
-      const hasNewer = around
-        ? (await fetchPage(chatId, { after: messages.at(-1)?.seq ?? 0 })).length > 0
-        : false;
+      // Окно «вокруг»: база отдаёт до половины страницы от нужного сообщения
+      // и новее. Пришло меньше — новее ничего нет; иначе спрашиваем одно
+      // сообщение после последнего, а не целую страницу.
+      const fromTarget = around ? messages.filter((m) => m.seq >= around).length : 0;
+      const hasNewer =
+        around && fromTarget >= PAGE - Math.floor(PAGE / 2)
+          ? (await fetchPage(chatId, { after: messages.at(-1)?.seq ?? 0 }, 1)).length > 0
+          : false;
       return { messages, hasOlder: messages.length > 0 && messages[0].seq > 1, hasNewer };
     },
     staleTime: Infinity,
@@ -192,7 +198,8 @@ export async function loadNewer(qc: QueryClient, chatId: string): Promise<number
 export async function refreshMessage(qc: QueryClient, chatId: string, seq: number) {
   const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
   if (!win || !win.messages.some((m) => m.seq === seq)) return;
-  const [m] = await fetchPage(chatId, { after: seq - 1 });
+  // Нужно одно сообщение — одно и просим (раньше — страницу из 50).
+  const [m] = await fetchPage(chatId, { after: seq - 1 }, 1);
   if (m && m.seq === seq) putMessage(qc, m);
 }
 
@@ -413,7 +420,47 @@ export async function markRead(qc: QueryClient, chatId: string, seq: number) {
   );
   await rpc("chat_mark_read", { p_chat: chatId, p_seq: seq });
   void qc.invalidateQueries({ queryKey: ["chat_unread"] });
-  void qc.invalidateQueries({ queryKey: ["notif_items"] });
+  // База гасит уведомления чата, только когда он дочитан до конца. Тогда
+  // обновляем счётчик рейки; ленту уведомлений лишь помечаем устаревшей —
+  // перезапросится, когда её откроют.
+  if (!row || seq >= row.last_seq) {
+    void qc.invalidateQueries({ queryKey: ["notif_items", "unread"] });
+    void qc.invalidateQueries({ queryKey: ["notif_items", "feed"], refetchType: "none" });
+  }
+}
+
+/**
+ * Событие «прочитано» из Realtime ({user_id, seq}): правим кэш на месте, без
+ * запросов. Возвращает false, если своего чтения в кэше списка ещё не было и
+ * счётчики надо перезапросить (читали в другой вкладке или на телефоне).
+ */
+export function applyReadEvent(
+  qc: QueryClient,
+  chatId: string,
+  userId: string,
+  seq: number,
+  me: string | null,
+): boolean {
+  qc.setQueryData<ChatMember[]>(chatMembersQuery(chatId).queryKey, (members) => {
+    const at = members?.findIndex((m) => m.user_id === userId) ?? -1;
+    if (!members || at < 0 || Number(members[at].last_read_seq) >= seq) return members;
+    const next = [...members];
+    next[at] = { ...members[at], last_read_seq: seq };
+    return next;
+  });
+  // Чужое чтение мою строку списка и счётчики не меняет.
+  if (userId !== me) return true;
+  const row = qc.getQueryData<ChatRow[]>(chatListQuery.queryKey)?.find((c) => c.id === chatId);
+  // Эта вкладка уже отметила сама (markRead) и чат дочитан — менять нечего.
+  // Дочитан не до конца — число непрочитанных знает только база.
+  return !!row && row.last_read_seq >= seq && row.unread === 0;
+}
+
+/** Открытие чата по прямой ссылке: переписка, участники и закреплённые — сразу. */
+export function prefetchChat(qc: QueryClient, chatId: string, around: number | null) {
+  void qc.prefetchQuery(chatWindowQuery(chatId, around));
+  void qc.prefetchQuery(chatMembersQuery(chatId));
+  void qc.prefetchQuery(chatPinnedQuery(chatId));
 }
 
 export async function markAllRead(qc: QueryClient, chatIds: string[]) {

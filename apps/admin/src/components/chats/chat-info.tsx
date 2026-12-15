@@ -58,6 +58,8 @@ import { lastSeenLabel } from "@/lib/company";
 type Tab = "members" | "media" | "files" | "links";
 
 const ROLE_LABEL = { owner: "Владелец", admin: "Админ", member: "" } as const;
+/** Сколько участников показывать сразу и добавлять по «Показать ещё». */
+const MEMBERS_PAGE = 50;
 
 export function ChatInfo({
   chat,
@@ -78,6 +80,10 @@ export function ChatInfo({
   const { confirm, confirmDialog } = useConfirm();
   const [tab, setTab] = useState<Tab>(chat.kind === "group" ? "members" : "media");
   const [adding, setAdding] = useState(false);
+  // Участников показываем порциями: в канале на всю компанию их сотни, и у
+  // каждой строки своя аватарка и карточка сотрудника. Счёт — свой у чата.
+  const [more, setMore] = useState({ chatId: chat.id, shown: MEMBERS_PAGE });
+  const shown = more.chatId === chat.id ? more.shown : MEMBERS_PAGE;
   const title = chatTitle(chat, name);
   const members = useQuery({ ...chatMembersQuery(chat.id), enabled: open });
   const isAdmin = chat.my_role !== "member";
@@ -228,7 +234,7 @@ export function ChatInfo({
               {members.isPending ? (
                 <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
               ) : (
-                (members.data ?? []).map((m) => (
+                (members.data ?? []).slice(0, shown).map((m) => (
                   <div
                     key={m.user_id}
                     className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/50"
@@ -309,6 +315,15 @@ export function ChatInfo({
                       )}
                   </div>
                 ))
+              )}
+              {(members.data?.length ?? 0) > shown && (
+                <Button
+                  variant="ghost"
+                  className="mt-1 w-full"
+                  onClick={() => setMore({ chatId: chat.id, shown: shown + MEMBERS_PAGE })}
+                >
+                  Показать ещё ({(members.data?.length ?? 0) - shown})
+                </Button>
               )}
             </div>
           )}
@@ -483,7 +498,13 @@ function MediaThumb({ file, onClick }: { file: ChatAttachment; onClick: () => vo
       title={file.name}
     >
       {url ? (
-        <img src={url} alt={file.name} loading="lazy" className="size-full object-cover" />
+        <img
+          src={url}
+          alt={file.name}
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover"
+        />
       ) : (
         <span className="flex size-full items-center justify-center p-1 text-[10px] text-muted-foreground">
           {file.name}

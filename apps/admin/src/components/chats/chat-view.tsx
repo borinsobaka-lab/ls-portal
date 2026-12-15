@@ -92,6 +92,19 @@ const NewTaskDialog = lazy(() =>
 
 const GROUP_GAP_MS = 5 * 60_000;
 
+/**
+ * Обработчик с постоянной ссылкой, который всегда зовёт свежую версию:
+ * memo-компоненты (сообщения, поле ввода) не перерисовываются оттого, что
+ * у родителя сменилось состояние, от которого зависит обработчик.
+ */
+function useStableCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn);
+  useLayoutEffect(() => {
+    ref.current = fn;
+  });
+  return useCallback((...args: A) => ref.current(...args), []);
+}
+
 /** Пункт меню «⋯» шапки чата на телефоне — как в меню сообщения. */
 const HEADER_MENU_ITEM =
   "flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-muted";
@@ -171,7 +184,6 @@ export function ChatView({
   const [highlight, setHighlight] = useState<number | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [pinIndex, setPinIndex] = useState(0);
-  const [typing, setTyping] = useState<Record<string, number>>({});
   const [searchOpen, setSearchOpen] = useState(false);
   const [headerMenu, setHeaderMenu] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -208,19 +220,23 @@ export function ChatView({
     [members.data, me],
   );
 
+  // Состав строкой: «прочитано» меняет кэш участников, но не тех, кого можно
+  // упомянуть, — список для поля ввода при этом остаётся прежним.
+  const memberIds = (members.data ?? []).map((m) => m.user_id).join(",");
   const candidates: MentionCandidate[] = useMemo(() => {
-    const list = (members.data ?? [])
-      .filter((m) => m.user_id !== me)
-      .map((m) => ({
-        id: m.user_id,
-        name: name(m.user_id),
-        avatar: person(m.user_id)?.avatar_url ?? null,
-        hint: person(m.user_id)?.position_name ?? undefined,
+    const list = (memberIds ? memberIds.split(",") : [])
+      .filter((id) => id !== me)
+      .map((id) => ({
+        id,
+        name: name(id),
+        avatar: person(id)?.avatar_url ?? null,
+        hint: person(id)?.position_name ?? undefined,
       }));
     if (chat.kind === "group" && isAdmin)
       list.unshift({ id: "all", name: "все", avatar: null, hint: "Все участники группы" });
     return list;
-  }, [members.data, me, name, person, chat.kind, isAdmin]);
+  }, [memberIds, me, name, person, chat.kind, isAdmin]);
+  const avatar = useCallback((id: string | null) => person(id)?.avatar_url ?? null, [person]);
 
   // ---- Прокрутка ------------------------------------------------------------
 
@@ -237,19 +253,21 @@ export function ChatView({
 
   const lastIndex = useRef(messages.length - 1);
   lastIndex.current = messages.length - 1;
+  // Свежие сообщения для обработчиков с постоянной ссылкой (переход к
+  // сообщению — в меню каждого сообщения: менялся бы с каждым новым
+  // сообщением — перерисовывалась бы вся лента).
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
-  const scrollToSeq = useCallback(
-    (seq: number) => {
-      const i = messages.findIndex((m) => m.seq === seq && !isLocal(m));
-      if (i < 0 || !list.current) return false;
-      list.current.scrollToIndex(i, { align: "center" });
-      setHighlight(seq);
-      // Подсветка держится 4 с: за 2 с её не успевали заметить после перехода.
-      window.setTimeout(() => setHighlight((h) => (h === seq ? null : h)), 4000);
-      return true;
-    },
-    [messages],
-  );
+  const scrollToSeq = useCallback((seq: number) => {
+    const i = messagesRef.current.findIndex((m) => m.seq === seq && !isLocal(m));
+    if (i < 0 || !list.current) return false;
+    list.current.scrollToIndex(i, { align: "center" });
+    setHighlight(seq);
+    // Подсветка держится 4 с: за 2 с её не успевали заметить после перехода.
+    window.setTimeout(() => setHighlight((h) => (h === seq ? null : h)), 4000);
+    return true;
+  }, []);
 
   const scrollToBottom = useCallback((smooth = false) => {
     if (lastIndex.current < 0) return;
@@ -347,28 +365,31 @@ export function ChatView({
 
   useEffect(() => {
     if (live) return;
-    const fast = window.setInterval(() => void loadNewer(qc, chat.id).catch(() => {}), 4000);
-    const slow = window.setInterval(
-      () => void refreshWindowTail(qc, chat.id).catch(() => {}),
-      20_000,
-    );
+    // Скрытая вкладка базу не опрашивает; вернулись — сразу догоняем.
+    const newer = () => void loadNewer(qc, chat.id).catch(() => {});
+    const tail = () => void refreshWindowTail(qc, chat.id).catch(() => {});
+    const fast = window.setInterval(() => {
+      if (!document.hidden) newer();
+    }, 4000);
+    const slow = window.setInterval(() => {
+      if (!document.hidden) tail();
+    }, 20_000);
+    const onVisible = () => {
+      if (document.hidden) return;
+      newer();
+      tail();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(fast);
       window.clearInterval(slow);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [live, qc, chat.id]);
 
   // ---- «Печатает…» --------------------------------------------------------------
 
-  useEffect(() => {
-    if (!live) return;
-    const ch = joinTypingChannel(chat.id, (uid) => setTyping((t) => ({ ...t, [uid]: Date.now() })));
-    typingSend.current = ch.send;
-    return () => {
-      typingSend.current = null;
-      ch.leave();
-    };
-  }, [live, chat.id]);
+  // Кто печатает — в ChatSubtitle (ниже): его состояние не перерисовывает ленту.
   // Меня убрали из группы (или её удалили) — к списку чатов.
   useEffect(
     () =>
@@ -377,19 +398,6 @@ export function ChatView({
       }),
     [chat.id, navigate],
   );
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      setTyping((cur) => {
-        const now = Date.now();
-        const next = Object.fromEntries(Object.entries(cur).filter(([, at]) => now - at < 5000));
-        return Object.keys(next).length === Object.keys(cur).length ? cur : next;
-      });
-    }, 1500);
-    return () => window.clearInterval(t);
-  }, []);
-  const typingNames = Object.keys(typing)
-    .filter((uid) => uid !== me)
-    .map((uid) => name(uid).split(/\s+/)[1] ?? name(uid));
 
   // ---- Действия -----------------------------------------------------------------
 
@@ -465,7 +473,7 @@ export function ChatView({
     [qc, me, confirm, jump],
   );
 
-  const onSend = async (msg: ComposerSend) => {
+  const onSend = useStableCallback(async (msg: ComposerSend) => {
     const reply = replyTo;
     setReplyTo(null);
     try {
@@ -480,9 +488,9 @@ export function ChatView({
     } catch (e) {
       toast.error(`Не отправлено: ${chatErrorText(e)}`);
     }
-  };
+  });
 
-  const onSchedule = async (msg: ComposerSend, at: Date) => {
+  const onSchedule = useStableCallback(async (msg: ComposerSend, at: Date) => {
     try {
       await scheduleMessage(qc, chat.id, { ...msg, replyTo: replyTo?.seq ?? null }, at);
       setReplyTo(null);
@@ -490,9 +498,9 @@ export function ChatView({
       toast.error(chatErrorText(e));
       throw e;
     }
-  };
+  });
 
-  const onEdit = async (msg: ComposerSend) => {
+  const onEdit = useStableCallback(async (msg: ComposerSend) => {
     if (!editing) return;
     try {
       await editMessage(
@@ -506,30 +514,32 @@ export function ChatView({
       toast.error(chatErrorText(e));
       throw e;
     }
-  };
+  });
 
-  const editLast = () => {
+  const editLast = useStableCallback(() => {
     const last = [...messages]
       .reverse()
       .find((m) => m.author_id === me && m.kind === "text" && !m.deleted && !isLocal(m));
     if (last) actions.edit(last);
-  };
+  });
+  const cancelReply = useCallback(() => setReplyTo(null), []);
+  const cancelEdit = useCallback(() => setEditing(null), []);
+  const sendTyping = useCallback(() => typingSend.current?.(me), [me]);
+  const openPoll = useCallback(() => setPollOpen(true), []);
 
   // ---- Шапка ---------------------------------------------------------------------
 
   const peer = chat.kind === "direct" ? person(chat.peer_id) : undefined;
   const subtitle =
-    typingNames.length > 0
-      ? `${typingNames.join(", ")} ${typingNames.length > 1 ? "печатают" : "печатает"}…`
-      : chat.kind === "self"
-        ? "Заметки и пересланное для себя"
-        : chat.kind === "direct"
-          ? peer
-            ? [lastSeenLabel(peer.last_seen_at), peer.position_name].filter(Boolean).join(" · ")
-            : ""
-          : chat.kind === "topic"
-            ? `Тема в «${group?.title ?? "группе"}»${topicClosed ? " · закрыта" : ""}`
-            : `${group ? "Общая тема · " : ""}${chat.member_count} ${plural(chat.member_count, "участник", "участника", "участников")}`;
+    chat.kind === "self"
+      ? "Заметки и пересланное для себя"
+      : chat.kind === "direct"
+        ? peer
+          ? [lastSeenLabel(peer.last_seen_at), peer.position_name].filter(Boolean).join(" · ")
+          : ""
+        : chat.kind === "topic"
+          ? `Тема в «${group?.title ?? "группе"}»${topicClosed ? " · закрыта" : ""}`
+          : `${group ? "Общая тема · " : ""}${chat.member_count} ${plural(chat.member_count, "участник", "участника", "участников")}`;
   const muted =
     chat.notify !== "all" || (chat.muted_until && new Date(chat.muted_until) > new Date());
   const pins = pinned.data ?? [];
@@ -588,14 +598,14 @@ export function ChatView({
                 />
               )}
             </span>
-            <span
-              className={cn(
-                "block truncate text-xs",
-                typingNames.length ? "text-chat-accent" : "text-muted-foreground",
-              )}
-            >
-              {subtitle}
-            </span>
+            <ChatSubtitle
+              chatId={chat.id}
+              me={me}
+              live={live}
+              name={name}
+              idle={subtitle}
+              sendRef={typingSend}
+            />
           </span>
         </button>
         {chat.kind === "project" && chat.settings?.project_id && (
@@ -851,7 +861,7 @@ export function ChatView({
                         canDelete={m.author_id === me || (chat.kind === "group" && isAdmin)}
                         canManage={m.author_id === me || isAdmin}
                         name={name}
-                        avatar={(id) => person(id)?.avatar_url ?? null}
+                        avatar={avatar}
                         actions={actions}
                       />
                     </div>
@@ -908,7 +918,7 @@ export function ChatView({
           candidates={candidates}
           replyTo={replyTo}
           editing={editing}
-          authorName={(id) => name(id)}
+          authorName={name}
           disabledReason={
             canPost
               ? null
@@ -918,14 +928,14 @@ export function ChatView({
                   ? "Тема закрыта: пишут только администраторы"
                   : "В этой группе пишут только администраторы"
           }
-          onCancelReply={() => setReplyTo(null)}
-          onCancelEdit={() => setEditing(null)}
+          onCancelReply={cancelReply}
+          onCancelEdit={cancelEdit}
           onSend={onSend}
           onEdit={onEdit}
-          onTyping={() => typingSend.current?.(me)}
+          onTyping={sendTyping}
           onEditLast={editLast}
           onSchedule={onSchedule}
-          onPoll={chat.kind === "self" ? undefined : () => setPollOpen(true)}
+          onPoll={chat.kind === "self" ? undefined : openPoll}
         />
       </Suspense>
 
@@ -952,6 +962,68 @@ export function ChatView({
       <PollDialog chatId={chat.id} open={pollOpen} onClose={() => setPollOpen(false)} />
       {confirmDialog}
     </div>
+  );
+}
+
+/**
+ * Вторая строка шапки: «печатает…» или обычная подпись. Канал «печатает» и
+ * его состояние живут здесь — событие от собеседника перерисовывает одну
+ * строку, а не всю переписку.
+ */
+function ChatSubtitle({
+  chatId,
+  me,
+  live,
+  name,
+  idle,
+  sendRef,
+}: {
+  chatId: string;
+  me: string;
+  live: boolean;
+  name: (id: string | null) => string;
+  /** Подпись, когда никто не печатает. */
+  idle: string;
+  /** Сюда кладётся отправка своего «печатаю» (её зовёт поле ввода). */
+  sendRef: { current: ((uid: string) => void) | null };
+}) {
+  const [typing, setTyping] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!live) return;
+    const ch = joinTypingChannel(chatId, (uid) => setTyping((t) => ({ ...t, [uid]: Date.now() })));
+    sendRef.current = ch.send;
+    return () => {
+      sendRef.current = null;
+      ch.leave();
+    };
+  }, [live, chatId, sendRef]);
+  // Таймер нужен, только пока кто-то печатает.
+  const anyone = Object.keys(typing).length > 0;
+  useEffect(() => {
+    if (!anyone) return;
+    const t = window.setInterval(() => {
+      setTyping((cur) => {
+        const now = Date.now();
+        const next = Object.fromEntries(Object.entries(cur).filter(([, at]) => now - at < 5000));
+        return Object.keys(next).length === Object.keys(cur).length ? cur : next;
+      });
+    }, 1500);
+    return () => window.clearInterval(t);
+  }, [anyone]);
+  const names = Object.keys(typing)
+    .filter((uid) => uid !== me)
+    .map((uid) => name(uid).split(/\s+/)[1] ?? name(uid));
+  return (
+    <span
+      className={cn(
+        "block truncate text-xs",
+        names.length ? "text-chat-accent" : "text-muted-foreground",
+      )}
+    >
+      {names.length > 0
+        ? `${names.join(", ")} ${names.length > 1 ? "печатают" : "печатает"}…`
+        : idle}
+    </span>
   );
 }
 
