@@ -14197,6 +14197,19 @@ begin
 end;
 $function$;
 
+-- chat_attachment_paths(p_attachments jsonb) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.chat_attachment_paths(p_attachments jsonb)
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select coalesce(array_agg(v.p), '{}'::text[])
+    from jsonb_array_elements(case when jsonb_typeof(p_attachments) = 'array'
+                                   then p_attachments else '[]'::jsonb end) a
+    cross join lateral (values (a->>'path'), (a->>'thumb')) v(p)
+   where coalesce(v.p, '') <> ''
+$function$;
+
 -- chat_broadcast(p_chat uuid, p_event jsonb, p_only uuid[]) — выдана: —
 CREATE OR REPLACE FUNCTION public.chat_broadcast(p_chat uuid, p_event jsonb, p_only uuid[] DEFAULT NULL::uuid[])
  RETURNS void
@@ -14849,6 +14862,7 @@ AS $function$
 declare
   a jsonb;
   v_voice boolean;
+  v_image boolean;
   out jsonb := '[]'::jsonb;
 begin
   if p_attachments is null or jsonb_typeof(p_attachments) <> 'array' then
@@ -14864,13 +14878,26 @@ begin
     end if;
     v_voice := coalesce(a->'voice' = 'true'::jsonb, false)
                and coalesce(a->>'mime', '') like 'audio/%';
+    v_image := coalesce(a->>'mime', '') like 'image/%';
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
       'path', a->>'path',
       'name', left(a->>'name', 200),
       'mime', left(coalesce(a->>'mime', 'application/octet-stream'), 100),
       'size', case when jsonb_typeof(a->'size') = 'number' then (a->>'size')::bigint end,
-      'width', case when jsonb_typeof(a->'width') = 'number' then (a->>'width')::int end,
-      'height', case when jsonb_typeof(a->'height') = 'number' then (a->>'height')::int end,
+      'width', case
+        when jsonb_typeof(a->'width') = 'number' and (a->>'width')::numeric between 1 and 100000
+        then round((a->>'width')::numeric)::int
+      end,
+      'height', case
+        when jsonb_typeof(a->'height') = 'number' and (a->>'height')::numeric between 1 and 100000
+        then round((a->>'height')::numeric)::int
+      end,
+      -- Миниатюра — только у картинки и только рядом с файлом (папка этого чата).
+      'thumb', case
+        when v_image and jsonb_typeof(a->'thumb') = 'string'
+         and public.storage_thumb_ok(a->>'path', a->>'thumb')
+        then a->>'thumb'
+      end,
       'voice', case when v_voice then true end,
       'duration', case
         when v_voice and jsonb_typeof(a->'duration') = 'number'
@@ -15115,7 +15142,8 @@ begin
     select 1
       from public.chat_messages m
       join public.chat_members cm on cm.chat_id = m.chat_id and cm.user_id = v_uid
-     where m.attachments @> jsonb_build_array(jsonb_build_object('path', p_name))
+     where (m.attachments @> jsonb_build_array(jsonb_build_object('path', p_name))
+            or m.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
        and m.deleted_at is null
   );
 end;
@@ -15730,9 +15758,9 @@ begin
   if jsonb_typeof(old.attachments) <> 'array' or jsonb_array_length(old.attachments) = 0 then
     return null;
   end if;
-  v_old := array(select a->>'path' from jsonb_array_elements(old.attachments) a);
-  if tg_op = 'UPDATE' and jsonb_typeof(new.attachments) = 'array' then
-    v_new := array(select a->>'path' from jsonb_array_elements(new.attachments) a);
+  v_old := public.chat_attachment_paths(old.attachments);
+  if tg_op = 'UPDATE' then
+    v_new := public.chat_attachment_paths(new.attachments);
   end if;
   perform public.storage_purge_enqueue('chat-files',
     array(select x from unnest(v_old) x where not x = any (v_new)));
@@ -16363,8 +16391,7 @@ CREATE OR REPLACE FUNCTION public.chat_scheduled_files_ad()
 AS $function$
 begin
   if jsonb_array_length(old.attachments) > 0 and to_regclass('public.storage_purge_queue') is not null then
-    perform public.storage_purge_enqueue('chat-files',
-      array(select a->>'path' from jsonb_array_elements(old.attachments) a));
+    perform public.storage_purge_enqueue('chat-files', public.chat_attachment_paths(old.attachments));
   end if;
   return old;
 end;
@@ -26961,10 +26988,15 @@ begin
     when 'chat-files' then
       return exists (select 1 from public.chat_messages m
                       where m.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
+          or exists (select 1 from public.chat_messages m
+                      where m.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
           or exists (select 1 from public.chat_scheduled s
-                      where s.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)));
+                      where s.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
+          or exists (select 1 from public.chat_scheduled s
+                      where s.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)));
     when 'task-files' then
-      return exists (select 1 from public.task_files f where f.path = p_name);
+      return exists (select 1 from public.task_files f where f.path = p_name)
+          or exists (select 1 from public.task_files f where f.thumb_path = p_name);
     when 'kb-media' then
       if p_name not like 'tasks/%' then
         return true;
@@ -27071,6 +27103,24 @@ AS $function$
      and o.name like p_prefix || '%'
      and left(o.name, char_length(p_prefix)) = p_prefix
   on conflict do nothing
+$function$;
+
+-- storage_thumb_ok(p_path text, p_thumb text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.storage_thumb_ok(p_path text, p_thumb text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select coalesce(
+    p_path is not null and p_thumb is not null
+    and char_length(p_thumb) between 3 and 500
+    and p_thumb <> p_path
+    and p_thumb not like '%..%'
+    and strpos(p_path, '/') > 0
+    and left(p_thumb, char_length(regexp_replace(p_path, '[^/]+$', '')))
+        = regexp_replace(p_path, '[^/]+$', '')
+    and substr(p_thumb, char_length(regexp_replace(p_path, '[^/]+$', '')) + 1) ~ '^[^/]+$',
+    false)
 $function$;
 
 -- studio_owners_access_mark() — выдана: anon, authenticated, service_role
@@ -27933,15 +27983,17 @@ begin
     return split_part(p_name, '/', 2) = v_uid::text
         or (not p_write and exists (
               select 1 from public.task_files f
-               where f.path = p_name and cardinality(public.task_roles(f.task_id, v_uid)) > 0));
+               where (f.path = p_name or f.thumb_path = p_name)
+                 and cardinality(public.task_roles(f.task_id, v_uid)) > 0));
   end if;
   if v_folder !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
   end if;
   if p_write then
-    return public.task_roles(v_folder::uuid, v_uid) && array['creator', 'manager', 'assignee', 'coassignee'];
+    return coalesce(public.task_roles(v_folder::uuid, v_uid)
+                    && array['creator', 'manager', 'assignee', 'coassignee'], false);
   end if;
-  return cardinality(public.task_roles(v_folder::uuid, v_uid)) > 0;
+  return coalesce(cardinality(public.task_roles(v_folder::uuid, v_uid)) > 0, false);
 end;
 $function$;
 
@@ -27978,7 +28030,7 @@ CREATE OR REPLACE FUNCTION public.task_files_purge_ad()
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.storage_purge_enqueue('task-files', array[old.path]);
+  perform public.storage_purge_enqueue('task-files', array[old.path, old.thumb_path]);
   return null;
 end;
 $function$;
@@ -28218,8 +28270,8 @@ begin
       'files', coalesce((
         select jsonb_agg(jsonb_build_object(
                  'id', f.id, 'path', f.path, 'name', f.name, 'mime', f.mime, 'size', f.size,
-                 'width', f.width, 'height', f.height, 'uploaded_by', f.uploaded_by,
-                 'created_at', f.created_at)
+                 'width', f.width, 'height', f.height, 'thumb', f.thumb_path,
+                 'uploaded_by', f.uploaded_by, 'created_at', f.created_at)
                order by f.created_at)
           from public.task_files f where f.task_id = t.id), '[]'),
       'reminders', coalesce((
@@ -29081,6 +29133,7 @@ declare
   f jsonb;
   n integer := 0;
   v_path text;
+  v_mime text;
 begin
   for f in select * from jsonb_array_elements(case when jsonb_typeof(p_files) = 'array' then p_files else '[]' end)
   loop
@@ -29091,11 +29144,17 @@ begin
     end if;
     n := n + 1;
     exit when n > 50;
-    insert into public.task_files (task_id, path, name, mime, size, width, height, uploaded_by)
+    v_mime := left(coalesce(nullif(f->>'mime', ''), 'application/octet-stream'), 200);
+    insert into public.task_files (task_id, path, name, mime, size, width, height, thumb_path,
+                                   uploaded_by)
     values (p_task, v_path, left(coalesce(nullif(f->>'name', ''), 'файл'), 300),
-            left(coalesce(nullif(f->>'mime', ''), 'application/octet-stream'), 200),
+            v_mime,
             greatest(coalesce((f->>'size')::bigint, 0), 0),
-            nullif(f->>'width', '')::int, nullif(f->>'height', '')::int, p_actor);
+            nullif(f->>'width', '')::int, nullif(f->>'height', '')::int,
+            case when v_mime like 'image/%' and jsonb_typeof(f->'thumb') = 'string'
+                  and public.storage_thumb_ok(v_path, f->>'thumb')
+                 then f->>'thumb' end,
+            p_actor);
   end loop;
   return n;
 end;

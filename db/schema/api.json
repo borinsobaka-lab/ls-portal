@@ -7266,6 +7266,20 @@
     "definer": true
    }
   ],
+  "chat_attachment_paths": [
+   {
+    "args": [
+     {
+      "name": "p_attachments",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "chat_broadcast": [
    {
     "args": [
@@ -12990,6 +13004,24 @@
      "service_role"
     ],
     "definer": true
+   }
+  ],
+  "storage_thumb_ok": [
+   {
+    "args": [
+     {
+      "name": "p_path",
+      "required": true
+     },
+     {
+      "name": "p_thumb",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "studio_owners_access_mark": [
@@ -18848,7 +18880,8 @@
     "width",
     "height",
     "uploaded_by",
-    "created_at"
+    "created_at",
+    "thumb_path"
    ]
   },
   "task_members": {

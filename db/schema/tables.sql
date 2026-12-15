@@ -6546,14 +6546,17 @@ create table task_files (
   height integer,
   uploaded_by uuid,
   created_at timestamp with time zone default now() not null,
+  thumb_path text,
   constraint task_files_name_check CHECK (char_length(name) >= 1 AND char_length(name) <= 300),
   constraint task_files_path_check CHECK (char_length(path) >= 3 AND char_length(path) <= 500),
   constraint task_files_pkey PRIMARY KEY (id),
   constraint task_files_task_id_fkey FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+  constraint task_files_thumb_path_check CHECK (thumb_path IS NULL OR char_length(thumb_path) >= 3 AND char_length(thumb_path) <= 500),
   constraint task_files_uploaded_by_fkey FOREIGN KEY (uploaded_by) REFERENCES auth.users(id) ON DELETE SET NULL
 );
 CREATE INDEX task_files_path_idx ON public.task_files USING btree (path);
 CREATE INDEX task_files_task_idx ON public.task_files USING btree (task_id, created_at);
+CREATE INDEX task_files_thumb_path_idx ON public.task_files USING btree (thumb_path) WHERE (thumb_path IS NOT NULL);
 -- RLS: включена
 CREATE TRIGGER task_files_purge_ad AFTER DELETE ON task_files FOR EACH ROW EXECUTE FUNCTION task_files_purge_ad();
 -- права anon: нет

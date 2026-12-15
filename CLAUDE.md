@@ -1918,6 +1918,19 @@ DEPLOY.md.
   `chat_set_notify` — здесь. **Новый счётчик рейки** — часть в
   `portal_shell_counts` и событие `shell` там, где он меняется. Тесты —
   `db/shell-counts.test.ts`.
+  **Миниатюры картинок** (решение владельца 2026-12-15):
+  `db/migrations/2026-12-15_zzz_image_thumbs.sql` — у вложения сообщения
+  `thumb` (путь уменьшенной копии в `chat-files`, только у `image/*` и только
+  в той же папке, что файл, — `storage_thumb_ok`) и `width` / `height`
+  (1…100000); неверные поля `chat_check_attachments` отбрасывает, файл
+  принимается. У файла задачи — `task_files.thumb_path` (`task_put_files`,
+  `task_json` отдаёт `thumb`). Миниатюру читает тот, кто читает файл
+  (`chat_file_allowed` — и в чате пересылки, `task_file_allowed`); она
+  считается ссылкой (`storage_file_referenced`) и уходит в
+  `storage_purge_queue` вместе с файлом (`chat_messages_files_aud`,
+  `chat_scheduled_files_ad`, `task_files_purge_ad`), пока файл не держит
+  пересылка. Актуальные определения перечисленных функций — здесь. Тесты —
+  `db/image-thumbs.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,
