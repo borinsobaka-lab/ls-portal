@@ -21,6 +21,7 @@ import { StandBadge } from "@/components/stand-badge";
 import { PORTAL_NAME, PORTAL_TITLE } from "@/lib/brand";
 import { ADMIN_VERSION } from "@/lib/app-version";
 import { setRunningVersion } from "@/lib/running-version";
+import { reportError, startTelemetry } from "@/lib/telemetry/boot";
 
 // Номер версии — компонентам каркаса (lib/running-version.ts): до первой
 // отрисовки, и на сервере, и в браузере.
@@ -47,6 +48,8 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
   useEffect(() => {
     console.error(error);
+    // В «Скорость и ошибки» (кусок прежней сборки там ошибкой не считается).
+    reportError(error);
   }, [error]);
 
   // Кусок прежней сборки уже удалён с сервера — помогает только перезагрузка.
@@ -165,6 +168,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+
+  // Свой сбор ошибок и замеров скорости («Управление» → «Скорость и
+  // ошибки»): здесь — только слушатели ошибок, сам сборщик грузится в простое.
+  useEffect(() => startTelemetry(router), [router]);
 
   // Service worker — только в прод-сборке: в дев-режиме он перехватывал бы
   // переходы и мешал HMR. Сбой регистрации не ломает админку, лишь отключает
