@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, FilePlus, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -46,9 +46,8 @@ import {
 } from "@/lib/kb/data";
 import { formatDate } from "@/lib/format";
 
-const KbDocument = lazy(() =>
-  import("@/components/kb/kb-document").then((m) => ({ default: m.KbDocument })),
-);
+import { KbContent } from "@/components/kb/kb-content";
+import { preloadKbEditor } from "@/lib/kb/editor-chunk";
 
 export const Route = createFileRoute("/_authenticated/kb/$baseId/templates")({
   head: () => ({ meta: [{ title: "Шаблоны — LadyFitPro" }] }),
@@ -294,14 +293,17 @@ function TemplatePreview({
           </div>
         ) : (
           <div className="-mx-3">
-            <Suspense fallback={null}>
-              <KbDocument baseId={baseId} nodeId={template.id} initial={content} editable={false} />
-            </Suspense>
+            <KbContent baseId={baseId} nodeId={template.id} initial={content} editable={false} />
           </div>
         )}
       </DialogBody>
       <DialogFooter>
-        <Button variant="outline" onClick={onEdit}>
+        <Button
+          variant="outline"
+          onClick={onEdit}
+          onPointerEnter={preloadKbEditor}
+          onFocus={preloadKbEditor}
+        >
           <Pencil />
           Редактировать
         </Button>

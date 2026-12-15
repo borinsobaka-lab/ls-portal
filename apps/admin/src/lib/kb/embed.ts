@@ -172,3 +172,10 @@ export function parseKbEmbed(
   }
   return { provider: "iframe", src: u.toString() };
 }
+
+/** Сервис блока по значению из документа; незнакомое — «iframe». */
+export function embedProvider(value: unknown): KbEmbedProvider {
+  return typeof value === "string" && value in KB_EMBED_LABEL
+    ? (value as KbEmbedProvider)
+    : "iframe";
+}

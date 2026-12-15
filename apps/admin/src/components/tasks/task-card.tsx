@@ -7,7 +7,7 @@
  * своей страницей `/tasks/1234`. Что можно — taskPerms (lib/tasks/logic.ts),
  * последнее слово — у базы.
  */
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -102,9 +102,8 @@ import { cn } from "@/lib/utils";
 
 const NONE = "none";
 
-const KbDocument = lazy(() =>
-  import("@/components/kb/kb-document").then((m) => ({ default: m.KbDocument })),
-);
+import { KbContent } from "@/components/kb/kb-content";
+import { preloadKbEditor } from "@/lib/kb/editor-chunk";
 
 const TIPS = {
   review: "Исполнитель не завершит сам — отправит на проверку, постановщик примет или вернёт.",
@@ -408,6 +407,9 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
                 variant="ghost"
                 size="sm"
                 className="ml-auto"
+                // Редактор — отдельный кусок: грузим его заранее, по наведению.
+                onPointerEnter={preloadKbEditor}
+                onFocus={preloadKbEditor}
                 onClick={() => setEditDesc((v) => !v)}
               >
                 {editDesc ? (
@@ -428,23 +430,19 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
                 editDesc ? "border py-3 ring-2 ring-chat-accent/30" : "-mx-1 [&_.bn-editor]:px-1!",
               )}
             >
-              <Suspense
-                fallback={
+              <KbContent
+                nodeId={task.id}
+                filesFolder={`tasks/${task.id}`}
+                initial={task.description}
+                editable={editDesc}
+                onReady={editDesc ? setBaseline : undefined}
+                onChange={editDesc ? schedule : undefined}
+                loading={
                   <div className="flex h-16 items-center px-6 text-sm text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />
                   </div>
                 }
-              >
-                <KbDocument
-                  key={editDesc ? "edit" : "view"}
-                  nodeId={task.id}
-                  filesFolder={`tasks/${task.id}`}
-                  initial={task.description}
-                  editable={editDesc}
-                  onReady={setBaseline}
-                  onChange={editDesc ? schedule : undefined}
-                />
-              </Suspense>
+              />
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">Без описания</p>

@@ -27,8 +27,10 @@ import {
 import { FormField, InfoNote } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { EmbedFrame } from "@/components/kb/doc-parts";
 import { EMBED_ICON } from "@/lib/kb/embed-icons";
 import {
+  embedProvider,
   KB_EMBED_HINT,
   KB_EMBED_LABEL,
   KB_EMBED_TITLE,
@@ -80,10 +82,6 @@ function VideoPlayer({ url, width }: { url: string; width: number | undefined })
 
 // --- Видео с сервисов ------------------------------------------------------------
 
-/** Разрешения плеера — как в коде вставки Kinescope (им хватает и RuTube, и VK). */
-const IFRAME_ALLOW =
-  "autoplay; fullscreen; picture-in-picture; encrypted-media; gyroscope; accelerometer; clipboard-write; screen-wake-lock";
-
 type EmbedEditor = {
   isEditable: boolean;
   updateBlock: (id: string, update: { props: Partial<EmbedProps> }) => unknown;
@@ -115,10 +113,6 @@ export const EmbedBlock = createReactBlockSpec(
   },
 );
 
-function asProvider(value: string): KbEmbedProvider {
-  return value in KB_EMBED_LABEL ? (value as KbEmbedProvider) : "iframe";
-}
-
 function Embed({
   block,
   editor,
@@ -126,7 +120,7 @@ function Embed({
   block: { id: string; props: EmbedProps };
   editor: EmbedEditor;
 }) {
-  const provider = asProvider(block.props.provider);
+  const provider = embedProvider(block.props.provider);
   const { url, caption } = block.props;
   const editable = editor.isEditable;
   const [open, setOpen] = useState(editable && !url);
@@ -136,24 +130,7 @@ function Embed({
   return (
     <div className="kb-embed w-full" contentEditable={false}>
       {url ? (
-        <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
-          <iframe
-            src={url}
-            title={caption || `Видео ${KB_EMBED_LABEL[provider]}`}
-            allow={IFRAME_ALLOW}
-            allowFullScreen
-            loading="lazy"
-            // Kinescope с разрешёнными доменами без источника страницы не играет.
-            referrerPolicy="strict-origin-when-cross-origin"
-            // Чужой сайт из «iframe» не уведёт портал на свою страницу.
-            sandbox={
-              provider === "iframe"
-                ? "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"
-                : undefined
-            }
-            className="absolute inset-0 size-full border-0"
-          />
-        </div>
+        <EmbedFrame provider={provider} url={url} caption={caption} />
       ) : (
         <button
           type="button"

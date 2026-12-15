@@ -87,6 +87,8 @@ import {
   ZOOMABLE_IMAGES,
   type LightboxImage,
 } from "@/components/kb/image-lightbox";
+import { AudioCard, FileCard, MentionChip, PdfCard } from "@/components/kb/doc-parts";
+import { parseGalleryImages, type GalleryImage } from "@/lib/kb/reader-doc";
 import { EmbedBlock, KbVideoBlock } from "@/components/kb/media-blocks";
 import { EMBED_ICON } from "@/lib/kb/embed-icons";
 import { KbProtectContext } from "@/lib/kb/protect-context";
@@ -147,24 +149,6 @@ const dictionary = {
 
 // --- Файл и аудио ---------------------------------------------------------------
 
-/** Подпись и цвет значка файла по расширению. */
-function fileKind(name: string): { ext: string; color: string } {
-  const ext = (/\.([a-z0-9]{1,6})$/i.exec(name)?.[1] ?? "").toLowerCase();
-  const color =
-    ext === "pdf"
-      ? "#e5484d"
-      : ["doc", "docx", "odt", "rtf", "txt"].includes(ext)
-        ? "#3e63dd"
-        : ["xls", "xlsx", "ods", "csv"].includes(ext)
-          ? "#30a46c"
-          : ["ppt", "pptx", "odp", "key"].includes(ext)
-            ? "#f76b15"
-            : ["zip", "rar", "7z"].includes(ext)
-              ? "#8e8c99"
-              : "#6e56cf";
-  return { ext: ext ? ext.toUpperCase().slice(0, 4) : "ФАЙЛ", color };
-}
-
 /**
  * Файл — карточкой: значок формата, имя, размер и «Скачать» (стандартный
  * блок BlockNote выглядел как строка текста — замечание тестирования).
@@ -198,59 +182,6 @@ const KbFileBlock = createReactBlockSpec(
   },
 );
 
-function FileCard({
-  url,
-  name,
-  size,
-  caption,
-}: {
-  url: string;
-  name: string;
-  size: number;
-  caption: string;
-}) {
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    resolveKbDownloadUrl(url, name || "файл")
-      .then((u) => alive && setHref(u))
-      .catch(() => alive && setHref(null));
-    return () => {
-      alive = false;
-    };
-  }, [url, name]);
-  const kind = fileKind(name);
-  return (
-    <div className="kb-file w-full" contentEditable={false}>
-      <div className="flex items-center gap-3 rounded-lg border bg-background p-3">
-        <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-md text-[10px] font-bold tracking-wide text-white"
-          style={{ background: kind.color }}
-        >
-          {kind.ext}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{name || "Файл"}</span>
-          <span className="block text-xs text-muted-foreground">
-            {kind.ext}
-            {size > 0 && ` · ${formatFileSize(size)}`}
-          </span>
-        </span>
-        <a
-          href={href ?? undefined}
-          download={name || true}
-          aria-disabled={!href}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium no-underline hover:bg-muted"
-        >
-          <Download className="size-4" />
-          Скачать
-        </a>
-      </div>
-      {caption && <p className="mt-1 text-sm text-muted-foreground">{caption}</p>}
-    </div>
-  );
-}
-
 /** Аудио — с названием над плеером (у стандартного блока его не было). */
 const KbAudioBlock = createReactBlockSpec(
   {
@@ -280,17 +211,7 @@ const KbAudioBlock = createReactBlockSpec(
 function AudioPlayer({ url, name }: { url: string; name: string }) {
   const resolved = useResolveUrl(url);
   return (
-    <div className="kb-audio w-full rounded-lg border bg-background p-3" contentEditable={false}>
-      <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-        <Music className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate">{name || "Аудиозапись"}</span>
-      </div>
-      {resolved.loadingState === "loaded" ? (
-        <audio controls preload="metadata" src={resolved.downloadUrl} className="w-full" />
-      ) : (
-        <div className="h-10 animate-pulse rounded bg-muted" />
-      )}
-    </div>
+    <AudioCard src={resolved.loadingState === "loaded" ? resolved.downloadUrl : null} name={name} />
   );
 }
 
@@ -328,65 +249,12 @@ const PdfBlock = createReactBlockSpec(
 
 function PdfPreview({ url, name }: { url: string; name: string }) {
   const resolved = useResolveUrl(url);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const href = resolved.loadingState === "loaded" ? resolved.downloadUrl : null;
-
-  useEffect(() => {
-    if (!href) return;
-    let revoked = false;
-    let objectUrl: string | null = null;
-    fetch(href)
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => {
-        if (revoked) return;
-        objectUrl = URL.createObjectURL(new Blob([b], { type: "application/pdf" }));
-        setBlobUrl(objectUrl);
-      })
-      .catch(() => setBlobUrl(null));
-    return () => {
-      revoked = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [href]);
-
   return (
-    <div
-      className="kb-pdf w-full overflow-hidden rounded-lg border bg-muted/30"
-      contentEditable={false}
-    >
-      <div className="flex items-center gap-2 border-b bg-background px-3 py-2 text-sm">
-        <FileText className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-medium">{name || "Документ PDF"}</span>
-        {href && (
-          <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            <ExternalLink className="size-3.5" />
-            Открыть
-          </a>
-        )}
-      </div>
-      {blobUrl ? (
-        <iframe
-          title={name || "PDF"}
-          src={blobUrl}
-          className="h-[70vh] max-h-[900px] w-full bg-white"
-        />
-      ) : (
-        <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" /> Загружаем документ…
-        </div>
-      )}
-    </div>
+    <PdfCard href={resolved.loadingState === "loaded" ? resolved.downloadUrl : null} name={name} />
   );
 }
 
 // --- Галерея ------------------------------------------------------------------
-
-type GalleryImage = { url: string; name: string };
 
 /** Что галерее нужно от редактора (типы BlockNote зависят от схемы). */
 type GalleryEditor = {
@@ -395,17 +263,6 @@ type GalleryEditor = {
   updateBlock: (id: string, update: { props: { images: string } }) => unknown;
   getBlock: (id: string) => { props: { images: string } } | undefined;
 };
-
-function parseImages(raw: string): GalleryImage[] {
-  try {
-    const list = JSON.parse(raw) as unknown;
-    return Array.isArray(list)
-      ? list.filter((i): i is GalleryImage => !!i && typeof (i as GalleryImage).url === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Несколько картинок в один ряд (по брифу: «нельзя поставить 2 картинки в
@@ -434,7 +291,7 @@ function Gallery({
   block: { id: string; props: { images: string } };
   editor: GalleryEditor;
 }) {
-  const images = parseImages(block.props.images);
+  const images = parseGalleryImages(block.props.images);
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const progress = useUploadProgress(block.id);
@@ -459,7 +316,7 @@ function Gallery({
     }
     // Документ мог поменяться, пока грузили, — берём свежий блок.
     const current = editor.getBlock(block.id);
-    if (current) set([...parseImages(current.props.images), ...added]);
+    if (current) set([...parseGalleryImages(current.props.images), ...added]);
   };
 
   const cols = Math.min(Math.max(images.length, 1), 4);
@@ -635,19 +492,6 @@ const Mention = createReactInlineContentSpec(
     ),
   },
 );
-
-function MentionChip({ userId, name }: { userId: string; name: string }) {
-  const { data } = usePersonShort(userId || null);
-  const label = data?.full_name || name || "Сотрудник";
-  return (
-    <span className="kb-mention" data-user-id={userId} contentEditable={false}>
-      <PersonButton userId={userId || null} className="kb-mention-button">
-        <StaffAvatar value={data?.avatar_url} name={label} className="kb-mention-avatar" />
-        <span>{label}</span>
-      </PersonButton>
-    </span>
-  );
-}
 
 type MentionCandidate = PersonShort & { has_access: boolean };
 
