@@ -12,6 +12,8 @@
     "test": "cd apps/admin && bun run test && cd ../client && bun test && cd ../.. && bun test db",
     "test:db": "bun test db",
     "migrate": "bun db/migrate.ts",
+    "schema:dump": "bun db/schema/dump.ts",
+    "check:db": "bun run --cwd apps/admin check:db",
     "version:client": "bun run --cwd apps/client version:bump",
     "version:admin": "bun run --cwd apps/admin version:bump"
   }

@@ -1,0 +1,82 @@
+# Проверки портала на каждый пуш в main и в рабочие ветки claude/* (CLAUDE.md,
+# «Рабочий режим»): типы, линтер, тесты, сборка и размер выкладки, схема со
+# всеми миграциями на чистом Postgres 16, «текущая схема» db/schema, вызовы
+# базы из кода портала, тесты базы. В main сливается только ветка, у которой
+# эта проверка зелёная. Секретов репозитория не использует.
+name: Портал — проверки
+
+on:
+  push:
+    branches:
+      - main
+      - "claude/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portal:
+    name: Типы, линтер, тесты, сборка
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Зависимости
+        run: bun install --cwd apps/admin --frozen-lockfile
+      - name: Типы
+        run: cd apps/admin && bunx tsc --noEmit
+      - name: Линтер
+        run: cd apps/admin && bun run lint
+      - name: Тесты портала
+        run: cd apps/admin && bun run test
+      - name: Вызовы базы сходятся со схемой
+        run: cd apps/admin && bun run check:db
+      - name: Сборка
+        run: cd apps/admin && bun run build
+        env:
+          # Адрес-заглушка: сборке нужны значения, в сеть она не ходит.
+          VITE_SUPABASE_URL: http://127.0.0.1:54399
+          VITE_SUPABASE_PUBLISHABLE_KEY: build-check-key
+      - name: Размер выкладки
+        run: cd apps/admin && bun run check:chunks
+
+  database:
+    name: Схема, миграции, тесты базы
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_SCHEMA_DATABASE_URL: postgres://postgres:postgres@localhost:5432/base40_test
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/mig_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Зависимости
+        run: bun install --cwd apps/admin --frozen-lockfile
+      - name: Схема и миграции
+        run: bash db/test/build-schema.sh "$TEST_SCHEMA_DATABASE_URL"
+      - name: db/schema совпадает с базой
+        run: bun db/schema/dump.ts "$TEST_SCHEMA_DATABASE_URL" --check
+      - name: Пустая база для тестов мигратора
+        run: psql postgres://postgres:postgres@localhost:5432/postgres -X -c 'create database mig_test'
+      - name: Тесты базы
+        run: bun test db

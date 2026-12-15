@@ -41,7 +41,11 @@ jobs:
         run: cd apps/admin && bun run lint
       - name: Тесты админки
         run: cd apps/admin && bun run test
+      - name: Вызовы базы сходятся со схемой
+        run: cd apps/admin && bun run check:db
       - name: Схема и миграции
         run: bash db/test/build-schema.sh "$TEST_SCHEMA_DATABASE_URL"
+      - name: db/schema совпадает с базой
+        run: bun db/schema/dump.ts "$TEST_SCHEMA_DATABASE_URL" --check
       - name: Тесты базы
         run: bun test db

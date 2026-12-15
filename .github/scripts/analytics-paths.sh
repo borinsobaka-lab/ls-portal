@@ -16,6 +16,9 @@ allowed() {
     apps/admin/src/routes/api/analytics/* | \
     apps/admin/src/routeTree.gen.ts | \
     db/analytics.test.ts | \
+    db/schema/functions.sql | \
+    db/schema/tables.sql | \
+    db/schema/api.json | \
     ANALYTICS.md | \
     ANALYTICS_PLAN.md)
       return 0 ;;

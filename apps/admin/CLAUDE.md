@@ -252,8 +252,11 @@ GoTrue и видит только хук писем — в браузер он �
 
 ## Код
 
-- Клиент Supabase в браузере НЕтипизированный (без `<Database>`); свежие типы
-  генерировать пока нечем — нужен access token владельца.
+- Клиент Supabase в браузере НЕтипизированный (без `<Database>`). Вместо
+  типов — `bun run check:db` (`scripts/check-db-calls.ts`, 2026-12-15):
+  сверяет `rpc("имя", {…})`, обёртки с «rpc» в имени и `.from("таблица")`
+  со схемой `db/schema/api.json` — функция есть, аргументы те, браузер не
+  зовёт серверную, таблица есть. Имя функции писать литералом.
 - Стиль: русские тексты UI, `@/` алиасы. Иконки — **Hugeicons** под именами
   lucide: alias в `vite.config` + `paths` в `tsconfig` подменяют
   `lucide-react` на шим `src/lib/icons.tsx` (сам пакет `lucide-react` из
@@ -1519,6 +1522,14 @@ kb`. Доступ — ролями «Пользователей и ролей» 
   API Storage пачками по 100. Схема — корневой CLAUDE.md.
 - `gcTime` React Query на сервере — `Infinity` (`lib/query.ts`): QueryClient
   создаётся на каждый SSR-запрос, таймер держал бы его кэш в памяти.
+- **Фоновые задачи отдельным контейнером** (2026-12-15, DEPLOY.md, шаг 19):
+  второй контейнер из той же сборки выполняет все циклы `server.ts`, у
+  портала — `PUSH_WORKER=off` (только страницы). «Сделай сейчас» со
+  страницы (`kickPushQueue`, `kickOnecWorker`, `kickAnalyticsJob`) при
+  выключенных циклах пишет просьбу в базу (`requestWorkerKick`,
+  `lib/worker-kicks.server.ts`), фоновый контейнер забирает её раз в 3 с
+  (`startWorkerKicks` в `server.ts`). Новый цикл — под
+  `runsBackgroundWork()`, новый «сделай сейчас» — ключ в `startWorkerKicks`.
 - Модули `*.server.ts` в клиентский бандл не попадают — сборка падает
   (importProtection в vite.config). Серверное — только в таких файлах или в
   обработчиках `createServerFn`/API-роутов.
