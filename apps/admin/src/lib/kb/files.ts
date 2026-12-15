@@ -129,18 +129,86 @@ function storageError(xhr: XMLHttpRequest): string {
   }
 }
 
+/** Больше стольких путей в один запрос подписи не кладём. */
+const SIGN_BATCH = 100;
+/** Запросы подписи в пути: второй запрос того же файла ждёт первый. */
+const inflight = new Map<string, Promise<string>>();
+/** Пути, собранные за один тик, — уйдут одним createSignedUrls. */
+let queue: { path: string; resolve: (url: string) => void; reject: (e: Error) => void }[] = [];
+let queued = false;
+
+const cached = (path: string): string | null => {
+  const hit = cache.get(path);
+  return hit && hit.expires > Date.now() + 60_000 ? hit.url : null;
+};
+
+async function signBatch(batch: typeof queue): Promise<void> {
+  try {
+    const { data, error } = await supabase.storage.from(KB_BUCKET).createSignedUrls(
+      batch.map((item) => item.path),
+      SIGNED_TTL_S,
+    );
+    if (error || !data) throw new Error(error?.message ?? "Файл недоступен");
+    const byPath = new Map(data.map((row) => [row.path, row]));
+    const expires = Date.now() + SIGNED_TTL_S * 1000;
+    batch.forEach((item, i) => {
+      // Ответ — в порядке запроса; по пути — на случай, если порядок изменится.
+      const row = byPath.get(item.path) ?? data[i];
+      if (!row || row.error || !row.signedUrl) {
+        item.reject(new Error(row?.error ?? "Файл недоступен"));
+        return;
+      }
+      cache.set(item.path, { url: row.signedUrl, expires });
+      item.resolve(row.signedUrl);
+    });
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error("Файл недоступен");
+    for (const item of batch) item.reject(err);
+  }
+}
+
+function flushSignQueue() {
+  const items = queue;
+  queue = [];
+  queued = false;
+  for (let i = 0; i < items.length; i += SIGN_BATCH) void signBatch(items.slice(i, i + SIGN_BATCH));
+}
+
+/**
+ * Подписанная ссылка пути. Статья с 30 картинками просила 30 ссылок 30
+ * запросами (а две картинки одного файла — двумя): пути, запрошенные почти
+ * одновременно, собираются в один запрос, одинаковые — в один путь.
+ */
+function signPath(path: string): Promise<string> {
+  const pending = inflight.get(path);
+  if (pending) return pending;
+  const promise = new Promise<string>((resolve, reject) => {
+    queue.push({ path, resolve, reject });
+    if (!queued) {
+      queued = true;
+      // Блоки статьи просят ссылки каждый в своём эффекте — короткая пауза собирает их вместе.
+      setTimeout(flushSignQueue, 10);
+    }
+  }).finally(() => inflight.delete(path));
+  inflight.set(path, promise);
+  return promise;
+}
+
 /** Адрес для показа: у своих файлов — подписанная ссылка на час. */
 export async function resolveKbFileUrl(url: string): Promise<string> {
   if (!isKbFile(url)) return url;
   const path = kbFilePath(url);
-  const hit = cache.get(path);
-  if (hit && hit.expires > Date.now() + 60_000) return hit.url;
-  const { data, error } = await supabase.storage
-    .from(KB_BUCKET)
-    .createSignedUrl(path, SIGNED_TTL_S);
-  if (error || !data) throw new Error(error?.message ?? "Файл недоступен");
-  cache.set(path, { url: data.signedUrl, expires: Date.now() + SIGNED_TTL_S * 1000 });
-  return data.signedUrl;
+  return cached(path) ?? signPath(path);
+}
+
+/**
+ * Заранее подписать все файлы документа одним запросом: блоки статьи потом
+ * берут ссылки из кэша. Ошибки не важны — блок спросит сам и покажет свою.
+ */
+export function presignKbDocument(doc: unknown): void {
+  for (const path of documentFilePaths(doc)) {
+    if (!cached(path)) signPath(path).catch(() => undefined);
+  }
 }
 
 /** Ссылка «Скачать»: браузер сохранит файл под его именем, а не откроет. */

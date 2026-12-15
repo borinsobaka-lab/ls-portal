@@ -134,7 +134,14 @@ export function KbNodePage({
   const canEdit = canEditKb(level);
   const { data: bases } = useQuery(kbBasesQuery);
   const base = bases?.find((b) => b.id === baseId);
-  const { data: allNodes, isLoading, error } = useKbTree(baseId);
+  const {
+    data: allNodes,
+    isLoading,
+    error,
+    isFetching: treeFetching,
+    isFetchedAfterMount: treeFresh,
+    refetch: refetchTree,
+  } = useKbTree(baseId);
   const nodes = useMemo(
     () => (canEdit ? (allNodes ?? []) : readerNodes(allNodes ?? [])),
     [allNodes, canEdit],
@@ -143,6 +150,26 @@ export function KbNodePage({
   const node = nodeId ? index.byId.get(nodeId) : undefined;
   const title = base?.title ?? "База знаний";
 
+  // Текст статьи, отметки чек-листа и черновик — сразу по id из адреса, вместе
+  // с деревом, а не после него (ArticleView читает те же ключи кэша). Папке
+  // они не нужны: когда дерево уже есть и это папка — не запрашиваем.
+  const articleId = nodeId && (!allNodes || node?.kind === "article") ? nodeId : null;
+  useKbNode(articleId);
+  useKbChecks(articleId);
+  useKbDraft(articleId, canEdit);
+
+  // Дерево из кэша могло устареть (до 2 минут): статью, которой в нём нет,
+  // могли только что опубликовать — один раз (и при ошибке не по кругу)
+  // спрашиваем свежее дерево, прежде чем сказать «не найдена».
+  const missing = !!nodeId && !!allNodes && !node;
+  const [asked, setAsked] = useState(false);
+  const recheck = missing && !treeFresh && !asked;
+  useEffect(() => {
+    if (!recheck || treeFetching) return;
+    setAsked(true);
+    void refetchTree();
+  }, [recheck, treeFetching, refetchTree]);
+
   if (error && !allNodes) {
     return (
       <AdminShell title={title}>
@@ -150,7 +177,7 @@ export function KbNodePage({
       </AdminShell>
     );
   }
-  if (isLoading || !access) {
+  if (isLoading || !access || (missing && (treeFetching || recheck))) {
     return (
       <AdminShell title={title}>
         {nodeId ? <KbArticleBodySkeleton /> : <KbFolderBodySkeleton />}

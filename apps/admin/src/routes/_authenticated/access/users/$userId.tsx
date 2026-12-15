@@ -96,6 +96,12 @@ export const Route = createFileRoute("/_authenticated/access/users/$userId")({
 function UserCardPage() {
   const { userId } = Route.useParams();
   const { data: user, error } = useQuery(accessUserQuery(userId));
+  // Всё, что зависит только от id из адреса, — сразу, вместе с карточкой, а не
+  // после неё: источники прав (и роли подразделений следом за ними), каталог
+  // прав, оргструктура, имена. Разделы ниже читают те же ключи кэша.
+  useInheritedRoles(userId);
+  useQuery(accessCatalogQuery);
+  useAccessNames();
   if (error && !user) {
     return (
       <AdminShell title="Пользователь">
@@ -105,6 +111,28 @@ function UserCardPage() {
   }
   if (!user) return <AccessUserPageSkeleton />;
   return <UserCard user={user} />;
+}
+
+/**
+ * Источники прав человека и назначения подразделений и должностей целиком
+ * (в access_explain от них только подпись «Через»).
+ */
+function useInheritedRoles(userId: string) {
+  const { data: explain } = useQuery(accessExplainQuery(userId));
+  const inherited = useMemo(() => {
+    const seen = new Map<string, ExplainRow>();
+    for (const r of explain ?? []) if (r.subject_type !== "user") seen.set(r.assignment_id, r);
+    return [...seen.values()];
+  }, [explain]);
+  const inheritedIds = inherited.map((r) => r.assignment_id);
+  const { data: groupAssignments } = useQuery({
+    queryKey: [ACCESS_KEY, "assignments-by-id", inheritedIds.join(",")],
+    queryFn: () =>
+      unwrap<Assignment[]>(supabase.from("access_assignments").select("*").in("id", inheritedIds)),
+    enabled: inheritedIds.length > 0,
+    meta: { errorMessage: "Не удалось загрузить роли подразделений" },
+  });
+  return { explain, inherited, groupAssignments };
 }
 
 function UserCard({ user }: { user: PortalUserCard }) {
@@ -379,26 +407,12 @@ function RolesSection({
   const qc = useQueryClient();
   const names = useAccessNames();
   const { confirm, confirmDialog } = useConfirm();
-  const { data: explain } = useQuery(accessExplainQuery(user.user_id));
+  const { explain, inherited, groupAssignments } = useInheritedRoles(user.user_id);
   const { data: catalog } = useQuery(accessCatalogQuery);
   const { data: units } = useQuery(orgUnitsQuery);
   const [assign, setAssign] = useState<{ open: boolean; existing: Assignment | null }>({
     open: false,
     existing: null,
-  });
-  const inherited = useMemo(() => {
-    const seen = new Map<string, ExplainRow>();
-    for (const r of explain ?? []) if (r.subject_type !== "user") seen.set(r.assignment_id, r);
-    return [...seen.values()];
-  }, [explain]);
-  // Назначения подразделений целиком (в access_explain только подпись «Через»).
-  const inheritedIds = inherited.map((r) => r.assignment_id);
-  const { data: groupAssignments } = useQuery({
-    queryKey: [ACCESS_KEY, "assignments-by-id", inheritedIds.join(",")],
-    queryFn: () =>
-      unwrap<Assignment[]>(supabase.from("access_assignments").select("*").in("id", inheritedIds)),
-    enabled: inheritedIds.length > 0,
-    meta: { errorMessage: "Не удалось загрузить роли подразделений" },
   });
   const leaveUnit = async (unitId: string) => {
     const unitName = names.unit.get(unitId) ?? "подразделения";

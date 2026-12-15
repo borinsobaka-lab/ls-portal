@@ -983,6 +983,13 @@ body[data-sidebar-resizing] {
     filter: blur(7px);
     animation: rail-glow-spin 8s linear infinite;
   }
+  /* На сенсорном экране пятно не вращается: размытый градиент перерисовывался
+     бы каждый кадр, пока открыт портал. Вид тот же, только без движения. */
+  @media (pointer: coarse), (prefers-reduced-motion: reduce) {
+    &::before {
+      animation: none;
+    }
+  }
 }
 
 @keyframes rail-glow-spin {

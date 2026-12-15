@@ -13,6 +13,7 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 import type { KbGrant } from "./access";
+import { presignKbDocument } from "./files";
 import {
   groupNodeTags,
   sortTags,
@@ -72,6 +73,10 @@ export const kbOwnGrantsQuery = queryOptions({
   meta: { errorMessage: "Не удалось загрузить доступы к базам знаний" },
 });
 
+/** Сколько дерево, избранное (2 мин), теги и шаблоны (5 мин) считаются свежими. */
+const KB_TREE_STALE_MS = 2 * 60_000;
+const KB_TAGS_STALE_MS = 5 * 60_000;
+
 export function kbTreeQuery(baseId: string) {
   return queryOptions({
     queryKey: [KB_NODES_KEY, baseId],
@@ -84,6 +89,10 @@ export function kbTreeQuery(baseId: string) {
           .order("sort_order")
           .order("created_at"),
       ),
+    // Страница статьи заводится заново на каждой статье (key={nodeId}): без
+    // срока всё дерево базы качалось на каждый переход. Свои правки видны
+    // сразу — после них invalidateKb; чужие — не позже чем через 2 минуты.
+    staleTime: KB_TREE_STALE_MS,
     meta: { errorMessage: "Не удалось загрузить содержание базы знаний" },
   });
 }
@@ -99,7 +108,10 @@ export function useKbNode(nodeId: string | null) {
       const rows = await unwrap<KbNodeFull[]>(
         supabase.from("kb_nodes").select(`${TREE_COLUMNS}, content`).eq("id", nodeId!),
       );
-      return rows[0] ?? null;
+      const row = rows[0] ?? null;
+      // Ссылки на все файлы статьи — одним запросом, пока редактор строится.
+      if (row) presignKbDocument(row.content);
+      return row;
     },
     enabled: !!nodeId,
     meta: { errorMessage: "Не удалось загрузить статью" },
@@ -127,7 +139,9 @@ export async function loadKbDraft(nodeId: string): Promise<KbDraft | null> {
       .select("node_id, content, updated_by, updated_at")
       .eq("node_id", nodeId),
   );
-  return rows[0] ?? null;
+  const draft = rows[0] ?? null;
+  if (draft) presignKbDocument(draft.content);
+  return draft;
 }
 
 /** После правки дерева, статьи или черновика — меню и страницы не расходятся. */
@@ -139,6 +153,7 @@ export function invalidateKb(queryClient: QueryClient, baseId?: string) {
     queryClient.invalidateQueries({ queryKey: [KB_DRAFTS_KEY] }),
     // Теги статей — корзина и копия возвращают и их.
     queryClient.invalidateQueries({ queryKey: [KB_NODE_TAGS_KEY] }),
+    queryClient.invalidateQueries({ queryKey: [KB_TAGS_KEY] }),
   ]);
 }
 
@@ -321,6 +336,8 @@ export function useKbTemplates(enabled = true) {
           .order("title"),
       ),
     enabled,
+    // Правки шаблонов сбрасывают кэш сами (KB_TEMPLATES_KEY).
+    staleTime: KB_TAGS_STALE_MS,
     meta: { errorMessage: "Не удалось загрузить шаблоны" },
   });
 }
@@ -350,6 +367,8 @@ export function useKbFavorites(baseId: string | null) {
       return rows.map((r) => r.node_id);
     },
     enabled: !!baseId,
+    // Избранное меняет только сам человек — звёздочка правит кэш на месте.
+    staleTime: KB_TREE_STALE_MS,
     meta: { errorMessage: "Не удалось загрузить избранное" },
   });
 }
@@ -401,6 +420,7 @@ export function useKbTags(baseId: string | null) {
         ),
       ),
     enabled: !!baseId,
+    staleTime: KB_TAGS_STALE_MS,
     meta: { errorMessage: "Не удалось загрузить теги базы" },
   });
 }
@@ -418,6 +438,7 @@ export function useKbNodeTags(baseId: string | null) {
         supabase.from("kb_node_tags").select("node_id, tag_id").eq("base_id", baseId!),
       ),
     enabled: !!baseId,
+    staleTime: KB_TAGS_STALE_MS,
     meta: { errorMessage: "Не удалось загрузить теги статей" },
   });
   const data = useMemo<KbNodeTags | undefined>(
