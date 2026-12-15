@@ -84,6 +84,8 @@ export type TaskFile = {
   size: number;
   width: number | null;
   height: number | null;
+  /** Миниатюра картинки для плитки (путь в бакете); у старых файлов её нет. */
+  thumb?: string | null;
   uploaded_by: string | null;
   created_at: string;
 };

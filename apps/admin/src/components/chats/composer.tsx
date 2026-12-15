@@ -18,6 +18,12 @@
  * фоном (плашка над полем, при обрыве — докачка) и уходит сам. Эмодзи —
  * весь набор с поиском (emoji-picker.tsx, отдельный чанк) — в поле справа.
  *
+ * Картинки (решение владельца 2026-12-15): в меню скрепки — «Фото» (только
+ * картинки, на телефоне — галерея; сжимаются) и «Файл» (что угодно, как
+ * есть). Вставка из буфера и перетаскивание: картинка — фото, остальное —
+ * файл. Сжатие и миниатюра — до начала загрузки (lib/image-shrink.ts);
+ * превью у файла над полем — миниатюра.
+ *
  * Телефон (жалоба владельца 2026-11-08: «сворачивается клавиатура, не могу
  * выделить текст»): кнопки у поля не забирают фокус (`noBlur` — касание не
  * снимает выделение и не прячет клавиатуру), панель форматирования — под
@@ -54,6 +60,7 @@ import {
   LockKeyhole,
   Mic,
   Paperclip,
+  ImageIcon,
   Pencil,
   Quote,
   Reply,
@@ -74,7 +81,14 @@ import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { docText, scheduledLabel } from "@/lib/chats/content";
-import { formatFileSize, startChatUpload, type ChatUpload } from "@/lib/chats/files";
+import {
+  chatSendAs,
+  formatFileSize,
+  startChatUpload,
+  type ChatSendAs,
+  type ChatUpload,
+  type ChatUploadState,
+} from "@/lib/chats/files";
 import type { ChatAttachment, ChatDoc, ChatMessage } from "@/lib/chats/types";
 import {
   attachmentsLabel,
@@ -103,7 +117,8 @@ export type ComposerSend = { content: ChatDoc | null; text: string; attachments:
 export type ComposerHandle = {
   focus: () => void;
   insertText: (t: string) => void;
-  addFiles: (f: File[]) => void;
+  /** `as` не задан — картинки уйдут как фото (сжатыми), остальное — файлом. */
+  addFiles: (f: File[], as?: ChatSendAs) => void;
 };
 
 type Upload = {
@@ -111,8 +126,10 @@ type Upload = {
   name: string;
   size: number;
   progress: number;
-  /** Картинка: превью до отправки (адрес blob, освобождается при уходе). */
+  /** Картинка: превью до отправки — миниатюра (адрес blob, освобождается при уходе). */
   preview?: string;
+  /** Картинка готовится к отправке (сжатие, миниатюра) — загрузка ещё не началась. */
+  preparing?: boolean;
   done?: ChatAttachment;
   error?: string;
   /** Связь пропала — докачаем, когда появится. */
@@ -245,6 +262,7 @@ export const Composer = forwardRef<
   /** Идёт «обычный Enter» редактора по Shift+Enter — не отправка. */
   const plainEnter = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const typingAt = useRef(0);
   const editingRef = useRef(editing);
   editingRef.current = editing;
@@ -474,18 +492,17 @@ export const Composer = forwardRef<
   }, []);
 
   const upload = useCallback(
-    (file: File, voice?: Upload["voice"]) => {
+    (file: File, voice?: Upload["voice"], as?: ChatSendAs) => {
       const key = crypto.randomUUID();
       const patch = (p: Partial<Upload>) =>
         setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
-      const preview =
-        !voice && file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
-      if (preview) previews.current.add(preview);
+      const image = !voice && file.type.startsWith("image/");
+      const mode = voice ? "none" : chatSendAs(file.type, as);
       setUploads((u) => [
         ...u,
-        { key, name: file.name, size: file.size, progress: 0, voice, preview },
+        { key, name: file.name, size: file.size, progress: 0, voice, preparing: image },
       ]);
-      const handle = startChatUpload(chatId, file, (s) => {
+      const onState = (s: ChatUploadState) => {
         if (s.status === "uploading")
           patch({ progress: s.share, waiting: false, error: undefined });
         else if (s.status === "waiting") patch({ progress: s.share, waiting: true });
@@ -502,15 +519,31 @@ export const Composer = forwardRef<
               }),
             ).catch(() => {});
           } else patch({ progress: 1, done: s.attachment, waiting: false, error: undefined });
-        } else patch({ error: s.message, waiting: false });
+        } else patch({ error: s.message, waiting: false, preparing: false });
+      };
+      const handle = startChatUpload(chatId, file, onState, {
+        image: mode,
+        // Что уйдёт на самом деле: имя и размер сжатой копии, превью — миниатюра
+        // (лёгкая картинка без миниатюры показывает себя).
+        onPrepared: (prepared) => {
+          const source = image ? (prepared.thumb ?? prepared.file) : null;
+          const preview = source ? URL.createObjectURL(source) : undefined;
+          if (preview) previews.current.add(preview);
+          patch({
+            name: prepared.file.name || file.name,
+            size: prepared.file.size,
+            preview,
+            preparing: false,
+          });
+        },
       });
       handles.current.set(key, handle);
     },
     [chatId],
   );
   const addFiles = useCallback(
-    (files: File[]) => {
-      for (const file of files) upload(file);
+    (files: File[], as?: ChatSendAs) => {
+      for (const file of files) upload(file, undefined, as);
     },
     [upload],
   );
@@ -843,11 +876,13 @@ export const Composer = forwardRef<
                   ? "ошибка"
                   : u.waiting
                     ? `${Math.round(u.progress * 100)}% · нет связи`
-                    : u.voice
-                      ? "отправка…"
-                      : !u.done && u.size > 6 * 1024 * 1024
-                        ? `${Math.round(u.progress * 100)}% из ${formatFileSize(u.size)}`
-                        : formatFileSize(u.size)}
+                    : u.preparing
+                      ? "готовим…"
+                      : u.voice
+                        ? "отправка…"
+                        : !u.done && u.size > 6 * 1024 * 1024
+                          ? `${Math.round(u.progress * 100)}% из ${formatFileSize(u.size)}`
+                          : formatFileSize(u.size)}
               </span>
               {(u.waiting || (u.voice && u.error)) && (
                 <button
@@ -925,7 +960,19 @@ export const Composer = forwardRef<
             multiple
             hidden
             onChange={(e) => {
-              addFiles(Array.from(e.target.files ?? []));
+              addFiles(Array.from(e.target.files ?? []), "file");
+              e.target.value = "";
+            }}
+          />
+          {/* Только картинки: на телефоне открывает галерею. */}
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(Array.from(e.target.files ?? []), "photo");
               e.target.value = "";
             }}
           />
@@ -968,7 +1015,7 @@ export const Composer = forwardRef<
                   size="icon"
                   className="mb-0.5 size-9 shrink-0"
                   aria-label="Прикрепить"
-                  title="Файлы, опрос, отправить позже"
+                  title="Фото, файл, опрос, отправить позже"
                   {...noBlur}
                 >
                   <Paperclip className="size-5" />
@@ -977,26 +1024,44 @@ export const Composer = forwardRef<
               <PopoverContent
                 side="top"
                 align="start"
-                className="w-56 p-1"
+                className="w-64 p-1"
                 onOpenAutoFocus={(e) => e.preventDefault()}
               >
                 {(
                   [
-                    ["Файлы и фото", Paperclip, () => fileInput.current?.click()],
-                    ...(onPoll ? ([["Опрос", BarChart3, onPoll]] as const) : []),
-                    ...(onSchedule ? ([["Отправить позже…", Clock, openSchedule]] as const) : []),
+                    [
+                      "Фото",
+                      ImageIcon,
+                      () => photoInput.current?.click(),
+                      "Сожмём — быстрее отправится и откроется",
+                    ],
+                    [
+                      "Файл",
+                      Paperclip,
+                      () => fileInput.current?.click(),
+                      "Как есть: картинка уйдёт без сжатия",
+                    ],
+                    ...(onPoll ? ([["Опрос", BarChart3, onPoll, null]] as const) : []),
+                    ...(onSchedule
+                      ? ([["Отправить позже…", Clock, openSchedule, null]] as const)
+                      : []),
                   ] as const
-                ).map(([label, Icon, run]) => (
+                ).map(([label, Icon, run, hint]) => (
                   <button
                     key={label}
                     type="button"
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
+                    className="flex w-full items-start gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-muted"
+                    {...noBlur}
                     onClick={() => {
                       setAttachMenu(false);
                       run();
                     }}
                   >
-                    <Icon className="size-4" /> {label}
+                    <Icon className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block">{label}</span>
+                      {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+                    </span>
                   </button>
                 ))}
               </PopoverContent>

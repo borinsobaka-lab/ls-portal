@@ -49,7 +49,7 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { Textarea } from "@/components/ui/textarea";
 import { chatTitle, dayLabel, isImage } from "@/lib/chats/content";
 import { chatErrorText, chatMembersQuery, chatRpc, setTopicsEnabled } from "@/lib/chats/data";
-import { useChatFileUrl } from "@/lib/chats/files";
+import { useChatTileUrl } from "@/lib/chats/files";
 import { usePeople } from "@/lib/chats/people";
 import type { ChatAttachment, ChatNotify, ChatRow } from "@/lib/chats/types";
 import { isVoice } from "@/lib/chats/voice";
@@ -489,7 +489,7 @@ function TopicsSettings({
 }
 
 function MediaThumb({ file, onClick }: { file: ChatAttachment; onClick: () => void }) {
-  const { data: url } = useChatFileUrl(isImage(file.mime) ? file.path : null);
+  const url = useChatTileUrl(isImage(file.mime) ? file : null);
   return (
     <button
       type="button"

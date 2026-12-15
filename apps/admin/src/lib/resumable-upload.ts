@@ -8,7 +8,13 @@
  * дата файла): тот же файл в ту же папку после перезагрузки страницы
  * докачивается. Нет TUS на сервере (404/405 на создании или первый запрос
  * не проходит при живой сети — прокси) — одним запросом, без докачки.
- * Оригиналы не уменьшаются. Берут чаты (`chat-files`) и задачи (`task-files`).
+ * Берут чаты (`chat-files`) и задачи (`task-files`).
+ *
+ * Картинки (lib/image-shrink.ts) — до начала загрузки: в режиме `photo`
+ * уходит сжатая копия, в режиме `file` (по умолчанию) — оригинал байт в байт;
+ * в обоих рядом кладётся миниатюра для плитки (`thumb` в итоге), её грузим
+ * одним запросом параллельно с файлом. Не вышло с миниатюрой — файл всё
+ * равно принят, плитка покажет его сам.
  *
  * Показ — подписанные ссылки на час: подписываются пачкой и хранятся на
  * устройстве до конца срока (`createUrlSigner`).
@@ -17,6 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/integrations/supabase/env";
+import { prepareImage, thumbPath, type ImageMode } from "@/lib/image-shrink";
 import { formatFileSize } from "@/lib/kb/files";
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;
@@ -36,6 +43,18 @@ export type UploadedFile = {
   size: number;
   width?: number;
   height?: number;
+  /** Миниатюра картинки для плитки — путь в том же бакете, рядом с файлом. */
+  thumb?: string;
+};
+
+export type UploadOptions = {
+  /** Как поступить с картинкой (lib/image-shrink.ts); по умолчанию — `file`. */
+  image?: ImageMode;
+  /**
+   * Файл подготовлен (до начала загрузки): что уйдёт в хранилище и
+   * миниатюра — для превью и подписи у файла.
+   */
+  onPrepared?: (prepared: { file: File; thumb: Blob | null }) => void;
 };
 
 /** Состояние загрузки для полосы у файла. */
@@ -60,18 +79,6 @@ function extOf(name: string): string {
   return /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase() ?? "bin";
 }
 
-async function imageSize(file: File): Promise<{ width: number; height: number } | null> {
-  if (!/^image\/(png|jpe?g|gif|webp|bmp|avif)$/.test(file.type)) return null;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const size = { width: bitmap.width, height: bitmap.height };
-    bitmap.close();
-    return size;
-  } catch {
-    return null;
-  }
-}
-
 async function accessToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? SUPABASE_ANON_KEY;
@@ -87,8 +94,9 @@ const active = new Set<string>();
 export function startResumableUpload(
   bucket: string,
   folder: string,
-  file: File,
+  original: File,
   onState: (s: UploadState) => void,
+  options: UploadOptions = {},
 ): ResumableUpload {
   let stopped = false;
   let resumeNow: (() => void) | null = null;
@@ -103,27 +111,65 @@ export function startResumableUpload(
   };
 
   void (async () => {
+    report({ status: "uploading", share: 0 });
+    const [tus, prepared] = await Promise.all([
+      import("tus-js-client"),
+      original.size > MAX_FILE_BYTES
+        ? { file: original, thumb: null, width: undefined, height: undefined }
+        : prepareImage(original, options.image ?? "file"),
+    ]);
+    const file = prepared.file;
     if (file.size > MAX_FILE_BYTES) {
       throw new FileTooLarge(
         `Файл «${file.name}» — ${formatFileSize(file.size)}, а можно до ${formatFileSize(MAX_FILE_BYTES)}.`,
       );
     }
-    report({ status: "uploading", share: 0 });
-    const [tus, size] = await Promise.all([import("tus-js-client"), imageSize(file)]);
-    const contentType = file.type || "application/octet-stream";
-    const attachment = (): UploadedFile => ({
-      path,
-      name: file.name || "файл",
-      mime: contentType,
-      size: file.size,
-      ...(size ?? {}),
-    });
     if (stopped) return;
+    options.onPrepared?.({ file, thumb: prepared.thumb });
+    const contentType = file.type || "application/octet-stream";
+
+    // Миниатюра — одним запросом, параллельно с файлом. Не ушла (сеть) —
+    // ещё раз, когда файл принят; не ушла и тогда — без неё.
+    let thumbName = "";
+    let thumbSent: Promise<boolean> = Promise.resolve(false);
+    const sendThumb = async (): Promise<boolean> => {
+      if (!prepared.thumb || !thumbName) return false;
+      try {
+        const blob = new File([prepared.thumb], "thumb", { type: prepared.thumb.type });
+        await uploadWhole(bucket, thumbName, blob, () => {});
+        return true;
+      } catch (e) {
+        // Уже лежит (докачка того же файла) — годится.
+        return /exist|duplicate/i.test((e as Error).message);
+      }
+    };
+    const startThumb = () => {
+      if (!prepared.thumb) return;
+      thumbName = thumbPath(path, prepared.thumb.type);
+      thumbSent = sendThumb();
+    };
+    const done = async () => {
+      const ok = (await thumbSent) || (await sendThumb());
+      finish({
+        status: "done",
+        attachment: {
+          path,
+          name: file.name || "файл",
+          mime: contentType,
+          size: file.size,
+          ...(prepared.width && prepared.height
+            ? { width: prepared.width, height: prepared.height }
+            : {}),
+          ...(ok ? { thumb: thumbName } : {}),
+        },
+      });
+    };
 
     if (!tus.isSupported) {
       path = `${folder}/${crypto.randomUUID()}.${extOf(file.name)}`;
+      startThumb();
       await uploadWhole(bucket, path, file, (share) => report({ status: "uploading", share }));
-      return finish({ status: "done", attachment: attachment() });
+      return done();
     }
 
     path = `${folder}/${crypto.randomUUID()}.${extOf(file.name)}`;
@@ -162,7 +208,7 @@ export function startResumableUpload(
         if (retry) report({ status: "waiting", share: lastShare });
         return retry;
       },
-      onSuccess: () => finish({ status: "done", attachment: attachment() }),
+      onSuccess: () => void done(),
       onError: (e) => {
         const status =
           "originalResponse" in e && e.originalResponse ? e.originalResponse.getStatus() : 0;
@@ -172,7 +218,7 @@ export function startResumableUpload(
         if (!upload.url && noTus) {
           fallback = true;
           uploadWhole(bucket, path, file, (share) => report({ status: "uploading", share })).then(
-            () => finish({ status: "done", attachment: attachment() }),
+            done,
             (err: Error) => finish({ status: "error", message: err.message }),
           );
           return;
@@ -201,6 +247,7 @@ export function startResumableUpload(
     }
     active.add(path);
     if (stopped) return;
+    startThumb();
 
     const onOnline = () => resumeNow?.();
     window.addEventListener("online", onOnline);
@@ -516,6 +563,20 @@ export function useSignedFileUrl(bucket: string, path: string | null | undefined
       path ? Math.max(0, signer.expiresAt(bucket, path) - REUSE_MS - query.state.dataUpdatedAt) : 0,
     gcTime: 55 * 60_000,
   });
+}
+
+/**
+ * Ссылка для плитки картинки: миниатюра, а если её нет (старый файл) или она
+ * недоступна — сам файл. Полный файл при живой миниатюре не запрашивается.
+ */
+export function useTileUrl(
+  bucket: string,
+  file: { path: string; thumb?: string | null } | null | undefined,
+): string | undefined {
+  const thumb = useSignedFileUrl(bucket, file?.thumb);
+  const useFile = !!file && (!file.thumb || thumb.isError);
+  const full = useSignedFileUrl(bucket, useFile ? file.path : null);
+  return useFile ? full.data : thumb.data;
 }
 
 /** Скачать под исходным именем. */
