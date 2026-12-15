@@ -7,7 +7,7 @@
  * своей страницей `/tasks/1234`. Что можно — taskPerms (lib/tasks/logic.ts),
  * последнее слово — у базы.
  */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -84,6 +84,7 @@ import {
   useTaskCard,
   useTaskClock,
   useWorkCalendar,
+  warmTaskCard,
 } from "@/lib/tasks/data";
 import {
   assigneeOf,
@@ -125,6 +126,9 @@ type Ask = {
 };
 
 export function TaskCard({ number, onClose }: { number: number; onClose?: () => void }) {
+  const qc = useQueryClient();
+  // Проект задачи известен по строке списка — грузим его вместе с карточкой.
+  useEffect(() => warmTaskCard(qc, number), [qc, number]);
   const { data: task, isPending, error } = useTaskCard(number);
   if (isPending)
     return (

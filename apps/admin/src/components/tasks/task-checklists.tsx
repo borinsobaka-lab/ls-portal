@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePeople } from "@/lib/chats/people";
 import { formatDateTime } from "@/lib/format";
-import { taskAction, taskErrorText } from "@/lib/tasks/data";
+import { taskAction, taskErrorText, toggleCheckItem } from "@/lib/tasks/data";
 import type { Checklist, ChecklistItem, TaskFull } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +43,9 @@ export function TaskChecklists({
       return false;
     }
   };
+  // Галочка — сразу на экране; сбой — возвращается, ошибка — тем же тостом.
+  const toggle = (item: ChecklistItem, done: boolean) =>
+    void toggleCheckItem(qc, task, item, done, me).catch((e) => toast.error(taskErrorText(e)));
 
   if (!task.checklists.length && !canWork) return null;
   return (
@@ -63,7 +66,7 @@ export function TaskChecklists({
         )}
       </div>
       {task.checklists.map((l) => (
-        <ChecklistBlock key={l.id} list={l} canWork={canWork} me={me} call={call} />
+        <ChecklistBlock key={l.id} list={l} canWork={canWork} me={me} call={call} toggle={toggle} />
       ))}
       {adding && (
         <form
@@ -102,11 +105,13 @@ function ChecklistBlock({
   canWork,
   me,
   call,
+  toggle,
 }: {
   list: Checklist;
   canWork: boolean;
   me: string;
   call: (fn: string, args: Record<string, unknown>) => Promise<boolean>;
+  toggle: (item: ChecklistItem, done: boolean) => void;
 }) {
   const { confirm, confirmDialog } = useConfirm();
   const [text, setText] = useState("");
@@ -169,7 +174,15 @@ function ChecklistBlock({
       </div>
       <ul className="divide-y">
         {list.items.map((i) => (
-          <Item key={i.id} item={i} listId={list.id} canWork={canWork} me={me} call={call} />
+          <Item
+            key={i.id}
+            item={i}
+            listId={list.id}
+            canWork={canWork}
+            me={me}
+            call={call}
+            toggle={toggle}
+          />
         ))}
       </ul>
       {canWork && (
@@ -211,12 +224,14 @@ function Item({
   canWork,
   me,
   call,
+  toggle,
 }: {
   item: ChecklistItem;
   listId: string;
   canWork: boolean;
   me: string;
   call: (fn: string, args: Record<string, unknown>) => Promise<boolean>;
+  toggle: (item: ChecklistItem, done: boolean) => void;
 }) {
   const { name } = usePeople();
   const [edit, setEdit] = useState<string | null>(null);
@@ -236,9 +251,7 @@ function Item({
         checked={!!item.done_at}
         disabled={!canToggle}
         aria-label={item.text}
-        onCheckedChange={(v) =>
-          void call("task_check_item_toggle", { p_id: item.id, p_done: v === true })
-        }
+        onCheckedChange={(v) => toggle(item, v === true)}
       />
       <div className="min-w-0 flex-1">
         {edit !== null ? (

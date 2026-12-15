@@ -7,7 +7,7 @@
  * «Переместить» в меню карточки. Доска не меняет задачу: ни статус, ни срок.
  * Схема — db/migrations/2026-11-08_zzzzzzz_task_plan.sql.
  */
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -64,6 +64,7 @@ import {
   useTaskPlan,
 } from "@/lib/tasks/data";
 import { assigneeOf, planColumnCards, planMoveOrder } from "@/lib/tasks/logic";
+import { useStableCallback } from "@/lib/tasks/stable";
 import type { PlanCard, PlanColumn } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -91,10 +92,13 @@ export function PlanBoard({
   const [drop, setDrop] = useState<Drop | null>(null);
   const columns = useMemo(() => data?.columns ?? [], [data]);
   const cards = useMemo(() => data?.cards ?? [], [data]);
-  const lanes: { key: string; title: string; column: PlanColumn | null }[] = [
-    { key: UNSORTED, title: "Не разобрано", column: null },
-    ...columns.map((c) => ({ key: c.id, title: c.title, column: c })),
-  ];
+  const lanes = useMemo(
+    (): { key: string; title: string; column: PlanColumn | null }[] => [
+      { key: UNSORTED, title: "Не разобрано", column: null },
+      ...columns.map((c) => ({ key: c.id, title: c.title, column: c })),
+    ],
+    [columns],
+  );
 
   const run = (p: Promise<unknown>) => void p.catch((e) => toast.error(taskErrorText(e)));
 
@@ -102,6 +106,21 @@ export function PlanBoard({
     const column = idOf(columnKey);
     run(placePlanCards(qc, column, planMoveOrder(cards, taskId, column, before)));
   };
+
+  // Постоянные ссылки: карточки (React.memo) не перерисовываются, пока над доской тащат другую.
+  const openCard = useStableCallback((n: number) => onTask(n));
+  const startDrag = useStableCallback((id: string) => setDrag(id));
+  const endDrag = useStableCallback(() => {
+    setDrag(null);
+    setDrop(null);
+  });
+  const overCard = useStableCallback((column: string, id: string) => {
+    if (drag && (drop?.column !== column || drop.before !== id)) setDrop({ column, before: id });
+  });
+  const moveCard = useStableCallback((id: string, to: string) => moveTo(id, to, null));
+  const removeCard = useStableCallback((id: string) =>
+    run(planAction(qc, "task_plan_remove", { p_task: id })),
+  );
 
   const shiftColumn = (c: PlanColumn, dir: -1 | 1) => {
     const ids = columns.map((x) => x.id);
@@ -221,23 +240,16 @@ export function PlanBoard({
                         key={c.task.id}
                         card={c}
                         tz={tz}
+                        lane={lane.key}
                         lanes={lanes}
                         dropBefore={over && drop?.before === c.task.id}
                         dragging={drag === c.task.id}
-                        onOpen={() => onTask(c.task.number)}
-                        onDragStart={() => setDrag(c.task.id)}
-                        onDragEnd={() => {
-                          setDrag(null);
-                          setDrop(null);
-                        }}
-                        onDragOverCard={() => {
-                          if (drag && (drop?.column !== lane.key || drop.before !== c.task.id))
-                            setDrop({ column: lane.key, before: c.task.id });
-                        }}
-                        onMove={(to) => moveTo(c.task.id, to, null)}
-                        onRemove={() =>
-                          run(planAction(qc, "task_plan_remove", { p_task: c.task.id }))
-                        }
+                        onOpen={openCard}
+                        onDragStart={startDrag}
+                        onDragEnd={endDrag}
+                        onDragOverCard={overCard}
+                        onMove={moveCard}
+                        onRemove={removeCard}
                       />
                     ))
                   )}
@@ -270,9 +282,10 @@ export function PlanBoard({
   );
 }
 
-function PlanCardView({
+const PlanCardView = memo(function PlanCardView({
   card,
   tz,
+  lane,
   lanes,
   dropBefore,
   dragging,
@@ -285,31 +298,34 @@ function PlanCardView({
 }: {
   card: PlanCard;
   tz: string;
+  /** Колонка, в которой карточка стоит на доске. */
+  lane: string;
   lanes: { key: string; title: string }[];
   dropBefore: boolean;
   dragging: boolean;
-  onOpen: () => void;
-  onDragStart: () => void;
+  onOpen: (n: number) => void;
+  onDragStart: (taskId: string) => void;
   onDragEnd: () => void;
-  onDragOverCard: () => void;
-  onMove: (to: string) => void;
-  onRemove: () => void;
+  onDragOverCard: (lane: string, taskId: string) => void;
+  onMove: (taskId: string, to: string) => void;
+  onRemove: (taskId: string) => void;
 }) {
   const t = card.task;
   const here = keyOf(card.column_id);
+  const open = () => onOpen(t.number);
   return (
     <div
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", String(t.number));
-        onDragStart();
+        onDragStart(t.id);
       }}
       onDragEnd={onDragEnd}
       onDragOver={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        onDragOverCard();
+        onDragOverCard(lane, t.id);
       }}
       className={cn(
         "group relative cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing",
@@ -319,7 +335,7 @@ function PlanCardView({
       )}
     >
       <div className="flex items-start gap-1.5">
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+        <button type="button" onClick={open} className="min-w-0 flex-1 text-left">
           <span className="flex items-start gap-1.5">
             {t.unseen && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-chat-accent" />}
             <span className="min-w-0 font-medium break-words">{t.title}</span>
@@ -332,12 +348,14 @@ function PlanCardView({
           items={[
             ...lanes
               .filter((l) => l.key !== here)
-              .map((l) => ({ label: l.title, run: () => onMove(l.key) })),
-            ...(card.added ? [{ label: "Убрать из плана", icon: X, run: onRemove }] : []),
+              .map((l) => ({ label: l.title, run: () => onMove(t.id, l.key) })),
+            ...(card.added
+              ? [{ label: "Убрать из плана", icon: X, run: () => onRemove(t.id) }]
+              : []),
           ]}
         />
       </div>
-      <button type="button" onClick={onOpen} className="block w-full text-left">
+      <button type="button" onClick={open} className="block w-full text-left">
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span>#{t.number}</span>
           <DeadlineText task={t} tz={tz} />
@@ -360,7 +378,7 @@ function PlanCardView({
       </div>
     </div>
   );
-}
+});
 
 type MenuItem = {
   label: string;
