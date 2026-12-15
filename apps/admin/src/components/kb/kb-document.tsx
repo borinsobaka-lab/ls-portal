@@ -534,6 +534,9 @@ function GalleryItem({
         <img
           src={resolved.downloadUrl}
           alt={image.name}
+          // Картинки ниже экрана не качаются, пока до них не долистали.
+          loading="lazy"
+          decoding="async"
           className="h-full max-h-[420px] w-full object-cover"
         />
       ) : (

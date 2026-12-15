@@ -3,7 +3,7 @@
  * задачи панелью справа. Задачи одной постановки «отдельно каждому» —
  * строкой-сводкой (раскрывается).
  */
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -36,6 +36,7 @@ import {
 import { usePeople } from "@/lib/chats/people";
 import { assigneeOf, batchText, creatorOf, groupTasks, isOverdue } from "@/lib/tasks/logic";
 import type { TaskSelection } from "@/lib/tasks/selection";
+import { minuteNow, useStableCallback } from "@/lib/tasks/stable";
 import type { TaskGroupBy, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -76,21 +77,27 @@ export function TaskTable({
   const picked = selection ? rows.filter((r) => selection.ids.has(r.id)).length : 0;
   const { name } = usePeople();
   const [closed, setClosed] = useState<Set<string>>(new Set());
+  // «Сейчас» — до минуты: группы по сроку не пересчитываются на каждую отрисовку.
+  const minute = minuteNow();
   const groups = useMemo(
-    () => (groupBy ? groupTasks(rows, groupBy, { now: new Date(), tz, name }) : null),
-    [rows, groupBy, tz, name],
+    () => (groupBy ? groupTasks(rows, groupBy, { now: new Date(minute), tz, name }) : null),
+    [rows, groupBy, tz, name, minute],
   );
+  // Постоянные ссылки: строка (React.memo) перерисовывается, только когда изменилась сама.
+  const open = useStableCallback(onOpen);
+  const toggle = useStableCallback((ids: string[], on: boolean) => selection?.toggle(ids, on));
   const lines = (list: TaskRow[]) => (
     <Rows
       rows={list}
       tz={tz}
       active={active}
-      onOpen={onOpen}
+      onOpen={open}
       groupBatches={groupBatches}
       showProject={showProject && groupBy !== "project"}
       showAssignee={showAssignee}
       showCreator={showCreator}
-      selection={selection}
+      selected={selection?.ids}
+      onToggle={toggle}
     />
   );
   return (
@@ -224,7 +231,8 @@ function Rows({
   showProject,
   showAssignee,
   showCreator,
-  selection,
+  selected,
+  onToggle,
 }: {
   rows: TaskRow[];
   tz: string;
@@ -234,9 +242,21 @@ function Rows({
   showProject: boolean;
   showAssignee: boolean;
   showCreator: boolean;
-  selection?: TaskSelection;
+  /** Отмеченные строки; нет — колонки с галочками нет. */
+  selected?: ReadonlySet<string>;
+  onToggle: (ids: string[], on: boolean) => void;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggleBatch = useCallback(
+    (id: string) =>
+      setOpen((s) => {
+        const n = new Set(s);
+        if (n.has(id)) n.delete(id);
+        else n.add(id);
+        return n;
+      }),
+    [],
+  );
   const items = useMemo(() => {
     if (!groupBatches) return rows.map((task): Item => ({ kind: "task", task }));
     const count = new Map<string, number>();
@@ -272,27 +292,24 @@ function Rows({
             showProject={showProject}
             showAssignee={showAssignee}
             showCreator={showCreator}
-            selection={selection}
+            selectable={!!selected}
+            checked={!!selected?.has(it.task.id)}
+            onToggle={onToggle}
           />
         ) : (
           <BatchLines
             key={it.id}
+            id={it.id}
             tasks={it.tasks}
             tz={tz}
             open={open.has(it.id)}
-            onToggle={() =>
-              setOpen((s) => {
-                const n = new Set(s);
-                if (n.has(it.id)) n.delete(it.id);
-                else n.add(it.id);
-                return n;
-              })
-            }
+            onToggleOpen={toggleBatch}
             active={active}
             onOpen={onOpen}
             showAssignee={showAssignee}
             showCreator={showCreator}
-            selection={selection}
+            selected={selected}
+            onToggle={onToggle}
           />
         ),
       )}
@@ -300,7 +317,13 @@ function Rows({
   );
 }
 
-function TaskLine({
+/**
+ * Строка задачи. В списке до 500 строк: галочка у одной или открытая карточка
+ * не должны перерисовывать остальные — пропсы только простые значения,
+ * строка задачи (ссылка прежняя, пока задача не изменилась) и постоянные
+ * обработчики.
+ */
+const TaskLine = memo(function TaskLine({
   task,
   tz,
   active,
@@ -309,7 +332,9 @@ function TaskLine({
   showProject = true,
   showAssignee = true,
   showCreator = true,
-  selection,
+  selectable,
+  checked,
+  onToggle,
 }: {
   task: TaskRow;
   tz: string;
@@ -319,10 +344,11 @@ function TaskLine({
   showProject?: boolean;
   showAssignee?: boolean;
   showCreator?: boolean;
-  selection?: TaskSelection;
+  selectable: boolean;
+  checked: boolean;
+  onToggle: (ids: string[], on: boolean) => void;
 }) {
   const late = isOverdue(task);
-  const checked = !!selection?.ids.has(task.id);
   return (
     <TableRow
       className={cn(
@@ -333,12 +359,12 @@ function TaskLine({
       )}
       onClick={() => onOpen(task.number)}
     >
-      {selection && (
+      {selectable && (
         <TableCell onClick={(e) => e.stopPropagation()}>
           <Checkbox
             aria-label={`Выбрать задачу #${task.number}`}
             checked={checked}
-            onCheckedChange={(v) => selection.toggle([task.id], v === true)}
+            onCheckedChange={(v) => onToggle([task.id], v === true)}
           />
         </TableCell>
       )}
@@ -427,42 +453,46 @@ function TaskLine({
       </TableCell>
     </TableRow>
   );
-}
+});
 
 function BatchLines({
+  id,
   tasks,
   tz,
   open,
-  onToggle,
+  onToggleOpen,
   active,
   onOpen,
   showAssignee,
   showCreator,
-  selection,
+  selected,
+  onToggle,
 }: {
+  id: string;
   tasks: TaskRow[];
   tz: string;
   open: boolean;
-  onToggle: () => void;
+  onToggleOpen: (id: string) => void;
   active: number | undefined;
   onOpen: (n: number) => void;
   showAssignee: boolean;
   showCreator: boolean;
-  selection?: TaskSelection;
+  selected?: ReadonlySet<string>;
+  onToggle: (ids: string[], on: boolean) => void;
 }) {
   const first = tasks[0];
   const Chevron = open ? ChevronDown : ChevronRight;
-  const picked = selection ? tasks.filter((t) => selection.ids.has(t.id)).length : 0;
+  const picked = selected ? tasks.filter((t) => selected.has(t.id)).length : 0;
   return (
     <>
-      <TableRow className="cursor-pointer" onClick={onToggle}>
-        {selection && (
+      <TableRow className="cursor-pointer" onClick={() => onToggleOpen(id)}>
+        {selected && (
           <TableCell onClick={(e) => e.stopPropagation()}>
             <Checkbox
               aria-label={`Выбрать все задачи постановки «${first.title}»`}
               checked={picked === tasks.length ? true : picked > 0 ? "indeterminate" : false}
               onCheckedChange={(v) =>
-                selection.toggle(
+                onToggle(
                   tasks.map((t) => t.id),
                   v === true,
                 )
@@ -504,7 +534,9 @@ function BatchLines({
             nested
             showAssignee={showAssignee}
             showCreator={showCreator}
-            selection={selection}
+            selectable={!!selected}
+            checked={!!selected?.has(t.id)}
+            onToggle={onToggle}
           />
         ))}
     </>

@@ -14,8 +14,9 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { emitNotifEvent } from "@/lib/notifications/live";
 import type { NotifLiveEvent } from "@/lib/notifications/present";
+import { invalidateTaskEvent, type TaskEventPayload } from "@/lib/tasks/data";
 import { invalidateCalls } from "./calls";
-import { loadNewer, messagesKey, refreshMessage, type ChatWindow } from "./data";
+import { applyReadEvent, loadNewer, messagesKey, refreshMessage, type ChatWindow } from "./data";
 import { emitChatEvent, setRealtimeConnected, type ChatEvent } from "./realtime-state";
 
 let listTimer: ReturnType<typeof setTimeout> | null = null;
@@ -30,17 +31,6 @@ function invalidateList(qc: QueryClient) {
   }, 400);
 }
 
-let tasksTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** Задачи — не чаще раза в 500 мс (массовая постановка — один дозапрос). */
-function invalidateTasksSoon(qc: QueryClient) {
-  if (tasksTimer) return;
-  tasksTimer = setTimeout(() => {
-    tasksTimer = null;
-    void qc.invalidateQueries({ queryKey: ["tasks"] });
-  }, 500);
-}
-
 let calendarTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Календарь — не чаще раза в 500 мс. */
@@ -52,7 +42,7 @@ function invalidateCalendarSoon(qc: QueryClient) {
   }, 500);
 }
 
-export function handleChatEvent(qc: QueryClient, e: ChatEvent) {
+export function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null = null) {
   if (!e?.chat_id) return;
   const open = !!qc.getQueryData<ChatWindow>(messagesKey(e.chat_id));
   switch (e.type) {
@@ -71,8 +61,15 @@ export function handleChatEvent(qc: QueryClient, e: ChatEvent) {
       void qc.invalidateQueries({ queryKey: ["chat_pinned", e.chat_id] });
       break;
     case "read":
-      void qc.invalidateQueries({ queryKey: ["chat_members", e.chat_id] });
-      invalidateList(qc);
+      // В событии есть, кто и до какого сообщения прочитал: кэш участников
+      // правим на месте. Список и счётчики перезапрашиваем, только если это
+      // моё чтение с другого устройства; своё из этой вкладки уже учтено.
+      if (e.user_id && e.seq) {
+        if (!applyReadEvent(qc, e.chat_id, e.user_id, Number(e.seq), me)) invalidateList(qc);
+      } else {
+        void qc.invalidateQueries({ queryKey: ["chat_members", e.chat_id] });
+        invalidateList(qc);
+      }
       break;
     case "members":
     case "chat":
@@ -103,11 +100,14 @@ export function useChatRealtime(userId: string | null) {
       channel = supabase
         .channel(`user:${userId}`, { config: { private: true } })
         .on("broadcast", { event: "chat" }, ({ payload }) =>
-          handleChatEvent(qc, payload as ChatEvent),
+          handleChatEvent(qc, payload as ChatEvent, userId),
         )
         // Задачи (db/migrations/2026-11-08_zz_tasks.sql, task_broadcast): событие
-        // без подробностей — дозапрос списков, карточки и счётчиков задач.
-        .on("broadcast", { event: "task" }, () => invalidateTasksSoon(qc))
+        // с id и номером задачи — дозапрос списков и счётчиков, а из карточек —
+        // только этой задачи и связанных с ней (не чаще раза в 500 мс).
+        .on("broadcast", { event: "task" }, ({ payload }) =>
+          invalidateTaskEvent(qc, payload as TaskEventPayload),
+        )
         // Календарь (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql,
         // cal_broadcast): приглашение, перенос, ответ — дозапрос календаря.
         .on("broadcast", { event: "calendar" }, () => invalidateCalendarSoon(qc))

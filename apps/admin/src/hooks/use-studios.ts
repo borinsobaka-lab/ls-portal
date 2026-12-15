@@ -36,12 +36,38 @@ export type Studio = {
  * Опции запроса отдельно от хука: их заранее загружает проверка входа
  * (`_authenticated/route.tsx`), чтобы меню не ждало своей очереди.
  */
+const STUDIO_COLUMNS =
+  "id, name, format, brand_color, logo_url, address, photo_url, translations, created_at";
+
 export const studiosQuery = queryOptions({
   queryKey: ["studios"],
   queryFn: async (): Promise<Studio[]> => {
     const { data: session } = await supabase.auth.getSession();
     const userId = session.session?.user.id;
     if (!userId) return [];
+    // Роли и клубы — одним запросом (связь user_roles → studios), а не двумя
+    // по очереди: меню ждёт этот ответ на каждом первом открытии портала.
+    const joined = await supabase
+      .from("user_roles")
+      .select(`studio_id, role, studio:studios(${STUDIO_COLUMNS})`)
+      .eq("user_id", userId)
+      .in("role", STAFF_ROLES);
+    if (!joined.error) {
+      const rows = joined.data as unknown as {
+        studio_id: string;
+        role: StaffRole;
+        studio: Omit<Studio, "roles"> | null;
+      }[];
+      const byId = new Map<string, Studio>();
+      for (const row of rows) {
+        if (!row.studio) continue;
+        const studio = byId.get(row.studio_id) ?? { ...row.studio, roles: [] };
+        studio.roles.push(row.role);
+        byId.set(row.studio_id, studio);
+      }
+      return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    }
+    // Запасной путь — прежние два запроса (если база не отдала связь).
     const roles = await unwrap<{ studio_id: string; role: StaffRole }[]>(
       supabase
         .from("user_roles")
@@ -52,13 +78,7 @@ export const studiosQuery = queryOptions({
     const ids = [...new Set(roles.map((r) => r.studio_id))];
     if (ids.length === 0) return [];
     const studios = await unwrap<Omit<Studio, "roles">[]>(
-      supabase
-        .from("studios")
-        .select(
-          "id, name, format, brand_color, logo_url, address, photo_url, translations, created_at",
-        )
-        .in("id", ids)
-        .order("created_at"),
+      supabase.from("studios").select(STUDIO_COLUMNS).in("id", ids).order("created_at"),
     );
     return studios.map((s) => ({
       ...s,

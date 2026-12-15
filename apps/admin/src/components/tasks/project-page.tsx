@@ -6,13 +6,14 @@
  * модераторы: проект, стадии, архив, удаление). Чат проекта — в «Чатах» →
  * «Проекты».
  */
-import { useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   MessageSquare,
   Plus,
   Trash2,
@@ -44,6 +45,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CountBadge, StatusChip } from "@/components/ui/status-chip";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { fieldTriggerClass } from "@/components/ui/field-styles";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { usePeople } from "@/lib/chats/people";
@@ -67,6 +69,7 @@ import {
   taskPerms,
 } from "@/lib/tasks/logic";
 import { useTaskSelection } from "@/lib/tasks/selection";
+import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -342,8 +345,7 @@ function Board({
 }) {
   const qc = useQueryClient();
   const { name } = usePeople();
-  const [drag, setDrag] = useState<TaskRow | null>(null);
-  const [over, setOver] = useState<string | null>(null);
+  const dragRef = useRef<TaskRow | null>(null);
   const first = project.stages[0]?.id;
   const move = (t: TaskRow, stage: string) => {
     if ((t.stage_id ?? first) === stage) return;
@@ -355,109 +357,33 @@ function Board({
       toast.error(taskErrorText(e)),
     );
   };
-  const columns = (laneRows: TaskRow[], lane: string) => (
+  // Постоянные ссылки: колонки и карточки (React.memo) не перерисовываются зря.
+  const onMove = useStableCallback(move);
+  const open = useStableCallback(onOpen);
+  const lane = (laneRows: TaskRow[]) => (
     <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-      {project.stages.map((s) => {
-        const list = laneRows.filter((t) => (t.stage_id ?? first) === s.id);
-        const id = `${lane}:${s.id}`;
-        return (
-          <div
-            key={s.id}
-            onDragOver={(e) => {
-              if (!drag) return;
-              e.preventDefault();
-              setOver(id);
-            }}
-            onDragLeave={() => setOver((o) => (o === id ? null : o))}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(null);
-              if (drag) move(drag, s.id);
-              setDrag(null);
-            }}
-            className={cn(
-              "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
-              over === id && "border-chat-accent bg-chat-accent-soft",
-            )}
-          >
-            <div className="flex items-center gap-2 px-3 py-2">
-              <span className="text-sm font-semibold">{s.title}</span>
-              {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
-            </div>
-            <div className={cn("flex flex-col gap-2 px-2 pb-2", lanes ? "min-h-10" : "min-h-24")}>
-              {isPending
-                ? Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20 w-full" />)
-                : list.map((t) => (
-                    <div
-                      key={t.id}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/plain", String(t.number));
-                        setDrag(t);
-                      }}
-                      onDragEnd={() => {
-                        setDrag(null);
-                        setOver(null);
-                      }}
-                      className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpen(t.number)}
-                        className="block w-full text-left"
-                      >
-                        <span
-                          className={cn(
-                            "font-medium break-words",
-                            t.status === "done" && "text-muted-foreground line-through",
-                          )}
-                        >
-                          {t.title}
-                        </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                          <span>#{t.number}</span>
-                          {t.status === "done" ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                              <CheckCircle2 className="size-3.5" /> Завершена
-                            </span>
-                          ) : (
-                            <DeadlineText task={t} tz={tz} />
-                          )}
-                        </span>
-                      </button>
-                      <div className="mt-2 flex items-center gap-2">
-                        <PersonLine
-                          id={assigneeOf(t)}
-                          size="xs"
-                          className="min-w-0 flex-1 text-xs"
-                        />
-                        {t.urgent && <UrgentMark />}
-                        <Select value={t.stage_id ?? first} onValueChange={(v) => move(t, v)}>
-                          <SelectTrigger
-                            className="h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none"
-                            aria-label="Стадия"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {project.stages.map((st) => (
-                              <SelectItem key={st.id} value={st.id}>
-                                {st.title}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  ))}
-            </div>
-          </div>
-        );
-      })}
+      {project.stages.map((s) => (
+        <StageColumn
+          key={s.id}
+          stage={s}
+          stages={project.stages}
+          rows={laneRows}
+          compact={lanes}
+          isPending={isPending}
+          tz={tz}
+          dragRef={dragRef}
+          onOpen={open}
+          onMove={onMove}
+        />
+      ))}
     </div>
   );
-  const groups = lanes ? groupTasks(rows, "assignee", { now: new Date(), tz, name }) : [];
+  // «Сейчас» — до минуты: дорожки не пересчитываются на каждую отрисовку.
+  const minute = minuteNow();
+  const groups = useMemo(
+    () => (lanes ? groupTasks(rows, "assignee", { now: new Date(minute), tz, name }) : []),
+    [lanes, rows, tz, name, minute],
+  );
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
@@ -465,7 +391,7 @@ function Board({
         «Завершить» в её карточке: завершённая остаётся в своей стадии ещё {BOARD_DONE_DAYS} дней.
       </p>
       {!lanes || isPending ? (
-        columns(rows, "")
+        lane(rows)
       ) : groups.length === 0 ? (
         <p className="rounded-lg border bg-background py-12 text-center text-muted-foreground">
           {filtered ? "Под фильтр ничего не подошло." : "В проекте пока нет задач."}
@@ -477,11 +403,208 @@ function Board({
               {g.userId ? <PersonLine id={g.userId} size="xs" /> : g.title}
               <CountBadge count={g.rows.length} tone="quiet" />
             </h3>
-            {columns(g.rows, g.key)}
+            {lane(g.rows)}
           </section>
         ))
       )}
     </div>
+  );
+}
+
+type Stage = ProjectFull["stages"][number];
+/** Карточка, которую сейчас тащат: в ref — перетаскивание не перерисовывает доску. */
+type DragRef = RefObject<TaskRow | null>;
+
+/** Колонка стадии. Подсветка при перетаскивании — своё состояние колонки. */
+const StageColumn = memo(function StageColumn({
+  stage,
+  stages,
+  rows,
+  compact,
+  isPending,
+  tz,
+  dragRef,
+  onOpen,
+  onMove,
+}: {
+  stage: Stage;
+  stages: Stage[];
+  /** Задачи доски или дорожки; задача без стадии — в первой. */
+  rows: TaskRow[];
+  compact: boolean;
+  isPending: boolean;
+  tz: string;
+  dragRef: DragRef;
+  onOpen: (n: number) => void;
+  onMove: (t: TaskRow, stage: string) => void;
+}) {
+  const [over, setOver] = useDropHighlight();
+  const first = stages[0]?.id;
+  const list = useMemo(
+    () => rows.filter((t) => (t.stage_id ?? first) === stage.id),
+    [rows, first, stage.id],
+  );
+  return (
+    <div
+      onDragOver={(e) => {
+        if (!dragRef.current) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const t = dragRef.current;
+        dragRef.current = null;
+        if (t) onMove(t, stage.id);
+      }}
+      className={cn(
+        "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
+        over && "border-chat-accent bg-chat-accent-soft",
+      )}
+    >
+      <div className="flex items-center gap-2 px-3 py-2">
+        <span className="text-sm font-semibold">{stage.title}</span>
+        {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
+      </div>
+      <div className={cn("flex flex-col gap-2 px-2 pb-2", compact ? "min-h-10" : "min-h-24")}>
+        {isPending
+          ? Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20 w-full" />)
+          : list.map((t) => (
+              <StageCard
+                key={t.id}
+                task={t}
+                stages={stages}
+                tz={tz}
+                dragRef={dragRef}
+                onOpen={onOpen}
+                onMove={onMove}
+              />
+            ))}
+      </div>
+    </div>
+  );
+});
+
+const StageCard = memo(function StageCard({
+  task: t,
+  stages,
+  tz,
+  dragRef,
+  onOpen,
+  onMove,
+}: {
+  task: TaskRow;
+  stages: Stage[];
+  tz: string;
+  dragRef: DragRef;
+  onOpen: (n: number) => void;
+  onMove: (t: TaskRow, stage: string) => void;
+}) {
+  return (
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(t.number));
+        dragRef.current = t;
+      }}
+      onDragEnd={() => {
+        dragRef.current = null;
+      }}
+      // Карточки за краем экрана браузер не раскладывает и не рисует (в колонке их сотни).
+      className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs [contain-intrinsic-size:auto_5.5rem] [content-visibility:auto] active:cursor-grabbing"
+    >
+      <button type="button" onClick={() => onOpen(t.number)} className="block w-full text-left">
+        <span
+          className={cn(
+            "font-medium break-words",
+            t.status === "done" && "text-muted-foreground line-through",
+          )}
+        >
+          {t.title}
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span>#{t.number}</span>
+          {t.status === "done" ? (
+            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="size-3.5" /> Завершена
+            </span>
+          ) : (
+            <DeadlineText task={t} tz={tz} />
+          )}
+        </span>
+      </button>
+      <div className="mt-2 flex items-center gap-2">
+        <PersonLine id={assigneeOf(t)} size="xs" className="min-w-0 flex-1 text-xs" />
+        {t.urgent && <UrgentMark />}
+        <StageSelect
+          value={t.stage_id ?? stages[0]?.id}
+          stages={stages}
+          onChange={(v) => onMove(t, v)}
+        />
+      </div>
+    </div>
+  );
+});
+
+const STAGE_TRIGGER = "h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none";
+
+/**
+ * Выбор стадии у карточки. Список Radix у каждой из сотен карточек дорог,
+ * поэтому сначала — кнопка того же вида, а сам список появляется, когда к
+ * ней подвели мышь, перешли с клавиатуры или нажали.
+ */
+function StageSelect({
+  value,
+  stages,
+  onChange,
+}: {
+  value: string | undefined;
+  stages: Stage[];
+  onChange: (stage: string) => void;
+}) {
+  // closed — список подставлен заранее (мышь, клавиатура), open — сразу раскрыт (нажатие).
+  const [armed, setArmed] = useState<"closed" | "focus" | "open" | null>(null);
+  // Касание: фокус приходит раньше нажатия — подмена кнопки в этот миг съела бы нажатие.
+  const pressed = useRef(false);
+  if (!armed)
+    return (
+      <button
+        type="button"
+        role="combobox"
+        aria-label="Стадия"
+        aria-expanded={false}
+        data-field=""
+        data-state="closed"
+        className={cn(fieldTriggerClass, "[&>span]:line-clamp-1", STAGE_TRIGGER)}
+        onPointerEnter={(e) => e.pointerType === "mouse" && setArmed("closed")}
+        onPointerDown={() => {
+          pressed.current = true;
+        }}
+        onFocus={() => {
+          if (!pressed.current) setArmed("focus");
+        }}
+        onClick={() => setArmed("open")}
+      >
+        <span className="pointer-events-none">{stages.find((s) => s.id === value)?.title}</span>
+        <ChevronDown className="h-4 w-4 opacity-50" aria-hidden />
+      </button>
+    );
+  return (
+    <Select value={value} onValueChange={onChange} defaultOpen={armed === "open"}>
+      <SelectTrigger className={STAGE_TRIGGER} aria-label="Стадия" autoFocus={armed === "focus"}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {stages.map((st) => (
+          <SelectItem key={st.id} value={st.id}>
+            {st.title}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

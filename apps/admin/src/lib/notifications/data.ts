@@ -3,7 +3,13 @@
  * db/migrations/2026-11-07_zz_portal_notifications.sql): лента, счётчик
  * непрочитанных, личные настройки, устройства для пушей.
  */
-import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -87,7 +93,36 @@ export function useMarkNotifRead() {
     async (ids?: string[]) => {
       if (ids && ids.length === 0) return;
       await unwrap(supabase.rpc("notif_mark_read", { p_ids: ids ?? null }));
-      await queryClient.invalidateQueries({ queryKey: [KEY] });
+      // Раньше сбрасывался весь кэш уведомлений, и лента перезапрашивала каждую
+      // загруженную страницу ради одной отметки. Теперь отметка ставится в
+      // кэше ленты на месте, а с сервера перечитывается только счётчик.
+      const marked = ids ? new Set(ids) : null;
+      const readAt = new Date().toISOString();
+      let changed = 0;
+      queryClient.setQueryData<InfiniteData<NotifItem[], string | null>>(
+        [KEY, "feed", false],
+        (feed) =>
+          feed && {
+            ...feed,
+            pages: feed.pages.map((page) =>
+              page.map((item) => {
+                if (item.read_at || (marked && !marked.has(item.id))) return item;
+                changed += 1;
+                return { ...item, read_at: readAt };
+              }),
+            ),
+          },
+      );
+      queryClient.setQueryData<number>(notifUnreadQuery.queryKey, (count) =>
+        count === undefined ? count : marked ? Math.max(0, count - changed) : 0,
+      );
+      await Promise.all([
+        // Точное число — с сервера (отмеченного могло не быть в загруженной ленте).
+        queryClient.invalidateQueries({ queryKey: notifUnreadQuery.queryKey, exact: true }),
+        // «Непрочитанные»: прочитанное из списка уходит — он короткий и
+        // перечитывается, только если открыт.
+        queryClient.invalidateQueries({ queryKey: [KEY, "feed", true], exact: true }),
+      ]);
     },
     [queryClient],
   );

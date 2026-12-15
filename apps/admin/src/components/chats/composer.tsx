@@ -28,6 +28,7 @@
 import {
   forwardRef,
   lazy,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -829,6 +830,7 @@ export const Composer = forwardRef<
                 <img
                   src={u.preview}
                   alt=""
+                  decoding="async"
                   className="-my-0.5 -ml-1 size-9 shrink-0 rounded object-cover"
                 />
               )}
@@ -1214,4 +1216,6 @@ export const Composer = forwardRef<
   );
 });
 
-export default Composer;
+// memo: переписка перерисовывается часто (прокрутка, новые сообщения) — поле
+// ввода при тех же пропсах не трогаем.
+export default memo(Composer);

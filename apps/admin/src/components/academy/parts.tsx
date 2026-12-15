@@ -95,7 +95,13 @@ export function CourseCover({ cover, className }: { cover: string | null; classN
       )}
     >
       {src ? (
-        <img src={src} alt="" className="absolute inset-0 size-full object-cover" />
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 size-full object-cover"
+        />
       ) : (
         <GraduationCap className="size-10" />
       )}

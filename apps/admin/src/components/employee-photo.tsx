@@ -1,12 +1,63 @@
+import { useState } from "react";
 import type * as React from "react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { StatusChip } from "@/components/ui/status-chip";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TRAINER_ROLES, type TrainerRole } from "@/lib/staff-directory";
 import { useStorageUrl } from "@/lib/storage";
 import { avatarStyle } from "@/lib/avatar-color";
+
+/**
+ * Кружок с фото или инициалами. Картинка — обычный <img loading="lazy">, а не
+ * AvatarImage из Radix: тот заранее качает файл через new Image() — список в
+ * 500 человек просил 500 аватарок разом, даже тех, до кого не долистали.
+ * Ведёт себя так же: пока фото не пришло или не открылось — инициалы.
+ */
+function PhotoAvatar({
+  src,
+  name,
+  className,
+}: {
+  src: string | null | undefined;
+  name: string;
+  className?: string;
+}) {
+  // Чьё фото и что с ним: у другого адреса состояние начинается заново.
+  const [state, setState] = useState<{ src: string; status: "loaded" | "error" } | null>(null);
+  const status = src && state?.src === src ? state.status : "loading";
+  return (
+    <Avatar className={className}>
+      {status !== "loaded" && (
+        <AvatarFallback className="font-semibold" style={avatarStyle(name)}>
+          {initials(name)}
+        </AvatarFallback>
+      )}
+      {src && status !== "error" && (
+        <img
+          key={src}
+          // Фото из кэша браузера успевает прийти до подключения обработчиков.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth > 0 && status !== "loaded")
+              setState({ src, status: "loaded" });
+          }}
+          src={src}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setState({ src, status: "loaded" })}
+          onError={() => setState({ src, status: "error" })}
+          className={cn(
+            "aspect-square h-full w-full object-cover",
+            // Пока грузится — поверх инициалов и невидимо, место не занимает.
+            status !== "loaded" && "absolute inset-0 opacity-0",
+          )}
+        />
+      )}
+    </Avatar>
+  );
+}
 
 /** Фото сотрудника справочника (бакет trainer-photos), без фото — инициалы. */
 export function EmployeePhoto({
@@ -19,14 +70,7 @@ export function EmployeePhoto({
   className?: string;
 }) {
   const src = useStorageUrl("trainers", value);
-  return (
-    <Avatar className={className}>
-      {src && <AvatarImage src={src} alt={name} />}
-      <AvatarFallback className="font-semibold" style={avatarStyle(name)}>
-        {initials(name)}
-      </AvatarFallback>
-    </Avatar>
-  );
+  return <PhotoAvatar src={src} name={name} className={className} />;
 }
 
 /** Аватарка учётной записи сотрудника (profiles.avatar_url, бакет avatars), без неё — инициалы. */
@@ -40,14 +84,7 @@ export function StaffAvatar({
   className?: string;
 }) {
   const src = useStorageUrl("avatars", value);
-  return (
-    <Avatar className={className}>
-      {src && <AvatarImage src={src} alt={name} />}
-      <AvatarFallback className="font-semibold" style={avatarStyle(name)}>
-        {initials(name)}
-      </AvatarFallback>
-    </Avatar>
-  );
+  return <PhotoAvatar src={src} name={name} className={className} />;
 }
 
 /**

@@ -6,7 +6,7 @@
  * непрочитанные (без звука — серым), «@» при упоминании. Меню строки —
  * правой кнопкой: закрепить, звук, прочитать, в папку.
  */
-import { useMemo, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AtSign,
@@ -62,7 +62,7 @@ import {
 import { shortName, usePeople } from "@/lib/chats/people";
 import { folderFilter, type FolderKey } from "@/lib/chats/folders";
 import { mergeTopics, sortChats } from "@/lib/chats/topics";
-import type { ChatRow } from "@/lib/chats/types";
+import type { ChatFolder, ChatRow } from "@/lib/chats/types";
 import { isOnline, matchPerson } from "@/lib/company";
 import { cn } from "@/lib/utils";
 import { BugReportButton } from "@/components/bug-report";
@@ -166,164 +166,39 @@ export function ChatList({
     }
   };
 
-  const renderRow = ({ chat, title }: { chat: ChatRow; title: string }) => {
-    const last = chat.last_message;
-    const lastMine = last?.author_id === me;
-    const preview = !last
-      ? chat.kind === "self"
-        ? "Заметки для себя"
-        : "Нет сообщений"
-      : last.kind === "system"
-        ? systemText(last.system, last.author_id, (id) => name(id))
-        : last.deleted
-          ? "Сообщение удалено"
-          : last.text;
-    const who =
-      last && last.kind !== "system" && !last.deleted
-        ? lastMine
-          ? "Вы: "
-          : chat.kind === "group" ||
-              chat.kind === "task" ||
-              chat.kind === "project" ||
-              chat.kind === "event"
-            ? `${shortName(name(last.author_id))}: `
-            : ""
-        : "";
-    const muted = isMuted(chat);
-    return (
-      <ContextMenu key={chat.id}>
-        <ContextMenuTrigger asChild>
-          <button
-            type="button"
-            onClick={() => onOpen(chat.id)}
-            className={cn(
-              "chat-touch-menu flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors",
-              chat.id === activeId ? "bg-selected/8" : "hover:bg-muted",
-            )}
-          >
-            <ChatAvatar chat={chat} title={title} />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5">
-                {chat.kind === "group" &&
-                  (chat.settings?.channel ? (
-                    <Megaphone className="size-3.5 shrink-0 text-muted-foreground" />
-                  ) : chat.settings?.auto ? (
-                    <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <Users className="size-3.5 shrink-0 text-muted-foreground" />
-                  ))}
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 truncate",
-                    chat.unread ? "font-semibold" : "font-medium",
-                  )}
-                  title={title}
-                >
-                  {title}
-                </span>
-                {muted && <BellOff className="size-3.5 shrink-0 text-muted-foreground" />}
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {chatTime(chat.last_message_at ?? chat.created_at)}
-                </span>
-              </span>
-              <span className="mt-0.5 flex items-center gap-1.5">
-                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                  {chat.last_topic && (
-                    <span className="text-foreground"># {chat.last_topic} · </span>
-                  )}
-                  {who}
-                  {preview}
-                </span>
-                {chat.pinned_at && !chat.unread && (
-                  <Pin className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
-                {chat.mentions > 0 && (
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-selected text-selected-foreground">
-                    <AtSign className="size-3" />
-                  </span>
-                )}
-                {chat.unread > 0 && (
-                  <span
-                    className={cn(
-                      "min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 font-semibold text-white",
-                      muted ? "bg-muted-foreground" : "bg-destructive",
-                    )}
-                  >
-                    {unreadLabel(chat.unread)}
-                  </span>
-                )}
-              </span>
-            </span>
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent className="w-56">
-          <ContextMenuItem
-            onSelect={() =>
-              void action("chat_set_pinned", { p_chat: chat.id, p_on: !chat.pinned_at })
-            }
-          >
-            {chat.pinned_at ? "Открепить в списке" : "Закрепить в списке"}
-          </ContextMenuItem>
-          {chat.kind !== "self" && (
-            <ContextMenuItem
-              onSelect={() =>
-                void action("chat_set_notify", {
-                  p_chat: chat.id,
-                  p_notify: muted ? "all" : "mentions",
-                  p_muted_until: null,
-                })
-              }
-            >
-              {muted ? "Включить уведомления" : "Без звука (кроме упоминаний)"}
-            </ContextMenuItem>
-          )}
-          {chat.unread > 0 && (
-            <ContextMenuItem
-              onSelect={() =>
-                void markAllRead(qc, [
-                  chat.id,
-                  ...chats.filter((t) => t.parent_id === chat.id).map((t) => t.id),
-                ])
-              }
-            >
-              Отметить прочитанным
-            </ContextMenuItem>
-          )}
-          {folders.length > 0 && (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuSub>
-                <ContextMenuSubTrigger>В папку</ContextMenuSubTrigger>
-                <ContextMenuSubContent className="w-48">
-                  {folders.map((f) => {
-                    const inside = f.chat_ids.includes(chat.id);
-                    return (
-                      <ContextMenuItem
-                        key={f.id}
-                        className="gap-2"
-                        onSelect={() =>
-                          void action("chat_folder_save", {
-                            p_id: f.id,
-                            p_title: f.title,
-                            p_chat_ids: inside
-                              ? f.chat_ids.filter((x) => x !== chat.id)
-                              : [...f.chat_ids, chat.id],
-                          })
-                        }
-                      >
-                        <span className="w-4">{inside && <Check className="size-4" />}</span>
-                        {f.title}
-                      </ContextMenuItem>
-                    );
-                  })}
-                </ContextMenuSubContent>
-              </ContextMenuSub>
-            </>
-          )}
-        </ContextMenuContent>
-      </ContextMenu>
-    );
-  };
+  // Строки — memo (ChatListRow): обработчики с постоянной ссылкой, иначе
+  // каждое событие чатов и каждая буква поиска перерисовывали бы весь список.
+  const latest = useRef({ onOpen, action, chats });
+  useLayoutEffect(() => {
+    latest.current = { onOpen, action, chats };
+  });
+  const openRow = useCallback((id: string) => latest.current.onOpen(id), []);
+  const rowAction = useCallback(
+    (fn: string, args: Record<string, unknown>) => void latest.current.action(fn, args),
+    [],
+  );
+  const markRowRead = useCallback(
+    (id: string) =>
+      void markAllRead(qc, [
+        id,
+        ...latest.current.chats.filter((t) => t.parent_id === id).map((t) => t.id),
+      ]),
+    [qc],
+  );
+  const renderRow = ({ chat, title }: { chat: ChatRow; title: string }) => (
+    <ChatListRow
+      key={chat.id}
+      chat={chat}
+      title={title}
+      active={chat.id === activeId}
+      me={me}
+      name={name}
+      folders={folders}
+      onOpen={openRow}
+      onAction={rowAction}
+      onMarkRead={markRowRead}
+    />
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -545,3 +420,176 @@ export function ChatList({
     </div>
   );
 }
+
+/**
+ * Строка списка чатов. memo: список перезапрашивается на каждое сообщение в
+ * любом чате, а строки, у которых ничего не изменилось (React Query сохраняет
+ * их объекты), остаются как были — вместе с аватаркой и контекстным меню.
+ */
+const ChatListRow = memo(function ChatListRow({
+  chat,
+  title,
+  active,
+  me,
+  name,
+  folders,
+  onOpen,
+  onAction,
+  onMarkRead,
+}: {
+  chat: ChatRow;
+  title: string;
+  active: boolean;
+  me: string;
+  name: (id: string | null) => string;
+  folders: ChatFolder[];
+  onOpen: (chatId: string) => void;
+  onAction: (fn: string, args: Record<string, unknown>) => void;
+  onMarkRead: (chatId: string) => void;
+}) {
+  const last = chat.last_message;
+  const lastMine = last?.author_id === me;
+  const preview = !last
+    ? chat.kind === "self"
+      ? "Заметки для себя"
+      : "Нет сообщений"
+    : last.kind === "system"
+      ? systemText(last.system, last.author_id, name)
+      : last.deleted
+        ? "Сообщение удалено"
+        : last.text;
+  const who =
+    last && last.kind !== "system" && !last.deleted
+      ? lastMine
+        ? "Вы: "
+        : chat.kind === "group" ||
+            chat.kind === "task" ||
+            chat.kind === "project" ||
+            chat.kind === "event"
+          ? `${shortName(name(last.author_id))}: `
+          : ""
+      : "";
+  const muted = isMuted(chat);
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          onClick={() => onOpen(chat.id)}
+          className={cn(
+            "chat-touch-menu flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors",
+            active ? "bg-selected/8" : "hover:bg-muted",
+          )}
+        >
+          <ChatAvatar chat={chat} title={title} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              {chat.kind === "group" &&
+                (chat.settings?.channel ? (
+                  <Megaphone className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : chat.settings?.auto ? (
+                  <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : (
+                  <Users className="size-3.5 shrink-0 text-muted-foreground" />
+                ))}
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate",
+                  chat.unread ? "font-semibold" : "font-medium",
+                )}
+                title={title}
+              >
+                {title}
+              </span>
+              {muted && <BellOff className="size-3.5 shrink-0 text-muted-foreground" />}
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {chatTime(chat.last_message_at ?? chat.created_at)}
+              </span>
+            </span>
+            <span className="mt-0.5 flex items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                {chat.last_topic && <span className="text-foreground"># {chat.last_topic} · </span>}
+                {who}
+                {preview}
+              </span>
+              {chat.pinned_at && !chat.unread && (
+                <Pin className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
+              {chat.mentions > 0 && (
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-selected text-selected-foreground">
+                  <AtSign className="size-3" />
+                </span>
+              )}
+              {chat.unread > 0 && (
+                <span
+                  className={cn(
+                    "min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 font-semibold text-white",
+                    muted ? "bg-muted-foreground" : "bg-destructive",
+                  )}
+                >
+                  {unreadLabel(chat.unread)}
+                </span>
+              )}
+            </span>
+          </span>
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-56">
+        <ContextMenuItem
+          onSelect={() => onAction("chat_set_pinned", { p_chat: chat.id, p_on: !chat.pinned_at })}
+        >
+          {chat.pinned_at ? "Открепить в списке" : "Закрепить в списке"}
+        </ContextMenuItem>
+        {chat.kind !== "self" && (
+          <ContextMenuItem
+            onSelect={() =>
+              onAction("chat_set_notify", {
+                p_chat: chat.id,
+                p_notify: muted ? "all" : "mentions",
+                p_muted_until: null,
+              })
+            }
+          >
+            {muted ? "Включить уведомления" : "Без звука (кроме упоминаний)"}
+          </ContextMenuItem>
+        )}
+        {chat.unread > 0 && (
+          <ContextMenuItem onSelect={() => onMarkRead(chat.id)}>
+            Отметить прочитанным
+          </ContextMenuItem>
+        )}
+        {folders.length > 0 && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>В папку</ContextMenuSubTrigger>
+              <ContextMenuSubContent className="w-48">
+                {folders.map((f) => {
+                  const inside = f.chat_ids.includes(chat.id);
+                  return (
+                    <ContextMenuItem
+                      key={f.id}
+                      className="gap-2"
+                      onSelect={() =>
+                        onAction("chat_folder_save", {
+                          p_id: f.id,
+                          p_title: f.title,
+                          p_chat_ids: inside
+                            ? f.chat_ids.filter((x) => x !== chat.id)
+                            : [...f.chat_ids, chat.id],
+                        })
+                      }
+                    >
+                      <span className="w-4">{inside && <Check className="size-4" />}</span>
+                      {f.title}
+                    </ContextMenuItem>
+                  );
+                })}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+});

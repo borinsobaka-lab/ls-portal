@@ -4,6 +4,7 @@ import {
   isOnline,
   lastSeenLabel,
   matchPerson,
+  mergePresence,
   unitChildren,
   unitWithDescendants,
   type CompanyPerson,
@@ -70,5 +71,33 @@ describe("справочник", () => {
     expect(children.get(null)!.map((x) => x.id)).toEqual(["a", "x"]);
     expect(children.get("a")!.map((x) => x.id)).toEqual(["c", "b"]);
     expect([...unitWithDescendants(children, "a")].sort()).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("«в сети» отдельным запросом", () => {
+  const anna = { ...person, user_id: "a", last_seen_at: "2026-12-15T10:00:00Z" };
+  const boris = { ...person, user_id: "b", last_seen_at: null };
+
+  test("свежая отметка вписывается, остальные строки — те же объекты", () => {
+    const people = [anna, boris];
+    const next = mergePresence(people, [{ user_id: "b", last_seen_at: "2026-12-15T10:05:00Z" }]);
+    expect(next).not.toBe(people);
+    expect(next[0]).toBe(anna);
+    expect(next[1].last_seen_at).toBe("2026-12-15T10:05:00Z");
+  });
+
+  test("ничего нового — тот же массив", () => {
+    const people = [anna, boris];
+    expect(mergePresence(people, [])).toBe(people);
+    // Та же отметка в другом написании и более старая — не изменение.
+    expect(
+      mergePresence(people, [{ user_id: "a", last_seen_at: "2026-12-15T10:00:00+00:00" }]),
+    ).toBe(people);
+    expect(mergePresence(people, [{ user_id: "a", last_seen_at: "2026-12-15T09:00:00Z" }])).toBe(
+      people,
+    );
+    expect(mergePresence(people, [{ user_id: "нет", last_seen_at: "2026-12-15T10:05:00Z" }])).toBe(
+      people,
+    );
   });
 });

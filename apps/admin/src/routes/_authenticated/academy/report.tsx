@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 
@@ -11,6 +11,7 @@ import {
   ProgressBadge,
   ProgressBar,
 } from "@/components/academy/parts";
+import { DataPagination, usePagination } from "@/components/data-pagination";
 import { AcademyReportPageSkeleton } from "@/components/page-skeletons";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar, ToolbarSearch } from "@/components/table-toolbar";
@@ -33,12 +34,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { acadOverviewQuery, acadPeopleQuery, acadPersonQuery } from "@/lib/academy/data";
 import { acadError, progressPercent } from "@/lib/academy/logic";
 import type { AcadOverviewRow, AcadPeopleRow } from "@/lib/academy/types";
 import { formatDate, formatDateTime } from "@/lib/format";
-import type { SortGetters } from "@/lib/table-sort";
+import { sortRows, type SortGetters } from "@/lib/table-sort";
 import { cn } from "@/lib/utils";
 
 type ReportTab = "courses" | "people";
@@ -192,10 +194,20 @@ function PeopleTab({ q }: { q: string }) {
   const { data, isLoading, error } = useQuery(acadPeopleQuery);
   const sort = useTableSort<AcadPeopleRow>(PEOPLE_SORT);
   const [open, setOpen] = useState<AcadPeopleRow | null>(null);
-  const term = q.trim().toLowerCase();
-  const rows = sort.apply(
-    (data ?? []).filter((r) => !term || (r.full_name ?? "").toLowerCase().includes(term)),
+  // До 500 сотрудников: фильтр и сортировка — не на каждую букву и не на
+  // каждую отрисовку, а строки — страницами.
+  const term = useDebouncedValue(q, 200).trim().toLowerCase();
+  const sortState = sort.sort;
+  const rows = useMemo(
+    () =>
+      sortRows(
+        (data ?? []).filter((r) => !term || (r.full_name ?? "").toLowerCase().includes(term)),
+        sortState,
+        PEOPLE_SORT,
+      ),
+    [data, term, sortState],
   );
+  const pg = usePagination(rows, undefined, `${term}|${sort.key}`, "academy-report-people");
   if (error && !data) return <InfoNote variant="warning">{acadError(error)}</InfoNote>;
   if (data && data.length === 0)
     return <AcadEmpty title="Опубликованные курсы пока никому не назначены" />;
@@ -218,7 +230,7 @@ function PeopleTab({ q }: { q: string }) {
             {isLoading ? (
               <TableSkeletonRows columns={5} rows={5} />
             ) : (
-              rows.map((r) => (
+              pg.paged.map((r) => (
                 <TableRow
                   key={r.user_id}
                   className="cursor-pointer"
@@ -253,6 +265,7 @@ function PeopleTab({ q }: { q: string }) {
             )}
           </TableBody>
         </Table>
+        {data && <DataPagination {...pg} />}
       </div>
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent className="max-w-2xl">{open && <PersonDialog row={open} />}</DialogContent>

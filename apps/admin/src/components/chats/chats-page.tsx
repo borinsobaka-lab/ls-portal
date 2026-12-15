@@ -7,7 +7,8 @@
  * темы («Общая» — сама группа). С lg — обе рядом; уже — по очереди: список
  * тем, затем тема (назад — к темам). Сведения темы — сведения её группы.
  */
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 
@@ -18,7 +19,7 @@ import { ChatView } from "@/components/chats/chat-view";
 import { TopicsPane } from "@/components/chats/topics-pane";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { chatTitle } from "@/lib/chats/content";
-import { useChatList } from "@/lib/chats/data";
+import { prefetchChat, useChatList } from "@/lib/chats/data";
 import type { FolderKey } from "@/lib/chats/folders";
 import { usePeople } from "@/lib/chats/people";
 import { isForum } from "@/lib/chats/topics";
@@ -57,6 +58,14 @@ export function ChatsPage({
   const { name } = usePeople();
   const wide = useWide();
   const [infoOpen, setInfoOpen] = useState(false);
+  // Прямая ссылка на чат: переписка монтируется после ответа списка чатов.
+  // Её сообщения, участников и закреплённые запрашиваем сразу, вместе со
+  // списком, — к его приходу они уже в кэше (или в пути). Список пришёл —
+  // дальше грузит сама переписка.
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (chatId && isPending) prefetchChat(qc, chatId, focusSeq);
+  }, [qc, chatId, isPending, focusSeq]);
   const me = profile?.id ?? "";
   const chat = chats?.find((c) => c.id === chatId) ?? null;
   const group =

@@ -3,23 +3,38 @@
  * должность, «в сети»), один запрос на весь портал. Ушедших с портала в
  * справочнике нет — их имя «Бывший сотрудник».
  */
-import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { companyPeopleQuery, type CompanyPerson } from "@/lib/company";
 
+type PeopleIndex = {
+  byId: Map<string, CompanyPerson>;
+  name: (id: string | null | undefined) => string;
+  person: (id: string | null | undefined) => CompanyPerson | undefined;
+};
+
+const EMPTY: CompanyPerson[] = [];
+// Индекс один на ответ справочника, а не свой у каждой строки таблицы:
+// usePeople зовут строки задач, карточки досок и чаты списка — сотни раз.
+const indexes = new WeakMap<CompanyPerson[], PeopleIndex>();
+
+function peopleIndex(data: CompanyPerson[]): PeopleIndex {
+  let index = indexes.get(data);
+  if (!index) {
+    const byId = new Map(data.map((p) => [p.user_id, p]));
+    index = {
+      byId,
+      name: (id) => (id && byId.get(id)?.full_name) || (id ? "Бывший сотрудник" : "Портал"),
+      person: (id) => (id ? byId.get(id) : undefined),
+    };
+    indexes.set(data, index);
+  }
+  return index;
+}
+
 export function usePeople() {
-  const { data = [], isPending } = useQuery(companyPeopleQuery);
-  const byId = useMemo(() => new Map(data.map((p) => [p.user_id, p])), [data]);
-  const name = useCallback(
-    (id: string | null | undefined) =>
-      (id && byId.get(id)?.full_name) || (id ? "Бывший сотрудник" : "Портал"),
-    [byId],
-  );
-  const person = useCallback(
-    (id: string | null | undefined): CompanyPerson | undefined => (id ? byId.get(id) : undefined),
-    [byId],
-  );
+  const { data = EMPTY, isPending } = useQuery(companyPeopleQuery);
+  const { byId, name, person } = peopleIndex(data);
   return { people: data, byId, name, person, loading: isPending };
 }
 

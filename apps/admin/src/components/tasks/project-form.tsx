@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { companyStructureQuery, unitChildren } from "@/lib/company";
-import { invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
+import { invalidateTaskRefs, invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
 import { DEADLINE_RULE_LABEL, PROJECT_COLORS, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
 import type { DeadlineRule, Project, ProjectKind } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
@@ -266,6 +266,7 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
         try {
           const id = await taskRpc<string>("task_project_save", { p_id: null, p: toPayload(v) });
           void invalidateTasks(qc);
+          void invalidateTaskRefs(qc);
           void qc.invalidateQueries({ queryKey: ["chat_list"] });
           toast.success("Проект создан — у него уже есть чат в «Чатах» → «Проекты»");
           onClose();
@@ -324,6 +325,7 @@ export function ProjectSettingsForm({ project }: { project: Project }) {
         try {
           await taskRpc("task_project_save", { p_id: project.id, p: toPayload(v) });
           void invalidateTasks(qc);
+          void invalidateTaskRefs(qc);
           toast.success("Сохранено");
         } catch (err) {
           toast.error(taskErrorText(err));

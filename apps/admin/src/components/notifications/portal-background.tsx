@@ -16,9 +16,11 @@
  * - `?notif=<id>` в адресе (пуш открыл новое окно) — уведомление прочитано,
  *   параметр убираем;
  * - значок с числом на иконке установленного приложения;
+ * - «в сети» коллег (company_presence раз в минуту → в справочник людей);
  * - живое обновление чатов (Realtime, lib/chats/realtime.ts).
  */
 import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +29,7 @@ import { useMarkNotifRead, useNotifUnread } from "@/lib/notifications/data";
 import { useChatRealtime } from "@/lib/chats/realtime";
 import { pathOf } from "@/lib/notifications/present";
 import { useNotifToasts } from "./use-notif-toasts";
+import { companyPeopleQuery, companyPresenceQuery, mergePresence } from "@/lib/company";
 import { readPushPermission, setAppBadge, syncPushDevice } from "@/lib/notifications/push-client";
 // Ловит beforeinstallprompt с загрузки страницы — для «Установить приложение».
 import "@/lib/notifications/install";
@@ -39,6 +42,7 @@ function isActive() {
 
 export function PortalBackground() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: profile } = useStaffProfile();
   const userId = profile?.id ?? null;
   const unread = useNotifUnread();
@@ -121,6 +125,20 @@ export function PortalBackground() {
       window.removeEventListener("blur", onChange);
     };
   }, [userId]);
+
+  // «В сети» коллег: лёгкий запрос раз в минуту вписывается в справочник
+  // (сам справочник при этом не перезапрашивается и не «молодеет»).
+  const { data: presence } = useQuery({ ...companyPresenceQuery, enabled: !!userId });
+  useEffect(() => {
+    if (!presence) return;
+    const state = queryClient.getQueryState(companyPeopleQuery.queryKey);
+    if (!state?.data) return;
+    queryClient.setQueryData(
+      companyPeopleQuery.queryKey,
+      (old) => (old ? mergePresence(old, presence) : old),
+      { updatedAt: state.dataUpdatedAt },
+    );
+  }, [presence, queryClient]);
 
   // Подписка этого браузера — у вошедшего, если пуши уже разрешены.
   useEffect(() => {

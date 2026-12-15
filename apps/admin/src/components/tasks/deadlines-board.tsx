@@ -7,7 +7,7 @@
  * На телефоне — «Перенести» у карточки. Поиск и фильтры (проект, тег,
  * постановщик, исполнитель), дорожки — по проектам или исполнителям.
  */
-import { useState } from "react";
+import { memo, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ListChecks, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -59,6 +59,7 @@ import {
   taskPerms,
   type ColumnKey,
 } from "@/lib/tasks/logic";
+import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { RoleTab, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -69,6 +70,10 @@ const ROLES: { value: RoleTab; label: string }[] = [
 ];
 
 type Move = { task: TaskRow; to: ColumnKey; deadline: Date | null };
+
+const NO_ROWS: TaskRow[] = [];
+/** Карточка, которую сейчас тащат: в ref — перетаскивание не перерисовывает доску. */
+type DragRef = RefObject<TaskRow | null>;
 
 export function DeadlinesBoard({
   role,
@@ -99,12 +104,15 @@ export function DeadlinesBoard({
   });
   const { data, isPending } = useTaskList({ ...shown, role }, BOARD_PAGES);
   const [creating, setCreating] = useState(false);
-  const [over, setOver] = useState<string | null>(null);
-  const [drag, setDrag] = useState<TaskRow | null>(null);
+  const dragRef = useRef<TaskRow | null>(null);
   const [reasonFor, setReasonFor] = useState<Move | null>(null);
-  const now = new Date();
-  const rows = data?.rows ?? [];
-  const lanes = shown.group ? groupTasks(rows, shown.group, { now, tz, name }) : null;
+  const rows = data?.rows ?? NO_ROWS;
+  // «Сейчас» — до минуты: дорожки не пересчитываются на каждую отрисовку.
+  const minute = minuteNow();
+  const lanes = useMemo(
+    () => (shown.group ? groupTasks(rows, shown.group, { now: new Date(minute), tz, name }) : null),
+    [rows, shown.group, tz, name, minute],
+  );
 
   const move = (t: TaskRow, to: ColumnKey) => {
     const perms = taskPerms(t);
@@ -133,76 +141,20 @@ export function DeadlinesBoard({
     );
   };
 
-  const columns = (laneRows: TaskRow[], lane: string) => {
-    const byColumn = new Map<ColumnKey, TaskRow[]>(COLUMNS.map((c) => [c.key, []]));
-    for (const t of laneRows) byColumn.get(deadlineColumn(t.deadline, now, tz))!.push(t);
-    return (
-      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-        {COLUMNS.map((col) => {
-          const list = byColumn.get(col.key) ?? [];
-          const id = `${lane}:${col.key}`;
-          return (
-            <div
-              key={col.key}
-              onDragOver={(e) => {
-                if (!drag) return;
-                e.preventDefault();
-                setOver(id);
-              }}
-              onDragLeave={() => setOver((o) => (o === id ? null : o))}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(null);
-                if (drag) move(drag, col.key);
-                setDrag(null);
-              }}
-              className={cn(
-                "flex w-64 shrink-0 flex-col rounded-lg border bg-background transition-colors",
-                over === id && "border-chat-accent bg-chat-accent-soft",
-              )}
-            >
-              <div className="flex items-center gap-2 px-3 py-2">
-                <span
-                  className={cn(
-                    "text-sm font-semibold",
-                    col.key === "overdue" && list.length > 0 && "text-destructive",
-                  )}
-                >
-                  {col.title}
-                </span>
-                {list.length > 0 && (
-                  <CountBadge
-                    count={list.length}
-                    tone={col.key === "overdue" ? "urgent" : "quiet"}
-                  />
-                )}
-              </div>
-              <div className={cn("flex flex-col gap-2 px-2 pb-2", lanes ? "min-h-10" : "min-h-24")}>
-                {isPending
-                  ? Array.from({ length: 2 }, (_, i) => (
-                      <Skeleton key={i} className="h-20 w-full" />
-                    ))
-                  : list.map((t) => (
-                      <Card
-                        key={t.id}
-                        task={t}
-                        tz={tz}
-                        onOpen={() => onTask(t.number)}
-                        onDragStart={() => setDrag(t)}
-                        onDragEnd={() => {
-                          setDrag(null);
-                          setOver(null);
-                        }}
-                        onMove={(to) => move(t, to)}
-                      />
-                    ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
+  // Постоянные ссылки: дорожки и карточки (React.memo) не перерисовываются зря.
+  const onMove = useStableCallback(move);
+  const onOpen = useStableCallback((n: number) => onTask(n));
+  const lane = (laneRows: TaskRow[]) => (
+    <Lane
+      rows={laneRows}
+      compact={!!lanes}
+      isPending={isPending}
+      tz={tz}
+      dragRef={dragRef}
+      onOpen={onOpen}
+      onMove={onMove}
+    />
+  );
 
   return (
     <AdminShell
@@ -247,7 +199,7 @@ export function DeadlinesBoard({
         </TableToolbar>
         {data?.hasMore && <BoardLimitNote shown={rows.length} />}
         {!lanes || isPending ? (
-          columns(rows, "")
+          lane(rows)
         ) : lanes.length === 0 ? (
           <p className="rounded-lg border bg-background py-12 text-center text-muted-foreground">
             {hasExtraFilters(shown) ? "Под фильтр ничего не подошло." : "Задач нет."}
@@ -265,7 +217,7 @@ export function DeadlinesBoard({
                 {g.userId ? <PersonLine id={g.userId} size="xs" /> : g.title}
                 <CountBadge count={g.rows.length} tone="quiet" />
               </h3>
-              {columns(g.rows, g.key)}
+              {lane(g.rows)}
             </section>
           ))
         )}
@@ -283,20 +235,127 @@ export function DeadlinesBoard({
   );
 }
 
-function Card({
+/** Ряд колонок по сроку: вся доска или дорожка проекта / исполнителя. */
+const Lane = memo(function Lane({
+  rows,
+  compact,
+  isPending,
+  tz,
+  dragRef,
+  onOpen,
+  onMove,
+}: {
+  rows: TaskRow[];
+  /** Дорожки: колонки ниже. */
+  compact: boolean;
+  isPending: boolean;
+  tz: string;
+  dragRef: DragRef;
+  onOpen: (n: number) => void;
+  onMove: (t: TaskRow, to: ColumnKey) => void;
+}) {
+  const minute = minuteNow();
+  const byColumn = useMemo(() => {
+    const now = new Date(minute);
+    const map = new Map<ColumnKey, TaskRow[]>(COLUMNS.map((c) => [c.key, []]));
+    for (const t of rows) map.get(deadlineColumn(t.deadline, now, tz))!.push(t);
+    return map;
+  }, [rows, tz, minute]);
+  return (
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+      {COLUMNS.map((col) => (
+        <Column
+          key={col.key}
+          col={col}
+          list={byColumn.get(col.key) ?? NO_ROWS}
+          compact={compact}
+          isPending={isPending}
+          tz={tz}
+          dragRef={dragRef}
+          onOpen={onOpen}
+          onMove={onMove}
+        />
+      ))}
+    </div>
+  );
+});
+
+const Column = memo(function Column({
+  col,
+  list,
+  compact,
+  isPending,
+  tz,
+  dragRef,
+  onOpen,
+  onMove,
+}: {
+  col: (typeof COLUMNS)[number];
+  list: TaskRow[];
+  compact: boolean;
+  isPending: boolean;
+  tz: string;
+  dragRef: DragRef;
+  onOpen: (n: number) => void;
+  onMove: (t: TaskRow, to: ColumnKey) => void;
+}) {
+  const [over, setOver] = useDropHighlight();
+  return (
+    <div
+      onDragOver={(e) => {
+        if (!dragRef.current) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const t = dragRef.current;
+        dragRef.current = null;
+        if (t) onMove(t, col.key);
+      }}
+      className={cn(
+        "flex w-64 shrink-0 flex-col rounded-lg border bg-background transition-colors",
+        over && "border-chat-accent bg-chat-accent-soft",
+      )}
+    >
+      <div className="flex items-center gap-2 px-3 py-2">
+        <span
+          className={cn(
+            "text-sm font-semibold",
+            col.key === "overdue" && list.length > 0 && "text-destructive",
+          )}
+        >
+          {col.title}
+        </span>
+        {list.length > 0 && (
+          <CountBadge count={list.length} tone={col.key === "overdue" ? "urgent" : "quiet"} />
+        )}
+      </div>
+      <div className={cn("flex flex-col gap-2 px-2 pb-2", compact ? "min-h-10" : "min-h-24")}>
+        {isPending
+          ? Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20 w-full" />)
+          : list.map((t) => (
+              <Card key={t.id} task={t} tz={tz} dragRef={dragRef} onOpen={onOpen} onMove={onMove} />
+            ))}
+      </div>
+    </div>
+  );
+});
+
+const Card = memo(function Card({
   task,
   tz,
+  dragRef,
   onOpen,
-  onDragStart,
-  onDragEnd,
   onMove,
 }: {
   task: TaskRow;
   tz: string;
-  onOpen: () => void;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-  onMove: (to: ColumnKey) => void;
+  dragRef: DragRef;
+  onOpen: (n: number) => void;
+  onMove: (t: TaskRow, to: ColumnKey) => void;
 }) {
   const [open, setOpen] = useState(false);
   const perms = taskPerms(task);
@@ -306,15 +365,18 @@ function Card({
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", String(task.number));
-        onDragStart();
+        dragRef.current = task;
       }}
-      onDragEnd={onDragEnd}
+      onDragEnd={() => {
+        dragRef.current = null;
+      }}
       className={cn(
-        "group rounded-md border bg-background p-2.5 text-sm shadow-xs",
+        // Карточки за краем экрана браузер не раскладывает и не рисует (в колонке их сотни).
+        "group rounded-md border bg-background p-2.5 text-sm shadow-xs [contain-intrinsic-size:auto_5.5rem] [content-visibility:auto]",
         perms.deadline && "cursor-grab active:cursor-grabbing",
       )}
     >
-      <button type="button" onClick={onOpen} className="block w-full text-left">
+      <button type="button" onClick={() => onOpen(task.number)} className="block w-full text-left">
         <span className="flex items-start gap-1.5">
           {task.unseen && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-chat-accent" />}
           <span className="min-w-0 font-medium break-words">{task.title}</span>
@@ -353,7 +415,7 @@ function Card({
                   className="block w-full rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted"
                   onClick={() => {
                     setOpen(false);
-                    onMove(c.key);
+                    onMove(task, c.key);
                   }}
                 >
                   {c.title}
@@ -365,7 +427,7 @@ function Card({
       </div>
     </div>
   );
-}
+});
 
 function ReasonDialog({
   move,

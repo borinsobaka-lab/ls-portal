@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, Phone } from "lucide-react";
 
@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { MEMBER_ROLE_LABEL, USER_TYPE_LABEL, USER_TYPES } from "@/lib/access/logic";
 import { PORTAL_NAME } from "@/lib/brand";
 import {
@@ -93,24 +94,34 @@ function CompanyPeoplePage() {
     [unit, unitOptions],
   );
 
-  const now = Date.now();
+  // «Сейчас» для «в сети» — раз в минуту: с Date.now() в отрисовке список
+  // фильтровался заново на каждую отрисовку. Поиск — с паузой после ввода.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const term = useDebouncedValue(search, 200);
   const filtered = useMemo(
     () =>
       people.filter(
         (p) =>
-          matchPerson(p, search) &&
+          matchPerson(p, term) &&
           (position === ALL || (position === NONE ? !p.position_id : p.position_id === position)) &&
           (!unitIds || p.units.some((u) => unitIds.has(u.id))) &&
           (type === ALL || p.user_type === type) &&
           (!onlineOnly || isOnline(p.last_seen_at, now)),
       ),
-    [people, search, position, unitIds, type, onlineOnly, now],
+    [people, term, position, unitIds, type, onlineOnly, now],
   );
-  const onlineCount = people.filter((p) => isOnline(p.last_seen_at, now)).length;
+  const onlineCount = useMemo(
+    () => people.filter((p) => isOnline(p.last_seen_at, now)).length,
+    [people, now],
+  );
   const pg = usePagination(
     filtered,
     undefined,
-    [search, position, unit, type, onlineOnly].join("|"),
+    [term, position, unit, type, onlineOnly].join("|"),
     "company-people",
   );
   const filtersActive = !!search || position !== ALL || unit !== ALL || type !== ALL || onlineOnly;

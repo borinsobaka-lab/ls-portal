@@ -1839,6 +1839,12 @@ DEPLOY.md.
   статусу, сроку (`group` в адресе, `groupTasks` в `lib/tasks/logic.ts`),
   дорожки канбана проекта по исполнителям и «Сроков» — по проектам или
   исполнителям.
+  **Скорость портала** (2026-12-15):
+  `db/migrations/2026-12-15_portal_speed.sql` — RPC `company_presence()`
+  (кто был на портале за последние 10 минут: `user_id`, `last_seen_at`;
+  любому `is_portal_user` — портал опрашивает её раз в минуту вместо всего
+  справочника `company_people`) и индекс `task_checklist_items_task_idx`.
+  Тесты — `db/notifications.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

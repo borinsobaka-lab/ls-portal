@@ -10,7 +10,8 @@
  * не проходит при живой сети — прокси) — одним запросом, без докачки.
  * Оригиналы не уменьшаются. Берут чаты (`chat-files`) и задачи (`task-files`).
  *
- * Показ — подписанные ссылки на час (кэш в памяти).
+ * Показ — подписанные ссылки на час: подписываются пачкой и хранятся на
+ * устройстве до конца срока (`createUrlSigner`).
  */
 import { useQuery } from "@tanstack/react-query";
 
@@ -280,22 +281,228 @@ async function uploadWhole(
   });
 }
 
-const cache = new Map<string, { url: string; expires: number }>();
+// ---- Подписанные ссылки -------------------------------------------------------
 
-export async function signedFileUrl(
-  bucket: string,
-  path: string,
-  download?: string,
-): Promise<string> {
-  const key = `${bucket}|${path}|${download ?? ""}`;
-  const hit = cache.get(key);
-  if (hit && hit.expires > Date.now() + 60_000) return hit.url;
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(path, SIGNED_TTL_S, download ? { download } : undefined);
-  if (error || !data) throw new Error(error?.message ?? "Файл недоступен");
-  cache.set(key, { url: data.signedUrl, expires: Date.now() + SIGNED_TTL_S * 1000 });
-  return data.signedUrl;
+/** Ссылку берём повторно, пока ей жить дольше этого: иначе подписываем новую. */
+const REUSE_MS = 10 * 60_000;
+/** Сколько ждать соседей перед общим запросом подписи. */
+const BATCH_DELAY_MS = 8;
+/** Storage подписывает пачкой; больше — несколькими запросами. */
+const BATCH_MAX = 100;
+const PERSIST_KEY = "portal_signed_urls";
+const PERSIST_MAX = 600;
+
+type SignedEntry = { url: string; expires: number };
+type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export type UrlSignerOptions = {
+  /** Подписать пачку путей одного бакета: ссылка или null (файла нет) на каждый путь. */
+  signMany: (bucket: string, paths: string[]) => Promise<(string | null)[]>;
+  /** Подписать одну ссылку «скачать под именем». */
+  signDownload: (bucket: string, path: string, download: string) => Promise<string>;
+  /** Где ссылки переживают перезагрузку страницы (null — только в памяти). */
+  storage: KeyValueStore | null;
+  now?: () => number;
+  ttlMs?: number;
+  delayMs?: number;
+};
+
+/**
+ * Подписанные ссылки без лишних запросов: показ N вложений — один запрос
+ * подписи на бакет (вызовы одного мгновения собираются в пачку, одинаковые —
+ * один раз), а готовые ссылки хранятся на устройстве до конца срока: после
+ * перезагрузки страницы адрес картинки тот же, и браузер берёт её из своего
+ * кэша, а не качает заново. Ссылки «скачать» не хранятся.
+ */
+export function createUrlSigner(opts: UrlSignerOptions) {
+  const now = opts.now ?? Date.now;
+  const ttl = opts.ttlMs ?? SIGNED_TTL_S * 1000;
+  const delay = opts.delayMs ?? BATCH_DELAY_MS;
+  const memory = new Map<string, SignedEntry>();
+  // Ссылки «скачать» — отдельно: на устройстве не хранятся.
+  const downloads = new Map<string, SignedEntry>();
+  const inFlight = new Map<string, Promise<string>>();
+  type Waiter = { resolve: (url: string) => void; reject: (e: Error) => void };
+  const queue = new Map<string, Map<string, Waiter>>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let owner: string | null = null;
+  let loaded = false;
+
+  const keyOf = (bucket: string, path: string) => `${bucket}|${path}`;
+  const alive = (e: SignedEntry | undefined): e is SignedEntry =>
+    !!e && e.expires > now() + REUSE_MS;
+
+  // Хранилище может быть закрыто (режим инкогнито, переполнено) — тогда
+  // работаем только с памятью.
+  function load() {
+    if (loaded) return;
+    loaded = true;
+    if (!opts.storage) return;
+    try {
+      const raw = opts.storage.getItem(PERSIST_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { owner?: unknown; items?: unknown };
+      if (!saved || typeof saved !== "object" || !saved.items || typeof saved.items !== "object")
+        return;
+      // Чьи ссылки — неизвестно: не берём.
+      if (typeof saved.owner !== "string") return;
+      owner = saved.owner;
+      for (const [key, value] of Object.entries(saved.items as Record<string, unknown>)) {
+        if (!Array.isArray(value)) continue;
+        const [url, expires] = value as unknown[];
+        if (typeof url !== "string" || typeof expires !== "number") continue;
+        const entry = { url, expires };
+        if (alive(entry) && !memory.has(key)) memory.set(key, entry);
+      }
+    } catch {
+      // Испорченная запись — начнём с пустой.
+    }
+  }
+
+  function persist() {
+    if (!opts.storage) return;
+    try {
+      // Только живые ссылки; лишнее — самые близкие к концу срока.
+      for (const [key, e] of memory) if (!alive(e)) memory.delete(key);
+      const items = [...memory.entries()]
+        .sort((a, b) => b[1].expires - a[1].expires)
+        .slice(0, PERSIST_MAX);
+      if (items.length === 0) opts.storage.removeItem(PERSIST_KEY);
+      else
+        opts.storage.setItem(
+          PERSIST_KEY,
+          JSON.stringify({
+            owner,
+            items: Object.fromEntries(items.map(([key, e]) => [key, [e.url, e.expires]])),
+          }),
+        );
+    } catch {
+      // Нет места или доступа — ссылки останутся в памяти.
+    }
+  }
+
+  async function flush() {
+    timer = null;
+    const batches = [...queue.entries()];
+    queue.clear();
+    await Promise.all(
+      batches.flatMap(([bucket, waiters]) => {
+        const paths = [...waiters.keys()];
+        const chunks: string[][] = [];
+        for (let i = 0; i < paths.length; i += BATCH_MAX)
+          chunks.push(paths.slice(i, i + BATCH_MAX));
+        return chunks.map(async (chunk) => {
+          try {
+            const urls = await opts.signMany(bucket, chunk);
+            const expires = now() + ttl;
+            chunk.forEach((path, i) => {
+              const url = urls[i];
+              if (url) {
+                memory.set(keyOf(bucket, path), { url, expires });
+                waiters.get(path)?.resolve(url);
+              } else waiters.get(path)?.reject(new Error("Файл недоступен"));
+            });
+          } catch (e) {
+            const error = e instanceof Error ? e : new Error("Файл недоступен");
+            for (const path of chunk) waiters.get(path)?.reject(error);
+          }
+        });
+      }),
+    );
+    persist();
+  }
+
+  function sign(bucket: string, path: string, download?: string): Promise<string> {
+    load();
+    if (download) {
+      const key = `${bucket}|${path}|${download}`;
+      const hit = downloads.get(key);
+      if (hit && hit.expires > now() + 60_000) return Promise.resolve(hit.url);
+      return opts.signDownload(bucket, path, download).then((url) => {
+        downloads.set(key, { url, expires: now() + ttl });
+        return url;
+      });
+    }
+    const key = keyOf(bucket, path);
+    const hit = memory.get(key);
+    if (alive(hit)) return Promise.resolve(hit.url);
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    const promise = new Promise<string>((resolve, reject) => {
+      let waiters = queue.get(bucket);
+      if (!waiters) queue.set(bucket, (waiters = new Map()));
+      waiters.set(path, { resolve, reject });
+      if (!timer) timer = setTimeout(() => void flush(), delay);
+    }).finally(() => inFlight.delete(key));
+    inFlight.set(key, promise);
+    return promise;
+  }
+
+  return {
+    sign,
+    /** До какого момента годится выданная ссылка показа (0 — её нет). */
+    expiresAt(bucket: string, path: string): number {
+      return memory.get(keyOf(bucket, path))?.expires ?? 0;
+    },
+    /**
+     * Чьи это ссылки. Сменился человек (или вышел — null) — всё стирается:
+     * чужие ссылки на устройстве не остаются.
+     */
+    setOwner(next: string | null) {
+      load();
+      if (owner === next) return;
+      // Подписанное до того, как узнали человека (owner ещё не было), — его же.
+      if (owner !== null || next === null) {
+        memory.clear();
+        downloads.clear();
+      }
+      owner = next;
+      persist();
+    },
+  };
+}
+
+function deviceStorage(): KeyValueStore | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const signer = createUrlSigner({
+  storage: deviceStorage(),
+  signMany: async (bucket, paths) => {
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .createSignedUrls(paths, SIGNED_TTL_S);
+    if (error || !data) throw new Error(error?.message ?? "Файл недоступен");
+    // Ответ — в порядке запроса; сверяем путь на случай, если порядок изменят.
+    const byPath = new Map(data.map((d) => [d.path, d]));
+    return paths.map((path, i) => {
+      const item = data[i]?.path === path ? data[i] : byPath.get(path);
+      return item && !item.error && item.signedUrl ? item.signedUrl : null;
+    });
+  },
+  signDownload: async (bucket, path, download) => {
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .createSignedUrl(path, SIGNED_TTL_S, { download });
+    if (error || !data) throw new Error(error?.message ?? "Файл недоступен");
+    return data.signedUrl;
+  },
+});
+
+if (typeof window !== "undefined") {
+  // Выход или другой человек в этом браузере — сохранённые ссылки стираются.
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") signer.setOwner(null);
+    else if (session?.user) signer.setOwner(session.user.id);
+  });
+}
+
+export function signedFileUrl(bucket: string, path: string, download?: string): Promise<string> {
+  return signer.sign(bucket, path, download);
 }
 
 export function useSignedFileUrl(bucket: string, path: string | null | undefined) {
@@ -303,7 +510,10 @@ export function useSignedFileUrl(bucket: string, path: string | null | undefined
     queryKey: ["signed_file_url", bucket, path],
     queryFn: () => signedFileUrl(bucket, path!),
     enabled: !!path,
-    staleTime: 50 * 60_000,
+    // Ссылка могла быть взята с устройства и жить меньше часа: устаревает за
+    // 10 минут до конца своего срока, а не через 50 минут после запроса.
+    staleTime: (query) =>
+      path ? Math.max(0, signer.expiresAt(bucket, path) - REUSE_MS - query.state.dataUpdatedAt) : 0,
     gcTime: 55 * 60_000,
   });
 }

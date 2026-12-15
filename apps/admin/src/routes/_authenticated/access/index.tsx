@@ -53,6 +53,7 @@ import {
 } from "@/lib/access/logic";
 import type { PortalUserRow } from "@/lib/access/types";
 import { todayISO } from "@/lib/format";
+import { sortRows, type SortGetters } from "@/lib/table-sort";
 import { useAccessNames } from "@/hooks/use-access-names";
 import { CLUBS_HIDDEN } from "@/lib/launch";
 
@@ -159,15 +160,25 @@ function AccessUsersPage() {
     });
   }, [users, units, owned, names, q, city, studio, role, unit, status, type, today]);
 
-  const sort = useTableSort<PortalUserRow>({
-    name: (u) => u.full_name ?? u.email,
-    position: (u) => (u.position_id ? names.position.get(u.position_id) : null),
-    owned: (u) => owned.get(u.user_id)?.[0]?.city ?? owned.get(u.user_id)?.[0]?.name ?? null,
-    studios: (u) => u.studio_ids.length,
-    status: (u) => STATUS_LABEL[userStatus(u, today)],
-    seen: (u) => u.last_sign_in_at,
-  });
-  const pg = usePagination(sort.apply(filtered), undefined, sort.key, "access-users");
+  const getters = useMemo<SortGetters<PortalUserRow>>(
+    () => ({
+      name: (u) => u.full_name ?? u.email,
+      position: (u) => (u.position_id ? names.position.get(u.position_id) : null),
+      owned: (u) => owned.get(u.user_id)?.[0]?.city ?? owned.get(u.user_id)?.[0]?.name ?? null,
+      studios: (u) => u.studio_ids.length,
+      status: (u) => STATUS_LABEL[userStatus(u, today)],
+      seen: (u) => u.last_sign_in_at,
+    }),
+    [names, owned, today],
+  );
+  const sort = useTableSort<PortalUserRow>(getters);
+  // Сортировка сотен строк — только когда сменились строки или сортировка, а
+  // не на каждую отметку галочкой (тогда и страница таблицы не режется заново).
+  const sorted = useMemo(
+    () => sortRows(filtered, sort.sort, getters),
+    [filtered, sort.sort, getters],
+  );
+  const pg = usePagination(sorted, undefined, sort.key, "access-users");
   const filtersActive =
     !!q ||
     city !== ALL ||
@@ -187,7 +198,10 @@ function AccessUsersPage() {
   };
 
   // Отмечать можно тех, кем управляешь; «все» — отфильтрованные целиком.
-  const selectable = filtered.filter((u) => u.can_manage || canStructure);
+  const selectable = useMemo(
+    () => filtered.filter((u) => u.can_manage || canStructure),
+    [filtered, canStructure],
+  );
   const allSelected = selectable.length > 0 && selectable.every((u) => selected.has(u.user_id));
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => {

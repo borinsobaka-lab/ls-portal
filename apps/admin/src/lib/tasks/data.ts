@@ -1,12 +1,18 @@
 /**
  * Задачи — запросы и кэш (RPC task_* из db/migrations/2026-11-08_zz_tasks.sql).
  *
- * - Список — ["tasks", "list", параметры], карточка — ["tasks", "card",
- *   номер], история — ["tasks", "history", id], счётчики —
- *   ["tasks", "counters"], фильтры — ["tasks", "filters"].
- * - После любой записи — invalidateTasks (весь ["tasks"]). Живое обновление:
- *   событие Realtime «task» в личной теме (lib/chats/realtime.ts) делает то
- *   же; нет соединения — опрос (список раз в 30 с, карточка раз в 15 с).
+ * - Под ключом ["tasks", …] — только то, что меняют события задач: список —
+ *   ["tasks", "list", параметры], карточка — ["tasks", "card", номер],
+ *   история — ["tasks", "history", id], счётчики — ["tasks", "counters"],
+ *   «Мой план», список проектов (в нём счётчики задач), отчёт руководителя.
+ * - Справочники раздела — под ["tasks-ref", …] (фильтры, проект, шаблоны,
+ *   регулярные, теги) и ["tasks-calendar", …]: событие задачи их не трогает,
+ *   обновляют их свои записи (invalidateTaskRefs) — иначе каждая отметка
+ *   пункта перезапрашивала бы и их.
+ * - После записи в задачу — invalidateTasks (весь ["tasks"]). Живое
+ *   обновление: событие Realtime «task» в личной теме (lib/chats/realtime.ts)
+ *   делает то же; нет соединения — опрос (список раз в 30 с, карточка раз в
+ *   15 с).
  * - Срок и «день» — в поясе человека (настройки уведомлений:
  *   portal_settings_get — timezone, workday_end); производственный
  *   календарь — work_calendar_range.
@@ -21,6 +27,7 @@ import { unwrap } from "@/lib/query";
 import { addDays, localDay, filtersToParams, type WorkCalendar } from "./logic";
 import type { TeamReport } from "./team-report";
 import type {
+  ChecklistItem,
   Project,
   ProjectFull,
   Recurrence,
@@ -42,7 +49,71 @@ export async function taskRpc<T = unknown>(fn: string, args?: Record<string, unk
   return (await unwrap<T>(supabase.rpc(fn, args))) as T;
 }
 
+/** Справочники раздела: событие задачи их не меняет. */
+const REFS = "tasks-ref";
+const cardKey = (number: number) => ["tasks", "card", number] as const;
+const LIST_KEY = ["tasks", "list"] as const;
+export const PLAN_KEY = ["tasks", "plan"] as const;
+
+/** Задачи: списки, карточки, история, счётчики, план, счётчики проектов. */
 export const invalidateTasks = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["tasks"] });
+
+/** Проект, стадии, участники, шаблоны, регулярные, фильтры, теги. */
+export const invalidateTaskRefs = (qc: QueryClient) => qc.invalidateQueries({ queryKey: [REFS] });
+
+/** То же, что invalidateTasks, но без карточки, которую только что положили в кэш. */
+const invalidateTasksExceptCard = (qc: QueryClient, number: number) =>
+  qc.invalidateQueries({
+    queryKey: ["tasks"],
+    predicate: (q) => !(q.queryKey[1] === "card" && q.queryKey[2] === number),
+  });
+
+/**
+ * Событие Realtime «task» (task_broadcast: task_id и number задачи): списки,
+ * счётчики, план — как invalidateTasks, а карточка и история — только этой
+ * задачи и тех, где она родительская или подзадача. Не чаще раза в 500 мс
+ * (массовая постановка — один дозапрос); событие без номера — весь ["tasks"].
+ */
+export type TaskEventPayload = { task_id?: string | null; number?: number | string | null };
+
+let eventTimer: ReturnType<typeof setTimeout> | null = null;
+let eventAll = false;
+const eventNumbers = new Set<number>();
+const eventIds = new Set<string>();
+
+export function invalidateTaskEvent(qc: QueryClient, e?: TaskEventPayload | null) {
+  const number = Number(e?.number);
+  if (e?.task_id && Number.isFinite(number) && number > 0) {
+    eventNumbers.add(number);
+    eventIds.add(e.task_id);
+  } else eventAll = true;
+  if (eventTimer) return;
+  eventTimer = setTimeout(() => {
+    eventTimer = null;
+    const all = eventAll;
+    const numbers = new Set(eventNumbers);
+    const ids = new Set(eventIds);
+    eventAll = false;
+    eventNumbers.clear();
+    eventIds.clear();
+    void qc.invalidateQueries({
+      queryKey: ["tasks"],
+      predicate: (q) => {
+        if (all) return true;
+        const [, kind, key] = q.queryKey;
+        if (kind === "history") return typeof key === "string" && ids.has(key);
+        if (kind !== "card") return true;
+        if (typeof key === "number" && numbers.has(key)) return true;
+        const card = q.state.data as TaskFull | undefined;
+        if (!card) return true;
+        return (
+          (!!card.parent && "id" in card.parent && ids.has(card.parent.id)) ||
+          card.subtasks.some((x) => ids.has(x.id))
+        );
+      },
+    });
+  }, 500);
+}
 
 const normalize = <T extends TaskRow>(t: T): T => ({
   ...t,
@@ -56,24 +127,39 @@ const normalize = <T extends TaskRow>(t: T): T => ({
 
 export const PAGE_SIZE = 100;
 
+type ListData = { rows: TaskRow[]; hasMore: boolean };
+
 /**
  * Список задач: `pages` страниц по PAGE_SIZE. Страницы запрашиваются по
  * очереди со смещением (база отдаёт не больше 200 строк за вызов); строка,
  * съехавшая между запросами на соседнюю страницу, не задваивается.
+ * При дозапросе страницы, которые уже были в прошлом ответе, идут
+ * одновременно (доска — до 5 вызовов): разбор — в том же порядке, страницы
+ * после первой «дальше нет» отбрасываются.
  */
 export function useTaskList(filters: TaskFilters, pages = 1) {
   const live = useRealtimeConnected();
   const params = filtersToParams(filters, 0, PAGE_SIZE);
   return useQuery({
-    queryKey: ["tasks", "list", params, pages],
-    queryFn: async () => {
+    queryKey: [...LIST_KEY, params, pages],
+    queryFn: async ({ client, queryKey }): Promise<ListData> => {
+      const load = (page: number) =>
+        taskRpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", {
+          p: { ...params, offset: page * PAGE_SIZE },
+        });
+      const prev = client.getQueryData<ListData>(queryKey);
+      const known = !prev
+        ? 0
+        : prev.hasMore
+          ? pages
+          : Math.min(pages, Math.max(1, Math.ceil(prev.rows.length / PAGE_SIZE)));
+      const ahead: (Awaited<ReturnType<typeof load>> | undefined)[] =
+        known > 1 ? await Promise.all(Array.from({ length: known }, (_, i) => load(i))) : [];
       const rows: TaskRow[] = [];
       const seen = new Set<string>();
       let hasMore = true;
       for (let page = 0; page < pages && hasMore; page++) {
-        const r = await taskRpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", {
-          p: { ...params, offset: page * PAGE_SIZE },
-        });
+        const r = ahead[page] ?? (await load(page));
         for (const row of r.rows) {
           if (seen.has(row.id)) continue;
           seen.add(row.id);
@@ -94,7 +180,7 @@ export const BOARD_PAGES = 5;
 
 export const taskCardQuery = (number: number) =>
   queryOptions({
-    queryKey: ["tasks", "card", number],
+    queryKey: cardKey(number),
     queryFn: async () => normalize(await taskRpc<TaskFull>("task_get", { p_number: number })),
     retry: false,
   });
@@ -130,7 +216,7 @@ export function useTaskCounters(enabled = true): TaskCounters {
 }
 
 export const taskFiltersQuery = queryOptions({
-  queryKey: ["tasks", "filters"],
+  queryKey: [REFS, "filters"],
   queryFn: async () => (await taskRpc<SavedFilter[] | null>("task_filters_list")) ?? [],
   staleTime: 5 * 60_000,
 });
@@ -150,7 +236,7 @@ export function useWorkCalendar(tz: string): WorkCalendar {
   const from = addDays(today, -31);
   const to = addDays(today, 200);
   const { data } = useQuery({
-    queryKey: ["tasks", "calendar", from.slice(0, 7)],
+    queryKey: ["tasks-calendar", from.slice(0, 7)],
     queryFn: () =>
       taskRpc<{ day: string; kind: DayKind }[]>("work_calendar_range", { p_from: from, p_to: to }),
     staleTime: 6 * 60 * 60_000,
@@ -181,10 +267,33 @@ export function useMyProjects() {
 
 export const projectQuery = (id: string) =>
   queryOptions({
-    queryKey: ["tasks", "project", id],
+    queryKey: [REFS, "project", id],
     queryFn: () => taskRpc<ProjectFull>("task_project_get", { p_project: id }),
     retry: false,
+    // Стадии и участников меняют только записи проекта (они сбрасывают кэш сами).
+    staleTime: 30_000,
   });
+
+/** Строка задачи из уже загруженных списков и «Моего плана» — по номеру. */
+function cachedRow(qc: QueryClient, number: number): TaskRow | undefined {
+  for (const [, data] of qc.getQueriesData<ListData>({ queryKey: LIST_KEY })) {
+    const row = data?.rows.find((r) => r.number === number);
+    if (row) return row;
+  }
+  return qc.getQueryData<TaskPlan>(PLAN_KEY)?.cards.find((c) => c.task.number === number)?.task;
+}
+
+/**
+ * Карточку открывают из списка: проект задачи (поле «Стадия») известен по
+ * строке списка — запрашиваем его одновременно с карточкой, а не после неё.
+ */
+export function warmTaskCard(qc: QueryClient, number: number) {
+  if (qc.getQueryData(cardKey(number))) return;
+  const row = cachedRow(qc, number);
+  if (!row?.project_id) return;
+  if (row.my_roles.includes("project") || row.my_roles.includes("manager"))
+    void qc.prefetchQuery(projectQuery(row.project_id));
+}
 
 /** Отчёт руководителя: `all` — вся компания («Администратор задач»). */
 export const teamReportQuery = (from: string, to: string, all: boolean) =>
@@ -197,13 +306,13 @@ export const teamReportQuery = (from: string, to: string, all: boolean) =>
   });
 
 export const templatesQuery = queryOptions({
-  queryKey: ["tasks", "templates"],
+  queryKey: [REFS, "templates"],
   queryFn: async () => (await taskRpc<TaskTemplate[] | null>("task_templates_list")) ?? [],
   meta: { errorMessage: "Не удалось загрузить шаблоны" },
 });
 
 export const recurrencesQuery = queryOptions({
-  queryKey: ["tasks", "recurrences"],
+  queryKey: [REFS, "recurrences"],
   queryFn: async () => (await taskRpc<Recurrence[] | null>("task_recurrences_list")) ?? [],
   meta: { errorMessage: "Не удалось загрузить регулярные задачи" },
 });
@@ -211,7 +320,7 @@ export const recurrencesQuery = queryOptions({
 // ---- Теги (2026-11-08_zzzzzzzzz_task_tags.sql) --------------------------------------
 
 export const tagsQuery = queryOptions({
-  queryKey: ["tasks", "tags"],
+  queryKey: [REFS, "tags"],
   queryFn: async () => (await taskRpc<TaskTagInfo[] | null>("task_tags_list")) ?? [],
   staleTime: 5 * 60_000,
 });
@@ -219,16 +328,23 @@ export const tagsQuery = queryOptions({
 /** Новый тег (или тот же по имени) — id. */
 export async function createTag(qc: QueryClient, name: string, color: string | null) {
   const id = await taskRpc<string>("task_tag_save", { p_id: null, p_name: name, p_color: color });
-  await qc.invalidateQueries({ queryKey: ["tasks", "tags"] });
+  await qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
   return id;
 }
 
-export const setTaskTags = (qc: QueryClient, t: Pick<TaskFull, "id" | "number">, ids: string[]) =>
-  withCard(qc, t.number, () => taskRpc<TaskFull>("task_set_tags", { p_task: t.id, p_tags: ids }));
+export const setTaskTags = async (
+  qc: QueryClient,
+  t: Pick<TaskFull, "id" | "number">,
+  ids: string[],
+) => {
+  await withCard(qc, t.number, () =>
+    taskRpc<TaskFull>("task_set_tags", { p_task: t.id, p_tags: ids }),
+  );
+  // У тега — число задач с ним.
+  void qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
+};
 
 // ---- «Мой план» (2026-11-08_zzzzzzz_task_plan.sql) -----------------------------------
-
-export const PLAN_KEY = ["tasks", "plan"] as const;
 
 export function useTaskPlan() {
   const live = useRealtimeConnected();
@@ -367,19 +483,30 @@ export async function createTask(qc: QueryClient, t: NewTask) {
     "task_create",
     { p: t },
   );
-  if (t.tags?.length)
+  if (t.tags?.length) {
     await Promise.all(
       r.tasks.map((x) => taskRpc("task_set_tags", { p_task: x.id, p_tags: t.tags })),
     );
+    void qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
+  }
   void invalidateTasks(qc);
   return { ...r, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
 }
 
-/** Записать и положить свежую карточку в кэш. */
+/**
+ * Записать и положить свежую карточку в кэш. Саму карточку после этого не
+ * перезапрашиваем — ответ записи и есть свежая карточка.
+ */
 async function withCard(qc: QueryClient, number: number, run: () => Promise<TaskFull | void>) {
   const card = await run();
-  if (card) qc.setQueryData(["tasks", "card", number], normalize(card));
-  void invalidateTasks(qc);
+  if (!card) {
+    void invalidateTasks(qc);
+    return;
+  }
+  // Дозапрос карточки, начатый до записи, принёс бы прежнее состояние.
+  await qc.cancelQueries({ queryKey: cardKey(number), exact: true });
+  qc.setQueryData(cardKey(number), normalize(card));
+  void invalidateTasksExceptCard(qc, number);
 }
 
 export const updateTask = (
@@ -411,8 +538,64 @@ export const setTaskResult = (qc: QueryClient, t: Pick<TaskFull, "id" | "number"
     taskRpc<TaskFull>("task_set_result", { p_task: t.id, p_text: text }),
   );
 
+/** Записи справочников раздела: проект, его участники и стадии, шаблоны, регулярные, фильтры. */
+const REF_ACTION = /^task_(project|stages?|template|recurrence|filter)_/;
+/** Из них задач не касаются (списки и карточки перезапрашивать незачем). */
+const REF_ONLY_ACTION = /^task_(template|recurrence|filter)_/;
+
 export const taskAction = async (qc: QueryClient, fn: string, args: Record<string, unknown>) => {
   const r = await taskRpc(fn, args);
-  void invalidateTasks(qc);
+  if (REF_ACTION.test(fn)) void invalidateTaskRefs(qc);
+  if (!REF_ONLY_ACTION.test(fn)) void invalidateTasks(qc);
   return r;
 };
+
+/**
+ * Отметка пункта чек-листа — сразу на экране, до ответа базы. Сбой — отметка
+ * возвращается (ошибку показывает вызывающий). Пока идут другие отметки той
+ * же задачи, карточку не перезапрашиваем: ответ между двумя записями снял бы
+ * вторую галочку.
+ */
+const pendingChecks = new Map<number, number>();
+
+export async function toggleCheckItem(
+  qc: QueryClient,
+  t: Pick<TaskFull, "number">,
+  item: Pick<ChecklistItem, "id" | "done_at" | "done_by">,
+  done: boolean,
+  me: string,
+) {
+  const key = cardKey(t.number);
+  const paint = (doneAt: string | null, doneBy: string | null) =>
+    qc.setQueryData<TaskFull>(key, (card) => {
+      if (!card) return card;
+      let delta = 0;
+      const checklists = card.checklists.map((l) => ({
+        ...l,
+        items: l.items.map((i) => {
+          if (i.id !== item.id) return i;
+          delta = (doneAt ? 1 : 0) - (i.done_at ? 1 : 0);
+          return { ...i, done_at: doneAt, done_by: doneBy };
+        }),
+      }));
+      return { ...card, checklists, check_done: card.check_done + delta };
+    });
+  pendingChecks.set(t.number, (pendingChecks.get(t.number) ?? 0) + 1);
+  await qc.cancelQueries({ queryKey: key, exact: true });
+  paint(done ? new Date().toISOString() : null, done ? me || null : null);
+  let failed = false;
+  try {
+    await taskRpc("task_check_item_toggle", { p_id: item.id, p_done: done });
+  } catch (e) {
+    failed = true;
+    paint(item.done_at, item.done_by);
+    throw e;
+  } finally {
+    const left = (pendingChecks.get(t.number) ?? 1) - 1;
+    if (left > 0) pendingChecks.set(t.number, left);
+    else pendingChecks.delete(t.number);
+    // Последняя отметка: карточка — из базы (кто и когда отметил), списки и счётчики.
+    if (left <= 0) void invalidateTasks(qc);
+    else if (!failed) void invalidateTasksExceptCard(qc, t.number);
+  }
+}
