@@ -1,15 +1,16 @@
 import { startAccessSync } from "./lib/access/sync.server";
-import { startAnalyticsJobs } from "./lib/analytics/server/jobs.server";
-import { startOnecWorker } from "./lib/analytics/server/onec.server";
+import { kickAnalyticsJob, startAnalyticsJobs } from "./lib/analytics/server/jobs.server";
+import { kickOnecWorker, startOnecWorker } from "./lib/analytics/server/onec.server";
 import { startChatCallSweep } from "./lib/chats/calls-sweep.server";
 import { startChatScheduledWorker } from "./lib/chats/scheduled.server";
 import { errorResponse } from "./lib/error-page";
 import { startKbTrashPurge } from "./lib/kb/trash-purge.server";
 import { startPortalEmailWorker } from "./lib/notifications/portal-email-worker.server";
 import { startPortalPushWorker } from "./lib/notifications/portal-push-worker.server";
-import { startPushWorker } from "./lib/push/push-worker.server";
+import { runPushQueue, startPushWorker } from "./lib/push/push-worker.server";
 import { startStorageCleanup } from "./lib/storage-cleanup.server";
 import { startTaskWorker } from "./lib/tasks/worker.server";
+import { startWorkerKicks } from "./lib/worker-kicks.server";
 
 // Серверная точка входа (vite.config: tanstackStart({ server: { entry: "server" } })).
 // Обёртка ловит то, что не дошло до errorMiddleware в start.ts.
@@ -37,6 +38,13 @@ startAccessSync();
 startAnalyticsJobs();
 // «Обработка 1С» — отдельным процессом, когда в очереди есть запуск.
 startOnecWorker();
+// Сайт и фоновые задачи в разных контейнерах (DEPLOY.md, шаг 19): просьбы
+// сайта «сделай сейчас» забирает контейнер фоновых задач.
+startWorkerKicks((key) => {
+  if (key === "push") void runPushQueue();
+  else if (key === "onec") kickOnecWorker();
+  else if (key.startsWith("an:")) void kickAnalyticsJob(key.slice(3));
+});
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;

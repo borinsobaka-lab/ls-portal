@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireStaff } from "@/integrations/supabase/auth-middleware";
+import { requestWorkerKick } from "@/lib/worker-kicks.server";
 import {
   pushWorkerEnabled,
   pushWorkerReady,
@@ -19,8 +20,12 @@ import {
 export const kickPushQueue = createServerFn({ method: "POST" })
   .middleware([requireStaff])
   .handler(async () => {
-    // PUSH_WORKER=off — рассылает другой сервер: он заберёт уведомление сам.
-    if (!pushWorkerEnabled()) return { ok: true };
+    // PUSH_WORKER=off — рассылает контейнер фоновых задач: просим его не
+    // ждать очередного прохода.
+    if (!pushWorkerEnabled()) {
+      await requestWorkerKick("push");
+      return { ok: true };
+    }
     startPushWorker();
     // Не ждём: рассылка на тысячи устройств идёт в фоне, страница следит за
     // статусом сама.

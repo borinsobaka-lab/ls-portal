@@ -136,12 +136,12 @@ describe.skipIf(!url)("календарь (база)", () => {
 
       const ev = await save(tx, null, {
         title: "Планёрка",
-        starts_at: "2026-11-10T07:00:00Z",
-        ends_at: "2026-11-10T08:00:00Z",
+        starts_at: "2099-11-10T07:00:00Z",
+        ends_at: "2099-11-10T08:00:00Z",
         attendees: [b],
         location: "Переговорная",
       });
-      const list = await range(tx, "2026-11-09T00:00:00Z", "2026-11-16T00:00:00Z", [mine.id]);
+      const list = await range(tx, "2099-11-09T00:00:00Z", "2099-11-16T00:00:00Z", [mine.id]);
       expect(list.map((x) => [x.title, x.my_response, x.can_edit])).toEqual([
         ["Планёрка", "accepted", true],
       ]);
@@ -156,7 +156,7 @@ describe.skipIf(!url)("календарь (база)", () => {
       // Участник видит встречу в своём календаре, но не правит её.
       await as(tx, b);
       const [bMine] = await calendars(tx);
-      const bl = await range(tx, "2026-11-09T00:00:00Z", "2026-11-16T00:00:00Z", [bMine.id]);
+      const bl = await range(tx, "2099-11-09T00:00:00Z", "2099-11-16T00:00:00Z", [bMine.id]);
       expect(bl.map((x) => [x.title, x.my_response, x.can_edit])).toEqual([
         ["Планёрка", "pending", false],
       ]);
@@ -165,7 +165,7 @@ describe.skipIf(!url)("календарь (база)", () => {
       expect(cnt).toEqual({ invites: 1 });
       await tx`select cal_event_respond(${ev}, 'declined')`;
       // Отказ — встреча уходит из календаря участника.
-      expect(await range(tx, "2026-11-09T00:00:00Z", "2026-11-16T00:00:00Z", [bMine.id])).toEqual(
+      expect(await range(tx, "2099-11-09T00:00:00Z", "2099-11-16T00:00:00Z", [bMine.id])).toEqual(
         [],
       );
       const reply = await notifs(tx, a, "cal.reply");
@@ -176,12 +176,12 @@ describe.skipIf(!url)("календарь (база)", () => {
       expect(await failure(tx, () => tx`select cal_event_get(${ev}, null)`)).toContain(
         "cal_forbidden",
       );
-      expect(await range(tx, "2026-11-09T00:00:00Z", "2026-11-16T00:00:00Z", [mine.id])).toEqual(
+      expect(await range(tx, "2099-11-09T00:00:00Z", "2099-11-16T00:00:00Z", [mine.id])).toEqual(
         [],
       );
       expect(
         await failure(tx, () =>
-          save(tx, null, { calendar_id: mine.id, title: "x", starts_at: "2026-11-10T07:00:00Z" }),
+          save(tx, null, { calendar_id: mine.id, title: "x", starts_at: "2099-11-10T07:00:00Z" }),
         ),
       ).toContain("cal_forbidden");
 
@@ -189,7 +189,7 @@ describe.skipIf(!url)("календарь (база)", () => {
       await asServer(tx);
       await tx`update cal_attendees set response = 'accepted' where event_id = ${ev} and user_id = ${b}`;
       await as(tx, a);
-      await save(tx, ev, { starts_at: "2026-11-10T09:00:00Z", ends_at: "2026-11-10T10:00:00Z" });
+      await save(tx, ev, { starts_at: "2099-11-10T09:00:00Z", ends_at: "2099-11-10T10:00:00Z" });
       expect((await notifs(tx, b, "cal.change")).map((x) => x.title)).toEqual([
         "Встреча перенесена: Планёрка",
       ]);

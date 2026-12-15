@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { getSupabaseAdmin, hasSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { SUPABASE_URL } from "@/integrations/supabase/env";
+import { requestWorkerKick } from "@/lib/worker-kicks.server";
 
 const CHECK_MS = 15_000;
 /** Запуск без heartbeat дольше этого — процесс умер (как в an_onec_run_claim). */
@@ -50,6 +51,8 @@ export function startOnecWorker() {
 /** Сразу проверить очередь (после «1. Обработать» или ответа в окне номенклатур). */
 export function kickOnecWorker() {
   if (workerOn()) void check();
+  // Сайт без фоновых задач — просим контейнер фоновых задач.
+  else void requestWorkerKick("onec");
 }
 
 async function check() {

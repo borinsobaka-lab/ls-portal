@@ -13,6 +13,7 @@
  */
 import { getSupabaseAdmin, hasSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { jobEnabled } from "@/lib/analytics/jobs";
+import { requestWorkerKick } from "@/lib/worker-kicks.server";
 import { syncAllAmo } from "./amocrm.server";
 import { syncAllAvito } from "./avito.server";
 import { fbNightlyDue, fbNightlyRun } from "./fitbase.server";
@@ -196,12 +197,12 @@ const kicks = new Map<string, boolean>();
  * предыдущей, не ждёт следующей). Ошибки — в журнал задачи и лог.
  */
 export async function kickAnalyticsJob(key: string): Promise<void> {
-  if (
-    !hasSupabaseAdmin() ||
-    process.env.ANALYTICS_JOBS === "off" ||
-    process.env.PUSH_WORKER === "off"
-  )
+  if (!hasSupabaseAdmin() || process.env.ANALYTICS_JOBS === "off") return;
+  // Сайт без фоновых задач — просим контейнер фоновых задач.
+  if (process.env.PUSH_WORKER === "off") {
+    await requestWorkerKick(`an:${key}`);
     return;
+  }
   const job = ANALYTICS_JOBS.find((j) => j.key === key);
   if (!job) return;
   if (kicks.has(key)) {
