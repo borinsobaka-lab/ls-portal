@@ -1,6 +1,7 @@
 /**
  * Вложения сообщения: картинки — плиткой (по нажатию — на весь экран с
- * листанием, окно базы знаний), видео — плеером, голосовое — своим плеером
+ * листанием, окно базы знаний; в плитке — миниатюра, по нажатию — сам
+ * сохранённый файл), видео — плеером, голосовое — своим плеером
  * с волной (voice-player.tsx), остальное — карточкой файла со «Скачать». Ссылки на файлы — подписанные (lib/chats/files.ts).
  */
 import { useState } from "react";
@@ -10,9 +11,16 @@ import { toast } from "sonner";
 import { VoicePlayer } from "@/components/chats/voice-player";
 import { KbImageLightbox, type LightboxImage } from "@/components/kb/image-lightbox";
 import { isImage } from "@/lib/chats/content";
-import { chatFileUrl, downloadChatFile, formatFileSize, useChatFileUrl } from "@/lib/chats/files";
+import {
+  chatFileUrl,
+  downloadChatFile,
+  formatFileSize,
+  useChatFileUrl,
+  useChatTileUrl,
+} from "@/lib/chats/files";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { isVoice } from "@/lib/chats/voice";
+import { tileRatio } from "@/lib/image-shrink";
 import { cn } from "@/lib/utils";
 
 function ImageTile({
@@ -24,8 +32,8 @@ function ImageTile({
   single: boolean;
   onOpen: () => void;
 }) {
-  const { data: url } = useChatFileUrl(file.path);
-  const ratio = file.width && file.height ? file.width / file.height : 4 / 3;
+  // Плитка грузит миниатюру (~30 КБ); сам файл — по нажатию.
+  const url = useChatTileUrl(file);
   return (
     <button
       type="button"
@@ -34,7 +42,7 @@ function ImageTile({
         "relative block overflow-hidden rounded-lg bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         single ? "max-h-80 w-full max-w-sm" : "aspect-square w-full",
       )}
-      style={single ? { aspectRatio: String(Math.min(Math.max(ratio, 0.5), 2.5)) } : undefined}
+      style={single ? { aspectRatio: String(tileRatio(file)) } : undefined}
       aria-label={`Открыть: ${file.name}`}
     >
       {url ? (

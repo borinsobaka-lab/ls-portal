@@ -1,6 +1,7 @@
 /**
  * Файлы задачи (план, 4.6, боль № 10): отдельным блоком плиткой с числом в
- * заголовке — не теряются; картинки — превью. Загрузка — с докачкой
+ * заголовке — не теряются; картинки — превью (миниатюра рядом с файлом,
+ * сам файл не меняется — lib/image-shrink.ts). Загрузка — с докачкой
  * (lib/resumable-upload.ts, бакет task-files, папка задачи), затем
  * task_file_add. Убрать — кто загрузил или постановщик.
  */
@@ -15,7 +16,7 @@ import {
   downloadStorageFile,
   formatFileSize,
   startResumableUpload,
-  useSignedFileUrl,
+  useTileUrl,
   type ResumableUpload,
 } from "@/lib/resumable-upload";
 import { TASK_BUCKET, taskAction, taskErrorText } from "@/lib/tasks/data";
@@ -192,7 +193,8 @@ export function TaskFiles({
 
 function FileTile({ file, onRemove }: { file: TaskFile; onRemove?: () => void }) {
   const image = /^image\//.test(file.mime);
-  const { data: url } = useSignedFileUrl(TASK_BUCKET, image ? file.path : null);
+  // Плитка грузит миниатюру; сам файл (оригинал) — по нажатию, «Скачать».
+  const url = useTileUrl(TASK_BUCKET, image ? file : null);
   return (
     <div className="group relative h-24 overflow-hidden rounded-lg border bg-background">
       <button

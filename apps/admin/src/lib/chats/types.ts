@@ -109,6 +109,8 @@ export type ChatAttachment = {
   size?: number;
   width?: number;
   height?: number;
+  /** Миниатюра картинки для плитки (путь в бакете); у старых сообщений её нет. */
+  thumb?: string;
   /** Голосовое сообщение (lib/chats/voice.ts): длительность, с; волна 0–100. */
   voice?: boolean;
   duration?: number;
