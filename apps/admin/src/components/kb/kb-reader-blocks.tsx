@@ -339,11 +339,14 @@ function Table({ content }: { content: unknown }) {
               <tr key={r}>
                 {row.map((cell, c) => {
                   const Cell = cell.header ? "th" : "td";
+                  // Атрибут редактора: по нему его стили считают ширину колонки.
+                  const width = cell.colwidth ? { colwidth: cell.colwidth.join(",") } : {};
                   return (
                     <Cell
                       key={c}
                       colSpan={cell.colspan}
                       rowSpan={cell.rowspan}
+                      {...width}
                       data-background-color={cell.backgroundColor ?? undefined}
                       data-text-color={cell.textColor ?? undefined}
                       data-text-alignment={cell.textAlignment ?? undefined}

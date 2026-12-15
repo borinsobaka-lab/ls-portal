@@ -7,7 +7,9 @@
  *
  * Страховка: документ, который лёгкий показ не знает (новый тип блока,
  * строчного элемента, стиля — `readerProblem`), и документ, на котором он
- * упал, показывает прежний редактор «только для чтения» — ни одна статья не
+ * упал, показывает прежний редактор «только для чтения». Не открыл документ
+ * и редактор (блока нет в его схеме) — текст показывается упрощённо
+ * (`readerDocumentLoose`: незнакомые блоки абзацами). Ни одна статья не
  * остаётся без текста.
  */
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -16,7 +18,7 @@ import { KbReader } from "@/components/kb/kb-reader";
 import { loadKbEditor } from "@/lib/kb/editor-chunk";
 import type { KbArticleLink } from "@/components/kb/kb-document";
 import type { KbHeading } from "@/lib/kb/document";
-import { readerDocument } from "@/lib/kb/reader-doc";
+import { readerDocument, readerDocumentLoose } from "@/lib/kb/reader-doc";
 import { captureKbScroll, restoreKbScroll } from "@/lib/kb/scroll-keep";
 
 const KbDocument = lazy(() => loadKbEditor().then((m) => ({ default: m.KbDocument })));
@@ -48,19 +50,30 @@ export function KbContent({ loading = null, ...props }: KbContentProps) {
   const parsed = useMemo(() => readerDocument(initial), [initial]);
   useReportProblem(parsed.ok ? null : parsed.problem, nodeId);
 
-  // Прежний показ: редактор «только для чтения».
+  // Прежний показ: редактор «только для чтения»; не открыл и он — упрощённо.
   const legacy = (
-    <Suspense key="legacy" fallback={loading}>
-      <KeepScroll nodeId={nodeId}>
-        <KbDocument {...props} editable={false} />
-      </KeepScroll>
-    </Suspense>
+    <ReaderBoundary
+      key="legacy"
+      resetKey={initial}
+      label="Редактор не открыл документ — текст показан упрощённо"
+      fallback={<LooseReader {...props} />}
+    >
+      <Suspense fallback={loading}>
+        <KeepScroll nodeId={nodeId}>
+          <KbDocument {...props} editable={false} />
+        </KeepScroll>
+      </Suspense>
+    </ReaderBoundary>
   );
 
   if (!editable) {
     if (!parsed.ok) return legacy;
     return (
-      <ReaderBoundary resetKey={initial} fallback={legacy}>
+      <ReaderBoundary
+        resetKey={initial}
+        label="Лёгкий показ упал — документ открыт редактором"
+        fallback={legacy}
+      >
         <KeepScroll nodeId={nodeId}>
           <KbReader
             nodeId={nodeId}
@@ -80,7 +93,11 @@ export function KbContent({ loading = null, ...props }: KbContentProps) {
       fallback={
         parsed.ok ? (
           // Кусок редактора ещё в пути — текст остаётся на экране.
-          <ReaderBoundary resetKey={initial} fallback={loading}>
+          <ReaderBoundary
+            resetKey={initial}
+            label="Лёгкий показ упал — ждём редактор"
+            fallback={loading}
+          >
             <KeepScroll nodeId={nodeId}>
               <KbReader nodeId={nodeId} blocks={parsed.blocks} source={initial} inert />
             </KeepScroll>
@@ -94,6 +111,37 @@ export function KbContent({ loading = null, ...props }: KbContentProps) {
         <KbDocument {...props} />
       </KeepScroll>
     </Suspense>
+  );
+}
+
+/**
+ * Последняя страховка: документ не взял ни лёгкий показ, ни редактор. Весь
+ * текст — на экране, незнакомые блоки — абзацами, сверху — пояснение.
+ */
+function LooseReader({ initial, nodeId, onHeadings, onReady, checks }: KbContentProps) {
+  const blocks = useMemo(() => readerDocumentLoose(initial), [initial]);
+  return (
+    <ReaderBoundary
+      resetKey={initial}
+      label="Упрощённый показ упал"
+      fallback={
+        <p className="py-6 text-sm text-muted-foreground">
+          Не удалось показать текст. Сообщите об ошибке — кнопка в правом нижнем углу.
+        </p>
+      }
+    >
+      <p className="mb-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+        Часть содержимого показана упрощённо: в тексте есть блоки, которые портал не знает.
+      </p>
+      <KbReader
+        nodeId={nodeId}
+        blocks={blocks}
+        source={initial}
+        onHeadings={onHeadings}
+        onReady={onReady}
+        checks={checks}
+      />
+    </ReaderBoundary>
   );
 }
 
@@ -137,9 +185,9 @@ function KeepScroll({ nodeId, children }: { nodeId: string; children: React.Reac
 const UNSET = Symbol("unset");
 type BoundaryState = { failed: boolean; key: unknown };
 
-/** Лёгкий показ упал на документе — показываем его прежним способом. */
+/** Показ упал на документе — показываем его следующим способом (`fallback`). */
 class ReaderBoundary extends Component<
-  { resetKey: unknown; fallback: React.ReactNode; children: React.ReactNode },
+  { resetKey: unknown; label: string; fallback: React.ReactNode; children: React.ReactNode },
   BoundaryState
 > {
   state: BoundaryState = { failed: false, key: UNSET };
@@ -159,7 +207,7 @@ class ReaderBoundary extends Component<
   }
 
   componentDidCatch(error: unknown) {
-    console.error("Лёгкий показ упал — документ открыт редактором", error);
+    console.error(this.props.label, error);
   }
 
   render() {

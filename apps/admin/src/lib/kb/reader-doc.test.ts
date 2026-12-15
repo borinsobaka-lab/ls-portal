@@ -6,6 +6,7 @@ import {
   numberedIndexes,
   parseGalleryImages,
   readerDocument,
+  readerDocumentLoose,
   readerHref,
   readerProblem,
   tableLayout,
@@ -227,6 +228,19 @@ describe("tableLayout", () => {
     expect(t.rows[1][2].colwidth).toEqual([200]);
   });
 
+  test("строка под ячейкой, объединённой по вертикали, начинается со следующей колонки", () => {
+    const t = tableLayout({
+      columnWidths: [160, null, 120],
+      rows: [
+        { cells: [cell("a", { rowspan: 2 }), cell("b"), cell("c")] },
+        { cells: [cell("d"), cell("e")] },
+        { cells: [cell("f"), cell("g"), cell("h")] },
+      ],
+    });
+    expect(t.rows[1].map((c) => c.colwidth)).toEqual([null, [120]]);
+    expect(t.rows[2].map((c) => c.colwidth)).toEqual([[160], null, [120]]);
+  });
+
   test("все ширины заданы — width; старый вид ячейки (массив) принимается", () => {
     const t = tableLayout({
       columnWidths: [150, 150],
@@ -249,4 +263,37 @@ test("parseGalleryImages", () => {
   ]);
   expect(parseGalleryImages("не json")).toEqual([]);
   expect(parseGalleryImages(undefined)).toEqual([]);
+});
+
+describe("readerDocumentLoose — последняя страховка", () => {
+  test("незнакомый блок — абзац с его текстом, вложенное остаётся", () => {
+    const out = readerDocumentLoose([
+      {
+        id: "x",
+        type: "выдуманный",
+        props: { a: 1 },
+        content: [
+          { type: "text", text: "Текст", styles: { sup: true, bold: true } },
+          { type: "formula", content: "E=mc2" },
+        ],
+        children: [{ id: "c", type: "heading", props: { level: 9 }, content: "Вложенный" }],
+      },
+      "строка",
+      { type: "toggleListItem", content: 5 },
+      { id: "t", type: "table", content: "не таблица" },
+      { id: "i", type: "image", props: { url: "kbfile:a" } },
+    ]);
+    expect(out[0]).toMatchObject({ id: "x", type: "paragraph", props: {} });
+    expect(out[0].inline).toEqual([
+      { type: "text", text: "Текст", styles: { sup: true, bold: true } },
+      { type: "text", text: "E=mc2" },
+    ]);
+    expect(out[0].children[0]).toMatchObject({ id: "c", type: "heading", props: { level: 1 } });
+    expect(out[1]).toMatchObject({ type: "paragraph", inline: [{ type: "text", text: "строка" }] });
+    expect(out[2].type).toBe("toggleListItem");
+    expect(out[2].id).toMatch(/^reader-\d+$/);
+    expect(out[3].type).toBe("paragraph");
+    expect(out[4]).toMatchObject({ type: "image", props: { url: "kbfile:a" } });
+    expect(readerDocumentLoose("x")).toEqual([]);
+  });
 });

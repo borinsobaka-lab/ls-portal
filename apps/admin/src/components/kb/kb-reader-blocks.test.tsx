@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ReaderBlocks } from "./kb-reader-blocks";
-import { readerDocument } from "@/lib/kb/reader-doc";
+import { readerDocument, readerDocumentLoose } from "@/lib/kb/reader-doc";
 
 function html(doc: unknown, ownChecks?: string[]): string {
   const res = readerDocument(doc);
@@ -212,8 +212,10 @@ describe("лёгкий показ: разметка", () => {
     ]);
     expect(out).toContain('<table style="--default-cell-min-width:120px;width:300px">');
     expect(out).toContain('<col style="width:100px"/><col style="width:200px"/>');
-    expect(out).toContain('<th colSpan="2" rowSpan="1" data-background-color="gray"><p>a</p></th>');
-    expect(out).toContain('<td colSpan="1" rowSpan="1"><p>b</p></td>');
+    expect(out).toContain(
+      '<th colSpan="2" rowSpan="1" colwidth="100,200" data-background-color="gray"><p>a</p></th>',
+    );
+    expect(out).toContain('<td colSpan="1" rowSpan="1" colwidth="100"><p>b</p></td>');
     expect(out).toContain('<p><br class="ProseMirror-trailingBreak"/></p>');
   });
 
@@ -261,4 +263,21 @@ describe("лёгкий показ: разметка", () => {
       'data-inline-content-type="mention" style="white-space:normal"><b data-u="u1">Анна</b>',
     );
   });
+});
+
+test("упрощённый показ: незнакомые блоки и стили не роняют разметку", () => {
+  const out = renderToStaticMarkup(
+    <ReaderBlocks
+      blocks={readerDocumentLoose([
+        {
+          id: "x",
+          type: "выдуманный",
+          content: [{ type: "text", text: "Текст", styles: { sup: true, bold: true } }],
+          children: [{ id: "c", type: "paragraph", content: "Вложенный" }],
+        },
+      ])}
+    />,
+  );
+  expect(out).toContain('<p class="bn-inline-content"><strong>Текст</strong></p>');
+  expect(out).toContain("Вложенный");
 });

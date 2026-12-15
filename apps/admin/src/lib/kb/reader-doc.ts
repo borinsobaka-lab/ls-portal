@@ -7,7 +7,10 @@
  *
  * Чего показ не знает (новый блок, строчный элемент, стиль, непривычная
  * форма данных) — `readerProblem` называет причину, и документ показывает
- * прежний редактор: ни одна статья не должна потерять содержимое.
+ * прежний редактор: ни одна статья не должна потерять содержимое. Если и
+ * редактор документ не открыл (блока нет в его схеме) — «мягкий» разбор
+ * (`lenient`): незнакомый блок — абзацем с его текстом, незнакомый стиль
+ * пропускается, вложенное остаётся.
  */
 
 export type ReaderStyles = Record<string, unknown>;
@@ -69,36 +72,58 @@ class Unsupported extends Error {}
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 
-function normalizeText(raw: unknown, where: string): ReaderText {
+/** Текст незнакомого строчного элемента — что удаётся достать (мягкий разбор). */
+function looseText(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) return raw.map(looseText).join("");
+  if (!isRecord(raw)) return "";
+  if (typeof raw.text === "string") return raw.text;
+  return looseText(raw.content);
+}
+
+function normalizeText(raw: unknown, where: string, lenient: boolean): ReaderText {
   if (typeof raw === "string") return { type: "text", text: raw };
   if (!isRecord(raw) || raw.type !== "text" || typeof raw.text !== "string") {
+    if (lenient) return { type: "text", text: looseText(raw) };
     throw new Unsupported(`строчный элемент в ${where}`);
   }
-  const styles = raw.styles;
-  if (styles !== undefined && !isRecord(styles)) throw new Unsupported(`стили в ${where}`);
+  let styles = raw.styles;
+  if (styles !== undefined && !isRecord(styles)) {
+    if (!lenient) throw new Unsupported(`стили в ${where}`);
+    styles = undefined;
+  }
   for (const key of Object.keys(styles ?? {})) {
-    if (!KNOWN_STYLES.has(key)) throw new Unsupported(`стиль «${key}»`);
+    if (!KNOWN_STYLES.has(key) && !lenient) throw new Unsupported(`стиль «${key}»`);
   }
   return { type: "text", text: raw.text, styles: styles as ReaderStyles | undefined };
 }
 
-function normalizeInline(raw: unknown, where: string): ReaderInline[] {
+function normalizeInline(raw: unknown, where: string, lenient = false): ReaderInline[] {
   if (raw === undefined || raw === null) return [];
   if (typeof raw === "string") return raw ? [{ type: "text", text: raw }] : [];
-  if (!Array.isArray(raw)) throw new Unsupported(`содержимое ${where}`);
+  if (!Array.isArray(raw)) {
+    if (lenient) return normalizeInline(looseText(raw), where);
+    throw new Unsupported(`содержимое ${where}`);
+  }
   return raw.map((item): ReaderInline => {
     if (typeof item === "string") return { type: "text", text: item };
-    if (!isRecord(item)) throw new Unsupported(`строчный элемент в ${where}`);
-    if (item.type === "text") return normalizeText(item, where);
-    if (item.type === "link") {
+    if (!isRecord(item)) {
+      if (lenient) return { type: "text", text: looseText(item) };
+      throw new Unsupported(`строчный элемент в ${where}`);
+    }
+    if (item.type === "text") return normalizeText(item, where, lenient);
+    if (item.type === "link" && (typeof item.href === "string" || !lenient)) {
       if (typeof item.href !== "string") throw new Unsupported("ссылка без адреса");
       const content =
         typeof item.content === "string"
           ? [{ type: "text" as const, text: item.content }]
           : Array.isArray(item.content)
-            ? item.content.map((c) => normalizeText(c, "ссылке"))
+            ? item.content.map((c) => normalizeText(c, "ссылке", lenient))
             : null;
-      if (!content) throw new Unsupported("ссылка без текста");
+      if (!content) {
+        if (lenient) return { type: "text", text: item.href };
+        throw new Unsupported("ссылка без текста");
+      }
       return { type: "link", href: item.href, content };
     }
     if (item.type === "mention") {
@@ -108,8 +133,43 @@ function normalizeInline(raw: unknown, where: string): ReaderInline[] {
         props: { userId: String(props.userId ?? ""), name: String(props.name ?? "") },
       };
     }
+    if (lenient) return { type: "text", text: looseText(item) };
     throw new Unsupported(`строчный элемент «${String(item.type)}»`);
   });
+}
+
+/**
+ * Мягкий разбор: что бы ни лежало в блоке, получается блок, который показ
+ * нарисует, — незнакомое становится абзацем с текстом, вложенное остаётся.
+ */
+function looseBlock(raw: unknown, seq: { n: number }): ReaderBlock {
+  const src = isRecord(raw) ? raw : { content: looseText(raw) };
+  const children = Array.isArray(src.children)
+    ? src.children.map((child) => looseBlock(child, seq))
+    : [];
+  const props = isRecord(src.props) ? src.props : {};
+  const type = typeof src.type === "string" ? src.type : "paragraph";
+  const known = TEXT_BLOCKS.has(type) || VOID_BLOCKS.has(type) || type === "table";
+  const id = typeof src.id === "string" && src.id ? src.id : `reader-${(seq.n += 1)}`;
+  const block: ReaderBlock = { id, type, props, inline: [], children };
+  if (type === "table") {
+    try {
+      tableLayout(src.content);
+      return { ...block, table: src.content };
+    } catch {
+      return { ...block, type: "paragraph", props: {} };
+    }
+  }
+  if (VOID_BLOCKS.has(type)) return block;
+  if (type === "heading") {
+    const level = Number(props.level ?? 1);
+    block.props = {
+      ...props,
+      level: Number.isInteger(level) && level >= 1 && level <= 6 ? level : 1,
+    };
+  }
+  block.inline = normalizeInline(src.content, "блоке", true);
+  return known ? block : { ...block, type: "paragraph", props: {} };
 }
 
 function normalizeBlock(raw: unknown): ReaderBlock {
@@ -125,7 +185,7 @@ function normalizeBlock(raw: unknown): ReaderBlock {
     type,
     props: (raw.props as Record<string, unknown> | undefined) ?? {},
     inline: [],
-    children: ((raw.children as unknown[] | undefined) ?? []).map(normalizeBlock),
+    children: ((raw.children as unknown[] | undefined) ?? []).map((child) => normalizeBlock(child)),
   };
   // Якорь оглавления, своя отметка чек-листа и «раскрыт ли» держатся на id
   // блока: редактор выдаёт его сам, лёгкий показ — нет.
@@ -157,10 +217,19 @@ export function readerDocument(
   try {
     if (doc === null || doc === undefined) return { ok: true, blocks: [] };
     if (!Array.isArray(doc)) throw new Unsupported("документ не список блоков");
-    return { ok: true, blocks: doc.map(normalizeBlock) };
+    return { ok: true, blocks: doc.map((block) => normalizeBlock(block)) };
   } catch (e) {
     return { ok: false, problem: e instanceof Error ? e.message : "неизвестная ошибка" };
   }
+}
+
+/**
+ * Документ «как получится» — когда его не взял ни лёгкий показ, ни редактор:
+ * весь текст остаётся на экране, незнакомые блоки — абзацами.
+ */
+export function readerDocumentLoose(doc: unknown): ReaderBlock[] {
+  const seq = { n: 0 };
+  return Array.isArray(doc) ? doc.map((block) => looseBlock(block, seq)) : [];
 }
 
 /** Причина, по которой документ показывает прежний редактор; null — лёгкий показ справится. */
@@ -340,24 +409,29 @@ export function tableLayout(content: unknown): ReaderTable {
   const headerRows = typeof content.headerRows === "number" ? content.headerRows : 0;
   const headerCols = typeof content.headerCols === "number" ? content.headerCols : 0;
   const widths = Array.isArray(content.columnWidths) ? (content.columnWidths as unknown[]) : [];
+  // Сколько ещё строк колонка занята ячейкой, объединённой по вертикали выше.
+  const busy: number[] = [];
   const rows = content.rows.map((row, r) => {
     if (!isRecord(row) || !Array.isArray(row.cells)) throw new Unsupported("строка таблицы");
     let column = 0;
-    return row.cells.map((raw, c): ReaderCell => {
+    const cells = row.cells.map((raw, c): ReaderCell => {
       const cell = isRecord(raw) && raw.type === "tableCell" ? raw : null;
       if (isRecord(raw) && !cell) throw new Unsupported("ячейка таблицы");
       const props = cell && isRecord(cell.props) ? cell.props : {};
       const colspan = span(props.colspan);
+      const rowspan = span(props.rowspan);
+      while ((busy[column] ?? 0) > 0) column += 1;
       const own = Array.from({ length: colspan }, (_, i) => {
         const w = widths[column + i];
         return typeof w === "number" && w > 0 ? w : null;
       });
+      for (let i = 0; i < colspan; i += 1) busy[column + i] = rowspan;
       column += colspan;
       return {
         // Заголовочная — по номеру ячейки в строке, как у редактора.
         header: r < headerRows || c < headerCols,
         colspan,
-        rowspan: span(props.rowspan),
+        rowspan,
         colwidth: own.some((w) => w !== null) ? own : null,
         backgroundColor: color(props.backgroundColor),
         textColor: color(props.textColor),
@@ -368,6 +442,8 @@ export function tableLayout(content: unknown): ReaderTable {
         content: normalizeInline(cell ? cell.content : raw, "ячейке таблицы"),
       };
     });
+    for (let i = 0; i < busy.length; i += 1) busy[i] = Math.max(0, (busy[i] ?? 0) - 1);
+    return cells;
   });
   const cols = (rows[0] ?? []).flatMap((cell) => cell.colwidth ?? Array(cell.colspan).fill(null));
   const total = cols.reduce<number>((sum, w) => sum + (w ?? CELL_MIN_WIDTH), 0);
