@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AdminAccess } from "./admin-access";
-import { canOpenPath, firstAllowedUrl, isPreviewSection, isKbToolPath } from "./nav-sections";
+import {
+  MANAGE_GROUPS,
+  SECTIONS,
+  canOpenPath,
+  firstAllowedUrl,
+  isKbToolPath,
+  isPreviewSection,
+  railSectionKey,
+} from "./nav-sections";
 
 const BASE = "/kb/0b8f3c2e-1a2b-4c3d-9e8f-001122334455";
 
@@ -48,5 +56,22 @@ describe("разделы в разработке (фокус-группы)", () 
     expect(canOpenPath(tester, null, "/tasks/projects")).toBe(true);
     expect(canOpenPath(tester, null, "/chats")).toBe(false);
     expect(canOpenPath(tester, null, "/calendar")).toBe(false);
+  });
+});
+
+describe("«Разработка»", () => {
+  test("первая в рейке, жёлтая, без гаечного ключа", () => {
+    expect(SECTIONS[0].key).toBe("dev");
+    expect(SECTIONS[0].iconClass).toContain("yellow");
+    expect(isPreviewSection("dev")).toBe(false);
+  });
+  test("открыта по праву preview.dev, прежний адрес — её страница", () => {
+    expect(canOpenPath(person([]), null, "/dev")).toBe(false);
+    expect(canOpenPath(person(["preview.dev"]), null, "/dev")).toBe(true);
+    expect(railSectionKey("/bug-reports")).toBe("dev");
+  });
+  test("«Сообщений об ошибках» в «Управлении» больше нет", () => {
+    const urls = MANAGE_GROUPS.flatMap((g) => g.items.map((i) => i.url));
+    expect(urls).not.toContain("/bug-reports");
   });
 });

@@ -12633,7 +12633,7 @@ begin
   if split_part(coalesce(p_name, ''), '/', 1) = v_uid::text then
     return true;
   end if;
-  return not p_write and public.access_has_right(v_uid, 'portal.admin');
+  return not p_write and public.dev_can_view(v_uid);
 end;
 $function$;
 
@@ -18558,6 +18558,98 @@ begin
 end;
 $function$;
 
+-- dev_board() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_board()
+ RETURNS TABLE(id uuid, user_id uuid, author_name text, author_email text, page_path text, page_title text, message text, app_version text, user_agent text, viewport text, created_at timestamp with time zone, status text, status_at timestamp with time zone, resolved_at timestamp with time zone, resolved_by_name text, attachments jsonb)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.dev_can_view(auth.uid()) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+    select r.id, r.user_id, r.author_name, r.author_email, r.page_path, r.page_title,
+           r.message, r.app_version, r.user_agent, r.viewport, r.created_at,
+           r.status, r.status_at, r.resolved_at, r.resolved_by_name, r.attachments
+      from public.portal_bug_reports r
+     where r.status <> 'done'
+     union all
+    select * from (
+      select r.id, r.user_id, r.author_name, r.author_email, r.page_path, r.page_title,
+             r.message, r.app_version, r.user_agent, r.viewport, r.created_at,
+             r.status, r.status_at, r.resolved_at, r.resolved_by_name, r.attachments
+        from public.portal_bug_reports r
+       where r.status = 'done'
+       order by coalesce(r.status_at, r.created_at) desc
+       limit 300
+    ) d;
+end;
+$function$;
+
+-- dev_board_set_status(p_id uuid, p_status text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_board_set_status(p_id uuid, p_status text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if not public.access_has_right(v_uid, 'portal.admin') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if p_status is null or p_status not in ('new', 'in_progress', 'review', 'done') then
+    raise exception 'dev_bad_status' using errcode = '22023';
+  end if;
+  update public.portal_bug_reports r
+     set status = p_status,
+         status_at = now(),
+         resolved_at = case when p_status = 'done' then coalesce(r.resolved_at, now()) end,
+         resolved_by = case when p_status = 'done' then coalesce(r.resolved_by, v_uid) end,
+         resolved_by_name = case when p_status = 'done' then coalesce(r.resolved_by_name,
+           (select nullif(btrim(p.full_name), '') from public.profiles p where p.id = v_uid)) end
+   where r.id = p_id
+     and r.status is distinct from p_status;
+end;
+$function$;
+
+-- dev_can_view(p_uid uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.dev_can_view(p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select p_uid is not null
+     and (public.access_has_right(p_uid, 'portal.admin')
+          or public.access_has_right(p_uid, 'preview.dev'))
+$function$;
+
+-- dev_focus_group() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_focus_group()
+ RETURNS TABLE(user_id uuid, full_name text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.dev_can_view(auth.uid()) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+    select r.user_id, nullif(btrim(p.full_name), '')
+      from public.access_user_rights r
+      left join public.profiles p on p.id = r.user_id
+     where r.portal
+       and 'preview.dev' = any (r.rights)
+       and not ('portal.admin' = any (r.rights))
+     order by nullif(btrim(p.full_name), '') nulls last, r.user_id;
+end;
+$function$;
+
 -- ensure_client_profile() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.ensure_client_profile()
  RETURNS TABLE(id uuid, studio_id uuid)
@@ -24029,19 +24121,8 @@ CREATE OR REPLACE FUNCTION public.portal_bug_report_resolve(p_id uuid, p_resolve
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare
-  v_uid uuid := auth.uid();
 begin
-  if not public.access_has_right(v_uid, 'portal.admin') then
-    raise exception 'forbidden' using errcode = '42501';
-  end if;
-  update public.portal_bug_reports r
-     set resolved_at = case when p_resolved then now() end,
-         resolved_by = case when p_resolved then v_uid end,
-         resolved_by_name = case when p_resolved
-           then (select nullif(btrim(p.full_name), '') from public.profiles p where p.id = v_uid)
-         end
-   where r.id = p_id;
+  perform public.dev_board_set_status(p_id, case when p_resolved then 'done' else 'new' end);
 end;
 $function$;
 
@@ -24142,8 +24223,8 @@ CREATE OR REPLACE FUNCTION public.portal_bug_reports_open_count()
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select case when public.access_has_right(auth.uid(), 'portal.admin')
-    then (select count(*)::int from public.portal_bug_reports where resolved_at is null)
+  select case when public.dev_can_view(auth.uid())
+    then (select count(*)::int from public.portal_bug_reports where status = 'new')
     else 0 end
 $function$;
 
@@ -24157,7 +24238,7 @@ AS $function$
 begin
   perform public.portal_shell_broadcast(r.user_id, array['bugs'])
      from public.access_user_rights r
-    where r.portal and 'portal.admin' = any (r.rights);
+    where r.portal and r.rights && array['portal.admin', 'preview.dev'];
   return null;
 end;
 $function$;

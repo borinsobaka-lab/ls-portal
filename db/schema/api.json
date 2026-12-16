@@ -9422,6 +9422,54 @@
     "definer": true
    }
   ],
+  "dev_board": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_board_set_status": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_status",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_can_view": [
+   {
+    "args": [
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "dev_focus_group": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "ensure_client_profile": [
    {
     "args": [],
@@ -18487,7 +18535,9 @@
     "resolved_at",
     "resolved_by",
     "resolved_by_name",
-    "attachments"
+    "attachments",
+    "status",
+    "status_at"
    ]
   },
   "portal_email_deliveries": {
