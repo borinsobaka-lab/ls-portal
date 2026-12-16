@@ -23,6 +23,17 @@ export const DEV_STATUS_DOT: Record<DevStatus, string> = {
   done: "bg-emerald-500",
 };
 
+/**
+ * Подложка колонки — свой светлый тон статуса (решение владельца 2026-12-16:
+ * серые колонки сливались с канвой); карточки на ней — белые.
+ */
+export const DEV_STATUS_COLUMN: Record<DevStatus, string> = {
+  new: "border-red-200 bg-red-50 dark:border-red-400/25 dark:bg-red-400/10",
+  in_progress: "border-sky-200 bg-sky-50 dark:border-sky-400/25 dark:bg-sky-400/10",
+  review: "border-amber-200 bg-amber-50 dark:border-amber-400/25 dark:bg-amber-400/10",
+  done: "border-emerald-200 bg-emerald-50 dark:border-emerald-400/25 dark:bg-emerald-400/10",
+};
+
 export type DevReport = {
   id: string;
   user_id: string | null;

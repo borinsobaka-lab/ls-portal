@@ -18682,6 +18682,125 @@ begin
 end;
 $function$;
 
+-- dev_test_check(p_item uuid, p_checked boolean) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_test_check(p_item uuid, p_checked boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_plan uuid;
+begin
+  if not public.dev_can_view(v_uid) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  select i.plan_id into v_plan
+    from public.dev_test_items i
+    join public.dev_test_plans p on p.id = i.plan_id and not p.archived
+   where i.id = p_item;
+  if v_plan is null then
+    raise exception 'dev_test_not_found' using errcode = 'P0002';
+  end if;
+  if exists (select 1 from public.dev_test_finishes where plan_id = v_plan and user_id = v_uid) then
+    raise exception 'dev_test_finished' using errcode = '22023';
+  end if;
+  if coalesce(p_checked, false) then
+    insert into public.dev_test_checks (item_id, user_id) values (p_item, v_uid)
+    on conflict do nothing;
+  else
+    delete from public.dev_test_checks where item_id = p_item and user_id = v_uid;
+  end if;
+end;
+$function$;
+
+-- dev_test_finish(p_plan uuid, p_finished boolean) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_test_finish(p_plan uuid, p_finished boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if not public.dev_can_view(v_uid) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.dev_test_plans where id = p_plan and not archived) then
+    raise exception 'dev_test_not_found' using errcode = 'P0002';
+  end if;
+  if not coalesce(p_finished, false) then
+    delete from public.dev_test_finishes where plan_id = p_plan and user_id = v_uid;
+    return;
+  end if;
+  if exists (select 1 from public.dev_test_items i
+              where i.plan_id = p_plan
+                and not exists (select 1 from public.dev_test_checks c
+                                 where c.item_id = i.id and c.user_id = v_uid)) then
+    raise exception 'dev_test_incomplete' using errcode = '22023';
+  end if;
+  insert into public.dev_test_finishes (plan_id, user_id) values (p_plan, v_uid)
+  on conflict do nothing;
+end;
+$function$;
+
+-- dev_tests() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_tests()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if not public.dev_can_view(v_uid) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', p.id,
+             'title', p.title,
+             'description', p.description,
+             'finished_at', (select f.finished_at from public.dev_test_finishes f
+                              where f.plan_id = p.id and f.user_id = v_uid),
+             'items', coalesce((
+               select jsonb_agg(jsonb_build_object(
+                        'id', i.id, 'title', i.title, 'details', i.details,
+                        'checked', exists (select 1 from public.dev_test_checks c
+                                            where c.item_id = i.id and c.user_id = v_uid))
+                      order by i.sort_order, i.title)
+                 from public.dev_test_items i where i.plan_id = p.id), '[]'::jsonb),
+             -- Фокус-группа и все, кто отмечал или закончил.
+             'people', coalesce((
+               select jsonb_agg(jsonb_build_object(
+                        'user_id', u.user_id,
+                        'checked', (select count(*)::int from public.dev_test_checks c
+                                      join public.dev_test_items i on i.id = c.item_id
+                                     where i.plan_id = p.id and c.user_id = u.user_id),
+                        'finished_at', (select f.finished_at from public.dev_test_finishes f
+                                         where f.plan_id = p.id and f.user_id = u.user_id))
+                      order by u.user_id)
+                 from (
+                   select r.user_id from public.access_user_rights r
+                    where r.portal and 'preview.dev' = any (r.rights)
+                      and not ('portal.admin' = any (r.rights))
+                   union
+                   select c.user_id from public.dev_test_checks c
+                     join public.dev_test_items i on i.id = c.item_id
+                    where i.plan_id = p.id
+                   union
+                   select f.user_id from public.dev_test_finishes f where f.plan_id = p.id
+                 ) u
+                where public.is_portal_user(u.user_id)), '[]'::jsonb))
+           order by p.sort_order, p.created_at)
+      from public.dev_test_plans p
+     where not p.archived), '[]'::jsonb);
+end;
+$function$;
+
 -- ensure_client_profile() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.ensure_client_profile()
  RETURNS TABLE(id uuid, studio_id uuid)

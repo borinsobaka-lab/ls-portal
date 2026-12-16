@@ -3,6 +3,8 @@
  * доска заявок со статусами, видит суперадминистратор и фокус-группа
  * (preview.dev), переносит только суперадминистратор, счётчик — «Новое»,
  * фокус-группа — без суперадминистраторов, вложения читает фокус-группа.
+ * «Что тестировать» (2026-12-16_zzzzzz_dev_test_plans.sql): свои отметки,
+ * «Закончить» — только когда отмечено всё, люди чек-листа.
  *
  * Нужна база с полной схемой — как для db/bug-reports.test.ts:
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
@@ -178,6 +180,64 @@ describe.skipIf(!url)("раздел «Разработка» (база)", () => 
       await as(tx, other);
       const [{ ok: no }] = await tx`select bug_report_file_allowed(${`${s}/a.png`}) as ok`;
       expect(no).toBe(false);
+    });
+  });
+
+  test("«Что тестировать»: свои отметки, «Закончить» после всех пунктов, кто тестирует", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const focus = await withRights(tx, ["preview.dev"], "Фокус Галя");
+      const second = await withRights(tx, ["preview.dev"], "Фокус Дима");
+      await as(tx, s);
+      expect(await failure(tx, () => tx`select dev_tests()`)).toContain("forbidden");
+
+      await asServer(tx);
+      await as(tx, focus);
+      const [{ plans }] = await tx`select dev_tests() as plans`;
+      type Plan = {
+        id: string;
+        title: string;
+        finished_at: string | null;
+        items: { id: string; checked: boolean }[];
+        people: { user_id: string; checked: number; finished_at: string | null }[];
+      };
+      const chats = (plans as Plan[]).find((p) => p.title === "Чаты")!;
+      expect(chats.items.length).toBeGreaterThanOrEqual(5);
+      expect(chats.items.every((i) => !i.checked)).toBe(true);
+      expect(chats.people.map((p) => p.user_id)).toContain(second);
+
+      const [first, ...rest] = chats.items;
+      await tx`select dev_test_check(${first.id}, true)`;
+      await tx`select dev_test_check(${first.id}, true)`;
+      expect(await failure(tx, () => tx`select dev_test_finish(${chats.id}, true)`)).toContain(
+        "dev_test_incomplete",
+      );
+      for (const i of rest) await tx`select dev_test_check(${i.id}, true)`;
+      await tx`select dev_test_finish(${chats.id}, true)`;
+      expect(await failure(tx, () => tx`select dev_test_check(${first.id}, false)`)).toContain(
+        "dev_test_finished",
+      );
+
+      // Отметки — свои: у коллеги ничего не отмечено, видно, что я закончил(а).
+      await asServer(tx);
+      await as(tx, second);
+      const [{ plans: other }] = await tx`select dev_tests() as plans`;
+      const theirs = (other as Plan[]).find((p) => p.id === chats.id)!;
+      expect(theirs.finished_at).toBeNull();
+      expect(theirs.items.every((i) => !i.checked)).toBe(true);
+      const me = theirs.people.find((p) => p.user_id === focus)!;
+      expect(me.checked).toBe(chats.items.length);
+      expect(me.finished_at).not.toBeNull();
+
+      // Вернуться к тестированию — снова можно снимать отметки.
+      await asServer(tx);
+      await as(tx, focus);
+      await tx`select dev_test_finish(${chats.id}, false)`;
+      await tx`select dev_test_check(${first.id}, false)`;
+      const [{ plans: again }] = await tx`select dev_tests() as plans`;
+      const mine = (again as Plan[]).find((p) => p.id === chats.id)!;
+      expect(mine.finished_at).toBeNull();
+      expect(mine.items.filter((i) => i.checked).length).toBe(chats.items.length - 1);
     });
   });
 });
