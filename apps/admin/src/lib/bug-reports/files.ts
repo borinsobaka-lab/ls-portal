@@ -3,7 +3,7 @@
  * видео, до 5 файлов, до 200 МБ каждый. Закрытый бакет `bug-reports`, папка —
  * автор (`<человек>/…`); загрузка — с докачкой (lib/resumable-upload.ts),
  * картинка уходит как есть, рядом — миниатюра. Схема —
- * db/migrations/2026-12-16_z_bug_report_files.sql.
+ * db/migrations/2026-12-16_zz_bug_report_files.sql.
  */
 export const BUG_REPORT_BUCKET = "bug-reports";
 export const BUG_REPORT_MAX_FILES = 5;

@@ -1494,7 +1494,7 @@ DEPLOY.md.
   список, отметка, удаление, счётчик — `portal_bug_reports_list` /
   `_resolve` / `_delete` / `portal_bug_reports_open_count` (только
   `portal.admin`). Скриншоты и видео (решение владельца 2026-12-16):
-  `db/migrations/2026-12-16_z_bug_report_files.sql` — закрытый бакет
+  `db/migrations/2026-12-16_zz_bug_report_files.sql` — закрытый бакет
   `bug-reports` (папка — автор, 200 МБ на файл; пишет только в свою папку,
   читают автор и `portal.admin` — `bug_report_file_allowed`),
   `portal_bug_reports.attachments` (до 5 файлов, чистит
