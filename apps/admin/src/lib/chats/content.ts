@@ -6,7 +6,7 @@
 import { STATUS_LABEL } from "@/lib/tasks/logic";
 import type { TaskStatus } from "@/lib/tasks/types";
 import { callSystemText } from "./call-logic";
-import type { ChatDoc, ChatNode, ChatRow, ChatSource, ChatSystem } from "./types";
+import type { ChatAttachment, ChatDoc, ChatNode, ChatRow, ChatSource, ChatSystem } from "./types";
 
 /** Узлы и отметки, которые показывает чат (остальное из вставки — как текст). */
 export const BLOCK_NODES = new Set([
@@ -344,3 +344,24 @@ export function isImage(mime: string | undefined): boolean {
 
 /** Быстрые реакции — в меню сообщения. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🙏", "👀", "✅"];
+
+/**
+ * Текст подтверждения «Удалить сообщение?». Файлы удалённого сообщения база
+ * ставит в очередь стирания (`chat_messages_files_aud`), сервер стирает их из
+ * хранилища, — человек должен знать это до нажатия. Пересланная копия в
+ * другом чате держит файл, пока её не удалят.
+ */
+export function deleteMessageText(attachments: ChatAttachment[] | null | undefined): string {
+  const base = "Его не увидит никто в чате. Вернуть нельзя.";
+  const list = attachments ?? [];
+  if (!list.length) return base;
+  const voice = list.filter((a) => a.voice).length;
+  const images = list.filter((a) => !a.voice && a.mime.startsWith("image/")).length;
+  const files = list.length - voice - images;
+  const parts: string[] = [];
+  if (images) parts.push(images === 1 ? "фото" : `фото (${images})`);
+  if (files) parts.push(files === 1 ? "файл" : `файлы (${files})`);
+  if (voice) parts.push(voice === 1 ? "голосовое" : `голосовые (${voice})`);
+  const what = parts.join(", ").replace(/, ([^,]*)$/, " и $1");
+  return `${base} ${what[0].toUpperCase()}${what.slice(1)} из сообщения будут удалены с сервера насовсем.`;
+}
