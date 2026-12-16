@@ -5199,14 +5199,18 @@ create table portal_bug_reports (
   resolved_at timestamp with time zone,
   resolved_by uuid,
   resolved_by_name text,
+  attachments jsonb default '[]'::jsonb not null,
+  constraint portal_bug_reports_attachments_check CHECK (jsonb_typeof(attachments) = 'array'::text AND jsonb_array_length(attachments) <= 5),
   constraint portal_bug_reports_lengths_check CHECK (char_length(page_path) >= 1 AND char_length(page_path) <= 2000 AND char_length(COALESCE(page_title, ''::text)) <= 300 AND char_length(message) >= 1 AND char_length(message) <= 5000 AND char_length(COALESCE(app_version, ''::text)) <= 40 AND char_length(COALESCE(user_agent, ''::text)) <= 1000 AND char_length(COALESCE(viewport, ''::text)) <= 40),
   constraint portal_bug_reports_pkey PRIMARY KEY (id),
   constraint portal_bug_reports_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint portal_bug_reports_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL
 );
+CREATE INDEX portal_bug_reports_attachments_idx ON public.portal_bug_reports USING gin (attachments jsonb_path_ops);
 CREATE INDEX portal_bug_reports_created_idx ON public.portal_bug_reports USING btree (created_at DESC);
 CREATE INDEX portal_bug_reports_user_created_idx ON public.portal_bug_reports USING btree (user_id, created_at DESC);
 -- RLS: включена
+CREATE TRIGGER portal_bug_reports_files_ad AFTER DELETE ON portal_bug_reports FOR EACH ROW EXECUTE FUNCTION portal_bug_reports_files_ad();
 CREATE TRIGGER portal_bug_reports_shell_aiud AFTER INSERT OR DELETE OR UPDATE ON portal_bug_reports FOR EACH STATEMENT EXECUTE FUNCTION portal_bug_reports_shell_aiud();
 -- права anon: нет
 -- права authenticated: нет

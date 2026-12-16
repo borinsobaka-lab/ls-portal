@@ -2,6 +2,9 @@
  * Тесты «Сообщить об ошибке» (db/migrations/2026-11-01_portal_bug_reports.sql):
  * отправляет только человек портала, таблица закрыта браузеру, читает и
  * отмечает только суперадминистратор (portal.admin), лимит в час.
+ * Вложения (db/migrations/2026-12-16_z_bug_report_files.sql): только своя папка
+ * бакета bug-reports, не больше 5, читает автор и portal.admin, удаление
+ * уносит файлы.
  *
  * Нужна база с полной схемой — как для db/knowledge-base.test.ts:
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
@@ -159,6 +162,112 @@ describe.skipIf(!url)("сообщения об ошибках (база)", () =>
       await as(tx, s);
       for (let i = 0; i < 20; i++) await submit(tx, `Ошибка ${i}`);
       expect(await failure(tx, () => submit(tx))).toContain("bug_report_rate_limit");
+    });
+  });
+
+  const submitWith = (tx: Tx, files: unknown, message = "Смотрите видео") =>
+    tx`select portal_bug_report_submit('/kb/1', 'База знаний', ${message}, '1.40', 'UA', '390×844',
+         (${JSON.stringify(files)}::text)::jsonb) as id`;
+
+  test("вложения: только своя папка, не больше 5, список отдаёт их", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const other = await staff(tx);
+      const admin = await superadmin(tx);
+      await as(tx, s);
+      const own = (n: number) => ({
+        path: `${s}/f${n}.png`,
+        name: `Скрин ${n}.png`,
+        mime: "image/png",
+        size: 1000,
+        thumb: `${s}/f${n}.png.thumb.webp`,
+        width: 800,
+        height: 600,
+        junk: "x",
+      });
+      const files = [
+        own(1),
+        { path: `${other}/chuzhoy.png`, name: "чужой", mime: "image/png" },
+        { path: `${s}/../${other}/x.png`, name: "обход" },
+        { path: `${s}/v.mp4`, name: "Видео.mp4", mime: "video/mp4", size: 5, thumb: `${other}/t.webp` },
+        own(2),
+        own(3),
+        own(4),
+        own(5),
+      ];
+      const [{ id }] = await submitWith(tx, files);
+      // Без текста, но с файлом — принимается.
+      const [{ id: id2 }] = await submitWith(tx, [own(6)], "  ");
+      expect(id2).toBeTruthy();
+      expect(await failure(tx, () => submitWith(tx, [], "  "))).toContain("bug_report_empty");
+
+      await asServer(tx);
+      await as(tx, admin);
+      const rows = await tx`select id, attachments from portal_bug_reports_list(null)`;
+      const row = rows.find((r: { id: string }) => r.id === id);
+      const att = row.attachments as Record<string, unknown>[];
+      expect(att.length).toBe(5);
+      expect(att[0]).toEqual({
+        path: `${s}/f1.png`,
+        name: "Скрин 1.png",
+        mime: "image/png",
+        size: 1000,
+        thumb: `${s}/f1.png.thumb.webp`,
+        width: 800,
+        height: 600,
+      });
+      expect(att[1]).toEqual({ path: `${s}/v.mp4`, name: "Видео.mp4", mime: "video/mp4", size: 5 });
+      expect(att.some((a) => String(a.path).startsWith(other))).toBe(false);
+    });
+  });
+
+  test("файлы бакета: пишет в свою папку, читает автор и суперадминистратор", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const other = await staff(tx);
+      const admin = await superadmin(tx);
+      const stranger = await user(tx);
+      const check = async (who: string, name: string, write: boolean) => {
+        await asServer(tx);
+        await as(tx, who);
+        const [{ ok }] = await tx`select bug_report_file_allowed(${name}, ${write}) as ok`;
+        return ok as boolean;
+      };
+      expect(await check(s, `${s}/a.png`, true)).toBe(true);
+      expect(await check(s, `${other}/a.png`, true)).toBe(false);
+      expect(await check(s, `${other}/a.png`, false)).toBe(false);
+      expect(await check(admin, `${s}/a.png`, false)).toBe(true);
+      expect(await check(admin, `${s}/a.png`, true)).toBe(false);
+      expect(await check(stranger, `${stranger}/a.png`, true)).toBe(false);
+    });
+  });
+
+  test("удаление сообщения уносит файлы, неприложенные — в уборку", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const admin = await superadmin(tx);
+      await as(tx, s);
+      const [{ id }] = await submitWith(tx, [
+        { path: `${s}/a.png`, name: "a.png", mime: "image/png", thumb: `${s}/a.png.thumb.webp` },
+      ]);
+      await asServer(tx);
+      await tx`insert into storage.objects (bucket_id, name, created_at) values
+                 ('bug-reports', ${`${s}/a.png`}, now() - interval '3 days'),
+                 ('bug-reports', ${`${s}/lost.mp4`}, now() - interval '3 days')`;
+      const [{ ref }] = await tx`select storage_file_referenced('bug-reports', ${`${s}/a.png`}) as ref`;
+      expect(ref).toBe(true);
+      const gc = await tx`select name from storage_gc_candidates(5000) where bucket_id = 'bug-reports'`;
+      const names = gc.map((r: { name: string }) => r.name);
+      expect(names).toContain(`${s}/lost.mp4`);
+      expect(names).not.toContain(`${s}/a.png`);
+
+      await as(tx, admin);
+      await tx`select portal_bug_report_delete(${id})`;
+      await asServer(tx);
+      const q = await tx`select name from storage_purge_queue where bucket_id = 'bug-reports'`;
+      const queued = q.map((r: { name: string }) => r.name);
+      expect(queued).toContain(`${s}/a.png`);
+      expect(queued).toContain(`${s}/a.png.thumb.webp`);
     });
   });
 });

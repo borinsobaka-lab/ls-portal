@@ -12579,6 +12579,64 @@ begin
 end;
 $function$;
 
+-- bug_report_clean_attachments(p_uid uuid, p_files jsonb) — выдана: —
+CREATE OR REPLACE FUNCTION public.bug_report_clean_attachments(p_uid uuid, p_files jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(x.f order by x.ord), '[]'::jsonb)
+    from (
+      select a.ord,
+             jsonb_strip_nulls(jsonb_build_object(
+               'path', a.v ->> 'path',
+               'name', left(coalesce(nullif(btrim(a.v ->> 'name'), ''), 'файл'), 200),
+               'mime', left(coalesce(a.v ->> 'mime', ''), 100),
+               'size', case when jsonb_typeof(a.v -> 'size') = 'number'
+                            then greatest((a.v ->> 'size')::numeric, 0)::bigint end,
+               'thumb', case when a.v ->> 'thumb' like p_uid::text || '/%'
+                                  and a.v ->> 'thumb' not like '%..%'
+                             then a.v ->> 'thumb' end,
+               'width', case when jsonb_typeof(a.v -> 'width') = 'number'
+                                  and (a.v ->> 'width')::numeric between 1 and 100000
+                             then (a.v ->> 'width')::numeric::int end,
+               'height', case when jsonb_typeof(a.v -> 'height') = 'number'
+                                   and (a.v ->> 'height')::numeric between 1 and 100000
+                              then (a.v ->> 'height')::numeric::int end
+             )) as f
+        from jsonb_array_elements(
+               case when jsonb_typeof(p_files) = 'array' then p_files else '[]'::jsonb end
+             ) with ordinality a(v, ord)
+       where jsonb_typeof(a.v) = 'object'
+         and a.v ->> 'path' like p_uid::text || '/%'
+         and a.v ->> 'path' not like '%..%'
+         and char_length(a.v ->> 'path') <= 500
+       order by a.ord
+       limit 5
+    ) x
+$function$;
+
+-- bug_report_file_allowed(p_name text, p_write boolean) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.bug_report_file_allowed(p_name text, p_write boolean DEFAULT false)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or not public.is_portal_user(v_uid) then
+    return false;
+  end if;
+  if split_part(coalesce(p_name, ''), '/', 1) = v_uid::text then
+    return true;
+  end if;
+  return not p_write and public.access_has_right(v_uid, 'portal.admin');
+end;
+$function$;
+
 -- cal_broadcast(p_event uuid, p_also uuid[]) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.cal_broadcast(p_event uuid, p_also uuid[] DEFAULT NULL::uuid[])
  RETURNS void
@@ -23627,8 +23685,8 @@ begin
 end;
 $function$;
 
--- portal_bug_report_submit(p_page_path text, p_page_title text, p_message text, p_app_version text, p_user_agent text, p_viewport text) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.portal_bug_report_submit(p_page_path text, p_page_title text, p_message text, p_app_version text DEFAULT NULL::text, p_user_agent text DEFAULT NULL::text, p_viewport text DEFAULT NULL::text)
+-- portal_bug_report_submit(p_page_path text, p_page_title text, p_message text, p_app_version text, p_user_agent text, p_viewport text, p_attachments jsonb) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.portal_bug_report_submit(p_page_path text, p_page_title text, p_message text, p_app_version text DEFAULT NULL::text, p_user_agent text DEFAULT NULL::text, p_viewport text DEFAULT NULL::text, p_attachments jsonb DEFAULT NULL::jsonb)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -23637,10 +23695,15 @@ AS $function$
 declare
   v_uid uuid := auth.uid();
   v_message text := btrim(coalesce(p_message, ''));
+  v_files jsonb;
   v_id uuid;
 begin
   if v_uid is null or not public.is_portal_user(v_uid) then
     raise exception 'forbidden' using errcode = '42501';
+  end if;
+  v_files := public.bug_report_clean_attachments(v_uid, p_attachments);
+  if v_message = '' and jsonb_array_length(v_files) > 0 then
+    v_message := 'Без описания — см. вложения';
   end if;
   if v_message = '' then
     raise exception 'bug_report_empty' using errcode = '22023';
@@ -23652,7 +23715,7 @@ begin
 
   insert into public.portal_bug_reports (
     user_id, author_name, author_email, page_path, page_title, message,
-    app_version, user_agent, viewport
+    app_version, user_agent, viewport, attachments
   )
   select v_uid,
          nullif(btrim(p.full_name), ''),
@@ -23662,7 +23725,8 @@ begin
          left(v_message, 5000),
          left(nullif(btrim(p_app_version), ''), 40),
          left(nullif(btrim(p_user_agent), ''), 1000),
-         left(nullif(btrim(p_viewport), ''), 40)
+         left(nullif(btrim(p_viewport), ''), 40),
+         v_files
     from (select 1) one
     left join public.profiles p on p.id = v_uid
   returning id into v_id;
@@ -23670,9 +23734,26 @@ begin
 end;
 $function$;
 
+-- portal_bug_reports_files_ad() — выдана: —
+CREATE OR REPLACE FUNCTION public.portal_bug_reports_files_ad()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.storage_purge_enqueue('bug-reports', array(
+    select f ->> 'path' from jsonb_array_elements(old.attachments) f
+    union all
+    select f ->> 'thumb' from jsonb_array_elements(old.attachments) f
+  ));
+  return old;
+end;
+$function$;
+
 -- portal_bug_reports_list(p_status text) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.portal_bug_reports_list(p_status text DEFAULT NULL::text)
- RETURNS TABLE(id uuid, user_id uuid, author_name text, author_email text, page_path text, page_title text, message text, app_version text, user_agent text, viewport text, created_at timestamp with time zone, resolved_at timestamp with time zone, resolved_by_name text)
+ RETURNS TABLE(id uuid, user_id uuid, author_name text, author_email text, page_path text, page_title text, message text, app_version text, user_agent text, viewport text, created_at timestamp with time zone, resolved_at timestamp with time zone, resolved_by_name text, attachments jsonb)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
@@ -23684,7 +23765,7 @@ begin
   return query
     select r.id, r.user_id, r.author_name, r.author_email, r.page_path, r.page_title,
            r.message, r.app_version, r.user_agent, r.viewport, r.created_at,
-           r.resolved_at, r.resolved_by_name
+           r.resolved_at, r.resolved_by_name, r.attachments
       from public.portal_bug_reports r
      where p_status is null
         or (p_status = 'open' and r.resolved_at is null)
@@ -27230,6 +27311,11 @@ begin
     when 'an-fitbase' then
       return exists (select 1 from public.an_fb_incremental i where i.object_path = p_name)
           or exists (select 1 from public.an_fb_connections c where c.checks_path = p_name);
+    when 'bug-reports' then
+      return exists (select 1 from public.portal_bug_reports r
+                      where r.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
+          or exists (select 1 from public.portal_bug_reports r
+                      where r.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)));
     else
       return true;
   end case;
@@ -27246,11 +27332,11 @@ AS $function$
   select o.bucket_id, o.name
     from storage.objects o
    where o.bucket_id in ('chat-files', 'task-files', 'avatars', 'studio-logos',
-                         'an-onec', 'an-content', 'an-fitbase')
+                         'an-onec', 'an-content', 'an-fitbase', 'bug-reports')
      and (o.bucket_id <> 'avatars' or o.name like 'staff/%')
      and o.created_at < now() - make_interval(days => case o.bucket_id
            when 'chat-files' then 7 when 'task-files' then 7 when 'studio-logos' then 7
-           when 'an-fitbase' then 3 else 2 end)
+           when 'an-fitbase' then 3 when 'bug-reports' then 1 else 2 end)
      and not public.storage_file_referenced(o.bucket_id, o.name)
    order by o.created_at
    limit least(greatest(coalesce(p_limit, 1000), 1), 5000)
