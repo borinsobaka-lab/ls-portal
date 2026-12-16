@@ -1,0 +1,183 @@
+/**
+ * Тесты раздела «Разработка» (db/migrations/2026-12-16_zzz_dev_section.sql):
+ * доска заявок со статусами, видит суперадминистратор и фокус-группа
+ * (preview.dev), переносит только суперадминистратор, счётчик — «Новое»,
+ * фокус-группа — без суперадминистраторов, вложения читает фокус-группа.
+ *
+ * Нужна база с полной схемой — как для db/bug-reports.test.ts:
+ *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
+ *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
+ * Без переменной тесты пропускаются. Каждый сценарий откатывается.
+ */
+import { SQL } from "bun";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+const url = process.env.TEST_SCHEMA_DATABASE_URL;
+
+type Tx = SQL;
+
+class Rollback extends Error {}
+
+describe.skipIf(!url)("раздел «Разработка» (база)", () => {
+  let db: SQL;
+
+  beforeAll(() => {
+    db = new SQL(url!);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  async function scenario(fn: (tx: Tx) => Promise<void>) {
+    try {
+      await db.begin(async (tx) => {
+        await fn(tx as unknown as Tx);
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    }
+  }
+
+  async function failure(tx: Tx, run: () => Promise<unknown>): Promise<string | null> {
+    await tx`savepoint t`;
+    try {
+      await run();
+      await tx`release savepoint t`;
+      return null;
+    } catch (e) {
+      await tx`rollback to savepoint t`;
+      return (e as Error).message;
+    }
+  }
+
+  async function user(tx: Tx): Promise<string> {
+    await tx`set local session_replication_role = replica`;
+    const [{ id }] =
+      await tx`insert into auth.users (email) values (${`u-${crypto.randomUUID()}@example.com`}) returning id`;
+    await tx`set local session_replication_role = origin`;
+    return id as string;
+  }
+
+  async function staff(tx: Tx, name = "Сотрудник"): Promise<string> {
+    const [{ id: studioId }] =
+      await tx`insert into studios (name, format) values ('Тест', 'packages') returning id`;
+    const id = await user(tx);
+    await tx`insert into user_roles (user_id, studio_id, role) values (${id}, ${studioId}, 'admin'::app_role)`;
+    await tx`insert into profiles (id, studio_id, full_name, email) values (${id}, ${studioId}, ${name}, 'staff@example.com')
+             on conflict (id) do update set full_name = excluded.full_name, email = excluded.email`;
+    return id;
+  }
+
+  async function superadmin(tx: Tx): Promise<string> {
+    const id = await user(tx);
+    await tx`set local session_replication_role = replica`;
+    await tx`insert into access_user_rights (user_id, portal, rights) values (${id}, true, '{portal.admin}')`;
+    await tx`set local session_replication_role = origin`;
+    return id;
+  }
+
+  async function as(tx: Tx, userId: string) {
+    await tx`select set_config('request.jwt.claim.sub', ${userId}::text, true)`;
+    await tx`set local role authenticated`;
+  }
+  async function asServer(tx: Tx) {
+    await tx`reset role`;
+    await tx`select set_config('request.jwt.claim.sub', '', true)`;
+  }
+
+  async function withRights(tx: Tx, rights: string[], _name: string): Promise<string> {
+    const id = await user(tx);
+    await tx`set local session_replication_role = replica`;
+    await tx`insert into access_user_rights (user_id, portal, rights) values (${id}, true, ${rights})`;
+    await tx`set local session_replication_role = origin`;
+    return id;
+  }
+
+  const submit = (tx: Tx, message = "Не открывается статья") =>
+    tx`select portal_bug_report_submit('/kb/1', 'База знаний', ${message}, '1.40', 'UA', '390×844') as id`;
+
+  test("право «Разработка» есть в блоке «Тестовые разделы»", async () => {
+    const [row] = await db`select block, scope from access_permissions where key = 'preview.dev'`;
+    expect(row.block).toBe("preview");
+    expect(row.scope).toBe("network");
+  });
+
+  test("доска: фокус-группа видит, переносит только суперадминистратор, счётчик — «Новое»", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const admin = await superadmin(tx);
+      const focus = await withRights(tx, ["preview.dev"], "Фокус Анна");
+      await as(tx, s);
+      const [{ id }] = await submit(tx);
+      expect(await failure(tx, () => tx`select * from dev_board()`)).toContain("forbidden");
+      expect(await failure(tx, () => tx`select * from dev_focus_group()`)).toContain("forbidden");
+
+      await asServer(tx);
+      await as(tx, focus);
+      const rows = await tx`select id, status from dev_board()`;
+      expect(rows.find((r: { id: string }) => r.id === id)?.status).toBe("new");
+      const [{ n: before }] = await tx`select portal_bug_reports_open_count() as n`;
+      expect(before).toBeGreaterThanOrEqual(1);
+      expect(
+        await failure(tx, () => tx`select dev_board_set_status(${id}, 'in_progress')`),
+      ).toContain("forbidden");
+
+      await asServer(tx);
+      await as(tx, admin);
+      expect(await failure(tx, () => tx`select dev_board_set_status(${id}, 'oops')`)).toContain(
+        "dev_bad_status",
+      );
+      await tx`select dev_board_set_status(${id}, 'in_progress')`;
+      const [{ n: after }] = await tx`select portal_bug_reports_open_count() as n`;
+      expect(after).toBe(before - 1);
+
+      await tx`select dev_board_set_status(${id}, 'done')`;
+      const [done] = await tx`select status, resolved_at from dev_board() where id = ${id}`;
+      expect(done.status).toBe("done");
+      expect(done.resolved_at).not.toBeNull();
+
+      await tx`select dev_board_set_status(${id}, 'review')`;
+      const [back] = await tx`select status, resolved_at from dev_board() where id = ${id}`;
+      expect(back.status).toBe("review");
+      expect(back.resolved_at).toBeNull();
+
+      // Прежняя отметка «Исправлено» — тот же статус.
+      await tx`select portal_bug_report_resolve(${id}, true)`;
+      const [res] = await tx`select status from dev_board() where id = ${id}`;
+      expect(res.status).toBe("done");
+    });
+  });
+
+  test("фокус-группа — люди с правом, без суперадминистраторов", async () => {
+    await scenario(async (tx) => {
+      const admin = await superadmin(tx);
+      const focus = await withRights(tx, ["preview.dev", "preview.chats"], "Фокус Борис");
+      const other = await withRights(tx, ["preview.chats"], "Не в группе");
+      await as(tx, admin);
+      const ids = (await tx`select user_id from dev_focus_group()`).map(
+        (r: { user_id: string }) => r.user_id,
+      );
+      expect(ids).toContain(focus);
+      expect(ids).not.toContain(admin);
+      expect(ids).not.toContain(other);
+    });
+  });
+
+  test("вложения заявки читает фокус-группа, писать в чужую папку — нет", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const focus = await withRights(tx, ["preview.dev"], "Фокус Вера");
+      const other = await withRights(tx, ["preview.chats"], "Без раздела");
+      await as(tx, focus);
+      const [{ ok }] = await tx`select bug_report_file_allowed(${`${s}/a.png`}) as ok`;
+      expect(ok).toBe(true);
+      const [{ ok: write }] = await tx`select bug_report_file_allowed(${`${s}/a.png`}, true) as ok`;
+      expect(write).toBe(false);
+      await asServer(tx);
+      await as(tx, other);
+      const [{ ok: no }] = await tx`select bug_report_file_allowed(${`${s}/a.png`}) as ok`;
+      expect(no).toBe(false);
+    });
+  });
+});

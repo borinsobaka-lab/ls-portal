@@ -27,6 +27,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   ClipboardRemove,
+  CodeSquare,
   CupStar,
   DocumentText,
   Dumbbell,
@@ -78,6 +79,7 @@ import { HIDDEN_MANAGE_URLS, HIDDEN_RAIL_SECTIONS } from "@/lib/launch";
 import type { StudioFormat } from "@/lib/studio-formats";
 
 export type RailSectionKey =
+  | "dev"
   | "chats"
   | "tasks"
   | "calendar"
@@ -103,6 +105,8 @@ export type RailSection = {
   fullTitle?: string;
   url?: string;
   icon: NavIcon;
+  /** Свой цвет иконки в рейке («Разработка» — жёлтая); без него — белая. */
+  iconClass?: string;
   /** Страницы раздела, кроме самого url (у раздела со своим меню). */
   paths?: string[];
 };
@@ -757,6 +761,23 @@ export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
   calendar: "preview.calendar",
 };
 
+/**
+ * «Разработка» (решение владельца 2026-12-16) — раздел фокус-групп: заявки на
+ * доработки из «Сообщить об ошибке» доской «Новое → В работе → Проверка →
+ * Готово» (components/dev/). Самым первым в рейке, иконка жёлтая. Открыт по
+ * праву `preview.dev` блока «Тестовые разделы» (суперадминистратору — сам);
+ * гаечного ключа и полосы «в разработке» у него нет. Прежний адрес
+ * «Сообщений об ошибках» (/bug-reports) ведёт сюда.
+ */
+export const DEV_URL = "/dev";
+export const BUG_REPORTS_URL = "/bug-reports";
+export const DEV_ITEMS: NavItem[] = [{ title: "Доработки", url: DEV_URL, icon: Bug }];
+
+/** Разделы, открытые по сетевому праву, — без метки «в разработке». */
+const RIGHT_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
+  dev: "preview.dev",
+};
+
 /** Раздел в разработке (тестовый доступ). */
 export function isPreviewSection(key: RailSectionKey): boolean {
   return key in PREVIEW_SECTIONS;
@@ -765,7 +786,7 @@ export function isPreviewSection(key: RailSectionKey): boolean {
 /** Открыт ли человеку раздел, который всем людям портала (с тестовыми — по праву). */
 export function canOpenSection(access: AdminAccess | null | undefined, key: RailSectionKey) {
   if (!access) return false;
-  const right = PREVIEW_SECTIONS[key];
+  const right = PREVIEW_SECTIONS[key] ?? RIGHT_SECTIONS[key];
   return !right || access.rights.includes(right);
 }
 
@@ -800,6 +821,15 @@ export const NOTIFICATIONS_ITEMS: NavItem[] = [
  * в рейке, но не нажимается.
  */
 const ALL_SECTIONS: RailSection[] = [
+  {
+    key: "dev",
+    title: "Разра\u00ADботка",
+    fullTitle: "Разработка — доработки для фокус-группы",
+    url: DEV_URL,
+    icon: CodeSquare,
+    iconClass: "text-yellow-300",
+    paths: [BUG_REPORTS_URL],
+  },
   { key: "chats", title: "Чаты", fullTitle: "Чаты", url: CHATS_URL, icon: ChatRoundLine },
   { key: "tasks", title: "Задачи", fullTitle: "Задачи", url: TASKS_URL, icon: ClipboardCheck },
   {
@@ -892,8 +922,6 @@ export const ACCESS_ITEMS: NavItem[] = [
   // Перенос клиентов из 1С (2026-10-18) — владельцу клуба.
   { title: "Импорт из 1С", url: "/import-1c", icon: ClipboardList },
 ];
-/** Сообщения «Сообщить об ошибке» (components/bug-report.tsx). */
-export const BUG_REPORTS_URL = "/bug-reports";
 /** Свой сбор ошибок и замеров скорости (lib/telemetry/). */
 export const PORTAL_SPEED_URL = "/portal-speed";
 export const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
@@ -907,14 +935,11 @@ export const MANAGE_GROUPS: NavGroup[] = [
   },
   { key: "manage-access", label: "Пользователи и роли", items: ACCESS_ITEMS },
   { key: "manage-studios", label: "Клубы", items: STUDIOS_ITEMS },
-  // «Сообщить об ошибке» (2026-11-01) — суперадминистратору.
+  // «Сообщения об ошибках» с 2026-12-16 — раздел рейки «Разработка».
   {
     key: "manage-portal",
     label: "Портал",
-    items: [
-      { title: "Сообщения об ошибках", url: BUG_REPORTS_URL, icon: Bug },
-      { title: "Скорость и ошибки", url: PORTAL_SPEED_URL, icon: GraphNewUp },
-    ],
+    items: [{ title: "Скорость и ошибки", url: PORTAL_SPEED_URL, icon: GraphNewUp }],
   },
 ]
   .map((g) => ({ ...g, items: g.items.filter((i) => !HIDDEN_MANAGE_URLS.has(i.url)) }))
@@ -999,6 +1024,7 @@ export function canOpenPath(
   // Справочник и свои уведомления — любому человеку портала; разделы в
   // разработке — фокус-группам (PREVIEW_SECTIONS).
   if (
+    section === "dev" ||
     section === "company" ||
     section === "notifications" ||
     section === "chats" ||
@@ -1027,7 +1053,6 @@ export function canOpenManagePath(access: AdminAccess, pathname: string): boolea
   if ([...HIDDEN_MANAGE_URLS].some((url) => matches(pathname, url))) return false;
   if (STUDIOS_ITEMS.some((i) => matches(pathname, i.url))) return true;
   if (matches(pathname, KB_BASES_URL)) return access.kbAdmin;
-  if (matches(pathname, BUG_REPORTS_URL)) return any("portal.admin");
   if (matches(pathname, PORTAL_SPEED_URL)) return any("portal.admin");
   if (matches(pathname, "/import-1c")) return Object.values(access.studios).some((s) => s.owner);
   if (matches(pathname, "/access/log")) return any("audit.view", "roles.manage");
@@ -1044,12 +1069,13 @@ export function firstAllowedUrl(access: AdminAccess, studioId: string | null): s
   // закрытой должен попасть на другую страницу клуба, а не на дашборд.
   // «Чаты», «Задачи» и «Компания» — запасные, последними: иначе
   // закрытая страница вела бы в чаты, а не в рабочий раздел человека.
-  const everyone = new Set<RailSectionKey>(["chats", "tasks", "calendar", "company"]);
+  const everyone = new Set<RailSectionKey>(["dev", "chats", "tasks", "calendar", "company"]);
   const urls = [
     ...CLUB_GROUPS.flatMap((g) => g.items.map((i) => i.url)),
     STAFF_NAV_ITEM.url,
     ...SECTIONS.flatMap((s) => (s.url && s.key !== "club" && !everyone.has(s.key) ? [s.url] : [])),
     ...MANAGE_URLS,
+    DEV_URL,
     CHATS_URL,
     TASKS_URL,
     CALENDAR_URL,

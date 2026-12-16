@@ -128,7 +128,8 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
                        where user_id = any(${ids}::uuid[]) order by 1, 2, 3`,
       rail: await tx`select user_id, sections from admin_permissions
                       where user_id = any(${ids}::uuid[]) order by 1`,
-      sections: await tx`select user_id, studio_id, (select array_agg(x order by x) from unnest(sections) x) s
+      sections:
+        await tx`select user_id, studio_id, (select array_agg(x order by x) from unnest(sections) x) s
                           from admin_studio_permissions where user_id = any(${ids}::uuid[]) order by 1, 2`,
       kb: await tx`select subject_id, base_id, level from kb_grants
                     where subject_id = any(${ids}::uuid[]) order by 1, 2`,
@@ -154,7 +155,8 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       await tx`insert into admin_permissions (user_id, sections) values (${admin}, '{club,scripts}')`;
       await tx`insert into admin_studio_permissions (user_id, studio_id, sections)
                values (${admin}, ${s1}, '{schedule,clients}'), (${partner}, ${s2}, '{cash}')`;
-      const [{ id: base }] = await tx`insert into kb_bases (title, rail_title) values ('Стандарты', 'База') returning id`;
+      const [{ id: base }] =
+        await tx`insert into kb_bases (title, rail_title) values ('Стандарты', 'База') returning id`;
       await tx`insert into kb_grants (base_id, subject_type, subject_id, level)
                values (${base}, 'user', ${admin}, 'view'), (${base}, 'user', ${trainer}, 'edit')`;
       await tx`insert into acad_staff (user_id, can_review) values (${trainer}, true)`;
@@ -193,8 +195,10 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const sonya = await portal(tx, "Соня", s1);
       const vera = await portal(tx, "Вера", s1);
       const [{ id: hq }] = await tx`insert into org_units (name) values ('УК') returning id`;
-      const [{ id: dev }] = await tx`insert into org_units (name, parent_id) values ('Отдел развития', ${hq}) returning id`;
-      const [{ id: partners }] = await tx`insert into org_units (name, parent_id) values ('Партнёры', ${dev}) returning id`;
+      const [{ id: dev }] =
+        await tx`insert into org_units (name, parent_id) values ('Отдел развития', ${hq}) returning id`;
+      const [{ id: partners }] =
+        await tx`insert into org_units (name, parent_id) values ('Партнёры', ${dev}) returning id`;
       const [{ path }] = await tx`select path from org_units where id = ${partners}`;
       expect(path).toEqual([hq, dev]);
       await tx`insert into org_unit_members (unit_id, user_id, member_role)
@@ -207,12 +211,22 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       expect(await staffRoles(tx, vera)).toEqual([]);
       const [{ s }] = await tx`select sections s from admin_studio_permissions
                                 where user_id = ${sonya} and studio_id = ${s1}`;
-      expect((s as string[]).sort()).toEqual(
-        ["client-memberships", "clients", "dashboard", "feedback", "nps", "requests", "sales", "schedule"],
-      );
+      expect((s as string[]).sort()).toEqual([
+        "client-memberships",
+        "clients",
+        "dashboard",
+        "feedback",
+        "nps",
+        "requests",
+        "sales",
+        "schedule",
+      ]);
 
       // Цикл в дереве не даёт база.
-      const cycle = await failure(tx, () => tx`update org_units set parent_id = ${partners} where id = ${hq}`);
+      const cycle = await failure(
+        tx,
+        () => tx`update org_units set parent_id = ${partners} where id = ${hq}`,
+      );
       expect(cycle).toContain("org_unit_cycle");
 
       // Ветку «Партнёры» вынесли из УК — у Сони роль пропала.
@@ -232,8 +246,10 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
   test("должность: все базы знаний, в том числе новая; сотрудник УК без клуба", async () => {
     await scenario(async (tx) => {
       const s1 = await studio(tx);
-      const [{ id: pos }] = await tx`insert into org_positions (name) values ('Эксперт ОР') returning id`;
-      const [{ id: b1 }] = await tx`insert into kb_bases (title, rail_title) values ('База 1', 'База') returning id`;
+      const [{ id: pos }] =
+        await tx`insert into org_positions (name) values ('Эксперт ОР') returning id`;
+      const [{ id: b1 }] =
+        await tx`insert into kb_bases (title, rail_title) values ('База 1', 'База') returning id`;
       const role = await newRole(tx, "Читатель всех баз", ["kb.base=view", "academy.create"]);
       await tx`insert into access_assignments (role_id, subject_type, position_id) values (${role}, 'position', ${pos})`;
       const hq = await portal(tx, "Кристина", s1);
@@ -246,7 +262,8 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       expect(r).toEqual({ staff: false, portal: true, lvl: "view", acad: true, app: false });
 
       // Новая база — сразу видна (право «на все базы»).
-      const [{ id: b2 }] = await tx`insert into kb_bases (title, rail_title) values ('База 2', 'База') returning id`;
+      const [{ id: b2 }] =
+        await tx`insert into kb_bases (title, rail_title) values ('База 2', 'База') returning id`;
       await tx`select access_flush()`;
       const [{ lvl: l2 }] = await tx`select kb_base_level(${hq}, ${b2}) lvl`;
       expect(l2).toBe("view");
@@ -259,7 +276,8 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       // Сменили должность — права пропали.
       await tx`update portal_users set position_id = null where user_id = ${hq}`;
       await tx`select access_flush()`;
-      const [after] = await tx`select is_portal_user(${hq}) portal, kb_base_level(${hq}, ${b1}) lvl`;
+      const [after] =
+        await tx`select is_portal_user(${hq}) portal, kb_base_level(${hq}, ${b1}) lvl`;
       expect(after).toEqual({ portal: false, lvl: null });
     });
   });
@@ -269,7 +287,9 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const [{ id: ls }] = await tx`insert into org_brands (name) values ('LS тест') returning id`;
       const [{ id: lj }] = await tx`insert into org_brands (name) values ('LJ тест') returning id`;
       const s1 = await studio(tx, "packages", ls);
-      const partner = await portal(tx, "Партнёр", s1, [{ key: "studio_owner", scope: "brands", ids: [ls] }]);
+      const partner = await portal(tx, "Партнёр", s1, [
+        { key: "studio_owner", scope: "brands", ids: [ls] },
+      ]);
       expect(await staffRoles(tx, partner)).toEqual([`${s1}:owner`]);
       const s2 = await studio(tx, "packages", ls);
       const s3 = await studio(tx, "packages", lj);
@@ -330,9 +350,12 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const s1 = await studio(tx);
       const s2 = await studio(tx);
       const sa = await portal(tx, "Суперадмин", s1, [{ key: "superadmin" }]);
-      const partner = await portal(tx, "Партнёр", s1, [{ key: "studio_owner", scope: "studios", ids: [s1] }]);
+      const partner = await portal(tx, "Партнёр", s1, [
+        { key: "studio_owner", scope: "studios", ids: [s1] },
+      ]);
       const hq = await portal(tx, "Сотрудник УК", s1);
-      const [{ id: unit }] = await tx`insert into org_units (name) values ('Бухгалтерия') returning id`;
+      const [{ id: unit }] =
+        await tx`insert into org_units (name) values ('Бухгалтерия') returning id`;
       await tx`insert into org_unit_members (unit_id, user_id) values (${unit}, ${hq})`;
       await tx`insert into access_assignments (role_id, subject_type, unit_id) values (${await roleId(tx, "kb_admin")}, 'unit', ${unit})`;
       await tx`select access_flush()`;
@@ -342,45 +365,81 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       await as(tx, partner);
       await tx`select access_user_save(${newbie}, ${JSON.stringify({ first_name: "Анна", last_name: "Новикова" })}::text::jsonb)`;
       await tx`select access_assignment_save(${JSON.stringify({
-        role_id: await roleId(tx, "studio_admin"), subject_type: "user", user_id: newbie,
-        scope_type: "studios", scope_ids: [s1],
+        role_id: await roleId(tx, "studio_admin"),
+        subject_type: "user",
+        user_id: newbie,
+        scope_type: "studios",
+        scope_ids: [s1],
       })}::text::jsonb)`;
       expect(await staffRoles(tx, newbie)).toEqual([`${s1}:admin`]);
       const [{ full_name }] = await tx`select full_name from profiles where id = ${newbie}`;
       expect(full_name).toBe("Новикова Анна");
 
-      const foreign = await failure(tx, async () =>
-        tx`select access_assignment_save(${JSON.stringify({
-          role_id: await roleId(tx, "trainer"), subject_type: "user", user_id: newbie,
-          scope_type: "studios", scope_ids: [s2],
-        })}::text::jsonb)`);
+      const foreign = await failure(
+        tx,
+        async () =>
+          tx`select access_assignment_save(${JSON.stringify({
+            role_id: await roleId(tx, "trainer"),
+            subject_type: "user",
+            user_id: newbie,
+            scope_type: "studios",
+            scope_ids: [s2],
+          })}::text::jsonb)`,
+      );
       expect(foreign).toContain("access_grant_denied");
-      const everywhere = await failure(tx, async () =>
-        tx`select access_assignment_save(${JSON.stringify({
-          role_id: await roleId(tx, "trainer"), subject_type: "user", user_id: newbie, scope_type: "all",
-        })}::text::jsonb)`);
+      const everywhere = await failure(
+        tx,
+        async () =>
+          tx`select access_assignment_save(${JSON.stringify({
+            role_id: await roleId(tx, "trainer"),
+            subject_type: "user",
+            user_id: newbie,
+            scope_type: "all",
+          })}::text::jsonb)`,
+      );
       expect(everywhere).toContain("access_grant_denied");
-      const kbAdmin = await failure(tx, async () =>
-        tx`select access_assignment_save(${JSON.stringify({
-          role_id: await roleId(tx, "kb_admin"), subject_type: "user", user_id: newbie,
-          scope_type: "studios", scope_ids: [s1],
-        })}::text::jsonb)`);
+      const kbAdmin = await failure(
+        tx,
+        async () =>
+          tx`select access_assignment_save(${JSON.stringify({
+            role_id: await roleId(tx, "kb_admin"),
+            subject_type: "user",
+            user_id: newbie,
+            scope_type: "studios",
+            scope_ids: [s1],
+          })}::text::jsonb)`,
+      );
       expect(kbAdmin).toContain("access_grant_denied");
-      const superadmin = await failure(tx, async () =>
-        tx`select access_assignment_save(${JSON.stringify({
-          role_id: await roleId(tx, "superadmin"), subject_type: "user", user_id: newbie,
-          scope_type: "studios", scope_ids: [s1],
-        })}::text::jsonb)`);
+      const superadmin = await failure(
+        tx,
+        async () =>
+          tx`select access_assignment_save(${JSON.stringify({
+            role_id: await roleId(tx, "superadmin"),
+            subject_type: "user",
+            user_id: newbie,
+            scope_type: "studios",
+            scope_ids: [s1],
+          })}::text::jsonb)`,
+      );
       expect(superadmin).toContain("access_grant_denied");
-      const self = await failure(tx, async () =>
-        tx`select access_assignment_save(${JSON.stringify({
-          role_id: await roleId(tx, "trainer"), subject_type: "user", user_id: partner,
-          scope_type: "studios", scope_ids: [s1],
-        })}::text::jsonb)`);
+      const self = await failure(
+        tx,
+        async () =>
+          tx`select access_assignment_save(${JSON.stringify({
+            role_id: await roleId(tx, "trainer"),
+            subject_type: "user",
+            user_id: partner,
+            scope_type: "studios",
+            scope_ids: [s1],
+          })}::text::jsonb)`,
+      );
       expect(self).not.toBeNull();
       // Личные права — тоже не больше своих.
-      const personal = await failure(tx, () =>
-        tx`select access_personal_save(${newbie}, ${JSON.stringify([{ perm_key: "kb.admin" }])}::text::jsonb)`);
+      const personal = await failure(
+        tx,
+        () =>
+          tx`select access_personal_save(${newbie}, ${JSON.stringify([{ perm_key: "kb.admin" }])}::text::jsonb)`,
+      );
       expect(personal).toContain("access_grant_denied");
 
       // Человек УК (роль от подразделения) — не его.
@@ -412,7 +471,8 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       await as(tx, sa);
       const trainerRole = await roleId(tx, "trainer");
       await tx`select access_role_save(${JSON.stringify({
-        id: trainerRole, name: "Тренер",
+        id: trainerRole,
+        name: "Тренер",
         permissions: [
           { perm_key: "studio.tier", level: "trainer" },
           { perm_key: "club.schedule" },
@@ -420,12 +480,16 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
         ],
       })}::text::jsonb)`;
       await asServer(tx);
-      const [{ s }] = await tx`select sections s from admin_studio_permissions where user_id = ${t}`;
+      const [{ s }] =
+        await tx`select sections s from admin_studio_permissions where user_id = ${t}`;
       expect((s as string[]).sort()).toEqual(["clients", "schedule"]);
       await as(tx, sa);
 
-      const noTier = await failure(tx, () =>
-        tx`select access_role_save(${JSON.stringify({ name: "Без уровня", permissions: [{ perm_key: "club.cash" }] })}::text::jsonb)`);
+      const noTier = await failure(
+        tx,
+        () =>
+          tx`select access_role_save(${JSON.stringify({ name: "Без уровня", permissions: [{ perm_key: "club.cash" }] })}::text::jsonb)`,
+      );
       expect(noTier).toContain("access_sections_need_tier");
 
       const [{ id: own }] = await tx`select id from access_assignments where user_id = ${sa}`;
@@ -437,11 +501,17 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
 
       // Администратор портала: роли — да, суперадмин — нет.
       await as(tx, pa);
-      const escalate = await failure(tx, () =>
-        tx`select access_role_save(${JSON.stringify({ name: "Почти всё", permissions: [{ perm_key: "portal.admin" }] })}::text::jsonb)`);
+      const escalate = await failure(
+        tx,
+        () =>
+          tx`select access_role_save(${JSON.stringify({ name: "Почти всё", permissions: [{ perm_key: "portal.admin" }] })}::text::jsonb)`,
+      );
       expect(escalate).toContain("access_superadmin_only");
-      const locked = await failure(tx, async () =>
-        tx`select access_role_save(${JSON.stringify({ id: await roleId(tx, "superadmin"), name: "Суперадминистратор", permissions: [] })}::text::jsonb)`);
+      const locked = await failure(
+        tx,
+        async () =>
+          tx`select access_role_save(${JSON.stringify({ id: await roleId(tx, "superadmin"), name: "Суперадминистратор", permissions: [] })}::text::jsonb)`,
+      );
       expect(locked).toContain("access_superadmin_only");
       const [{ can }] = await tx`select access_can_manage(${sa}) can`;
       expect(can).toBe(false);
@@ -458,7 +528,8 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const s1 = await studio(tx);
       const creator = await portal(tx, "Создатель", s1, [{ key: "kb_admin" }]);
       const learner = await portal(tx, "Ученица", s1);
-      const [{ id: unit }] = await tx`insert into org_units (name) values ('Отдел контента') returning id`;
+      const [{ id: unit }] =
+        await tx`insert into org_units (name) values ('Отдел контента') returning id`;
       await tx`insert into org_unit_members (unit_id, user_id) values (${unit}, ${learner})`;
       // Без назначений человек не в портале — подразделение даёт пустую роль.
       const empty = await newRole(tx, "Сотрудник УК", []);
@@ -468,9 +539,11 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       expect(p).toBe(true);
 
       await as(tx, creator);
-      const [{ id: course }] = await tx`insert into acad_courses (title, status) values ('Стандарты', 'published') returning id`;
+      const [{ id: course }] =
+        await tx`insert into acad_courses (title, status) values ('Стандарты', 'published') returning id`;
       await tx`insert into acad_assignments (course_id, subject_type, unit_id) values (${course}, 'unit', ${unit})`;
-      const [{ id: course2 }] = await tx`insert into acad_courses (title, status) values ('Роль', 'published') returning id`;
+      const [{ id: course2 }] =
+        await tx`insert into acad_courses (title, status) values ('Роль', 'published') returning id`;
       await tx`insert into acad_assignments (course_id, subject_type, access_role_id) values (${course2}, 'access_role', ${empty})`;
       await asServer(tx);
 
@@ -484,11 +557,14 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
   test("отчёт чтения: партнёр-владелец клуба — читатель, администратор баз — нет", async () => {
     await scenario(async (tx) => {
       const s1 = await studio(tx);
-      const [{ id: base }] = await tx`insert into kb_bases (title, rail_title) values ('Для партнёров', 'База') returning id`;
+      const [{ id: base }] =
+        await tx`insert into kb_bases (title, rail_title) values ('Для партнёров', 'База') returning id`;
       const reader = await newRole(tx, "Читатель базы", []);
       await tx`insert into access_role_permissions (role_id, perm_key, target_id, level)
                values (${reader}, 'kb.base', ${base}, 'view')`;
-      const partner = await portal(tx, "Партнёр", s1, [{ key: "studio_owner", scope: "studios", ids: [s1] }]);
+      const partner = await portal(tx, "Партнёр", s1, [
+        { key: "studio_owner", scope: "studios", ids: [s1] },
+      ]);
       const kbAdmin = await portal(tx, "Администратор знаний", s1, [{ key: "kb_admin" }]);
       for (const u of [partner, kbAdmin]) {
         await tx`insert into access_assignments (role_id, subject_type, user_id) values (${reader}, 'user', ${u})`;
@@ -505,9 +581,14 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
     await scenario(async (tx) => {
       const s1 = await studio(tx);
       const creator = await portal(tx, "Открытие", s1, [{ key: "portal_admin" }]);
-      const plain = await portal(tx, "Тренер", s1, [{ key: "trainer", scope: "studios", ids: [s1] }]);
+      const plain = await portal(tx, "Тренер", s1, [
+        { key: "trainer", scope: "studios", ids: [s1] },
+      ]);
       await as(tx, plain);
-      const denied = await failure(tx, () => tx`select create_studio('Новый', 'packages', '#e5007e')`);
+      const denied = await failure(
+        tx,
+        () => tx`select create_studio('Новый', 'packages', '#e5007e')`,
+      );
       expect(denied).not.toBeNull();
       await asServer(tx);
       await as(tx, creator);
@@ -519,15 +600,21 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
 
   test("сеть клубов: клуб и его собственники с двух сторон, удаление клуба", async () => {
     await scenario(async (tx) => {
-      const [{ id: brand }] = await tx`insert into org_brands (name) values ('Бренд сети') returning id`;
+      const [{ id: brand }] =
+        await tx`insert into org_brands (name) values ('Бренд сети') returning id`;
       const s1 = await studio(tx);
       const sa = await portal(tx, "Суперадмин", s1, [{ key: "superadmin" }]);
       const own1 = await portal(tx, "Собственник 1", s1);
       const own2 = await portal(tx, "Собственник 2", s1);
-      const plain = await portal(tx, "Тренер", s1, [{ key: "trainer", scope: "studios", ids: [s1] }]);
+      const plain = await portal(tx, "Тренер", s1, [
+        { key: "trainer", scope: "studios", ids: [s1] },
+      ]);
 
       await as(tx, plain);
-      const denied = await failure(tx, () => tx`select org_studio_create('{"name": "Чужой"}'::jsonb)`);
+      const denied = await failure(
+        tx,
+        () => tx`select org_studio_create('{"name": "Чужой"}'::jsonb)`,
+      );
       expect(denied).toContain("access_forbidden");
       const [{ n: seen }] = await tx`select count(*)::int n from studio_owners`;
       expect(seen).toBe(0);
@@ -535,24 +622,41 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
 
       await as(tx, sa);
       const [{ id }] = await tx`select org_studio_create(${JSON.stringify({
-        name: " Новый клуб ", brand_id: brand, ownership: "franchise", city: "Москва", owner_ids: [own1],
+        name: " Новый клуб ",
+        brand_id: brand,
+        ownership: "franchise",
+        city: "Москва",
+        owner_ids: [own1],
       })}::text::jsonb) id`;
-      const [club] = await tx`select name, format, brand_id, ownership, city from studios where id = ${id}`;
-      expect(club).toEqual({ name: "Новый клуб", format: "packages", brand_id: brand, ownership: "franchise", city: "Москва" });
+      const [club] =
+        await tx`select name, format, brand_id, ownership, city from studios where id = ${id}`;
+      expect(club).toEqual({
+        name: "Новый клуб",
+        format: "packages",
+        brand_id: brand,
+        ownership: "franchise",
+        city: "Москва",
+      });
       // Суперадминистратор (во всех клубах) — сразу и в новом.
       expect((await staffRoles(tx, sa)).some((r) => r.startsWith(`${id}:`))).toBe(true);
 
       const owners = async () =>
-        (await tx`select user_id from studio_owners where studio_id = ${id} order by user_id`).map((r: Row) => r.user_id);
+        (await tx`select user_id from studio_owners where studio_id = ${id} order by user_id`).map(
+          (r: Row) => r.user_id,
+        );
       await tx`select org_studio_owners_set(${id}, ${[own1, own2]}::uuid[])`;
       expect(await owners()).toEqual([own1, own2].sort());
       await tx`select org_user_studios_set(${own1}, ${[s1]}::uuid[])`;
       expect(await owners()).toEqual([own2]);
-      const [{ n: own1Clubs }] = await tx`select count(*)::int n from studio_owners where user_id = ${own1} and studio_id = ${s1}`;
+      const [{ n: own1Clubs }] =
+        await tx`select count(*)::int n from studio_owners where user_id = ${own1} and studio_id = ${s1}`;
       expect(own1Clubs).toBe(1);
       await tx`select org_studio_save(${id}, ${JSON.stringify({ name: "Переименован", owner_ids: [] })}::text::jsonb)`;
       expect(await owners()).toEqual([]);
-      const notPortal = await failure(tx, () => tx`select org_studio_owners_set(${id}, ${[crypto.randomUUID()]}::uuid[])`);
+      const notPortal = await failure(
+        tx,
+        () => tx`select org_studio_owners_set(${id}, ${[crypto.randomUUID()]}::uuid[])`,
+      );
       expect(notPortal).toContain("пользователем портала");
 
       const wrong = await failure(tx, () => tx`select delete_studio(${id}, 'Не то')`);
@@ -570,17 +674,24 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const sa = await portal(tx, "Суперадмин", s1, [{ key: "superadmin" }]);
       const a = await portal(tx, "Партнёр А", s1);
       const b = await portal(tx, "Партнёр Б", s1);
-      const manager = await portal(tx, "Управляющий", s1, [{ key: "studio_owner", scope: "studios", ids: [s1] }]);
+      const manager = await portal(tx, "Управляющий", s1, [
+        { key: "studio_owner", scope: "studios", ids: [s1] },
+      ]);
       await as(tx, sa);
-      const [{ id: pos }] = await tx`select org_position_save(${JSON.stringify({ name: "Партнёр" })}::text::jsonb) id`;
+      const [{ id: pos }] =
+        await tx`select org_position_save(${JSON.stringify({ name: "Партнёр" })}::text::jsonb) id`;
       for (const u of [a, b])
         await tx`select access_user_save(${u}, ${JSON.stringify({ position_id: pos })}::text::jsonb)`;
       await tx`select org_studio_owners_set(${s1}, ${[a]}::uuid[])`;
       await tx`select org_studio_owners_set(${s2}, ${[b]}::uuid[])`;
       await tx`select access_assignment_save(${JSON.stringify({
-        role_id: await roleId(tx, "studio_admin"), subject_type: "position", position_id: pos, scope_type: "owned",
+        role_id: await roleId(tx, "studio_admin"),
+        subject_type: "position",
+        position_id: pos,
+        scope_type: "owned",
       })}::text::jsonb)`;
-      const [{ t }] = await tx`select scope_type t from access_assignments where position_id = ${pos}`;
+      const [{ t }] =
+        await tx`select scope_type t from access_assignments where position_id = ${pos}`;
       expect(t).toBe("owned");
       await asServer(tx);
       expect(await staffRoles(tx, a)).toEqual([`${s1}:admin`]);
@@ -598,9 +709,16 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const c = await portal(tx, "Новый", s1);
       const adminRole = await roleId(tx, "studio_admin");
       await as(tx, manager);
-      const denied = await failure(tx, () => tx`select access_assignment_save(${JSON.stringify({
-        role_id: adminRole, subject_type: "user", user_id: c, scope_type: "owned",
-      })}::text::jsonb)`);
+      const denied = await failure(
+        tx,
+        () =>
+          tx`select access_assignment_save(${JSON.stringify({
+            role_id: adminRole,
+            subject_type: "user",
+            user_id: c,
+            scope_type: "owned",
+          })}::text::jsonb)`,
+      );
       expect(denied).not.toBeNull();
     });
   });
@@ -638,27 +756,42 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const all = ["preview.calendar", "preview.chats", "preview.tasks"];
       expect(await preview(partner)).toEqual(all);
       expect(await preview(hq)).toEqual(all);
-      expect(await preview(sa)).toEqual(all);
+      // «Разработка» (2026-12-16) стартовым ролям не выдана — суперадминистратору сама.
+      expect(await preview(sa)).toEqual([
+        "preview.calendar",
+        "preview.chats",
+        "preview.dev",
+        "preview.tasks",
+      ]);
       expect(await preview(other)).toEqual([]);
     });
   });
 
   test("RPC интерфейса: списки, карточка, откуда права, журнал, структура", async () => {
     await scenario(async (tx) => {
-      const [{ id: brand }] = await tx`insert into org_brands (name) values ('Бренд RPC') returning id`;
+      const [{ id: brand }] =
+        await tx`insert into org_brands (name) values ('Бренд RPC') returning id`;
       const s1 = await studio(tx, "packages", brand);
       const sa = await portal(tx, "Суперадмин", s1, [{ key: "superadmin" }]);
       const t = await portal(tx, "Тренер", s1, [{ key: "trainer", scope: "studios", ids: [s1] }]);
       await as(tx, sa);
-      const [{ id: unit }] = await tx`select org_unit_save(${JSON.stringify({ name: "Отдел развития" })}::text::jsonb) id`;
-      const [{ id: child }] = await tx`select org_unit_save(${JSON.stringify({ name: "Кураторы", parent_id: unit })}::text::jsonb) id`;
+      const [{ id: unit }] =
+        await tx`select org_unit_save(${JSON.stringify({ name: "Отдел развития" })}::text::jsonb) id`;
+      const [{ id: child }] =
+        await tx`select org_unit_save(${JSON.stringify({ name: "Кураторы", parent_id: unit })}::text::jsonb) id`;
       await tx`select org_member_set(${child}, ${t}, 'head')`;
-      const [{ id: pos }] = await tx`select org_position_save(${JSON.stringify({ name: "Эксперт" })}::text::jsonb) id`;
+      const [{ id: pos }] =
+        await tx`select org_position_save(${JSON.stringify({ name: "Эксперт" })}::text::jsonb) id`;
       await tx`select access_user_save(${t}, ${JSON.stringify({ position_id: pos, user_type: "hq", phone: "+995 555" })}::text::jsonb)`;
       await tx`select org_studio_save(${s1}, ${JSON.stringify({ ownership: "franchise", city: "Тбилиси" })}::text::jsonb)`;
       await tx`select access_assignment_save(${JSON.stringify({
-        role_id: await roleId(tx, "curator"), subject_type: "unit", unit_id: unit, unit_members: "heads",
-        with_subunits: true, scope_type: "brands", scope_ids: [brand],
+        role_id: await roleId(tx, "curator"),
+        subject_type: "unit",
+        unit_id: unit,
+        unit_members: "heads",
+        with_subunits: true,
+        scope_type: "brands",
+        scope_ids: [brand],
       })}::text::jsonb)`;
       await tx`select access_personal_save(${t}, ${JSON.stringify([{ perm_key: "academy.review" }])}::text::jsonb)`;
 
@@ -667,12 +800,20 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       expect(row.can_manage).toBe(true);
       expect((row.roles as unknown[]).length).toBe(3);
       const [{ card }] = await tx`select access_user(${t}) card`;
-      const c = card as { effective: { studios: Record<string, { tier: string }> }; personal: unknown[]; units: unknown[] };
+      const c = card as {
+        effective: { studios: Record<string, { tier: string }> };
+        personal: unknown[];
+        units: unknown[];
+      };
       expect(c.effective.studios[s1].tier).toBe("admin");
       expect(c.personal.length).toBe(1);
       expect(c.units.length).toBe(1);
-      const why = await tx`select via, perm_key from access_explain(${t}) where perm_key = 'studio.tier'`;
-      expect(why.map((r: Row) => r.via).sort()).toEqual(["Лично", "Подразделение «Отдел развития» (руководители) и ниже"]);
+      const why =
+        await tx`select via, perm_key from access_explain(${t}) where perm_key = 'studio.tier'`;
+      expect(why.map((r: Row) => r.via).sort()).toEqual([
+        "Лично",
+        "Подразделение «Отдел развития» (руководители) и ниже",
+      ]);
       const roles = await tx`select * from access_roles_list()`;
       expect(roles.find((r: Row) => r.system_key === "curator")?.users).toBe(1);
       const log = await tx`select * from access_log_list(null, 50)`;
@@ -702,7 +843,10 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       expect(list).toContain("access_forbidden");
       const write = await failure(tx, () => tx`insert into org_units (name) values ('X')`);
       expect(write).not.toBeNull();
-      const roleWrite = await failure(tx, () => tx`insert into user_roles (user_id, studio_id, role) values (${a}, ${s1}, 'owner')`);
+      const roleWrite = await failure(
+        tx,
+        () => tx`insert into user_roles (user_id, studio_id, role) values (${a}, ${s1}, 'owner')`,
+      );
       expect(roleWrite).not.toBeNull();
       const [me] = await tx`select access_me() me`;
       expect((me.me as { rights: string[] }).rights).toEqual([]);

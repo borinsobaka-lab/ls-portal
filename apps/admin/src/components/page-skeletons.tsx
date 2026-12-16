@@ -2124,18 +2124,46 @@ export function ScriptsSettingsPageSkeleton() {
 // ---------------------------------------------------------------------------
 // База знаний
 
-/** «Сообщения об ошибках» (/bug-reports): статус и таблица. */
-export function BugReportsPageSkeleton() {
+/** Доска «Разработки»: четыре колонки с карточками (и внутри страницы, пока грузится). */
+export function DevBoardSkeleton() {
   return (
-    <ShellSkeleton title="Сообщения об ошибках">
-      <div className="space-y-3">
-        <ToolbarSkeleton search={false}>
-          <TabsSkeleton labels={["Новые", "Исправленные", "Все"]} />
-        </ToolbarSkeleton>
-        <TableCardSkeleton
-          pagination
-          headers={["Дата", "Кто", "Страница", "Сообщение", "Статус"]}
-        />
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      {["Новое", "В работе", "Проверка", "Готово"].map((label, i) => (
+        <div key={label} className="flex min-h-40 flex-col rounded-lg border bg-muted/40 p-2">
+          <div className="flex items-center gap-2 px-1.5 pt-0.5 pb-2">
+            <Skeleton className="size-2 rounded-full" />
+            <span className="text-sm font-semibold text-muted-foreground">{label}</span>
+          </div>
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: Math.max(1, 3 - i) }, (_, j) => (
+              <div key={j} className="space-y-2 rounded-md border bg-background p-2.5">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** «Разработка» (/dev): вступление, фокус-группа, доска. */
+export function DevPageSkeleton() {
+  return (
+    <ShellSkeleton title="Разработка">
+      <div className="space-y-4">
+        <Skeleton className="h-16 w-full rounded-lg" />
+        <div className="space-y-2 rounded-lg border bg-background p-3">
+          <Skeleton className="h-4 w-32" />
+          <div className="flex flex-wrap gap-2">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-7 w-36 rounded-full" />
+            ))}
+          </div>
+        </div>
+        <DevBoardSkeleton />
       </div>
     </ShellSkeleton>
   );

@@ -43,6 +43,7 @@ import { Route as AuthenticatedKbBasesRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedImport1cRouteImport } from './routes/_authenticated/import-1c'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
 import { Route as AuthenticatedEmployeesRouteImport } from './routes/_authenticated/employees'
+import { Route as AuthenticatedDevRouteImport } from './routes/_authenticated/dev'
 import { Route as AuthenticatedClubSettingsRouteImport } from './routes/_authenticated/club-settings'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
 import { Route as AuthenticatedClientMembershipsRouteImport } from './routes/_authenticated/client-memberships'
@@ -338,6 +339,11 @@ const AuthenticatedFeedbackRoute = AuthenticatedFeedbackRouteImport.update({
 const AuthenticatedEmployeesRoute = AuthenticatedEmployeesRouteImport.update({
   id: '/employees',
   path: '/employees',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDevRoute = AuthenticatedDevRouteImport.update({
+  id: '/dev',
+  path: '/dev',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedClubSettingsRoute =
@@ -1088,6 +1094,7 @@ export interface FileRoutesByFullPath {
   '/client-memberships': typeof AuthenticatedClientMembershipsRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/club-settings': typeof AuthenticatedClubSettingsRoute
+  '/dev': typeof AuthenticatedDevRoute
   '/employees': typeof AuthenticatedEmployeesRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/import-1c': typeof AuthenticatedImport1cRoute
@@ -1246,6 +1253,7 @@ export interface FileRoutesByTo {
   '/client-memberships': typeof AuthenticatedClientMembershipsRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/club-settings': typeof AuthenticatedClubSettingsRoute
+  '/dev': typeof AuthenticatedDevRoute
   '/employees': typeof AuthenticatedEmployeesRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/import-1c': typeof AuthenticatedImport1cRoute
@@ -1407,6 +1415,7 @@ export interface FileRoutesById {
   '/_authenticated/client-memberships': typeof AuthenticatedClientMembershipsRoute
   '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/club-settings': typeof AuthenticatedClubSettingsRoute
+  '/_authenticated/dev': typeof AuthenticatedDevRoute
   '/_authenticated/employees': typeof AuthenticatedEmployeesRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
   '/_authenticated/import-1c': typeof AuthenticatedImport1cRoute
@@ -1569,6 +1578,7 @@ export interface FileRouteTypes {
     | '/client-memberships'
     | '/clients'
     | '/club-settings'
+    | '/dev'
     | '/employees'
     | '/feedback'
     | '/import-1c'
@@ -1727,6 +1737,7 @@ export interface FileRouteTypes {
     | '/client-memberships'
     | '/clients'
     | '/club-settings'
+    | '/dev'
     | '/employees'
     | '/feedback'
     | '/import-1c'
@@ -1887,6 +1898,7 @@ export interface FileRouteTypes {
     | '/_authenticated/client-memberships'
     | '/_authenticated/clients'
     | '/_authenticated/club-settings'
+    | '/_authenticated/dev'
     | '/_authenticated/employees'
     | '/_authenticated/feedback'
     | '/_authenticated/import-1c'
@@ -2290,6 +2302,13 @@ declare module '@tanstack/react-router' {
       path: '/employees'
       fullPath: '/employees'
       preLoaderRoute: typeof AuthenticatedEmployeesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/dev': {
+      id: '/_authenticated/dev'
+      path: '/dev'
+      fullPath: '/dev'
+      preLoaderRoute: typeof AuthenticatedDevRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/club-settings': {
@@ -3175,6 +3194,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedClientMembershipsRoute: typeof AuthenticatedClientMembershipsRoute
   AuthenticatedClientsRoute: typeof AuthenticatedClientsRoute
   AuthenticatedClubSettingsRoute: typeof AuthenticatedClubSettingsRoute
+  AuthenticatedDevRoute: typeof AuthenticatedDevRoute
   AuthenticatedEmployeesRoute: typeof AuthenticatedEmployeesRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
   AuthenticatedImport1cRoute: typeof AuthenticatedImport1cRoute
@@ -3320,6 +3340,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedClientMembershipsRoute: AuthenticatedClientMembershipsRoute,
   AuthenticatedClientsRoute: AuthenticatedClientsRoute,
   AuthenticatedClubSettingsRoute: AuthenticatedClubSettingsRoute,
+  AuthenticatedDevRoute: AuthenticatedDevRoute,
   AuthenticatedEmployeesRoute: AuthenticatedEmployeesRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
   AuthenticatedImport1cRoute: AuthenticatedImport1cRoute,

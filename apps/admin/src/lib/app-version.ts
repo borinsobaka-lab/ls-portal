@@ -7,7 +7,7 @@
  * под «Выходом» (components/rail-account.tsx). Компоненты читают номер через
  * `runningVersion()` (lib/running-version.ts), не импортом отсюда.
  */
-export const ADMIN_VERSION = "2.19";
+export const ADMIN_VERSION = "2.23";
 
 /** Следующая версия: 1.0 → 1.1, 1.9 → 1.10, 1.99 → 2.0. */
 export function nextAdminVersion(version: string): string {

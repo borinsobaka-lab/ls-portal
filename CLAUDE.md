@@ -1419,6 +1419,18 @@ DEPLOY.md.
   (интерфейс: `PREVIEW_SECTIONS` в `apps/admin/src/lib/nav-sections.ts`,
   гаечный ключ в рейке и полоса под шапкой — `components/preview-mark.tsx`);
   таблицы и RPC разделов не менялись. Тесты — `db/access.test.ts`.
+  **«Разработка»** (решение владельца 2026-12-16, ACCESS.md):
+  `db/migrations/2026-12-16_zzz_dev_section.sql` — право `preview.dev`
+  блока «Тестовые разделы» (суперадминистратору — само, стартовым ролям —
+  нет), `portal_bug_reports.status` (`new` / `in_progress` / `review` /
+  `done`, прежние «Исправлено» — `done`; `resolved_at` ведётся с `done`) и
+  `status_at`; RPC `dev_board` (доска — `portal.admin` или `preview.dev`),
+  `dev_board_set_status` (только `portal.admin`), `dev_focus_group` (люди с
+  `preview.dev`, кроме суперадминистраторов); счётчик
+  `portal_bug_reports_open_count` — заявки в «Новом» обоим, вложения
+  (`bug_report_file_allowed`) читает и фокус-группа, событие `shell` —
+  обоим. Актуальные определения перечисленного, `portal_bug_report_resolve`
+  и `portal_bug_reports_shell_aiud` — здесь. Тесты — `db/dev-section.test.ts`.
   Клубы и собственники (решение владельца 2026-10-27, ACCESS.md):
   `db/migrations/2026-10-27_zz_studio_owners.sql` — `studio_owners`
   (клуб × пользователь портала; пишут только RPC `org_studio_owners_set` /

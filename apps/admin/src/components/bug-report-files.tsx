@@ -2,7 +2,7 @@
  * Скриншоты и видео к «Сообщить об ошибке» (решение владельца 2026-12-16):
  * `useBugReportUploads` (hooks/use-bug-report-uploads.ts) + `BugReportUploads` — выбор и загрузка в окне
  * сообщения (components/bug-report-form.tsx), `BugReportAttachments` —
- * просмотр в «Сообщениях об ошибках» (routes/_authenticated/bug-reports.tsx).
+ * просмотр в окне заявки «Разработки» (components/dev/dev-board.tsx).
  * Правила — lib/bug-reports/files.ts.
  */
 import { useRef, useState } from "react";
