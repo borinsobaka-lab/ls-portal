@@ -111,10 +111,11 @@ Tailwind 4 + shadcn/radix. Пакетный менеджер — bun.
 (`PREVIEW_SECTIONS` и `canOpenSection` в `lib/nav-sections.ts`; без права —
 нет в рейке, страницы закрыты `canOpenPath`, счётчики рейки не
 запрашиваются, нет «Написать» в карточке сотрудника и «Поздравить» в днях
-рождения). У тестового раздела в рейке — гаечный ключ (`PreviewBadge`), под
-шапкой его страниц и болванок — полоса «Раздел в разработке»
-(`PreviewStripeHere` в `AdminShell` и `ShellSkeleton`;
-`components/preview-mark.tsx`). Раздел готов — убрать из `PREVIEW_SECTIONS`.
+рождения). У тестового раздела в рейке — гаечный ключ (`PreviewBadge`), внизу
+рабочей области его страниц и болванок — полоса «Раздел в разработке»
+(`PreviewStripeHere` в `AdminShell` и `ShellSkeleton` после `main`;
+`components/preview-mark.tsx`; плавающие кнопки встают над ней —
+`--preview-stripe-h` в styles.css). Раздел готов — убрать из `PREVIEW_SECTIONS`.
 Тест — `lib/nav-sections.test.ts`.
 
 **«Разработка»** (решение владельца 2026-12-16) — раздел рейки самым первым,

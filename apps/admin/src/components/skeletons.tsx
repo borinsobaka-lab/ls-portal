@@ -212,8 +212,6 @@ export function ShellSkeleton({
           )}
         </header>
       )}
-      {/* Раздел в разработке — та же полоса, что у AdminShell. */}
-      <PreviewStripeHere />
       <main
         className={cn(
           "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
@@ -248,6 +246,8 @@ export function ShellSkeleton({
           </span>
         </div>
       </main>
+      {/* Раздел в разработке — та же полоса внизу, что у AdminShell. */}
+      <PreviewStripeHere />
     </>
   );
 }

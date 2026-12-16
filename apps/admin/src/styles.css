@@ -632,6 +632,11 @@ input[type="number"]::-webkit-outer-spin-button {
 /* Запас снизу у рабочей области под плавающий угол: «Сообщить об ошибке»
    есть всегда (решение владельца 2026-11-01), над ней — действия страницы.
    Конец статьи, таблицы и пагинация прокручиваются из-под кнопок. */
+/* Полоса «Раздел в разработке» внизу (components/preview-mark.tsx, h-9):
+   плавающие кнопки (FLOATING_STACK_CLASS) встают над ней. */
+:root:has(.preview-stripe) {
+  --preview-stripe-h: 2.25rem;
+}
 .admin-main {
   padding-bottom: 5.5rem;
 }
