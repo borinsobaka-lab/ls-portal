@@ -359,7 +359,7 @@ function AssignForm({
                 <SelectContent>
                   {(roles ?? []).map((r) => (
                     <SelectItem key={r.id} value={r.id} disabled={!!r.grant_problem}>
-                      <RoleChip name={r.name} color={r.color} className="border-0 px-0" />
+                      <RoleChip name={r.name} color={r.color} plain className="border-0 px-0" />
                       {r.grant_problem && (
                         <span className="ml-2 text-xs text-muted-foreground">
                           {r.grant_problem}

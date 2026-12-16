@@ -10,19 +10,26 @@ export function UserStatusChip({ status }: { status: UserStatusKey }) {
   return <StatusChip tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusChip>;
 }
 
-/** Роль — точкой цвета и названием. */
+/**
+ * Роль — точкой цвета и названием на подложке цвета роли (решение владельца
+ * 2026-12-16: полупрозрачный цвет роли — плашки различаются с первого
+ * взгляда). `plain` — без подложки (строка списка выбора роли).
+ */
 export function RoleChip({
   name,
   color,
   muted,
+  plain,
   className,
 }: {
   name: string;
   color: string | null | undefined;
   /** Не действует сейчас (срок) или унаследована. */
   muted?: boolean;
+  plain?: boolean;
   className?: string;
 }) {
+  const c = color ?? "#94a3b8";
   return (
     <span
       className={cn(
@@ -30,12 +37,16 @@ export function RoleChip({
         muted && "border-dashed text-muted-foreground",
         className,
       )}
+      style={
+        plain
+          ? undefined
+          : {
+              backgroundColor: `color-mix(in srgb, ${c} ${muted ? 7 : 14}%, var(--background))`,
+              borderColor: `color-mix(in srgb, ${c} ${muted ? 30 : 40}%, var(--background))`,
+            }
+      }
     >
-      <span
-        aria-hidden
-        className="size-2 shrink-0 rounded-full"
-        style={{ backgroundColor: color ?? "#94a3b8" }}
-      />
+      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: c }} />
       <span className="truncate">{name}</span>
     </span>
   );
