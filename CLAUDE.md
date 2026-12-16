@@ -1431,6 +1431,16 @@ DEPLOY.md.
   (`bug_report_file_allowed`) читает и фокус-группа, событие `shell` —
   обоим. Актуальные определения перечисленного, `portal_bug_report_resolve`
   и `portal_bug_reports_shell_aiud` — здесь. Тесты — `db/dev-section.test.ts`.
+  «Что тестировать» (решение владельца 2026-12-16):
+  `db/migrations/2026-12-16_zzzzzz_dev_test_plans.sql` — чек-листы фокус-группы
+  `dev_test_plans` (`key` — для миграций, `archived`) и пункты `dev_test_items`
+  (название, `details` — строки «что проверить»); отметки `dev_test_checks` и
+  «закончил» `dev_test_finishes` — свои у каждого. RPC (`dev_can_view`):
+  `dev_tests` (чек-листы, мои отметки, люди — фокус-группа и все начавшие),
+  `dev_test_check` (не после «закончил» — `dev_test_finished`),
+  `dev_test_finish` (только когда отмечено всё — `dev_test_incomplete`;
+  `false` — вернуться к тестированию). Чек-листы заводят миграции (первый —
+  «Чаты»). Таблицы закрыты браузеру. Тесты — `db/dev-section.test.ts`.
   Клубы и собственники (решение владельца 2026-10-27, ACCESS.md):
   `db/migrations/2026-10-27_zz_studio_owners.sql` — `studio_owners`
   (клуб × пользователь портала; пишут только RPC `org_studio_owners_set` /

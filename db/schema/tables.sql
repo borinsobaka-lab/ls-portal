@@ -4180,6 +4180,69 @@ create policy "club_settings write" on club_settings for all to authenticated
 -- права authenticated: delete, insert, select, update
 
 -- ======================================================================
+-- Таблица dev_test_checks
+create table dev_test_checks (
+  item_id uuid not null,
+  user_id uuid not null,
+  checked_at timestamp with time zone default now() not null,
+  constraint dev_test_checks_item_id_fkey FOREIGN KEY (item_id) REFERENCES dev_test_items(id) ON DELETE CASCADE,
+  constraint dev_test_checks_pkey PRIMARY KEY (item_id, user_id),
+  constraint dev_test_checks_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX dev_test_checks_user_idx ON public.dev_test_checks USING btree (user_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица dev_test_finishes
+create table dev_test_finishes (
+  plan_id uuid not null,
+  user_id uuid not null,
+  finished_at timestamp with time zone default now() not null,
+  constraint dev_test_finishes_pkey PRIMARY KEY (plan_id, user_id),
+  constraint dev_test_finishes_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES dev_test_plans(id) ON DELETE CASCADE,
+  constraint dev_test_finishes_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица dev_test_items
+create table dev_test_items (
+  id uuid default gen_random_uuid() not null,
+  plan_id uuid not null,
+  key text not null,
+  title text not null,
+  details text,
+  sort_order integer default 0 not null,
+  constraint dev_test_items_pkey PRIMARY KEY (id),
+  constraint dev_test_items_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES dev_test_plans(id) ON DELETE CASCADE,
+  constraint dev_test_items_plan_id_key_key UNIQUE (plan_id, key)
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица dev_test_plans
+create table dev_test_plans (
+  id uuid default gen_random_uuid() not null,
+  key text not null,
+  title text not null,
+  description text,
+  sort_order integer default 0 not null,
+  archived boolean default false not null,
+  created_at timestamp with time zone default now() not null,
+  constraint dev_test_plans_key_key UNIQUE (key),
+  constraint dev_test_plans_pkey PRIMARY KEY (id)
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица employees
 create table employees (
   id uuid default gen_random_uuid() not null,

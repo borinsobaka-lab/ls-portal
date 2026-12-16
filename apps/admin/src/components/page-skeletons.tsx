@@ -15,6 +15,7 @@ import { FieldHint } from "@/components/ui/field-hint";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DEV_STATUSES, DEV_STATUS_COLUMN, DEV_STATUS_LABEL } from "@/lib/dev/board";
 import { cn } from "@/lib/utils";
 import { todayISO } from "@/lib/format";
 import { defaultPeriod, periodLabel, type PeriodKey } from "@/lib/payroll";
@@ -2128,11 +2129,16 @@ export function ScriptsSettingsPageSkeleton() {
 export function DevBoardSkeleton() {
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-      {["Новое", "В работе", "Проверка", "Готово"].map((label, i) => (
-        <div key={label} className="flex min-h-40 flex-col rounded-lg border bg-muted/40 p-2">
+      {DEV_STATUSES.map((status, i) => (
+        <div
+          key={status}
+          className={cn("flex min-h-40 flex-col rounded-lg border p-2", DEV_STATUS_COLUMN[status])}
+        >
           <div className="flex items-center gap-2 px-1.5 pt-0.5 pb-2">
             <Skeleton className="size-2 rounded-full" />
-            <span className="text-sm font-semibold text-muted-foreground">{label}</span>
+            <span className="text-sm font-semibold text-muted-foreground">
+              {DEV_STATUS_LABEL[status]}
+            </span>
           </div>
           <div className="flex flex-col gap-2">
             {Array.from({ length: Math.max(1, 3 - i) }, (_, j) => (
@@ -2149,13 +2155,36 @@ export function DevBoardSkeleton() {
   );
 }
 
-/** «Разработка» (/dev): вступление, фокус-группа, доска. */
+/** «Что тестировать» «Разработки»: чек-лист с пунктами и кнопкой. */
+export function DevTestsSkeleton() {
+  return (
+    <div className="space-y-4 rounded-lg border bg-background p-4">
+      <Skeleton className="h-5 w-40" />
+      <Skeleton className="h-1.5 w-full rounded-full" />
+      <div className="divide-y rounded-md border">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex gap-3 p-3">
+            <Skeleton className="size-4 rounded" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-3 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-10 w-60 rounded-full" />
+    </div>
+  );
+}
+
+/** «Разработка» (/dev): плашка с фокус-группой, «Что тестировать», доска. */
 export function DevPageSkeleton() {
   return (
     <ShellSkeleton title="Разработка">
       <div className="space-y-4">
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <div className="space-y-2 rounded-lg border bg-background p-3">
+        <div className="space-y-3 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-400/30 dark:bg-yellow-400/10">
+          <Skeleton className="h-12 w-full" />
           <Skeleton className="h-4 w-32" />
           <div className="flex flex-wrap gap-2">
             {Array.from({ length: 5 }, (_, i) => (
@@ -2163,6 +2192,9 @@ export function DevPageSkeleton() {
             ))}
           </div>
         </div>
+        <span className="block text-sm font-semibold text-muted-foreground">Что тестировать</span>
+        <DevTestsSkeleton />
+        <span className="block text-sm font-semibold text-muted-foreground">Доработки</span>
         <DevBoardSkeleton />
       </div>
     </ShellSkeleton>

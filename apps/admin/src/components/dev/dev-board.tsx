@@ -31,6 +31,7 @@ import { BugReportAttachments } from "@/components/bug-report-files";
 import { bugReportFilesLabel } from "@/lib/bug-reports/files";
 import {
   DEV_STATUSES,
+  DEV_STATUS_COLUMN,
   DEV_STATUS_DOT,
   DEV_STATUS_LABEL,
   devColumns,
@@ -133,8 +134,9 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
             onDragLeave={canEdit ? () => setOver((s) => (s === status ? null : s)) : undefined}
             onDrop={canEdit ? drop(status) : undefined}
             className={cn(
-              "flex min-h-40 flex-col rounded-lg border bg-muted/40 p-2 transition-colors",
-              over === status && "border-brand bg-brand/5",
+              "flex min-h-40 flex-col rounded-lg border p-2 transition-shadow",
+              DEV_STATUS_COLUMN[status],
+              over === status && "ring-2 ring-brand",
             )}
           >
             <header className="flex items-center gap-2 px-1.5 pt-0.5 pb-2">
@@ -223,7 +225,7 @@ function DevCard({
       onDragEnd={onDragEnd}
       onClick={onOpen}
       className={cn(
-        "w-full rounded-md border bg-background p-2.5 text-left shadow-xs transition-shadow outline-none hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring",
+        "w-full rounded-md border border-black/5 bg-background p-2.5 text-left shadow-sm dark:border-white/10 dark:bg-card transition-shadow outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring",
         draggable && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-50",
       )}

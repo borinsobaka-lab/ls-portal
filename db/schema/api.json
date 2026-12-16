@@ -9484,6 +9484,51 @@
     "definer": true
    }
   ],
+  "dev_test_check": [
+   {
+    "args": [
+     {
+      "name": "p_item",
+      "required": true
+     },
+     {
+      "name": "p_checked",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_test_finish": [
+   {
+    "args": [
+     {
+      "name": "p_plan",
+      "required": true
+     },
+     {
+      "name": "p_finished",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_tests": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "ensure_client_profile": [
    {
     "args": [],
@@ -17988,6 +18033,45 @@
     "updated_at",
     "app_name",
     "app_icon_path"
+   ]
+  },
+  "dev_test_checks": {
+   "view": false,
+   "columns": [
+    "item_id",
+    "user_id",
+    "checked_at"
+   ]
+  },
+  "dev_test_finishes": {
+   "view": false,
+   "columns": [
+    "plan_id",
+    "user_id",
+    "finished_at"
+   ]
+  },
+  "dev_test_items": {
+   "view": false,
+   "columns": [
+    "id",
+    "plan_id",
+    "key",
+    "title",
+    "details",
+    "sort_order"
+   ]
+  },
+  "dev_test_plans": {
+   "view": false,
+   "columns": [
+    "id",
+    "key",
+    "title",
+    "description",
+    "sort_order",
+    "archived",
+    "created_at"
    ]
   },
   "employees": {
