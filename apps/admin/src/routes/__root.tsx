@@ -14,7 +14,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
 import { UpdateBanner } from "@/components/update-banner";
 import { isStaleChunkError } from "@/lib/update-check";
-import { resetQueriesForUser } from "@/lib/query";
+import { authChange, pauseQueriesSignedOut, resetQueriesForUser } from "@/lib/query";
 import { KB_THEME_BOOT } from "@/lib/kb/theme";
 import { supabase } from "@/integrations/supabase/client";
 import { StandBadge } from "@/components/stand-badge";
@@ -196,15 +196,35 @@ function RootComponent() {
   // удалённые — вечный скелетон, пока не перейдёшь на другую базу или
   // статью. Теперь неактивные удаляются, активные перезапрашиваются, данные
   // на экране остаются до ответа (resetQueriesForUser в lib/query.ts).
+  //
+  // Но перезапрашивать открытую страницу можно только при входе (сессии не
+  // было — появилась). Вышел (сессия кончилась, выход в другой вкладке) или
+  // в другой вкладке вошёл другой человек — страница прежнего человека
+  // спрашивала базу без сессии или от имени нового и показывала тост его
+  // отказа («Не удалось открыть пользователя: Нет прав на это действие» на
+  // карточке пользователя, 2026-12-16). Теперь при выходе запросы
+  // останавливаются без перезапроса, а guard уводит на вход; при смене
+  // человека вкладка перезагружается — guard и права нового человека
+  // решают, что ему открыть (authChange в lib/query.ts).
   useEffect(() => {
     let userId: string | null | undefined;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       const next = session?.user.id ?? null;
-      if (userId !== undefined && next !== userId) void resetQueriesForUser(queryClient);
+      const change = authChange(userId, next);
       userId = next;
+      const onAuthPage = window.location.pathname.startsWith("/auth");
+      if (change === "signed-in") void resetQueriesForUser(queryClient);
+      if (change === "signed-out") {
+        void pauseQueriesSignedOut(queryClient);
+        if (!onAuthPage) void router.invalidate();
+      }
+      if (change === "switched") {
+        if (onAuthPage) void resetQueriesForUser(queryClient);
+        else window.location.reload();
+      }
     });
     return () => data.subscription.unsubscribe();
-  }, [queryClient]);
+  }, [queryClient, router]);
 
   return (
     <QueryClientProvider client={queryClient}>

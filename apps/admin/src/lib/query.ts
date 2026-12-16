@@ -89,3 +89,29 @@ export async function resetQueriesForUser(queryClient: QueryClient) {
   queryClient.removeQueries({ type: "inactive" });
   await queryClient.invalidateQueries();
 }
+
+/**
+ * Что случилось с вошедшим (onAuthStateChange в __root.tsx): `prev` —
+ * прежний id (undefined — первое событие вкладки), `next` — новый.
+ * signed-in — сессии не было, появилась; signed-out — сессии больше нет;
+ * switched — вошёл другой человек (вход в другой вкладке).
+ */
+export type AuthChange = "none" | "signed-in" | "signed-out" | "switched";
+
+export function authChange(prev: string | null | undefined, next: string | null): AuthChange {
+  if (prev === undefined || prev === next) return "none";
+  if (next === null) return "signed-out";
+  if (prev === null) return "signed-in";
+  return "switched";
+}
+
+/**
+ * Сессии больше нет: запросы в полёте отменяются, ничего не перезапрашивается
+ * (без сессии база ответила бы отказом — тостом ошибки на экране), всё
+ * помечается устаревшим — после входа перезапросит resetQueriesForUser.
+ */
+export async function pauseQueriesSignedOut(queryClient: QueryClient) {
+  await queryClient.cancelQueries();
+  queryClient.removeQueries({ type: "inactive" });
+  await queryClient.invalidateQueries({ refetchType: "none" });
+}
