@@ -291,8 +291,6 @@ export function AdminShell({
           </header>
         </>
       )}
-      {/* Раздел в разработке (PREVIEW_SECTIONS) — полоса под шапкой. */}
-      <PreviewStripeHere />
       {/*
         На телефоне поля рабочей области уже: p-6 съедал 48px из 390.
         admin-main: пока на странице есть плавающие действия, снизу добавляется
@@ -317,6 +315,9 @@ export function AdminShell({
           </div>
         </main>
       )}
+      {/* Раздел в разработке (PREVIEW_SECTIONS) — полоса внизу рабочей
+          области (решение владельца 2026-12-16: не под шапкой). */}
+      <PreviewStripeHere />
 
       <DialogPrimitive.Root open={kateOpen} onOpenChange={setKateOpen}>
         <DialogPrimitive.Portal>
