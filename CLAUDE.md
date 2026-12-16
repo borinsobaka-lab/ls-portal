@@ -1843,7 +1843,7 @@ DEPLOY.md.
   обновление — `cal_broadcast` (событие `calendar` в личной теме). Таблицы
   закрыты браузеру. Тесты — `db/calendar.test.ts`.
   **Календарь ↔ Google Календарь** (решение владельца 2026-12-16):
-  `db/migrations/2026-12-16_calendar_google.sql` — сотрудник сам подключает
+  `db/migrations/2026-12-16_zz_calendar_google.sql` — сотрудник сам подключает
   свой Google («Календарь» → «Интеграция», OAuth на сервере портала, возврат
   `/api/calendar/google/callback`, state — `cal_google_oauth_states`) и
   выбирает направления: подключение `cal_google_accounts` (refresh token —

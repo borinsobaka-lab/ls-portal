@@ -1,6 +1,6 @@
 /**
  * Интеграция календаря с Google — логика без сети и React
- * (db/migrations/2026-12-16_calendar_google.sql). Тест — google.test.ts.
+ * (db/migrations/2026-12-16_zz_calendar_google.sql). Тест — google.test.ts.
  *
  * - `toGoogleEvent` — событие портала → тело события Google: время в поясе
  *   события, повтор правилом RFC 5545 (наш «по рабочим дням» — «пн–пт» без
