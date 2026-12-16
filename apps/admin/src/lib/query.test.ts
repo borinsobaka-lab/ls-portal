@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
 
-import { resetQueriesForUser } from "./query";
+import { authChange, pauseQueriesSignedOut, resetQueriesForUser } from "./query";
 
 /** Запрос, который ещё грузится, когда приходит сессия (обновление страницы). */
 function slowObserver(client: QueryClient, key = "kb_nodes") {
@@ -64,5 +64,41 @@ describe("смена вошедшего — кэш запросов", () => {
     client.setQueryData(["studios"], ["клуб без сессии"]);
     await resetQueriesForUser(client);
     expect(client.getQueryData(["studios"])).toBeUndefined();
+  });
+});
+
+describe("смена вошедшего — что делать с открытой страницей", () => {
+  test("authChange", () => {
+    expect(authChange(undefined, "a")).toBe("none");
+    expect(authChange(undefined, null)).toBe("none");
+    expect(authChange("a", "a")).toBe("none");
+    expect(authChange(null, "a")).toBe("signed-in");
+    expect(authChange("a", null)).toBe("signed-out");
+    expect(authChange("a", "b")).toBe("switched");
+  });
+
+  test("выход: страница не перезапрашивается без сессии, после входа — да", async () => {
+    const client = new QueryClient();
+    const { observer, unsubscribe, calls } = slowObserver(client, "access_user");
+    await Bun.sleep(60);
+    expect(calls()).toBe(1);
+    await pauseQueriesSignedOut(client);
+    await Bun.sleep(60);
+    expect(calls()).toBe(1);
+    expect(observer.getCurrentResult().data).toBe("ответ 1");
+    expect(observer.getCurrentResult().isStale).toBe(true);
+    await resetQueriesForUser(client);
+    expect(calls()).toBe(2);
+    unsubscribe();
+  });
+
+  test("выход: запрос в полёте отменяется без ошибки", async () => {
+    const client = new QueryClient();
+    const { observer, unsubscribe } = slowObserver(client, "access_user");
+    await Bun.sleep(1);
+    await pauseQueriesSignedOut(client);
+    await Bun.sleep(60);
+    expect(observer.getCurrentResult().status).not.toBe("error");
+    unsubscribe();
   });
 });
