@@ -15,7 +15,7 @@
  * уведомление в ленте отмечается прочитанным (параметр ?notif= — его
  * снимает страница, src/components/notifications/notif-url-reader.tsx).
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const CACHE = `offline-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -63,7 +63,9 @@ self.addEventListener("push", (event) => {
     renotify: Boolean(data.g),
     icon: typeof data.i === "string" && data.i.startsWith("https://") ? data.i : "/icon-192.png",
     timestamp: Date.now(),
-    badge: "/icon-192.png",
+    // Значок в строке состояния Android — только форма (белое LFP на
+    // прозрачном): непрозрачная иконка там превращается в белый квадрат.
+    badge: "/badge-96.png?v=1",
     data: { u: data.u || "/notifications", n: data.n || null },
   });
   const badge =
