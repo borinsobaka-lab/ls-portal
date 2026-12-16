@@ -15421,6 +15421,25 @@ begin
 end;
 $function$;
 
+-- chat_delete_direct(p_chat uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.chat_delete_direct(p_chat uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  if public.chat_role(p_chat, v_uid) is null
+     or (select kind from public.chat_chats where id = p_chat) is distinct from 'direct' then
+    raise exception 'chat_forbidden' using errcode = '42501';
+  end if;
+  perform public.chat_broadcast(p_chat, jsonb_build_object('type', 'removed'));
+  delete from public.chat_chats where id = p_chat;
+end;
+$function$;
+
 -- chat_delete_group(p_chat uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.chat_delete_group(p_chat uuid)
  RETURNS void

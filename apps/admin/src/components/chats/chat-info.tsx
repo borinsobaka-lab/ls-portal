@@ -136,6 +136,18 @@ export function ChatInfo({
     navigate({ to: "/chats" });
   };
 
+  const removeDirect = async () => {
+    const ok = await confirm({
+      title: "Удалить переписку?",
+      description: "Все сообщения и файлы пропадут у вас и у собеседника. Вернуть нельзя.",
+      confirmLabel: "Удалить переписку",
+    });
+    if (!ok) return;
+    await call("chat_delete_direct", { p_chat: chat.id }, "Переписка удалена");
+    onClose();
+    navigate({ to: "/chats" });
+  };
+
   const notifyValue: ChatNotify = chat.notify;
 
   return (
@@ -356,6 +368,17 @@ export function ChatInfo({
                 <Trash2 /> {channel ? "Удалить канал" : "Удалить группу"}
               </Button>
             )}
+          </div>
+        )}
+        {chat.kind === "direct" && (
+          <div className="border-t p-4">
+            <Button
+              variant="outline"
+              className="w-full text-destructive"
+              onClick={() => void removeDirect()}
+            >
+              <Trash2 /> Удалить переписку
+            </Button>
           </div>
         )}
         <AddMembersDialog

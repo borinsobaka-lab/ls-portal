@@ -7831,6 +7831,20 @@
     "definer": true
    }
   ],
+  "chat_delete_direct": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "chat_delete_group": [
    {
     "args": [
