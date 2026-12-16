@@ -2,10 +2,12 @@
  * Плавающий правый нижний угол рабочей области (AdminShell и болванка
  * ShellSkeleton): действия страницы (FloatingActions), под ними —
  * «Сообщить об ошибке» (components/bug-report.tsx, решение владельца
- * 2026-11-01). Запас снизу под угол — `.admin-main` в styles.css.
+ * 2026-11-01). Запас снизу под угол — `.admin-main` в styles.css; над
+ * полосой «Раздел в разработке» угол поднимается на её высоту
+ * (`--preview-stripe-h`).
  */
 export const FLOATING_STACK_CLASS =
-  "pointer-events-none fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-3 sm:right-6 sm:bottom-6 lg:right-8 lg:bottom-8";
+  "pointer-events-none fixed right-4 bottom-[calc(1rem+var(--preview-stripe-h,0px))] z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-3 sm:right-6 sm:bottom-[calc(1.5rem+var(--preview-stripe-h,0px))] lg:right-8 lg:bottom-[calc(2rem+var(--preview-stripe-h,0px))]";
 
 /**
  * Кнопка «Сообщить об ошибке»: с sm — пилюля с подписью, на телефоне —
