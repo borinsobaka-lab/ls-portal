@@ -1,6 +1,7 @@
 import { startAccessSync } from "./lib/access/sync.server";
 import { kickAnalyticsJob, startAnalyticsJobs } from "./lib/analytics/server/jobs.server";
 import { kickOnecWorker, startOnecWorker } from "./lib/analytics/server/onec.server";
+import { runGoogleSync, startCalendarGoogleSync } from "./lib/calendar/google-sync.server";
 import { startChatCallSweep } from "./lib/chats/calls-sweep.server";
 import { startChatScheduledWorker } from "./lib/chats/scheduled.server";
 import { errorResponse } from "./lib/error-page";
@@ -25,6 +26,8 @@ startPortalPushWorker();
 startPortalEmailWorker();
 // Задачи: срок через час, просрочка, напоминания, сводка; календарь.
 startTaskWorker();
+// Календарь ↔ Google Календарь у тех, кто подключил (раз в 15 с — кому пора).
+startCalendarGoogleSync();
 // Видеозвонки чатов: сроки звонков и удаление комнат Kinescope.
 startChatCallSweep();
 startChatScheduledWorker();
@@ -45,6 +48,7 @@ startOnecWorker();
 startWorkerKicks((key) => {
   if (key === "push") void runPushQueue();
   else if (key === "onec") kickOnecWorker();
+  else if (key === "calgoogle") void runGoogleSync();
   else if (key.startsWith("an:")) void kickAnalyticsJob(key.slice(3));
 });
 

@@ -363,6 +363,8 @@ const ERRORS: Record<string, string> = {
   cal_access_forbidden: "Открыть календарь всей компании или этому подразделению вы не можете",
   cal_access_invalid: "Проверьте, кому открыт календарь",
   cal_personal_delete: "Личный календарь не удаляется",
+  cal_google_not_connected: "Google Календарь не подключён",
+  cal_google_disabled: "Интеграция с Google не настроена на сервере портала",
   cal_invalid: "Проверьте данные события",
 };
 

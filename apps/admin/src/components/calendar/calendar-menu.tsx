@@ -1,11 +1,12 @@
 /**
  * Меню раздела «Календарь». Две разные сущности — и выглядят по-разному:
  * - «Разделы» — переходы, обычные пункты меню (иконка, подсветка выбранного):
- *   «Все события», «Ждут ответа»;
+ *   «Все события», «Ждут ответа», «Интеграция» (Google Календарь);
  * - «Показывать на сетке» — фильтры: строки с флажком (мельче, без иконок
  *   разделов): мои и общие календари (флажок цвета календаря, «⋯» —
- *   настройки), «Новый календарь» — тихой ссылкой, и слои (сроки задач, дни
- *   рождения, отсутствия).
+ *   настройки), «Новый календарь» — тихой ссылкой, календари Google
+ *   (подключён и включена загрузка) и слои (сроки задач, дни рождения,
+ *   отсутствия).
  * Что показано — у человека в браузере (`useCalendarPrefs`). Окна открывает
  * страница по адресу: `?settings=<id|new>`, `?invites=1`.
  */
@@ -13,7 +14,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MoreHorizontal, Plus } from "lucide-react";
 
-import { Calendar as CalendarIcon, Letter } from "@/components/nav-icons";
+import { Calendar as CalendarIcon, Letter, Refresh } from "@/components/nav-icons";
 import {
   SidebarNavButton,
   SidebarNavContent,
@@ -21,7 +22,13 @@ import {
   SIDEBAR_NAV_LINK_CLASS,
 } from "@/components/sidebar-nav";
 import { SidebarContent, SidebarMenuAction, SidebarMenuItem } from "@/components/ui/sidebar";
-import { calendarsQuery, useCalCounters, useCalendarPrefs } from "@/lib/calendar/data";
+import {
+  calendarsQuery,
+  googleAccountQuery,
+  useCalCounters,
+  useCalendarPrefs,
+} from "@/lib/calendar/data";
+import { googleColor, googlePrefKey } from "@/lib/calendar/google";
 import { calColor } from "@/lib/calendar/logic";
 import type { CalLayer, Calendar } from "@/lib/calendar/types";
 import { CALENDAR_URL } from "@/lib/nav-sections";
@@ -89,11 +96,17 @@ function FilterRow({
 export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
   const { data: calendars = [] } = useQuery(calendarsQuery);
+  const { data: google } = useQuery(googleAccountQuery);
   const { invites } = useCalCounters();
   const prefs = useCalendarPrefs();
   const location = useRouterState({ select: (s) => s.location });
   const search = (location.search ?? {}) as { invites?: boolean };
   const onPage = location.pathname === CALENDAR_URL || location.pathname === `${CALENDAR_URL}/`;
+  const integrationUrl = `${CALENDAR_URL}/integration`;
+  const onIntegration = location.pathname.startsWith(integrationUrl);
+  const googleCals = google?.import_enabled
+    ? google.google_calendars.filter((c) => google.import_calendar_ids.includes(c.id))
+    : [];
   const mine = calendars.filter((c) => c.kind === "personal");
   const shared = calendars.filter((c) => c.kind === "shared");
 
@@ -159,11 +172,33 @@ export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
             </Link>
           </SidebarNavButton>
         </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarNavButton active={onIntegration}>
+            <Link to={integrationUrl} onClick={onNavigate} className={SIDEBAR_NAV_LINK_CLASS}>
+              <SidebarNavContent icon={Refresh} active={onIntegration} title="Интеграция" />
+            </Link>
+          </SidebarNavButton>
+        </SidebarMenuItem>
       </SidebarNavGroup>
 
       <SidebarNavGroup id="cal-mine" label="Мои календари">
         {mine.map(item)}
       </SidebarNavGroup>
+
+      {googleCals.length > 0 && (
+        <SidebarNavGroup id="cal-google" label="Google Календарь">
+          {googleCals.map((c) => (
+            <SidebarMenuItem key={c.id}>
+              <FilterRow
+                on={!prefs.hidden.includes(googlePrefKey(c.id))}
+                color={googleColor(c.color)}
+                title={c.name}
+                onToggle={() => prefs.toggleCalendar(googlePrefKey(c.id))}
+              />
+            </SidebarMenuItem>
+          ))}
+        </SidebarNavGroup>
+      )}
 
       <SidebarNavGroup id="cal-shared" label="Общие календари">
         {shared.map(item)}

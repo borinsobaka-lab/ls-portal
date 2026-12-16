@@ -725,6 +725,45 @@ curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' \
 Должно вернуть `content-encoding: gzip`. Realtime (WebSocket) и загрузка
 файлов от этого не меняются.
 
+### 21. Google Календарь в «Календаре» (решение владельца 2026-12-16)
+
+«Календарь» → «Интеграция» → «Подключить»: сотрудник входит в свой Google и
+выбирает, что переносить (события Google — в портал, события портала — в
+Google). Без настройки ниже кнопка неактивна, остальной календарь работает
+как прежде. Нужен `ANALYTICS_SECRETS_KEY` (шаг 15): им шифруется доступ к
+Google каждого сотрудника.
+
+1. https://console.cloud.google.com → создать проект (например,
+   «LadyFitPro»; можно тот же, что у «Аналитики») → «APIs & Services» →
+   «Library» → **Google Calendar API** → Enable.
+2. «APIs & Services» → «OAuth consent screen» (Google Auth Platform):
+   тип **External**, название «LadyFitPro», почта поддержки, домен
+   `ladyfitpro.ru`; Data access → Add scope →
+   `https://www.googleapis.com/auth/calendar`. Пока приложение в режиме
+   «Testing», подключиться могут только почты из «Test users» (до 100) —
+   добавьте сотрудников туда или нажмите «Publish app» и пройдите проверку
+   Google (scope календаря «чувствительный»: Google попросит политику
+   конфиденциальности и видео, проверка — до нескольких недель; до неё
+   сотрудник видит предупреждение «Google не проверил это приложение» →
+   «Дополнительно» → «Перейти»).
+3. «Clients» (Credentials) → «Create client» → **Web application**;
+   Authorized redirect URIs — `https://portal.ladyfitpro.ru/api/calendar/google/callback`
+   (адрес `ADMIN_APP_URL` + `/api/calendar/google/callback`). Скопировать
+   Client ID и Client secret.
+4. Coolify → портал → Environment Variables (runtime):
+   `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET` (при шаге 19
+   — в обоих контейнерах). Redeploy.
+5. Проверка: «Календарь» → «Интеграция» → «Подключить» → вход Google →
+   обратно на портал «Google Календарь подключён». Через минуту в меню
+   календаря — «Google Календарь» с вашими календарями и их события на
+   сетке; в Google — календарь «LadyFitPro» с событиями портала. В логе
+   портала строк `[google]` с ошибками нет.
+
+Синхронизирует фоновый цикл портала (`PUSH_WORKER=off` — контейнер фоновых
+задач): из Google — раз в 5 минут и по «Синхронизировать», в Google — через
+несколько секунд после изменения. Квота Calendar API бесплатна (1 млн
+запросов в сутки на проект — с запасом на 500 сотрудников).
+
 ## Отчёт владельцу
 
 - Сервер: конфигурация, линейка, регион, IP, цена в месяц.

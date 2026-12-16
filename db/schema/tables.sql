@@ -3190,6 +3190,7 @@ create table cal_attendees (
 );
 CREATE INDEX cal_attendees_user_idx ON public.cal_attendees USING btree (user_id, response);
 -- RLS: включена
+CREATE TRIGGER cal_google_mark_attendee_aiud AFTER INSERT OR DELETE OR UPDATE ON cal_attendees FOR EACH ROW EXECUTE FUNCTION cal_google_mark_attendee();
 -- права anon: нет
 -- права authenticated: нет
 
@@ -3286,6 +3287,97 @@ CREATE INDEX cal_events_series_idx ON public.cal_events USING btree (series_id) 
 CREATE INDEX cal_events_starts_idx ON public.cal_events USING btree (starts_at);
 -- RLS: включена
 CREATE TRIGGER cal_events_cleanup_ad AFTER DELETE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_cleanup_ad();
+CREATE TRIGGER cal_google_mark_event_aiud AFTER INSERT OR DELETE OR UPDATE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_google_mark_event();
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_google_accounts
+create table cal_google_accounts (
+  user_id uuid not null,
+  google_email text,
+  token_cipher text not null,
+  import_enabled boolean default true not null,
+  import_calendar_ids text[] default '{}'::text[] not null,
+  export_enabled boolean default true not null,
+  export_target text default 'own'::text not null,
+  export_personal boolean default true not null,
+  export_invites boolean default true not null,
+  export_shared uuid[] default '{}'::uuid[] not null,
+  google_calendars jsonb default '[]'::jsonb not null,
+  own_calendar_id text,
+  status text default 'ok'::text not null,
+  last_error text,
+  last_import_at timestamp with time zone,
+  last_export_at timestamp with time zone,
+  import_due_at timestamp with time zone default now() not null,
+  export_dirty_at timestamp with time zone default now(),
+  export_retry_at timestamp with time zone,
+  export_checked_at timestamp with time zone,
+  connected_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint cal_google_accounts_export_target_check CHECK (export_target = ANY (ARRAY['own'::text, 'primary'::text])),
+  constraint cal_google_accounts_last_error_check CHECK (last_error IS NULL OR char_length(last_error) <= 500),
+  constraint cal_google_accounts_pkey PRIMARY KEY (user_id),
+  constraint cal_google_accounts_status_check CHECK (status = ANY (ARRAY['ok'::text, 'error'::text, 'revoked'::text])),
+  constraint cal_google_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX cal_google_accounts_dirty_idx ON public.cal_google_accounts USING btree (export_dirty_at) WHERE (export_dirty_at IS NOT NULL);
+CREATE INDEX cal_google_accounts_import_idx ON public.cal_google_accounts USING btree (import_due_at);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_google_events
+create table cal_google_events (
+  user_id uuid not null,
+  gcal_id text not null,
+  gevent_id text not null,
+  title text default ''::text not null,
+  description text,
+  location text,
+  all_day boolean default false not null,
+  starts_at timestamp with time zone not null,
+  ends_at timestamp with time zone not null,
+  day_from date,
+  day_to date,
+  html_link text,
+  meet_link text,
+  constraint cal_google_events_pkey PRIMARY KEY (user_id, gcal_id, gevent_id),
+  constraint cal_google_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES cal_google_accounts(user_id) ON DELETE CASCADE
+);
+CREATE INDEX cal_google_events_range_idx ON public.cal_google_events USING btree (user_id, starts_at);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_google_links
+create table cal_google_links (
+  user_id uuid not null,
+  event_id uuid not null,
+  gcal_id text not null,
+  gevent_id text not null,
+  hash text not null,
+  synced_at timestamp with time zone default now() not null,
+  constraint cal_google_links_pkey PRIMARY KEY (user_id, event_id),
+  constraint cal_google_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES cal_google_accounts(user_id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_google_oauth_states
+create table cal_google_oauth_states (
+  state_hash text not null,
+  user_id uuid not null,
+  expires_at timestamp with time zone not null,
+  constraint cal_google_oauth_states_pkey PRIMARY KEY (state_hash),
+  constraint cal_google_oauth_states_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
 -- права anon: нет
 -- права authenticated: нет
 

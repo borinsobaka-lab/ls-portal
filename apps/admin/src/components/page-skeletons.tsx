@@ -4101,6 +4101,26 @@ export function NotificationSettingsPageSkeleton() {
   );
 }
 
+/** «Календарь» → «Интеграция» (/calendar/integration): интеграции и настройки. */
+export function CalendarIntegrationPageSkeleton() {
+  return (
+    <ShellSkeleton title="Интеграция календаря">
+      <div className="mx-auto max-w-3xl space-y-4">
+        <div className="space-y-3 rounded-xl border bg-background p-6">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-full max-w-md" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+        <div className="space-y-3 rounded-xl border bg-background p-6">
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      </div>
+    </ShellSkeleton>
+  );
+}
+
 /** «Чаты» (/chats): список чатов слева, место переписки справа. */
 export function ChatsPageSkeleton() {
   return (

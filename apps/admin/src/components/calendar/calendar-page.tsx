@@ -19,6 +19,7 @@ import { CalendarDialog } from "@/components/calendar/calendar-dialog";
 import type { GridApi } from "@/components/calendar/calendar-grid";
 import { EventCardDialog } from "@/components/calendar/event-card";
 import { EventFormDialog, type EventDraft } from "@/components/calendar/event-form";
+import { GoogleEventDialog } from "@/components/calendar/google-event-card";
 import { InvitesDialog } from "@/components/calendar/invites-dialog";
 import { PersonCardDialog } from "@/components/people/person-card";
 import { TableToolbar } from "@/components/table-toolbar";
@@ -28,12 +29,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   calendarsQuery,
+  googleAccountQuery,
   saveEvent,
   useCalendarEvents,
+  useGoogleEvents,
   useCalendarOverlays,
   useCalendarPrefs,
 } from "@/lib/calendar/data";
 import { calColor, calErrorText, fromWallClock, wallClock, wallDay } from "@/lib/calendar/logic";
+import {
+  googleColor,
+  googlePrefKey,
+  type GoogleCalendarInfo,
+  type GoogleOccurrence,
+} from "@/lib/calendar/google";
 import type { CalOccurrence, CalOverlays, CalView } from "@/lib/calendar/types";
 import { usePeople } from "@/lib/chats/people";
 import { ABSENCE_KIND_LABEL, type AbsenceKind } from "@/lib/people-calendar";
@@ -124,6 +133,14 @@ export function CalendarPage({
   );
   const anyLayer = prefs.layers.tasks || prefs.layers.birthdays || prefs.layers.absences;
   const { data: overlays } = useCalendarOverlays(range?.from ?? null, range?.to ?? null, anyLayer);
+  // События подключённого Google Календаря (только чтение, «Интеграция»).
+  const { data: google } = useQuery(googleAccountQuery);
+  const { data: googleEvents = [] } = useGoogleEvents(
+    range?.from ?? null,
+    range?.to ?? null,
+    !!google?.import_enabled,
+  );
+  const [googleOpen, setGoogleOpen] = useState<GoogleOccurrence | null>(null);
 
   const events = useMemo<EventInput[]>(
     () => [
@@ -133,8 +150,9 @@ export function CalendarPage({
         .filter((o) => !prefs.hidden.includes(o.calendar_id))
         .map((o) => toInput(o, tz)),
       ...overlayInputs(overlays, prefs.layers, tz, name),
+      ...googleInputs(googleEvents, google?.google_calendars ?? [], prefs.hidden, tz),
     ],
-    [occurrences, overlays, prefs.hidden, prefs.layers, tz, name],
+    [occurrences, overlays, prefs.hidden, prefs.layers, tz, name, googleEvents, google],
   );
 
   const onRange = (r: { start: Date; end: Date; title: string; day: string; dayEnd: string }) => {
@@ -186,6 +204,7 @@ export function CalendarPage({
     else if (p.kind === "task")
       void navigate({ to: "/tasks/$number", params: { number: String(p.number) } });
     else if (p.kind === "person") setPerson(p.userId);
+    else if (p.kind === "google") setGoogleOpen(p.event);
   };
 
   const onEventChange = async (arg: EventChangeArg) => {
@@ -349,6 +368,11 @@ export function CalendarPage({
         onOpen={(id) => setSearch({ invites: undefined, event: id })}
       />
       <PersonCardDialog userId={person} onClose={() => setPerson(null)} />
+      <GoogleEventDialog
+        event={googleOpen}
+        calendar={google?.google_calendars.find((c) => c.id === googleOpen?.gcal_id) ?? null}
+        onClose={() => setGoogleOpen(null)}
+      />
       {confirmDialog}
     </AdminShell>
   );
@@ -357,7 +381,8 @@ export function CalendarPage({
 type Extended =
   | { kind: "event"; eventId: string; occ: string; recurring: boolean; attendees: number }
   | { kind: "task"; number: number }
-  | { kind: "person"; userId: string };
+  | { kind: "person"; userId: string }
+  | { kind: "google"; event: GoogleOccurrence };
 
 function toInput(o: CalOccurrence, tz: string): EventInput {
   const color = calColor(o.color);
@@ -442,6 +467,35 @@ function overlayInputs(
     }
   }
   return out;
+}
+
+/** События Google: цветом своего календаря Google, без переноса мышью. */
+function googleInputs(
+  list: GoogleOccurrence[],
+  calendars: GoogleCalendarInfo[],
+  hidden: string[],
+  tz: string,
+): EventInput[] {
+  const colors = new Map(calendars.map((c) => [c.id, googleColor(c.color)]));
+  return list
+    .filter((g) => !hidden.includes(googlePrefKey(g.gcal_id)))
+    .map((g) => {
+      const color = colors.get(g.gcal_id) ?? googleColor(null);
+      const allDay = g.all_day && !!g.day_from;
+      return {
+        id: `google|${g.gcal_id}|${g.id}`,
+        title: g.title,
+        start: allDay ? g.day_from! : wallClock(g.start, tz),
+        end: allDay ? addDays(g.day_to ?? g.day_from!, 1) : wallClock(g.end, tz),
+        allDay,
+        editable: false,
+        backgroundColor: color,
+        borderColor: color,
+        textColor: "#fff",
+        classNames: ["cal-ev-google"],
+        extendedProps: { kind: "google", event: g } satisfies Extended,
+      };
+    });
 }
 
 /** «2026-12-09», «18:00» → «2026-12-09T18:30:00» (стенное время сетки). */
