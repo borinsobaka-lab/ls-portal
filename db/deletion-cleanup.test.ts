@@ -119,6 +119,57 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       // Пересланная копия в другом чате держит файл.
       expect(await purge(tx)).toEqual([`chat-files:${own}`]);
       expect(await purge(tx)).toEqual([]);
+
+      // Удалили и пересланную копию — ссылок больше нет, файл стирается.
+      await asServer(tx);
+      const [{ id: fwd }] = await tx`select id from chat_messages
+                                      where chat_id = ${ac} and deleted_at is null
+                                      order by seq desc limit 1`;
+      await as(tx, a);
+      await tx`select chat_delete_message(${fwd})`;
+      expect(await purge(tx)).toEqual([`chat-files:${shared}`]);
+    });
+  });
+
+  test("чат: удалённое фото уносит и миниатюру, голосовое — свой файл", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await three(tx);
+      await as(tx, a);
+      const [{ id: ab }] = await tx`select chat_open_direct(${b}) as id`;
+      const id = crypto.randomUUID();
+      const photo = `${ab}/${id}.webp`;
+      const thumb = `${ab}/${id}.thumb.webp`;
+      const voice = `${ab}/${crypto.randomUUID()}.webm`;
+      for (const p of [photo, thumb, voice]) await object(tx, "chat-files", p);
+      await as(tx, a);
+      const [{ m: pm }] = await tx`select chat_send(${ab}, null, 'фото', null, ${[
+        {
+          path: photo,
+          thumb,
+          name: "фото.webp",
+          mime: "image/webp",
+          size: 500000,
+          width: 2000,
+          height: 1500,
+        },
+      ]}::jsonb) as m`;
+      const [{ m: vm }] = await tx`select chat_send(${ab}, null, '', null, ${[
+        {
+          path: voice,
+          name: "голосовое.webm",
+          mime: "audio/webm",
+          size: 9000,
+          voice: true,
+          duration: 3,
+        },
+      ]}::jsonb) as m`;
+      expect(pm.attachments[0].thumb).toBe(thumb);
+
+      await tx`select chat_delete_message(${pm.id})`;
+      await tx`select chat_delete_message(${vm.id})`;
+      expect(await purge(tx)).toEqual(
+        [`chat-files:${photo}`, `chat-files:${thumb}`, `chat-files:${voice}`].sort(),
+      );
     });
   });
 

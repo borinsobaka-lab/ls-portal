@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   chatMatches,
+  deleteMessageText,
   chatTime,
   chatTitle,
   dayLabel,
@@ -252,5 +253,22 @@ describe("isEmojiOnly", () => {
     expect(isEmojiOnly("123")).toBe(false);
     expect(isEmojiOnly("#")).toBe(false);
     expect(isEmojiOnly("😀😀😀😀")).toBe(false);
+  });
+});
+
+describe("deleteMessageText", () => {
+  const f = (mime: string, voice = false) => ({ path: "c/x", name: "x", mime, voice });
+  test("без файлов — прежний текст", () => {
+    expect(deleteMessageText([])).toBe("Его не увидит никто в чате. Вернуть нельзя.");
+    expect(deleteMessageText(undefined)).toBe("Его не увидит никто в чате. Вернуть нельзя.");
+  });
+  test("с файлами — предупреждение, что они сотрутся с сервера", () => {
+    expect(deleteMessageText([f("image/webp")])).toContain(
+      "Фото из сообщения будут удалены с сервера насовсем.",
+    );
+    expect(deleteMessageText([f("image/png"), f("image/jpeg"), f("application/pdf")])).toContain(
+      "Фото (2) и файл из сообщения",
+    );
+    expect(deleteMessageText([f("audio/webm", true)])).toContain("Голосовое из сообщения");
   });
 });
