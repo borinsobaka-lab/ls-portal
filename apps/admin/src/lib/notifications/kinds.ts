@@ -72,6 +72,13 @@ export const NOTIF_KINDS: NotifKind[] = [
     defaultPush: true,
   },
   {
+    key: "task.comment",
+    group: "Задачи",
+    label: "Новые комментарии в обсуждении моих задач",
+    hint: "Без них — «Уведомления: нет» в самой задаче",
+    defaultPush: true,
+  },
+  {
     key: "task.review",
     group: "Задачи",
     label: "Моя задача ждёт проверки",

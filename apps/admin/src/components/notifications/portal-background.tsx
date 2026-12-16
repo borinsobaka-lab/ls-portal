@@ -159,6 +159,8 @@ export function PortalBackground() {
       if (data?.type !== "portal-open" || typeof data.url !== "string") return;
       if (!data.url.startsWith("/") || data.url.startsWith("//")) return;
       router.history.push(data.url);
+      // «Перешёл» — иначе service worker перезагрузит окно на эту ссылку.
+      event.ports[0]?.postMessage("ok");
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);

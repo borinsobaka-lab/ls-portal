@@ -1756,7 +1756,7 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   в `lib/push/push-worker.server.ts`; `PUSH_WORKER=off` выключает и его),
   содержимое — `lib/notifications/push-payload.ts` (`t`, `b`, `u` — путь в
   портале, `g` — метка группы, `n` — id уведомления, `c` — непрочитанных для
-  значка на иконке). Приём — `public/sw.js` (`push`, `notificationclick`:
+  значка на иконке, `i` — аватарка автора, `k` — вид). Приём — `public/sw.js` (`push`, `notificationclick`:
   открытое окно получает `portal-open` и переходит без перезагрузки, иначе —
   новое окно с `?notif=`). Выход (`RailAccount`) отвязывает браузер.
 - **Понятные уведомления** (решение владельца 2026-12-14; схема —
@@ -1778,6 +1778,19 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   (`lib/chats/calls.ts`), выключатель в настройках — этого браузера
   (`portal.notifSound` в localStorage). Новый вид уведомления — строка в
   `kinds.ts` и префикс в `notifSection`.
+- **Подсказка «Включите уведомления»** (решение владельца 2026-12-16) —
+  `components/notifications/push-prompt.tsx` в каркасе (на телефоне внизу,
+  с md — справа сверху; не на странице настроек): браузер умеет пуши, но не
+  подписан — «Включить» (окно разрешения по нажатию), «Установить» (Chrome /
+  Edge), «Настроить»; iPhone во вкладке Safari — «Как добавить» на экран
+  «Домой». «Позже» — неделю тихо (localStorage `portal.pushPrompt.dismissedUntil`).
+  Шаги — `lib/notifications/push-prompt.ts` (+ тест). Нажатие на пуш при
+  открытом окне: страница отвечает service worker'у «перешёл» (порт
+  сообщения `portal-open`), нет ответа за 1,5 с — sw.js переходит
+  перезагрузкой окна (iPhone будит свёрнутое приложение не сразу). Пуш
+  видеозвонка (`k: "chat.call"`) — `requireInteraction`. В манифесте —
+  ярлыки «Чаты», «Задачи», «Календарь», «Уведомления» (долгое нажатие на
+  значок).
 - **Фон вкладки** — `components/notifications/portal-background.tsx` в
   каркасе: пульс «в сети» (`portal_ping` раз в минуту и при возврате во
   вкладку; уход с вкладки — сразу `portal_leave`, пуши идут без задержки),
