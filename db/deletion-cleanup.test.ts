@@ -41,7 +41,8 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
   let studio: string | null = null;
   async function staff(tx: Tx, name: string): Promise<string> {
     if (!studio) {
-      const [{ id }] = await tx`insert into studios (name, format) values ('Тест', 'packages') returning id`;
+      const [{ id }] =
+        await tx`insert into studios (name, format) values ('Тест', 'packages') returning id`;
       studio = id;
     }
     await tx`set local session_replication_role = replica`;
@@ -107,8 +108,10 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await object(tx, "chat-files", own);
       await object(tx, "chat-files", shared);
       await as(tx, a);
-      const [{ m: m1 }] = await tx`select chat_send(${ab}, null, '', null, ${attach(own)}::jsonb) as m`;
-      const [{ m: m2 }] = await tx`select chat_send(${ab}, null, '', null, ${attach(shared)}::jsonb) as m`;
+      const [{ m: m1 }] =
+        await tx`select chat_send(${ab}, null, '', null, ${attach(own)}::jsonb) as m`;
+      const [{ m: m2 }] =
+        await tx`select chat_send(${ab}, null, '', null, ${attach(shared)}::jsonb) as m`;
       await tx`select chat_forward(${[m2.id]}::uuid[], ${[ac]}::uuid[])`;
 
       await tx`select chat_delete_message(${m1.id})`;
@@ -139,9 +142,11 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await as(tx, a);
       await tx`select chat_delete_group(${g})`;
       expect(await purge(tx)).toEqual([`chat-files:${sent}`, `chat-files:${unsent}`].sort());
-      const [{ n }] = await tx`select count(*)::int as n from notif_items where url like ${`/chats/${g}%`}`;
+      const [{ n }] =
+        await tx`select count(*)::int as n from notif_items where url like ${`/chats/${g}%`}`;
       expect(n).toBe(0);
-      const [{ left }] = await tx`select count(*)::int as left from chat_folders where ${g}::uuid = any (chat_ids)`;
+      const [{ left }] =
+        await tx`select count(*)::int as left from chat_folders where ${g}::uuid = any (chat_ids)`;
       expect(left).toBe(0);
     });
   });
@@ -196,13 +201,17 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
     await scenario(async (tx) => {
       const { a, b, c } = await three(tx);
       await as(tx, a);
-      const [{ id: pr }] = await tx`select task_project_save(null, ${{ title: "Казань", kind: "city", members: [b] }}::jsonb) as id`;
+      const [{ id: pr }] =
+        await tx`select task_project_save(null, ${{ title: "Казань", kind: "city", members: [b] }}::jsonb) as id`;
       await asServer(tx);
-      const [{ chat_id: projectChat }] = await tx`select chat_id from task_projects where id = ${pr}`;
+      const [{ chat_id: projectChat }] =
+        await tx`select chat_id from task_projects where id = ${pr}`;
       await as(tx, a);
-      const [{ r }] = await tx`select task_create(${{ title: "Афиша", assignees: [b], project_id: pr }}::jsonb) as r`;
+      const [{ r }] =
+        await tx`select task_create(${{ title: "Афиша", assignees: [b], project_id: pr }}::jsonb) as r`;
       const task = r.tasks[0] as { id: string; number: number };
-      const [{ r: keep }] = await tx`select task_create(${{ title: "Без проекта", assignees: [c] }}::jsonb) as r`;
+      const [{ r: keep }] =
+        await tx`select task_create(${{ title: "Без проекта", assignees: [c] }}::jsonb) as r`;
 
       const file = `${task.id}/${crypto.randomUUID()}.pdf`;
       const img = `tasks/${task.id}/${crypto.randomUUID()}.webp`;
@@ -218,7 +227,10 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       // Шаблон из задачи держит картинку описания.
       await tx`select task_template_save(null, ${{
         name: "Афиша",
-        task: { title: "Афиша", description: [{ type: "image", props: { url: `kbfile:${tplImg}` } }] },
+        task: {
+          title: "Афиша",
+          description: [{ type: "image", props: { url: `kbfile:${tplImg}` } }],
+        },
       }}::jsonb)`;
       const [{ id: taskChat }] = await tx`select task_chat_open(${task.id}) as id`;
       const chatFile = `${taskChat}/${crypto.randomUUID()}.pdf`;
@@ -226,7 +238,8 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await as(tx, a);
       await tx`select chat_send(${taskChat}, null, '', null, ${attach(chatFile)}::jsonb)`;
       await asServer(tx);
-      const [{ before }] = await tx`select count(*)::int as before from notif_items where group_key = ${`task:${task.id}`}`;
+      const [{ before }] =
+        await tx`select count(*)::int as before from notif_items where group_key = ${`task:${task.id}`}`;
       expect(before).toBeGreaterThan(0);
       await tx`delete from storage_purge_queue`;
 
@@ -235,13 +248,18 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await asServer(tx);
       const [{ tasks }] = await tx`select count(*)::int as tasks from tasks where id = ${task.id}`;
       expect(tasks).toBe(0);
-      const [{ kept }] = await tx`select count(*)::int as kept from tasks where id = ${keep.tasks[0].id}`;
+      const [{ kept }] =
+        await tx`select count(*)::int as kept from tasks where id = ${keep.tasks[0].id}`;
       expect(kept).toBe(1);
-      const [{ chats }] = await tx`select count(*)::int as chats from chat_chats where id in (${taskChat}, ${projectChat})`;
+      const [{ chats }] =
+        await tx`select count(*)::int as chats from chat_chats where id in (${taskChat}, ${projectChat})`;
       expect(chats).toBe(0);
-      const [{ n }] = await tx`select count(*)::int as n from notif_items where group_key = ${`task:${task.id}`}`;
+      const [{ n }] =
+        await tx`select count(*)::int as n from notif_items where group_key = ${`task:${task.id}`}`;
       expect(n).toBe(0);
-      expect(await purge(tx)).toEqual([`chat-files:${chatFile}`, `kb-media:${img}`, `task-files:${file}`].sort());
+      expect(await purge(tx)).toEqual(
+        [`chat-files:${chatFile}`, `kb-media:${img}`, `task-files:${file}`].sort(),
+      );
     });
   });
 
@@ -260,7 +278,8 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await object(tx, "avatars", `${a}/me.png`);
       expect(await purge(tx)).toEqual([]);
 
-      const [{ id: st }] = await tx`insert into studios (name, format) values ('Клуб', 'packages') returning id`;
+      const [{ id: st }] =
+        await tx`insert into studios (name, format) values ('Клуб', 'packages') returning id`;
       const logo = `${st}/${crypto.randomUUID()}.png`;
       const photo = `${st}/photo/${crypto.randomUUID()}.jpg`;
       await object(tx, "studio-logos", logo);
