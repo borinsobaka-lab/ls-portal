@@ -1716,6 +1716,12 @@ DEPLOY.md.
   раньше (`kb_file_purge`). Новая сущность с файлами — сразу триггер в эту
   очередь и ветка в `storage_file_referenced`. Тесты —
   `db/deletion-cleanup.test.ts`.
+  Удалить личную переписку (решение владельца 2026-12-16):
+  `db/migrations/2026-12-16_zzzz_chat_delete_direct.sql` — RPC
+  `chat_delete_direct` (любой из двух собеседников, только `kind = 'direct'`):
+  чат удаляется целиком у обоих, файлы и уведомления — как у удалённой группы
+  (`chat_chats_cleanup_ad`); следующее сообщение заводит новый чат. Кнопка —
+  «Информация» → «Удалить переписку». Тесты — `db/deletion-cleanup.test.ts`.
   **Задачи, этап 2: подзадачи, задача из сообщения, результат**
   (TASKS_CHATS_PLAN.md, этап 2, 2026-11-08):
   `db/migrations/2026-11-08_zzzz_task_subtasks_results.sql` — подзадачи

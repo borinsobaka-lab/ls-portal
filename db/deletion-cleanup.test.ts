@@ -3,7 +3,7 @@
  * файлы удалённых чатов, сообщений, задач, проектов, аватарок, клубов,
  * постов контент-плана — в очередь и стираются, только если на них больше
  * ничто не ссылается; удаление проекта уносит задачи, чаты, уведомления;
- * комната звонка удалённого чата; суточная страховка.
+ * комната звонка удалённого чата; удалённая личная переписка (2026-12-16); суточная страховка.
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
@@ -93,6 +93,18 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await tx`delete from storage.objects where bucket_id = ${r.bucket_id} and name = ${r.name}`;
     }
     return rows.map((r) => `${r.bucket_id}:${r.name}`).sort();
+  }
+
+  async function failure(tx: Tx, run: () => Promise<unknown>): Promise<string | null> {
+    await tx`savepoint t`;
+    try {
+      await run();
+      await tx`release savepoint t`;
+      return null;
+    } catch (e) {
+      await tx`rollback to savepoint t`;
+      return (e as Error).message;
+    }
   }
 
   const attach = (path: string) => [{ path, name: "файл.pdf", mime: "application/pdf", size: 100 }];
@@ -199,6 +211,44 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       const [{ left }] =
         await tx`select count(*)::int as left from chat_folders where ${g}::uuid = any (chat_ids)`;
       expect(left).toBe(0);
+    });
+  });
+
+  test("личная переписка удалена: любой из двоих, файлы и уведомления, новый чат — пустой", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c } = await three(tx);
+      await as(tx, a);
+      const [{ id: d }] = await tx`select chat_open_direct(${b}) as id`;
+      const sent = `${d}/${crypto.randomUUID()}.pdf`;
+      await object(tx, "chat-files", sent);
+      await as(tx, a);
+      await tx`select chat_send(${d}, null, 'Привет', null, ${attach(sent)}::jsonb)`;
+      await asServer(tx);
+      const [{ was }] =
+        await tx`select count(*)::int as was from notif_items where group_key = ${`chat:${d}`}`;
+      expect(was).toBeGreaterThan(0);
+
+      // чужой — нельзя; группу этой функцией — нельзя
+      await as(tx, c);
+      expect(await failure(tx, () => tx`select chat_delete_direct(${d})`)).toContain("chat_forbidden");
+      await as(tx, a);
+      const [{ id: g }] = await tx`select chat_create_group('Отдел', ${[b]}::uuid[]) as id`;
+      expect(await failure(tx, () => tx`select chat_delete_direct(${g})`)).toContain("chat_forbidden");
+
+      await as(tx, b);
+      await tx`select chat_delete_direct(${d})`;
+      expect(await purge(tx)).toEqual([`chat-files:${sent}`]);
+      await asServer(tx);
+      const [{ n }] = await tx`select count(*)::int as n from chat_messages where chat_id = ${d}`;
+      expect(n).toBe(0);
+      const [{ k }] =
+        await tx`select count(*)::int as k from notif_items
+                 where url like ${`/chats/${d}%`} or group_key = ${`chat:${d}`}`;
+      expect(k).toBe(0);
+
+      await as(tx, a);
+      const [{ id: again }] = await tx`select chat_open_direct(${b}) as id`;
+      expect(again).not.toBe(d);
     });
   });
 
