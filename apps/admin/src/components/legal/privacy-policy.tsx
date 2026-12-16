@@ -29,6 +29,9 @@ export function PrivacyPolicy() {
         <li>ИНН {OPERATOR.inn}</li>
         <li>ОГРНИП {OPERATOR.ogrnip}</li>
         <li>Адрес: {OPERATOR.address}</li>
+        <li>
+          Почта: <LegalExternal href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</LegalExternal>
+        </li>
       </LegalList>
       <p>
         Оператор владеет порталом и серверами, на которых он работает, и отвечает за обработку
@@ -212,9 +215,11 @@ export function PrivacyPolicy() {
 
       <LegalHeading id="contacts">11. Как обратиться</LegalHeading>
       <p>
-        По вопросам о персональных данных обращайтесь к администратору портала (кнопка «Сообщить об
-        ошибке» на любой странице портала) или письменно к оператору по адресу: {OPERATOR.address},{" "}
-        {OPERATOR.name}. Ответ — в течение 10 рабочих дней.
+        По вопросам о персональных данных пишите на{" "}
+        <LegalExternal href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</LegalExternal>. Можно
+        обратиться и к администратору портала (кнопка «Сообщить об ошибке» на любой странице
+        портала) или письменно к оператору по адресу: {OPERATOR.address}, {OPERATOR.name}. Ответ — в
+        течение 10 рабочих дней.
       </p>
 
       <LegalHeading id="changes">12. Изменения политики</LegalHeading>

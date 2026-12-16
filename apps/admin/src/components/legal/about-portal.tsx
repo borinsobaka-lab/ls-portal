@@ -61,7 +61,8 @@ export function AboutPortal() {
 
       <LegalHeading>Владелец портала</LegalHeading>
       <p>
-        {OPERATOR.name}, ИНН {OPERATOR.inn}, ОГРНИП {OPERATOR.ogrnip}, {OPERATOR.address}.
+        {OPERATOR.name}, ИНН {OPERATOR.inn}, ОГРНИП {OPERATOR.ogrnip}, {OPERATOR.address},{" "}
+        {OPERATOR.email}.
       </p>
 
       <div className="flex flex-wrap gap-3 pt-4">
