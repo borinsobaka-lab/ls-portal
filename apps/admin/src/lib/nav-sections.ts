@@ -720,15 +720,16 @@ export function hasAcademyRight(access: AdminAccess, need: AcademyNeed): boolean
 /**
  * «Чаты» (TASKS_CHATS_PLAN.md, веха 2) — мессенджер портала, первым в
  * рейке (ежедневный раздел). Меню раздела — папки чатов
- * (components/chats/chat-folders-menu.tsx). Любому человеку портала.
+ * (components/chats/chat-folders-menu.tsx). Пока в разработке — фокус-группам
+ * (PREVIEW_SECTIONS).
  */
 export const CHATS_URL = "/chats";
 
 /**
  * «Задачи» (TASKS_CHATS_PLAN.md, веха 3) — задачи портала вместо Битрикс24,
  * сразу после «Чатов». Меню раздела — вкладки ролей, «Сроки», «Пункты на
- * мне» и сохранённые фильтры (components/tasks/tasks-menu.tsx). Любому
- * человеку портала.
+ * мне» и сохранённые фильтры (components/tasks/tasks-menu.tsx). Пока в
+ * разработке — фокус-группам (PREVIEW_SECTIONS).
  */
 export const TASKS_URL = "/tasks";
 export const TASKS_DEADLINES_URL = "/tasks/deadlines";
@@ -736,10 +737,37 @@ export const TASKS_DEADLINES_URL = "/tasks/deadlines";
 /**
  * «Календарь» (TASKS_CHATS_PLAN.md, этап 2, раздел 4 брифа) — личный и
  * общие календари, встречи с приглашениями, сразу после «Задач». Меню
- * раздела — календари и слои (components/calendar/calendar-menu.tsx). Любому
- * человеку портала.
+ * раздела — календари и слои (components/calendar/calendar-menu.tsx). Пока в
+ * разработке — фокус-группам (PREVIEW_SECTIONS).
  */
 export const CALENDAR_URL = "/calendar";
+
+/**
+ * Разделы в разработке (решение владельца 2026-12-16): «Чаты», «Задачи» и
+ * «Календарь» тестируют фокус-группы — собственники клубов и сотрудники УК.
+ * Раздел открыт по сетевому праву блока «Тестовые разделы» (роли «Фокус-группа
+ * — собственники» / «Фокус-группа — УК», db/migrations/2026-12-16_preview_sections.sql;
+ * суперадминистратору — сам). В рейке у такого раздела — гаечный ключ, под
+ * шапкой — полоска «Раздел в разработке» (`PreviewStripe` в admin-shell.tsx).
+ * Раздел готов — убрать его отсюда: снова откроется всем.
+ */
+export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
+  chats: "preview.chats",
+  tasks: "preview.tasks",
+  calendar: "preview.calendar",
+};
+
+/** Раздел в разработке (тестовый доступ). */
+export function isPreviewSection(key: RailSectionKey): boolean {
+  return key in PREVIEW_SECTIONS;
+}
+
+/** Открыт ли человеку раздел, который всем людям портала (с тестовыми — по праву). */
+export function canOpenSection(access: AdminAccess | null | undefined, key: RailSectionKey) {
+  if (!access) return false;
+  const right = PREVIEW_SECTIONS[key];
+  return !right || access.rights.includes(right);
+}
 
 /**
  * «Компания» (TASKS_CHATS_PLAN.md, веха 1) — справочник людей портала и
@@ -968,7 +996,8 @@ export function canOpenPath(
   if (section === "analytics")
     return anCan(access.analytics, analyticsNavItemOf(pathname)?.need ?? "home");
   if (section === "app" || section === "scripts") return canOpenRail(access, section);
-  // Справочник и свои уведомления — любому человеку портала.
+  // Справочник и свои уведомления — любому человеку портала; разделы в
+  // разработке — фокус-группам (PREVIEW_SECTIONS).
   if (
     section === "company" ||
     section === "notifications" ||
@@ -976,7 +1005,7 @@ export function canOpenPath(
     section === "tasks" ||
     section === "calendar"
   )
-    return true;
+    return canOpenSection(access, section);
   if (section === "club") {
     // «Сотрудники» общие для клубов: право — раздел рейки, не раздел клуба.
     if (isStaffPath(pathname)) return canOpenRail(access, "staff");
@@ -1013,7 +1042,7 @@ export function canOpenManagePath(access: AdminAccess, pathname: string): boolea
 export function firstAllowedUrl(access: AdminAccess, studioId: string | null): string | null {
   // Сначала страницы клуба: «Клуб» в рейке ведёт на первую из них, и при
   // закрытой должен попасть на другую страницу клуба, а не на дашборд.
-  // «Чаты», «Задачи» и «Компания» открыты всем — запасные, последними: иначе
+  // «Чаты», «Задачи» и «Компания» — запасные, последними: иначе
   // закрытая страница вела бы в чаты, а не в рабочий раздел человека.
   const everyone = new Set<RailSectionKey>(["chats", "tasks", "calendar", "company"]);
   const urls = [
