@@ -86,7 +86,7 @@ export function UserClubsSection({ userId, canEdit }: { userId: string; canEdit:
       hint="Роли с областью «Клубы собственника» (например, «Владелец клуба — аналитика») действуют у него в этих клубах."
       action={
         canEdit ? (
-          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <Button size="sm" onClick={() => setOpen(true)}>
             <Pencil /> Изменить
           </Button>
         ) : null
