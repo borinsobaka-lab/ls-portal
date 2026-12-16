@@ -53,14 +53,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { callErrorText } from "@/lib/chats/call-logic";
 import { activeChatCallQuery, startCall, useActiveCall } from "@/lib/chats/calls";
 import { useChatCallsEnabled } from "@/lib/chats/calls-config";
-import {
-  chatTitle,
-  dayLabel,
-  deleteMessageText,
-  sameDay,
-  snippetParts,
-  timeOf,
-} from "@/lib/chats/content";
+import { chatTitle, dayLabel, sameDay, snippetParts, timeOf } from "@/lib/chats/content";
 import {
   ackMessage,
   chatErrorText,
@@ -469,7 +462,7 @@ export function ChatView({
       remove: async (m) => {
         const ok = await confirm({
           title: "Удалить сообщение?",
-          description: deleteMessageText(m.attachments),
+          description: "Его не увидит никто в чате. Вернуть нельзя.",
           confirmLabel: "Удалить",
         });
         if (ok) void deleteMessage(qc, m).catch((e) => toast.error(chatErrorText(e)));
