@@ -731,7 +731,8 @@ curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' \
 выбирает, что переносить (события Google — в портал, события портала — в
 Google). Без настройки ниже кнопка неактивна, остальной календарь работает
 как прежде. Нужен `ANALYTICS_SECRETS_KEY` (шаг 15): им шифруется доступ к
-Google каждого сотрудника.
+Google каждого сотрудника. Подробная инструкция браузерному агенту —
+GOOGLE_CALENDAR_SETUP.md.
 
 1. https://console.cloud.google.com → создать проект (например,
    «LadyFitPro»; можно тот же, что у «Аналитики») → «APIs & Services» →
