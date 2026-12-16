@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./env";
+import { withSchemaRetry } from "./schema-retry";
 
 const SERVER_AUTH = { persistSession: false, autoRefreshToken: false } as const;
 
@@ -10,7 +11,7 @@ const SERVER_AUTH = { persistSession: false, autoRefreshToken: false } as const;
  */
 export function createUserClient(accessToken: string): SupabaseClient {
   return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    global: { headers: { Authorization: `Bearer ${accessToken}` }, fetch: withSchemaRetry() },
     auth: SERVER_AUTH,
   });
 }
@@ -53,7 +54,7 @@ export function getSupabaseAdmin(): SupabaseClient {
     }
     admin = createClient(SUPABASE_URL, serviceKey, {
       auth: SERVER_AUTH,
-      global: { fetch: timedFetch },
+      global: { fetch: withSchemaRetry(timedFetch) },
     });
   }
   return admin;
