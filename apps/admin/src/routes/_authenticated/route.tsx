@@ -13,7 +13,8 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AdminShell } from "@/components/admin-shell";
 import { StudioBranding } from "@/components/studio-branding";
-import { AppShellSkeleton, RoutePendingSkeleton } from "@/components/skeletons";
+import { RoutePendingSkeleton } from "@/components/skeletons";
+import { BootLoader } from "@/components/boot-loader";
 import { hasStaffRole } from "@/lib/roles";
 import { studiosQuery } from "@/hooks/use-studios";
 import { staffProfileQuery } from "@/hooks/use-staff-profile";
@@ -242,9 +243,11 @@ export const Route = createFileRoute("/_authenticated")({
     if (!preload) lastGuardedPath = location.pathname;
     return { user: data.user };
   },
-  // Пока проверяется вход (и при ssr: false — в HTML с сервера) — скелетон
-  // всего каркаса, а не белый экран.
-  pendingComponent: AppShellSkeleton,
+  // Пока проверяется вход (и при ssr: false — в HTML с сервера) — экран
+  // загрузки с логотипом (решение владельца 2026-12-16), а не белый экран и не
+  // скелетон каркаса: его карточка с серыми полосами на телефоне выглядела
+  // как форма входа.
+  pendingComponent: BootLoader,
   component: AuthenticatedLayout,
 });
 
