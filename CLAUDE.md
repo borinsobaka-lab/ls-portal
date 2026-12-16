@@ -1410,6 +1410,15 @@ DEPLOY.md.
   `an_inbox_scope`, `an_inbox_stats_context`, `an_inbox_open`,
   `an_inbox_callback`, `an_inbox_communities`, `an_inbox_community_register`
   — здесь; `…_inbox_photos.sql` — до 10 фото в тестовом ответе.
+  **Тестовые разделы и фокус-группы** (решение владельца 2026-12-16,
+  ACCESS.md): `db/migrations/2026-12-16_preview_sections.sql` — права блока
+  `preview` «Тестовые разделы» (`preview.chats`, `preview.tasks`,
+  `preview.calendar`, сетевые; суперадминистратору — сами) и стартовые роли
+  «Фокус-группа — собственники» (`focus_owners`) и «Фокус-группа — УК»
+  (`focus_hq`). «Чаты», «Задачи», «Календарь» открыты только по ним
+  (интерфейс: `PREVIEW_SECTIONS` в `apps/admin/src/lib/nav-sections.ts`,
+  гаечный ключ в рейке и полоса под шапкой — `components/preview-mark.tsx`);
+  таблицы и RPC разделов не менялись. Тесты — `db/access.test.ts`.
   Клубы и собственники (решение владельца 2026-10-27, ACCESS.md):
   `db/migrations/2026-10-27_zz_studio_owners.sql` — `studio_owners`
   (клуб × пользователь портала; пишут только RPC `org_studio_owners_set` /

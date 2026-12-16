@@ -36,15 +36,27 @@ export const ACCESS_RIGHTS = [
   "tasks.admin",
   "chats.announce",
   "calendar.company",
+  // Тестовые разделы — фокус-группам (2026-12-16, lib/nav-sections.ts).
+  "preview.chats",
+  "preview.tasks",
+  "preview.calendar",
 ] as const;
 export type AccessRight = (typeof ACCESS_RIGHTS)[number];
 
-export const BLOCK_ORDER: PermBlock[] = ["club", "sections", "knowledge", "analytics", "admin"];
+export const BLOCK_ORDER: PermBlock[] = [
+  "club",
+  "sections",
+  "knowledge",
+  "analytics",
+  "preview",
+  "admin",
+];
 export const BLOCK_LABEL: Record<PermBlock, string> = {
   club: "Клуб — данные и разделы",
   sections: "Разделы админки",
   knowledge: "База знаний и Академия",
   analytics: "Аналитика",
+  preview: "Тестовые разделы",
   admin: "Управление порталом",
 };
 export const BLOCK_HINT: Record<PermBlock, string> = {
@@ -53,6 +65,8 @@ export const BLOCK_HINT: Record<PermBlock, string> = {
   knowledge: "Базы знаний и курсы общие для сети.",
   analytics:
     "Отчёты и инструменты прежнего портала аналитики Lady Stretch. Партнёру — только его города, таргетологу — его пары «бренд + город».",
+  preview:
+    "Разделы в разработке — для фокус-групп (роли «Фокус-группа — собственники» и «Фокус-группа — УК»). В меню у них значок гаечного ключа.",
   admin: "Кто управляет людьми, ролями и структурой.",
 };
 

@@ -605,6 +605,44 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
     });
   });
 
+  test("фокус-группы: тестовые разделы — по ролям, суперадминистратору — сами", async () => {
+    await scenario(async (tx) => {
+      const s1 = await studio(tx);
+      const sa = await portal(tx, "Суперадмин", s1, [{ key: "superadmin" }]);
+      const partner = await portal(tx, "Собственник", s1);
+      const hq = await portal(tx, "Сотрудник УК", s1);
+      const other = await portal(tx, "Без фокус-группы", s1, [{ key: "kb_admin" }]);
+      await as(tx, sa);
+      await tx`select org_studio_owners_set(${s1}, ${[partner]}::uuid[])`;
+      // Собственнику — в его клубах, сотруднику УК — на всю сеть: права сетевые.
+      await tx`select access_assignment_save(${JSON.stringify({
+        role_id: await roleId(tx, "focus_owners"),
+        subject_type: "user",
+        user_id: partner,
+        scope_type: "owned",
+      })}::text::jsonb)`;
+      await tx`select access_assignment_save(${JSON.stringify({
+        role_id: await roleId(tx, "focus_hq"),
+        subject_type: "user",
+        user_id: hq,
+        scope_type: "all",
+      })}::text::jsonb)`;
+      await asServer(tx);
+      const preview = async (u: string) => {
+        const [{ r }] = await tx`
+          select coalesce(array_agg(x order by x), '{}') r
+            from access_user_rights, unnest(rights) x
+           where user_id = ${u} and x like 'preview.%'`;
+        return r as string[];
+      };
+      const all = ["preview.calendar", "preview.chats", "preview.tasks"];
+      expect(await preview(partner)).toEqual(all);
+      expect(await preview(hq)).toEqual(all);
+      expect(await preview(sa)).toEqual(all);
+      expect(await preview(other)).toEqual([]);
+    });
+  });
+
   test("RPC интерфейса: списки, карточка, откуда права, журнал, структура", async () => {
     await scenario(async (tx) => {
       const [{ id: brand }] = await tx`insert into org_brands (name) values ('Бренд RPC') returning id`;

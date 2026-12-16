@@ -29,6 +29,8 @@ import { FormField, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import { canOpenSection } from "@/lib/nav-sections";
 import { chatErrorText, openDirect } from "@/lib/chats/data";
 import { usePeople } from "@/lib/chats/people";
 import { ageText, birthdayWhen, dayMonth } from "@/lib/people-calendar";
@@ -53,6 +55,8 @@ export function BirthdaysPage() {
   const { data: list = [], isPending } = useQuery(birthdaysQuery(30));
   const [editing, setEditing] = useState<string | "pick" | null>(null);
 
+  // «Поздравить» — личный чат: пока «Чаты» в разработке, только тем, кому открыты.
+  const canChat = canOpenSection(useAdminAccess(), "chats");
   const congratulate = async (userId: string) => {
     try {
       const chatId = await openDirect(userId);
@@ -132,7 +136,7 @@ export function BirthdaysPage() {
                         </span>
                       )}
                     </span>
-                    {b.user_id !== me?.id && (
+                    {canChat && b.user_id !== me?.id && (
                       <Button
                         size="sm"
                         variant={isToday ? "default" : "outline"}

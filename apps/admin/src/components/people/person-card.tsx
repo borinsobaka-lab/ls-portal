@@ -22,6 +22,8 @@ import { toast } from "sonner";
 import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import { canOpenSection } from "@/lib/nav-sections";
 import { chatErrorText, openDirect } from "@/lib/chats/data";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -125,6 +127,7 @@ export function PersonCardDialog({
 
 function PersonCardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
   const { data: card, isLoading } = usePersonCard(userId);
+  const canChat = canOpenSection(useAdminAccess(), "chats");
   if (isLoading) {
     return (
       <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
@@ -159,7 +162,10 @@ function PersonCardBody({ userId, onClose }: { userId: string; onClose: () => vo
             {card.blocked ? "Заблокирован" : "Нет доступа к порталу"}
           </StatusChip>
         )}
-        {card.active && !card.blocked && <WriteButton userId={userId} onDone={onClose} />}
+        {/* «Написать» — личный чат: пока «Чаты» в разработке, только тем, кому открыты. */}
+        {card.active && !card.blocked && canChat && (
+          <WriteButton userId={userId} onDone={onClose} />
+        )}
       </div>
       <div className="space-y-4 px-6 py-5 text-sm">
         {(card.email || card.phone) && (
