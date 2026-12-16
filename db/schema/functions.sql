@@ -23846,13 +23846,12 @@ CREATE OR REPLACE FUNCTION public.portal_people_ids()
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select x.id
-    from (
-      select ur.user_id as id from public.user_roles ur where ur.role in ('owner', 'admin', 'trainer')
-      union
-      select r.user_id from public.access_user_rights r where r.portal
-    ) x
-   where public.is_portal_user(x.id)
+  with x as materialized (
+    select ur.user_id as id from public.user_roles ur where ur.role in ('owner', 'admin', 'trainer')
+    union
+    select r.user_id from public.access_user_rights r where r.portal
+  )
+  select x.id from x where public.is_portal_user(x.id)
 $function$;
 
 -- portal_ping(p_active boolean) — выдана: authenticated
