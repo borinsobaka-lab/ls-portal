@@ -45,8 +45,9 @@ describe.skipIf(process.env.VITE_SHOW_CLUBS === "true")(
   () => {
     test("по умолчанию клубы скрыты", () => expect(CLUBS_HIDDEN).toBe(true));
 
-    test("в рейке — Чаты, Задачи, Календарь, база знаний, Академия, Компания, Аналитика, Уведомления и Управление", () => {
+    test("в рейке — Разработка, Чаты, Задачи, Календарь, база знаний, Академия, Компания, Аналитика, Уведомления и Управление", () => {
       expect(SECTIONS.map((s) => s.key)).toEqual([
+        "dev",
         "chats",
         "tasks",
         "calendar",
@@ -70,10 +71,12 @@ describe.skipIf(process.env.VITE_SHOW_CLUBS === "true")(
       ]);
     });
 
-    test("«Сообщения об ошибках» — только суперадминистратору", () => {
-      expect(canOpenPath(admin, "s1", "/bug-reports")).toBe(true);
+    test("«Разработка» — по праву preview.dev, «Скорость» — суперадминистратору", () => {
       const manager: AdminAccess = { ...admin, rights: ["users.manage", "roles.manage"] };
+      expect(canOpenPath(manager, "s1", "/dev")).toBe(false);
       expect(canOpenPath(manager, "s1", "/bug-reports")).toBe(false);
+      const focus: AdminAccess = { ...admin, rights: ["preview.dev"] };
+      expect(canOpenPath(focus, "s1", "/dev")).toBe(true);
       expect(canOpenPath(admin, "s1", "/portal-speed")).toBe(true);
       expect(canOpenPath(manager, "s1", "/portal-speed")).toBe(false);
     });
@@ -104,7 +107,7 @@ describe.skipIf(process.env.VITE_SHOW_CLUBS === "true")(
         "/access/roles",
         "/kb-bases",
         "/access/structure",
-        "/bug-reports",
+        "/portal-speed",
       ])
         expect(canOpenPath(admin, "s1", path)).toBe(true);
     });

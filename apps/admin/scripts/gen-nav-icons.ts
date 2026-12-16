@@ -38,6 +38,7 @@ const ICONS: Record<string, string> = {
   ChartSquare: "business",
   ChatRoundDots: "messages",
   ChatRoundLine: "messages",
+  CodeSquare: "it",
   ClipboardCheck: "notes",
   ClipboardList: "notes",
   ClipboardRemove: "notes",

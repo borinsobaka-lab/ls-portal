@@ -9,7 +9,8 @@ import {
   CLUB_GROUPS,
   COMPANY_ITEMS,
   DASHBOARD_ITEMS,
-  BUG_REPORTS_URL,
+  DEV_ITEMS,
+  DEV_URL,
   MANAGE_GROUPS,
   MOBILE_APP_ITEMS,
   NOTIFICATIONS_ITEMS,
@@ -19,6 +20,7 @@ import {
   STAFF_CLUB_GROUP,
   STAFF_NAV_ITEM,
   canOpenPath,
+  canOpenSection,
   hasAcademyRight,
   kbBaseIdOf,
   railSectionKey,
@@ -39,7 +41,7 @@ import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { useClubRequestsBadge } from "@/hooks/use-client-requests";
 import { useOpenBugReports } from "@/hooks/use-bug-reports";
 import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
-import { canOpenClubSection, canOpenRail, hasRight, type AdminAccess } from "@/lib/admin-access";
+import { canOpenClubSection, canOpenRail, type AdminAccess } from "@/lib/admin-access";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { useActiveStudio, useStudios } from "@/hooks/use-studios";
 import { MenuSkeleton } from "@/components/skeletons";
@@ -245,8 +247,8 @@ export function AppSidebar() {
   const kbBase = kbBases?.find((b) => b.id === kbBaseId);
   const kbBaseTitle = kbBase?.title ?? "База знаний";
   const kbWidth = useKbSidebarWidth();
-  // Неразобранные сообщения об ошибках — счётчик у пункта «Управления».
-  const openBugReports = useOpenBugReports(!!access && hasRight(access, "portal.admin"));
+  // Новые заявки на доработки — счётчик у пункта «Разработки».
+  const openBugReports = useOpenBugReports(canOpenSection(access, "dev"));
   const sectionMenu =
     railKey === "scripts"
       ? { title: "Скрипты LS", groups: scriptsMenu.groups }
@@ -297,15 +299,24 @@ export function AppSidebar() {
                   groups: access
                     ? MANAGE_GROUPS.map((g) => ({
                         ...g,
-                        items: g.items
-                          .filter((i) => canOpenPath(access, studioId, i.url))
-                          .map((i) =>
-                            i.url === BUG_REPORTS_URL ? { ...i, badge: openBugReports } : i,
-                          ),
+                        items: g.items.filter((i) => canOpenPath(access, studioId, i.url)),
                       })).filter((g) => g.items.length > 0)
                     : [],
                 }
-              : SECTION_MENUS[railKey];
+              : railKey === "dev"
+                ? {
+                    title: "Разработка",
+                    groups: [
+                      {
+                        key: "dev",
+                        label: "Разделы",
+                        items: DEV_ITEMS.map((i) =>
+                          i.url === DEV_URL ? { ...i, badge: openBugReports } : i,
+                        ),
+                      },
+                    ],
+                  }
+                : SECTION_MENUS[railKey];
   const feedbackStudios = useSectionStudios("feedback");
   const npsStudios = useSectionStudios("nps");
   const pendingFeedback = usePendingFeedback(

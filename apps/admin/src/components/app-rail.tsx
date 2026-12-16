@@ -17,7 +17,7 @@ import {
   railSectionKey,
   type RailSection,
 } from "@/lib/nav-sections";
-import { canOpenRail, hasRight } from "@/lib/admin-access";
+import { canOpenRail } from "@/lib/admin-access";
 import { cn } from "@/lib/utils";
 import { RailSkeleton } from "@/components/skeletons";
 import { RailAccount } from "@/components/rail-account";
@@ -27,7 +27,7 @@ import { PreviewBadge } from "@/components/preview-mark";
 /** Что считает счётчик раздела — для aria-label ссылки. */
 const BADGE_LABELS: Record<string, string> = {
   academy: "ждут внимания",
-  manage: "новых сообщений об ошибках",
+  dev: "новых заявок на доработки",
   notifications: "непрочитанных",
   chats: "чатов с новыми сообщениями",
   tasks: "задач ждут внимания",
@@ -62,7 +62,7 @@ function RailItem({
               "before:absolute before:-inset-1 before:-z-10 before:rounded-full before:bg-current before:opacity-0 before:blur-[6px] before:transition-opacity before:duration-200 group-hover/rail:before:opacity-45 pointer-coarse:before:hidden",
         )}
       >
-        <section.icon active={active} className="size-5" />
+        <section.icon active={active} className={cn("size-5", section.iconClass)} />
         {/* Раздел в разработке — гаечный ключ (PREVIEW_SECTIONS). */}
         {isPreviewSection(section.key) && <PreviewBadge />}
         {!!badge && (
@@ -135,9 +135,8 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   const access = useAdminAccess();
   const studioId = useActiveStudioId();
   const openRequests = useClubRequestsBadge();
-  // Новые сообщения об ошибках — и на «Управлении», не только в его меню:
-  // иначе их не видно, пока не откроешь раздел.
-  const openBugReports = useOpenBugReports(!!access && hasRight(access, "portal.admin"));
+  // Новые заявки на доработки (статус «Новое») — на «Разработке».
+  const openBugReports = useOpenBugReports(canOpenSection(access, "dev"));
   const unreadNotifs = useNotifUnread();
   // Разделы в разработке — только тем, кому открыты (фокус-группе).
   const unreadChats = useChatUnread(canOpenSection(access, "chats")).chats;
@@ -186,7 +185,7 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
                   ? (access.academy?.my_open ?? 0) +
                     (access.academy?.to_review ?? 0) +
                     (access.academy?.new_completions ?? 0)
-                  : section.key === "manage"
+                  : section.key === "dev"
                     ? openBugReports
                     : section.key === "notifications"
                       ? unreadNotifs
