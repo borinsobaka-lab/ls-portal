@@ -1410,6 +1410,15 @@ DEPLOY.md.
   `an_inbox_scope`, `an_inbox_stats_context`, `an_inbox_open`,
   `an_inbox_callback`, `an_inbox_communities`, `an_inbox_community_register`
   — здесь; `…_inbox_photos.sql` — до 10 фото в тестовом ответе.
+  **Тестовые разделы и фокус-группы** (решение владельца 2026-12-16,
+  ACCESS.md): `db/migrations/2026-12-16_preview_sections.sql` — права блока
+  `preview` «Тестовые разделы» (`preview.chats`, `preview.tasks`,
+  `preview.calendar`, сетевые; суперадминистратору — сами) и стартовые роли
+  «Фокус-группа — собственники» (`focus_owners`) и «Фокус-группа — УК»
+  (`focus_hq`). «Чаты», «Задачи», «Календарь» открыты только по ним
+  (интерфейс: `PREVIEW_SECTIONS` в `apps/admin/src/lib/nav-sections.ts`,
+  гаечный ключ в рейке и полоса под шапкой — `components/preview-mark.tsx`);
+  таблицы и RPC разделов не менялись. Тесты — `db/access.test.ts`.
   Клубы и собственники (решение владельца 2026-10-27, ACCESS.md):
   `db/migrations/2026-10-27_zz_studio_owners.sql` — `studio_owners`
   (клуб × пользователь портала; пишут только RPC `org_studio_owners_set` /
@@ -1980,6 +1989,16 @@ DEPLOY.md.
   `chat_scheduled_files_ad`, `task_files_purge_ad`), пока файл не держит
   пересылка. Актуальные определения перечисленных функций — здесь. Тесты —
   `db/image-thumbs.test.ts`.
+  **Подробные уведомления о задачах** (решение владельца 2026-12-16):
+  `db/migrations/2026-12-16_notif_push_details.sql` — `task_notify`: «Срочно:
+  …» в заголовке у срочной задачи, проект рядом со сроком, у «Вернули на
+  доработку» — комментарий возврата, у «Ждёт проверки» / «Завершена» —
+  результат; комментарии в обсуждении задачи (чат `kind = 'task'`) — свой
+  вид `task.comment` (пуш по умолчанию включён; раньше — «Сообщения в
+  группах» без пуша): «Кто · #номер название», текст — сообщение, ссылка —
+  на сообщение; «Уведомления: нет» у задачи их глушит. Актуальные
+  определения `task_notify`, `chat_notify_message` — здесь. Тесты —
+  `db/notif-details.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

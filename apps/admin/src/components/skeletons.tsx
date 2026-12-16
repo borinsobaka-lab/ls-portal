@@ -23,6 +23,7 @@ import {
 import { BUG_BUTTON_CLASS, FLOATING_STACK_CLASS } from "@/lib/floating-layout";
 import { cn } from "@/lib/utils";
 import { CLUBS_HIDDEN } from "@/lib/launch";
+import { PreviewStripeHere } from "@/components/preview-mark";
 
 /*
  * Скелетоны админки — состояние ПЕРВОЙ загрузки: вместо пустоты, нулей или
@@ -211,6 +212,8 @@ export function ShellSkeleton({
           )}
         </header>
       )}
+      {/* Раздел в разработке — та же полоса, что у AdminShell. */}
+      <PreviewStripeHere />
       <main
         className={cn(
           "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",

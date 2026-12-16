@@ -204,6 +204,7 @@ import {
   Volume2 as Volume2Art,
   Wallet as WalletArt,
   WifiOff as WifiOffArt,
+  Wrench as WrenchArt,
   X as XArt,
   XCircle as XCircleArt,
 } from "@hugeicons/core-free-icons";
@@ -409,5 +410,6 @@ export const Vk = icon(VkArt, "Vk");
 export const Volume2 = icon(Volume2Art, "Volume2");
 export const Wallet = icon(WalletArt, "Wallet");
 export const WifiOff = icon(WifiOffArt, "WifiOff");
+export const Wrench = icon(WrenchArt, "Wrench");
 export const X = icon(XArt, "X");
 export const XCircle = icon(XCircleArt, "XCircle");

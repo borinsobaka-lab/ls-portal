@@ -30,6 +30,7 @@ import { canOpenPath, firstAllowedUrl } from "@/lib/nav-sections";
 import { usePreloadSections } from "@/hooks/use-preload-sections";
 import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
 import { PortalBackground } from "@/components/notifications/portal-background";
+import { PushPrompt } from "@/components/notifications/push-prompt";
 
 // Видеозвонки чатов — окно входящего и конференции (отдельный чанк).
 const CallLayer = lazy(() =>
@@ -266,6 +267,7 @@ function AuthenticatedLayout() {
     <SidebarProvider open>
       <StudioBranding />
       <PortalBackground />
+      <PushPrompt />
       <Suspense fallback={null}>
         <CallLayer />
       </Suspense>

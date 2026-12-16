@@ -12,6 +12,8 @@ import {
   MANAGE_GROUPS,
   SECTIONS,
   canOpenPath,
+  canOpenSection,
+  isPreviewSection,
   railSectionKey,
   type RailSection,
 } from "@/lib/nav-sections";
@@ -20,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { RailSkeleton } from "@/components/skeletons";
 import { RailAccount } from "@/components/rail-account";
 import { CountBadge } from "@/components/ui/status-chip";
+import { PreviewBadge } from "@/components/preview-mark";
 
 /** Что считает счётчик раздела — для aria-label ссылки. */
 const BADGE_LABELS: Record<string, string> = {
@@ -60,6 +63,8 @@ function RailItem({
         )}
       >
         <section.icon active={active} className="size-5" />
+        {/* Раздел в разработке — гаечный ключ (PREVIEW_SECTIONS). */}
+        {isPreviewSection(section.key) && <PreviewBadge />}
         {!!badge && (
           <CountBadge
             count={badge}
@@ -97,7 +102,11 @@ function RailItem({
   return (
     <Link
       to={section.url}
-      title={section.fullTitle}
+      title={
+        isPreviewSection(section.key)
+          ? `${section.fullTitle ?? section.title} — в разработке`
+          : section.fullTitle
+      }
       // Счётчик внутри ссылки aria-label глушит — число добавляем сюда.
       aria-label={
         badge
@@ -130,9 +139,10 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
   // иначе их не видно, пока не откроешь раздел.
   const openBugReports = useOpenBugReports(!!access && hasRight(access, "portal.admin"));
   const unreadNotifs = useNotifUnread();
-  const unreadChats = useChatUnread(!!access).chats;
-  const taskBadge = useTaskCounters(!!access).badge;
-  const calendarBadge = useCalCounters(!!access).invites;
+  // Разделы в разработке — только тем, кому открыты (фокус-группе).
+  const unreadChats = useChatUnread(canOpenSection(access, "chats")).chats;
+  const taskBadge = useTaskCounters(canOpenSection(access, "tasks")).badge;
+  const calendarBadge = useCalCounters(canOpenSection(access, "calendar")).invites;
 
   // Разделы, закрытые сотруднику в «Доступах», не показываем; заготовки без
   // url — как есть. «Клуб» виден, если открыт раздел рейки, — даже когда
