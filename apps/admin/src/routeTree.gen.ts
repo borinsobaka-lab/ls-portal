@@ -9,7 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as QuizIndexRouteImport } from './routes/quiz.index'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
@@ -166,9 +168,19 @@ import { Route as AuthenticatedAnalyticsAdminPartnersUserIdRouteImport } from '.
 import { Route as AuthenticatedAcademyCoursesCourseIdPreviewRouteImport } from './routes/_authenticated/academy/courses/$courseId/preview'
 import { Route as AuthenticatedAcademyCoursesCourseIdStepIdRouteImport } from './routes/_authenticated/academy/courses/$courseId/$stepId'
 
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -1062,7 +1074,9 @@ const AuthenticatedAcademyCoursesCourseIdStepIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
+  '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
   '/admin-shifts': typeof AuthenticatedAdminShiftsRoute
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
@@ -1218,7 +1232,9 @@ export interface FileRoutesByFullPath {
   '/analytics/reviews/staff/': typeof AuthenticatedAnalyticsReviewsStaffIndexRoute
 }
 export interface FileRoutesByTo {
+  '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
   '/admin-shifts': typeof AuthenticatedAdminShiftsRoute
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
@@ -1377,7 +1393,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
   '/_authenticated/admin-shifts': typeof AuthenticatedAdminShiftsRoute
   '/_authenticated/app-about': typeof AuthenticatedAppAboutRoute
   '/_authenticated/app-settings': typeof AuthenticatedAppSettingsRoute
@@ -1537,7 +1555,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/auth'
+    | '/privacy'
     | '/admin-shifts'
     | '/app-about'
     | '/app-settings'
@@ -1693,7 +1713,9 @@ export interface FileRouteTypes {
     | '/analytics/reviews/staff/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/about'
     | '/auth'
+    | '/privacy'
     | '/admin-shifts'
     | '/app-about'
     | '/app-settings'
@@ -1851,7 +1873,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_authenticated'
+    | '/about'
     | '/auth'
+    | '/privacy'
     | '/_authenticated/admin-shifts'
     | '/_authenticated/app-about'
     | '/_authenticated/app-settings'
@@ -2010,7 +2034,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AboutRoute: typeof AboutRoute
   AuthRoute: typeof AuthRoute
+  PrivacyRoute: typeof PrivacyRoute
   AnalyticsFeedbackTokenRoute: typeof AnalyticsFeedbackTokenRoute
   ApiAuthEmailRoute: typeof ApiAuthEmailRoute
   ApiChatRoute: typeof ApiChatRoute
@@ -2028,11 +2054,25 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth': {
       id: '/auth'
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated': {
@@ -3461,7 +3501,9 @@ const AuthenticatedRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AboutRoute: AboutRoute,
   AuthRoute: AuthRoute,
+  PrivacyRoute: PrivacyRoute,
   AnalyticsFeedbackTokenRoute: AnalyticsFeedbackTokenRoute,
   ApiAuthEmailRoute: ApiAuthEmailRoute,
   ApiChatRoute: ApiChatRoute,

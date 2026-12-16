@@ -232,6 +232,29 @@ export function AuthPageSkeleton() {
   );
 }
 
+/** Открытые страницы «О портале» и «Политика конфиденциальности» (`components/legal/`). */
+export function LegalPageSkeleton() {
+  return (
+    <div className="min-h-screen bg-canvas px-4 py-6 sm:py-10">
+      <div className="mx-auto w-full max-w-3xl">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-4 w-64 max-sm:hidden" />
+        </div>
+        <div className="space-y-4 rounded-xl border bg-background px-5 py-6 sm:px-10 sm:py-10">
+          <Skeleton className="h-8 w-2/3" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-6 h-6 w-1/3" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-4/5" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Дашборд
 

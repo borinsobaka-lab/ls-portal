@@ -1,4 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+
+import { ABOUT_PATH, PRIVACY_PATH } from "@/lib/legal";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -215,7 +217,7 @@ function AuthPage() {
 
   // Белая карточка лежит на канве, как и всё в админке.
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-6">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">
@@ -344,6 +346,17 @@ function AuthPage() {
           )}
         </CardContent>
       </Card>
+      <nav className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <Link to={ABOUT_PATH} className="underline-offset-4 hover:text-foreground hover:underline">
+          О портале
+        </Link>
+        <Link
+          to={PRIVACY_PATH}
+          className="underline-offset-4 hover:text-foreground hover:underline"
+        >
+          Политика конфиденциальности
+        </Link>
+      </nav>
     </div>
   );
 }

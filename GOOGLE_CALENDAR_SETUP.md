@@ -59,8 +59,10 @@ DEPLOY.md, шаг 21.
    - Audience / User type: **External**
    - Contact information: та же почта
    - Согласиться с условиями → Create.
-2. «Branding» (если есть): Authorized domains → добавить `ladyfitpro.ru` →
-   Save.
+2. «Branding» (если есть): Authorized domains → добавить `ladyfitpro.ru`;
+   Application home page — `https://portal.ladyfitpro.ru/about`; Application
+   privacy policy link — `https://portal.ladyfitpro.ru/privacy` (обе
+   страницы открыты без входа) → Save.
 3. «Data access» (или «Scopes») → «Add or remove scopes» → в поле ручного
    ввода вставить `https://www.googleapis.com/auth/calendar` → «Add to
    table» → отметить → Update → Save.
@@ -139,4 +141,6 @@ DEPLOY.md, шаг 21.
 Напомнить владельцу: пока приложение в режиме «Testing», подключиться могут
 только почты из Test users (до 100); нового сотрудника нужно добавлять туда
 же. Чтобы подключались все без списка — публикация приложения и проверка
-Google (отдельное решение).
+Google (отдельное решение). Страницы, которые для неё нужны, уже есть:
+«О портале» `https://portal.ladyfitpro.ru/about` и «Политика
+конфиденциальности» `https://portal.ladyfitpro.ru/privacy`.
