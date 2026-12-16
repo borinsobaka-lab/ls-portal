@@ -6864,6 +6864,146 @@
     "definer": true
    }
   ],
+  "cal_google_due": [
+   {
+    "args": [
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_events_sign": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_gcal",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_export_rows": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_get": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_import_store": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_gcal",
+      "required": true
+     },
+     {
+      "name": "p_items",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_mark_attendee": [
+   {
+    "args": [],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_mark_event": [
+   {
+    "args": [],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_range": [
+   {
+    "args": [
+     {
+      "name": "p_from",
+      "required": true
+     },
+     {
+      "name": "p_to",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_settings_save": [
+   {
+    "args": [
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_google_sync_request": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "cal_invites": [
    {
     "args": [],
@@ -17304,6 +17444,70 @@
     "created_by",
     "created_at",
     "updated_at"
+   ]
+  },
+  "cal_google_accounts": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "google_email",
+    "token_cipher",
+    "import_enabled",
+    "import_calendar_ids",
+    "export_enabled",
+    "export_target",
+    "export_personal",
+    "export_invites",
+    "export_shared",
+    "google_calendars",
+    "own_calendar_id",
+    "status",
+    "last_error",
+    "last_import_at",
+    "last_export_at",
+    "import_due_at",
+    "export_dirty_at",
+    "export_retry_at",
+    "export_checked_at",
+    "connected_at",
+    "updated_at"
+   ]
+  },
+  "cal_google_events": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "gcal_id",
+    "gevent_id",
+    "title",
+    "description",
+    "location",
+    "all_day",
+    "starts_at",
+    "ends_at",
+    "day_from",
+    "day_to",
+    "html_link",
+    "meet_link"
+   ]
+  },
+  "cal_google_links": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "event_id",
+    "gcal_id",
+    "gevent_id",
+    "hash",
+    "synced_at"
+   ]
+  },
+  "cal_google_oauth_states": {
+   "view": false,
+   "columns": [
+    "state_hash",
+    "user_id",
+    "expires_at"
    ]
   },
   "cal_reminder_log": {

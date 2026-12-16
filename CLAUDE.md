@@ -1818,8 +1818,8 @@ DEPLOY.md.
   `task_tag_delete`; `task_json.tags`, `task_list` с `tag` (актуальные
   определения — здесь). Таблицы закрыты браузеру. Тесты —
   `db/task-tags.test.ts`.
-  **Календарь** (TASKS_CHATS_PLAN.md, этап 2, блок 7, 2026-11-08; без
-  синхронизации с Google): `db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql`
+  **Календарь** (TASKS_CHATS_PLAN.md, этап 2, блок 7, 2026-11-08; Google —
+  с 2026-12-16, абзац ниже): `db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql`
   — календари `cal_calendars` (личный `personal` — один у человека, заводит
   `cal_personal_id` при первом открытии; общие `shared`), кому открыт общий —
   `cal_calendar_access` (вся компания — право `calendar.company`, новое,
@@ -1852,6 +1852,32 @@ DEPLOY.md.
   `_chat_open`, `cal_counters`, `cal_invites`, `cal_overlays`. Живое
   обновление — `cal_broadcast` (событие `calendar` в личной теме). Таблицы
   закрыты браузеру. Тесты — `db/calendar.test.ts`.
+  **Календарь ↔ Google Календарь** (решение владельца 2026-12-16):
+  `db/migrations/2026-12-16_zz_calendar_google.sql` — сотрудник сам подключает
+  свой Google («Календарь» → «Интеграция», OAuth на сервере портала, возврат
+  `/api/calendar/google/callback`, state — `cal_google_oauth_states`) и
+  выбирает направления: подключение `cal_google_accounts` (refresh token —
+  шифртекстом сервера `token_cipher`, ключ ANALYTICS_SECRETS_KEY; «из Google»
+  — `import_enabled` + `import_calendar_ids`; «в Google» — `export_enabled`,
+  куда `export_target` own (календарь «LadyFitPro», создаёт сервер —
+  `own_calendar_id`) / primary, что — `export_personal` (личный
+  календарь), `export_invites` (встречи других календарей, где участник,
+  кроме отклонённых), `export_shared` (выбранные общие)). Загруженное из
+  Google — `cal_google_events` (окно −60 / +365 дней, повторы развёрнуты;
+  видит только владелец, на сетке — только чтение, `cal_google_range`),
+  выгруженное — связи `cal_google_links` (хэш тела — не изменилось, не
+  трогаем; без внешнего ключа на событие — удалённое убирается и из Google).
+  Выгруженное помечено в Google (`extendedProperties.private.lfp_event`, id
+  `lfp<uuid>`) и обратно не загружается. «Есть что выгрузить» —
+  `export_dirty_at` ставят триггеры на `cal_events` / `cal_attendees`.
+  Синхронизирует фоновый цикл (`lib/calendar/google-sync.server.ts`, раз в
+  15 с `cal_google_due`; из Google — раз в 5 минут, в Google — по изменению
+  и раз в 30 минут; ключ просьбы `calgoogle`); перевод событий и план —
+  `lib/calendar/google.ts` (+ тест). Браузеру — `cal_google_get`,
+  `cal_google_settings_save`, `cal_google_sync_request`, `cal_google_range`;
+  серверу — `cal_google_due`, `cal_google_export_rows`,
+  `cal_google_import_store`. Таблицы закрыты браузеру. Настройка — DEPLOY.md,
+  шаг 21. Тесты — `db/calendar-google.test.ts`.
   **Темы в группах** (TASKS_CHATS_PLAN.md, этап 2, Д.5 — «как в Telegram»,
   2026-11-08): `db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql` —
   тема — отдельный чат `chat_chats.kind = 'topic'` с `parent_id` = группа

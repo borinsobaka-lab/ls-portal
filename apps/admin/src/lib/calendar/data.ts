@@ -15,6 +15,7 @@ import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { unwrap } from "@/lib/query";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { useShellPart } from "@/lib/shell/counts";
+import type { GoogleAccount, GoogleOccurrence } from "./google";
 import type {
   CalEvent,
   CalInvite,
@@ -106,6 +107,33 @@ export const calSourceOptionsQuery = queryOptions({
   queryFn: () => calRpc<CalSourceOptions>("cal_source_options"),
   staleTime: 5 * 60_000,
 });
+
+// ---- Google Календарь (lib/calendar/google.ts) ---------------------------------------
+
+/** Подключение Google человека (null — не подключён). */
+export const googleAccountQuery = queryOptions({
+  queryKey: ["cal", "google", "account"],
+  queryFn: () => calRpc<GoogleAccount | null>("cal_google_get"),
+  staleTime: 30_000,
+});
+
+/** События Google на сетке — только при подключённой загрузке. */
+export function useGoogleEvents(from: string | null, to: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ["cal", "google", "range", from, to],
+    queryFn: async () =>
+      (await calRpc<GoogleOccurrence[] | null>("cal_google_range", { p_from: from, p_to: to })) ??
+      [],
+    enabled: enabled && !!from && !!to,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
+
+export async function saveGoogleSettings(qc: QueryClient, p: Record<string, unknown>) {
+  await calRpc("cal_google_settings_save", { p });
+  void qc.invalidateQueries({ queryKey: ["cal", "google"] });
+}
 
 // ---- Запись ----------------------------------------------------------------------------
 

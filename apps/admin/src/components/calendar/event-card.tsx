@@ -462,7 +462,7 @@ function ScopeDialog({
 }
 
 /** Текст со ссылками (https://…) — без HTML. */
-function Linkified({ text }: { text: string }) {
+export function Linkified({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(URL_RE)) {

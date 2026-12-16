@@ -81,6 +81,7 @@ import { Route as AuthenticatedCompanyStructureRouteImport } from './routes/_aut
 import { Route as AuthenticatedCompanyBirthdaysRouteImport } from './routes/_authenticated/company/birthdays'
 import { Route as AuthenticatedCompanyAbsencesRouteImport } from './routes/_authenticated/company/absences'
 import { Route as AuthenticatedChatsChatIdRouteImport } from './routes/_authenticated/chats/$chatId'
+import { Route as AuthenticatedCalendarIntegrationRouteImport } from './routes/_authenticated/calendar/integration'
 import { Route as AuthenticatedAccessStructureRouteImport } from './routes/_authenticated/access/structure'
 import { Route as AuthenticatedAccessLogRouteImport } from './routes/_authenticated/access/log'
 import { Route as AuthenticatedAcademySettingsRouteImport } from './routes/_authenticated/academy/settings'
@@ -94,6 +95,7 @@ import { Route as AuthenticatedAnalyticsContentIndexRouteImport } from './routes
 import { Route as AuthenticatedAccessRolesIndexRouteImport } from './routes/_authenticated/access/roles/index'
 import { Route as AuthenticatedAcademyReviewIndexRouteImport } from './routes/_authenticated/academy/review/index'
 import { Route as AuthenticatedAcademyCoursesIndexRouteImport } from './routes/_authenticated/academy/courses/index'
+import { Route as ApiCalendarGoogleCallbackRouteImport } from './routes/api/calendar/google/callback'
 import { Route as ApiAnalyticsVkCallbackIdRouteImport } from './routes/api/analytics/vk-callback/$id'
 import { Route as ApiAnalyticsV1SplatRouteImport } from './routes/api/analytics/v1/$'
 import { Route as ApiAnalyticsQuizLeadsRouteImport } from './routes/api/analytics/quiz/leads'
@@ -556,6 +558,12 @@ const AuthenticatedChatsChatIdRoute =
     path: '/chats/$chatId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedCalendarIntegrationRoute =
+  AuthenticatedCalendarIntegrationRouteImport.update({
+    id: '/calendar/integration',
+    path: '/calendar/integration',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAccessStructureRoute =
   AuthenticatedAccessStructureRouteImport.update({
     id: '/access/structure',
@@ -632,6 +640,12 @@ const AuthenticatedAcademyCoursesIndexRoute =
     id: '/academy/courses/',
     path: '/academy/courses/',
     getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const ApiCalendarGoogleCallbackRoute =
+  ApiCalendarGoogleCallbackRouteImport.update({
+    id: '/api/calendar/google/callback',
+    path: '/api/calendar/google/callback',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const ApiAnalyticsVkCallbackIdRoute =
   ApiAnalyticsVkCallbackIdRouteImport.update({
@@ -1093,6 +1107,7 @@ export interface FileRoutesByFullPath {
   '/academy/settings': typeof AuthenticatedAcademySettingsRoute
   '/access/log': typeof AuthenticatedAccessLogRoute
   '/access/structure': typeof AuthenticatedAccessStructureRoute
+  '/calendar/integration': typeof AuthenticatedCalendarIntegrationRoute
   '/chats/$chatId': typeof AuthenticatedChatsChatIdRoute
   '/company/absences': typeof AuthenticatedCompanyAbsencesRoute
   '/company/birthdays': typeof AuthenticatedCompanyBirthdaysRoute
@@ -1173,6 +1188,7 @@ export interface FileRoutesByFullPath {
   '/api/analytics/quiz/leads': typeof ApiAnalyticsQuizLeadsRoute
   '/api/analytics/v1/$': typeof ApiAnalyticsV1SplatRoute
   '/api/analytics/vk-callback/$id': typeof ApiAnalyticsVkCallbackIdRoute
+  '/api/calendar/google/callback': typeof ApiCalendarGoogleCallbackRoute
   '/academy/courses/': typeof AuthenticatedAcademyCoursesIndexRoute
   '/academy/review/': typeof AuthenticatedAcademyReviewIndexRoute
   '/access/roles/': typeof AuthenticatedAccessRolesIndexRoute
@@ -1248,6 +1264,7 @@ export interface FileRoutesByTo {
   '/academy/settings': typeof AuthenticatedAcademySettingsRoute
   '/access/log': typeof AuthenticatedAccessLogRoute
   '/access/structure': typeof AuthenticatedAccessStructureRoute
+  '/calendar/integration': typeof AuthenticatedCalendarIntegrationRoute
   '/chats/$chatId': typeof AuthenticatedChatsChatIdRoute
   '/company/absences': typeof AuthenticatedCompanyAbsencesRoute
   '/company/birthdays': typeof AuthenticatedCompanyBirthdaysRoute
@@ -1328,6 +1345,7 @@ export interface FileRoutesByTo {
   '/api/analytics/quiz/leads': typeof ApiAnalyticsQuizLeadsRoute
   '/api/analytics/v1/$': typeof ApiAnalyticsV1SplatRoute
   '/api/analytics/vk-callback/$id': typeof ApiAnalyticsVkCallbackIdRoute
+  '/api/calendar/google/callback': typeof ApiCalendarGoogleCallbackRoute
   '/academy/courses': typeof AuthenticatedAcademyCoursesIndexRoute
   '/academy/review': typeof AuthenticatedAcademyReviewIndexRoute
   '/access/roles': typeof AuthenticatedAccessRolesIndexRoute
@@ -1405,6 +1423,7 @@ export interface FileRoutesById {
   '/_authenticated/academy/settings': typeof AuthenticatedAcademySettingsRoute
   '/_authenticated/access/log': typeof AuthenticatedAccessLogRoute
   '/_authenticated/access/structure': typeof AuthenticatedAccessStructureRoute
+  '/_authenticated/calendar/integration': typeof AuthenticatedCalendarIntegrationRoute
   '/_authenticated/chats/$chatId': typeof AuthenticatedChatsChatIdRoute
   '/_authenticated/company/absences': typeof AuthenticatedCompanyAbsencesRoute
   '/_authenticated/company/birthdays': typeof AuthenticatedCompanyBirthdaysRoute
@@ -1485,6 +1504,7 @@ export interface FileRoutesById {
   '/api/analytics/quiz/leads': typeof ApiAnalyticsQuizLeadsRoute
   '/api/analytics/v1/$': typeof ApiAnalyticsV1SplatRoute
   '/api/analytics/vk-callback/$id': typeof ApiAnalyticsVkCallbackIdRoute
+  '/api/calendar/google/callback': typeof ApiCalendarGoogleCallbackRoute
   '/_authenticated/academy/courses/': typeof AuthenticatedAcademyCoursesIndexRoute
   '/_authenticated/academy/review/': typeof AuthenticatedAcademyReviewIndexRoute
   '/_authenticated/access/roles/': typeof AuthenticatedAccessRolesIndexRoute
@@ -1562,6 +1582,7 @@ export interface FileRouteTypes {
     | '/academy/settings'
     | '/access/log'
     | '/access/structure'
+    | '/calendar/integration'
     | '/chats/$chatId'
     | '/company/absences'
     | '/company/birthdays'
@@ -1642,6 +1663,7 @@ export interface FileRouteTypes {
     | '/api/analytics/quiz/leads'
     | '/api/analytics/v1/$'
     | '/api/analytics/vk-callback/$id'
+    | '/api/calendar/google/callback'
     | '/academy/courses/'
     | '/academy/review/'
     | '/access/roles/'
@@ -1717,6 +1739,7 @@ export interface FileRouteTypes {
     | '/academy/settings'
     | '/access/log'
     | '/access/structure'
+    | '/calendar/integration'
     | '/chats/$chatId'
     | '/company/absences'
     | '/company/birthdays'
@@ -1797,6 +1820,7 @@ export interface FileRouteTypes {
     | '/api/analytics/quiz/leads'
     | '/api/analytics/v1/$'
     | '/api/analytics/vk-callback/$id'
+    | '/api/calendar/google/callback'
     | '/academy/courses'
     | '/academy/review'
     | '/access/roles'
@@ -1873,6 +1897,7 @@ export interface FileRouteTypes {
     | '/_authenticated/academy/settings'
     | '/_authenticated/access/log'
     | '/_authenticated/access/structure'
+    | '/_authenticated/calendar/integration'
     | '/_authenticated/chats/$chatId'
     | '/_authenticated/company/absences'
     | '/_authenticated/company/birthdays'
@@ -1953,6 +1978,7 @@ export interface FileRouteTypes {
     | '/api/analytics/quiz/leads'
     | '/api/analytics/v1/$'
     | '/api/analytics/vk-callback/$id'
+    | '/api/calendar/google/callback'
     | '/_authenticated/academy/courses/'
     | '/_authenticated/academy/review/'
     | '/_authenticated/access/roles/'
@@ -1997,6 +2023,7 @@ export interface RootRouteChildren {
   ApiAnalyticsQuizLeadsRoute: typeof ApiAnalyticsQuizLeadsRoute
   ApiAnalyticsV1SplatRoute: typeof ApiAnalyticsV1SplatRoute
   ApiAnalyticsVkCallbackIdRoute: typeof ApiAnalyticsVkCallbackIdRoute
+  ApiCalendarGoogleCallbackRoute: typeof ApiCalendarGoogleCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2505,6 +2532,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChatsChatIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/calendar/integration': {
+      id: '/_authenticated/calendar/integration'
+      path: '/calendar/integration'
+      fullPath: '/calendar/integration'
+      preLoaderRoute: typeof AuthenticatedCalendarIntegrationRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/access/structure': {
       id: '/_authenticated/access/structure'
       path: '/access/structure'
@@ -2595,6 +2629,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/academy/courses/'
       preLoaderRoute: typeof AuthenticatedAcademyCoursesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/calendar/google/callback': {
+      id: '/api/calendar/google/callback'
+      path: '/api/calendar/google/callback'
+      fullPath: '/api/calendar/google/callback'
+      preLoaderRoute: typeof ApiCalendarGoogleCallbackRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/analytics/vk-callback/$id': {
       id: '/api/analytics/vk-callback/$id'
@@ -3121,6 +3162,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAcademySettingsRoute: typeof AuthenticatedAcademySettingsRoute
   AuthenticatedAccessLogRoute: typeof AuthenticatedAccessLogRoute
   AuthenticatedAccessStructureRoute: typeof AuthenticatedAccessStructureRoute
+  AuthenticatedCalendarIntegrationRoute: typeof AuthenticatedCalendarIntegrationRoute
   AuthenticatedChatsChatIdRoute: typeof AuthenticatedChatsChatIdRoute
   AuthenticatedCompanyAbsencesRoute: typeof AuthenticatedCompanyAbsencesRoute
   AuthenticatedCompanyBirthdaysRoute: typeof AuthenticatedCompanyBirthdaysRoute
@@ -3265,6 +3307,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAcademySettingsRoute: AuthenticatedAcademySettingsRoute,
   AuthenticatedAccessLogRoute: AuthenticatedAccessLogRoute,
   AuthenticatedAccessStructureRoute: AuthenticatedAccessStructureRoute,
+  AuthenticatedCalendarIntegrationRoute: AuthenticatedCalendarIntegrationRoute,
   AuthenticatedChatsChatIdRoute: AuthenticatedChatsChatIdRoute,
   AuthenticatedCompanyAbsencesRoute: AuthenticatedCompanyAbsencesRoute,
   AuthenticatedCompanyBirthdaysRoute: AuthenticatedCompanyBirthdaysRoute,
@@ -3431,6 +3474,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAnalyticsQuizLeadsRoute: ApiAnalyticsQuizLeadsRoute,
   ApiAnalyticsV1SplatRoute: ApiAnalyticsV1SplatRoute,
   ApiAnalyticsVkCallbackIdRoute: ApiAnalyticsVkCallbackIdRoute,
+  ApiCalendarGoogleCallbackRoute: ApiCalendarGoogleCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -38,7 +38,8 @@ Tailwind 4 + shadcn/radix. Пакетный менеджер — bun.
   эмодзи — формат записи, волна, жесты, подписи, поиск эмодзи
   `lib/chats/voice.test.ts`; «Календарь» — время в поясе для
   сетки, подписи повторов и напоминаний, форма события, адрес
-  `lib/calendar/logic.test.ts`;
+  `lib/calendar/logic.test.ts`, Google Календарь (RRULE, EXDATE, план
+  выгрузки, разбор событий Google) `lib/calendar/google.test.ts`;
   «Аналитика» — права `lib/analytics/access.test.ts`, ключи интеграций
   `lib/analytics/server/secrets.test.ts`, обработка 1С (чтение .xlsx,
   правила, своды) `lib/analytics/onec/onec.test.ts`, отчёты 1С (их
@@ -131,6 +132,8 @@ AI-переменные (`AI_GATEWAY_*`, `AI_CHAT_MODEL`, `AI_TRANSCRIBE_MODEL`)
 не задаются — ассистент и диктовка отвечают 503. Пуши (необязательно):
 `VAPID_SUBJECT` — контакт отправителя для служб доставки (по умолчанию
 `mailto:` + `MAIL_FROM`), `PUSH_WORKER=off` — не рассылать с этого сервера.
+Google Календарь (DEPLOY.md, шаг 21): `GOOGLE_CALENDAR_CLIENT_ID`,
+`GOOGLE_CALENDAR_CLIENT_SECRET`.
 «Аналитика» (DEPLOY.md, шаг 15): `ANALYTICS_SECRETS_KEY` (шифрование ключей
 интеграций), `ANALYTICS_JOBS=off` — не выполнять её фоновые задачи на этом
 сервере.
