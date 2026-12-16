@@ -13883,6 +13883,7 @@ declare
   v_freq text := e.rrule->>'freq';
   v_int integer := greatest(coalesce((e.rrule->>'interval')::numeric::int, 1), 1);
   v_days int[];
+  v_mdays int[];
   v_until date := nullif(e.rrule->>'until', '')::date;
   v_first date;
   v_last date;
@@ -13898,6 +13899,9 @@ begin
   v_dow0 := extract(isodow from v_d0)::int;
   if jsonb_typeof(e.rrule->'weekdays') = 'array' then
     v_days := array(select x::int from jsonb_array_elements_text(e.rrule->'weekdays') x);
+  end if;
+  if jsonb_typeof(e.rrule->'monthdays') = 'array' then
+    v_mdays := array(select x::numeric::int from jsonb_array_elements_text(e.rrule->'monthdays') x);
   end if;
   v_first := greatest(v_d0, ((p_from - v_dur) at time zone e.tz)::date - 1);
   v_last := (p_to at time zone e.tz)::date + 1;
@@ -13918,8 +13922,9 @@ begin
              when 'workdays' then not public.work_day_off(s.day)
              when 'weekly' then extract(isodow from s.day)::int = any (coalesce(v_days, array[v_dow0]))
                             and ((s.day - (v_d0 - (v_dow0 - 1))) / 7) % v_int = 0
-             when 'monthly' then extract(day from s.day)::int =
-                                   least(v_last0, extract(day from (date_trunc('month', s.day) + interval '1 month - 1 day'))::int)
+             when 'monthly' then extract(day from s.day)::int = any (array(
+                                   select least(m, extract(day from (date_trunc('month', s.day) + interval '1 month - 1 day'))::int)
+                                     from unnest(coalesce(v_mdays, array[v_last0])) m))
                             and ((extract(year from s.day)::int * 12 + extract(month from s.day)::int)
                                  - (extract(year from v_d0)::int * 12 + extract(month from v_d0)::int)) % v_int = 0
              when 'yearly' then extract(month from s.day) = extract(month from v_d0)
@@ -14070,6 +14075,14 @@ begin
        or jsonb_array_length(p->'weekdays') not between 1 and 7
        or exists (select 1 from jsonb_array_elements(p->'weekdays') x
                    where jsonb_typeof(x) <> 'number' or x::text::numeric not between 1 and 7)) then
+    return false;
+  end if;
+  if p ? 'monthdays' and (p->>'freq' <> 'monthly'
+       or coalesce(jsonb_typeof(p->'monthdays'), '') <> 'array'
+       or jsonb_array_length(p->'monthdays') not between 1 and 31
+       or exists (select 1 from jsonb_array_elements(p->'monthdays') x
+                   where jsonb_typeof(x) <> 'number' or x::text::numeric not in
+                         (select g from generate_series(1, 31) g))) then
     return false;
   end if;
   if nullif(p->>'until', '') is not null then

@@ -12,6 +12,7 @@
  *   же выгруженное и отклонённое не загружаем.
  */
 import type { RRule } from "./types";
+import { normalizeMonthdays } from "./logic";
 import { localDay, localTime, zoned } from "@/lib/tasks/logic";
 
 /** Метка выгруженного порталом события в Google (extendedProperties.private). */
@@ -89,6 +90,17 @@ function monthDayRule(day: number): string {
   return `BYMONTHDAY=${days};BYSETPOS=-1`;
 }
 
+/**
+ * Несколько чисел месяца. Одно число — как у портала точно (`monthDayRule`);
+ * несколько — 31-е становится «последним днём» (-1), 29-е и 30-е Google
+ * пропустит в коротком феврале (портал ставит их на последний день).
+ */
+function monthDaysRule(days: number[]): string {
+  if (days.length === 1) return monthDayRule(days[0]);
+  const list = [...new Set(days.map((d) => (d === 31 ? -1 : d)))];
+  return `BYMONTHDAY=${list.join(",")}`;
+}
+
 /** Строки recurrence Google: RRULE и EXDATE. */
 export function recurrenceLines(ev: ExportEvent): string[] {
   const r = ev.rrule;
@@ -116,7 +128,7 @@ export function recurrenceLines(ev: ExportEvent): string[] {
     case "monthly":
       parts.push("FREQ=MONTHLY");
       if (interval > 1) parts.push(`INTERVAL=${interval}`);
-      parts.push(monthDayRule(dom));
+      parts.push(monthDaysRule(r.monthdays?.length ? normalizeMonthdays(r.monthdays) : [dom]));
       break;
     case "yearly":
       parts.push("FREQ=YEARLY");

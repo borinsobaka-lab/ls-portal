@@ -110,14 +110,30 @@ export function canJoinVideo(start: string, end: string, now = new Date()): bool
 
 export const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 
-export const FREQ_OPTIONS: { value: RRuleFreq | "none"; label: string }[] = [
-  { value: "none", label: "Не повторять" },
-  { value: "daily", label: "Каждый день" },
-  { value: "workdays", label: "По рабочим дням" },
-  { value: "weekly", label: "Каждую неделю" },
-  { value: "monthly", label: "Каждый месяц" },
-  { value: "yearly", label: "Каждый год" },
+/**
+ * Варианты повтора — от меньшего к большему (решение владельца 2026-12-16:
+ * только эти, видны сразу). «По рабочим дням» — только у старых событий с ним.
+ */
+export const FREQ_OPTIONS: { value: RRuleFreq | "none"; label: string; title: string }[] = [
+  { value: "none", label: "Нет", title: "Не повторять" },
+  { value: "daily", label: "День", title: "Каждый день" },
+  { value: "weekly", label: "Неделя", title: "Каждую неделю" },
+  { value: "monthly", label: "Месяц", title: "Каждый месяц" },
+  { value: "yearly", label: "Год", title: "Каждый год" },
 ];
+
+export const WORKDAYS_OPTION = {
+  value: "workdays" as const,
+  label: "Раб. дни",
+  title: "По рабочим дням",
+};
+
+/** Числа месяца для «Каждый месяц»: без повторов, по порядку, только 1…31. */
+export function normalizeMonthdays(days: number[]): number[] {
+  return [...new Set(days.map((d) => Math.round(d)))]
+    .filter((d) => d >= 1 && d <= 31)
+    .sort((a, b) => a - b);
+}
 
 const UNIT: Record<Exclude<RRuleFreq, "workdays">, [string, string, string, string]> = {
   // каждый N-й: «Каждый день» / «Каждые 2 дня» / «Каждые 5 дней»
@@ -146,7 +162,14 @@ export function rruleText(r: RRule | null | undefined, startDay?: string): strin
         .map((d) => WEEKDAYS[d - 1])
         .join(", ")}`;
     }
-    if (r.freq === "monthly" && startDay) text += `, ${Number(startDay.slice(8, 10))}-го числа`;
+    if (r.freq === "monthly") {
+      const days = r.monthdays?.length
+        ? normalizeMonthdays(r.monthdays)
+        : startDay
+          ? [Number(startDay.slice(8, 10))]
+          : [];
+      if (days.length) text += `, ${days.join(", ")}-го числа`;
+    }
     if (r.freq === "yearly" && startDay) text += `, ${dayTitle(startDay, false)}`;
   }
   if (r.until) text += ` до ${dayTitle(r.until, false)}`;
@@ -195,6 +218,7 @@ export type EventForm = {
   freq: RRuleFreq | "none";
   interval: number;
   weekdays: number[];
+  monthdays: number[];
   until: string;
   location: string;
   description: string;
@@ -248,6 +272,7 @@ export function newEventForm(
     freq: "none",
     interval: 1,
     weekdays: [isoDow(dayFrom)],
+    monthdays: [Number(dayFrom.slice(8, 10))],
     until: "",
     location: "",
     description: "",
@@ -273,6 +298,9 @@ export function eventToForm(e: CalEvent, tz: string): EventForm {
     freq: e.rrule?.freq ?? "none",
     interval: e.rrule?.interval ?? 1,
     weekdays: e.rrule?.weekdays?.length ? e.rrule.weekdays : [isoDow(dayFrom)],
+    monthdays: e.rrule?.monthdays?.length
+      ? normalizeMonthdays(e.rrule.monthdays)
+      : [Number((e.rrule ? e.day_from : dayFrom).slice(8, 10))],
     until: e.rrule?.until ?? "",
     location: e.location ?? "",
     description: e.description ?? "",
@@ -296,6 +324,7 @@ export function formRRule(f: EventForm): RRule | null {
   const r: RRule = { freq: f.freq };
   if (f.freq !== "workdays" && f.interval > 1) r.interval = Math.min(99, Math.round(f.interval));
   if (f.freq === "weekly") r.weekdays = [...new Set(f.weekdays)].sort();
+  if (f.freq === "monthly") r.monthdays = normalizeMonthdays(f.monthdays);
   if (f.until) r.until = f.until;
   return r;
 }
@@ -309,6 +338,8 @@ export function formProblem(f: EventForm, tz: string): string | null {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Укажите дату и время";
   if (end < start) return "Окончание раньше начала";
   if (f.freq === "weekly" && f.weekdays.length === 0) return "Выберите дни недели";
+  if (f.freq === "monthly" && normalizeMonthdays(f.monthdays).length === 0)
+    return "Выберите числа месяца";
   if (f.until && f.until < f.dayFrom) return "Повтор заканчивается раньше начала";
   return null;
 }

@@ -85,6 +85,9 @@ describe("повторы и напоминания", () => {
     expect(rruleText({ freq: "yearly", until: "2030-01-01" }, "2026-03-08")).toBe(
       "Каждый год, 8 марта до 1 января",
     );
+    expect(rruleText({ freq: "monthly", monthdays: [31, 1, 15] }, "2026-01-05")).toBe(
+      "Каждый месяц, 1, 15, 31-го числа",
+    );
     expect(rruleText(null)).toBe("");
   });
 
@@ -136,6 +139,7 @@ describe("форма события", () => {
     expect(formProblem(base({ freq: "daily", until: "2026-11-01" }), TZ)).toBe(
       "Повтор заканчивается раньше начала",
     );
+    expect(formProblem(base({ freq: "monthly", monthdays: [] }), TZ)).toBe("Выберите числа месяца");
     expect(formProblem(base(), TZ)).toBeNull();
   });
 
@@ -155,6 +159,11 @@ describe("форма события", () => {
     expect(p.ends_at).toBe("2026-11-29T21:00:00.000Z");
     expect(p.rrule).toEqual({ freq: "weekly", interval: 2, weekdays: [1, 5] });
     expect(p.tz).toBe(TZ);
+    expect(base().monthdays).toEqual([10]);
+    expect(formPayload(base({ freq: "monthly", monthdays: [31, 1, 1] }), TZ).rrule).toEqual({
+      freq: "monthly",
+      monthdays: [1, 31],
+    });
   });
 
   test("правка всей серии из повторения — сдвиг времени серии", () => {

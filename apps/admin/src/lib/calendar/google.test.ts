@@ -96,6 +96,9 @@ describe("повторы → RRULE", () => {
     expect(recurrenceLines(ev({ rrule: { freq: "monthly", interval: 3 } }))).toEqual([
       "RRULE:FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=16",
     ]);
+    expect(recurrenceLines(ev({ rrule: { freq: "monthly", monthdays: [1, 15, 31] } }))).toEqual([
+      "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15,-1",
+    ]);
     expect(recurrenceLines(ev({ rrule: { freq: "yearly" } }))).toEqual(["RRULE:FREQ=YEARLY"]);
   });
 

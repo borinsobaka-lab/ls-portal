@@ -380,6 +380,42 @@ describe.skipIf(!url)("календарь (база)", () => {
         "2027-03-31",
         "2027-04-30",
       ]);
+      // По выбранным числам: 1, 15 и 31-е (в коротком месяце — последний день).
+      const days = await save(tx, null, {
+        title: "Сверка",
+        starts_at: "2027-01-01T06:00:00Z",
+        ends_at: "2027-01-01T07:00:00Z",
+        rrule: { freq: "monthly", monthdays: [1, 15, 31] },
+      });
+      const md = (
+        await range(tx, "2027-01-01T00:00:00Z", "2027-03-02T00:00:00Z", [mine.id])
+      ).filter((x) => x.id === days);
+      expect(md.map((x) => x.start.slice(0, 10))).toEqual([
+        "2027-01-01",
+        "2027-01-15",
+        "2027-01-31",
+        "2027-02-01",
+        "2027-02-15",
+        "2027-02-28",
+        "2027-03-01",
+      ]);
+      for (const bad of [
+        { freq: "monthly", monthdays: [] },
+        { freq: "monthly", monthdays: [32] },
+        { freq: "monthly", monthdays: [1.5] },
+        { freq: "weekly", weekdays: [1], monthdays: [1] },
+      ]) {
+        expect(
+          await failure(tx, () =>
+            save(tx, null, {
+              title: "x",
+              starts_at: "2027-01-01T06:00:00Z",
+              ends_at: "2027-01-01T07:00:00Z",
+              rrule: bad,
+            }),
+          ),
+        ).toBe("cal_rrule_invalid");
+      }
       const work = await save(tx, null, {
         title: "Созвон",
         starts_at: "2027-03-05T06:00:00Z",

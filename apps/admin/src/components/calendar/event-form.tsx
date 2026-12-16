@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -40,11 +41,13 @@ import {
   formPayload,
   formProblem,
   FREQ_OPTIONS,
+  normalizeMonthdays,
   newEventForm,
   REMINDERS_ALL_DAY,
   REMINDERS_TIMED,
   reminderLabel,
   WEEKDAYS,
+  WORKDAYS_OPTION,
   type EventForm,
 } from "@/lib/calendar/logic";
 import type { CalEvent, RRuleFreq } from "@/lib/calendar/types";
@@ -134,11 +137,19 @@ function EventFormBody({
   const [problem, setProblem] = useState<string | null>(null);
   const set = (patch: Partial<EventForm>) => {
     setProblem(null);
-    setF((x) => ({ ...x, ...patch }));
+    setF((x) => {
+      const next = { ...x, ...patch };
+      // Числа месяца ещё не выбирали — следуют за датой начала.
+      if (patch.dayFrom && x.freq !== "monthly" && !patch.monthdays)
+        next.monthdays = [Number(patch.dayFrom.slice(8, 10))];
+      return next;
+    });
   };
   const titleProblem = problem === "Напишите название" ? problem : null;
   const repeatProblem =
-    problem === "Выберите дни недели" || problem === "Повтор заканчивается раньше начала"
+    problem === "Выберите дни недели" ||
+    problem === "Выберите числа месяца" ||
+    problem === "Повтор заканчивается раньше начала"
       ? problem
       : null;
   const timeProblem = problem && !titleProblem && !repeatProblem ? problem : null;
@@ -347,19 +358,55 @@ function EventFormBody({
         {recurrenceShown && (
           <div className="space-y-3">
             <FormField label="Повтор" error={repeatProblem}>
-              <Select value={f.freq} onValueChange={(v) => set({ freq: v as RRuleFreq | "none" })}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FREQ_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SegmentedControl
+                aria-label="Повтор"
+                fullWidth
+                value={f.freq}
+                onChange={(v) => set({ freq: v as RRuleFreq | "none" })}
+                options={
+                  // «По рабочим дням» больше не предлагаем — только у старого события с ним.
+                  f.freq === "workdays"
+                    ? [...FREQ_OPTIONS.slice(0, 2), WORKDAYS_OPTION, ...FREQ_OPTIONS.slice(2)]
+                    : FREQ_OPTIONS
+                }
+              />
             </FormField>
+            {f.freq === "monthly" && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Числа месяца">
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                    const on = f.monthdays.includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-pressed={on}
+                        className={cn(
+                          "h-9 rounded-full border text-sm font-medium tabular-nums transition-colors",
+                          on
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-background hover:bg-muted",
+                        )}
+                        onClick={() =>
+                          set({
+                            monthdays: normalizeMonthdays(
+                              on ? f.monthdays.filter((x) => x !== d) : [...f.monthdays, d],
+                            ),
+                          })
+                        }
+                      >
+                        {d}
+                      </button>
+                    );
+                  })}
+                </div>
+                {f.monthdays.some((d) => d > 28) && (
+                  <p className="text-xs text-muted-foreground">
+                    Если в месяце нет такого числа — в последний день месяца.
+                  </p>
+                )}
+              </div>
+            )}
             {f.freq === "weekly" && (
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Дни недели">
                 {WEEKDAYS.map((d, i) => {

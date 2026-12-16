@@ -1896,6 +1896,12 @@ DEPLOY.md.
   серверу — `cal_google_due`, `cal_google_export_rows`,
   `cal_google_import_store`. Таблицы закрыты браузеру. Настройка — DEPLOY.md,
   шаг 21. Тесты — `db/calendar-google.test.ts`.
+  «Каждый месяц» по выбранным числам (решение владельца 2026-12-16):
+  `db/migrations/2026-12-16_zzzzz_calendar_monthdays.sql` — `rrule.monthdays`
+  (1…31; числа нет в месяце — последний день; без него — число начала),
+  актуальные определения `cal_rrule_valid` и `cal_occurrences` — здесь. В
+  форме повтор — сегментами «Нет / День / Неделя / Месяц / Год», «По рабочим
+  дням» новым событиям не предлагается (у старых остаётся).
   **Темы в группах** (TASKS_CHATS_PLAN.md, этап 2, Д.5 — «как в Telegram»,
   2026-11-08): `db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql` —
   тема — отдельный чат `chat_chats.kind = 'topic'` с `parent_id` = группа
