@@ -9,7 +9,7 @@ import {
   notifMeta,
   notifSection,
   pathOf,
-  shouldToast,
+  notifDelivery,
 } from "./present";
 import { buildPortalPushPayload } from "./push-payload";
 import { NOTIF_KINDS } from "./kinds";
@@ -105,33 +105,45 @@ describe("подача уведомления: что, где, от кого", (
 });
 
 describe("всплывающее уведомление в открытом портале", () => {
-  const watching = { visible: true, focused: true, pushHere: true, pathname: "/tasks" };
+  const watching = {
+    visible: true,
+    focused: true,
+    pushHere: true,
+    canNotify: true,
+    pathname: "/tasks",
+  };
   const message = { kind: "chat.direct", url: "/chats/abc?m=7", toast: true };
 
-  test("человек смотрит на портал — показываем", () => {
-    expect(shouldToast(message, watching)).toBe(true);
+  test("человек смотрит на портал — карточка", () => {
+    expect(notifDelivery(message, watching)).toBe("toast");
   });
 
   test("выключенный вид, «Не беспокоить» и звонок — нет", () => {
-    expect(shouldToast({ ...message, toast: false }, watching)).toBe(false);
-    expect(shouldToast({ ...message, kind: "chat.call" }, watching)).toBe(false);
+    expect(notifDelivery({ ...message, toast: false }, watching)).toBe("none");
+    expect(notifDelivery({ ...message, kind: "chat.call" }, watching)).toBe("none");
   });
 
   test("этот чат уже открыт — не дублируем; задача всплывает и на своей странице", () => {
-    expect(shouldToast(message, { ...watching, pathname: "/chats/abc" })).toBe(false);
-    expect(shouldToast(message, { ...watching, pathname: "/chats/other" })).toBe(true);
+    expect(notifDelivery(message, { ...watching, pathname: "/chats/abc" })).toBe("none");
+    expect(notifDelivery(message, { ...watching, pathname: "/chats/other" })).toBe("toast");
     expect(
-      shouldToast(
+      notifDelivery(
         { kind: "task.returned", url: "/tasks/12", toast: true },
         { ...watching, pathname: "/tasks/12" },
       ),
-    ).toBe(true);
+    ).toBe("toast");
   });
 
-  test("вкладка скрыта — нет; видна без фокуса — только если пушей в браузере нет", () => {
-    expect(shouldToast(message, { ...watching, visible: false })).toBe(false);
-    expect(shouldToast(message, { ...watching, focused: false })).toBe(false);
-    expect(shouldToast(message, { ...watching, focused: false, pushHere: false })).toBe(true);
+  test("не смотрит на вкладку: пуш подписан — придёт он; нет — системное или карточка", () => {
+    const away = { ...watching, visible: false };
+    expect(notifDelivery(message, away)).toBe("none");
+    expect(notifDelivery(message, { ...away, pushHere: false })).toBe("system");
+    expect(notifDelivery(message, { ...away, pushHere: false, canNotify: false })).toBe("toast");
+    // Открытый чат в скрытой вкладке — человек его не видит.
+    expect(notifDelivery(message, { ...away, pushHere: false, pathname: "/chats/abc" })).toBe(
+      "system",
+    );
+    expect(notifDelivery(message, { ...watching, focused: false, pushHere: false })).toBe("system");
   });
 
   test("путь без параметров", () => {

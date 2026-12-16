@@ -25,11 +25,15 @@ const MIGRATION = readdirSync(MIGRATIONS)
 
 describe("виды уведомлений", () => {
   test("пуш по умолчанию совпадает с notif_default_push в базе", () => {
-    const fn = /function public\.notif_default_push[\s\S]*?select p_kind not in \(([^)]*)\)/.exec(
+    // Тело — `select p_kind not in ('…', …)` или `select true` (пуш у всех).
+    const fn = /function public\.notif_default_push[\s\S]*?\$function\$([\s\S]*?)\$function\$/.exec(
       MIGRATION,
     );
     expect(fn).not.toBeNull();
-    const off = [...fn![1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+    const body = fn![1];
+    const list = /select p_kind not in \(([^)]*)\)/.exec(body);
+    if (!list) expect(body.trim()).toBe("select true");
+    const off = list ? [...list[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort() : [];
     expect(
       NOTIF_KINDS.filter((k) => !k.defaultPush)
         .map((k) => k.key)
@@ -44,12 +48,12 @@ describe("виды уведомлений", () => {
   });
 
   test("хранятся только отличия от умолчаний", () => {
-    let prefs = withPush({}, "chat.group", true);
-    expect(prefs).toEqual({ "chat.group": { push: true } });
-    expect(pushEnabled(prefs, "chat.group")).toBe(true);
-    prefs = withPush(prefs, "chat.group", false);
-    expect(prefs).toEqual({});
+    let prefs = withPush({}, "chat.group", false);
+    expect(prefs).toEqual({ "chat.group": { push: false } });
     expect(pushEnabled(prefs, "chat.group")).toBe(false);
+    prefs = withPush(prefs, "chat.group", true);
+    expect(prefs).toEqual({});
+    expect(pushEnabled(prefs, "chat.group")).toBe(true);
     expect(pushEnabled({}, "chat.direct")).toBe(true);
     expect(pushEnabled({}, "unknown.kind")).toBe(true);
   });

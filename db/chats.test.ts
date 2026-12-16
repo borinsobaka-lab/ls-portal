@@ -223,7 +223,7 @@ describe.skipIf(!url)("чаты (база)", () => {
     });
   });
 
-  test("пуши: личное — пушем без строки в ленте; группа — без пуша по умолчанию; без звука", async () => {
+  test("пуши: личное и группа — пушем без строки в ленте (всегда, 2026-12-16); без звука", async () => {
     await scenario(async (tx) => {
       const { a, b, c } = await three(tx);
       await as(tx, b);
@@ -239,12 +239,13 @@ describe.skipIf(!url)("чаты (база)", () => {
       await as(tx, b);
       expect((await tx`select notif_unread_count() as n`)[0].n).toBe(0);
 
-      // Группа: пуш выключен по умолчанию — строки нет.
+      // Группа: пуш по умолчанию тоже включён — строка (не в ленте) и пуш.
       await as(tx, a);
       const [{ id: g }] = await tx`select chat_create_group('Отдел', ${[b, c]}::uuid[]) as id`;
       await send(tx, g, "Новости");
       await asServer(tx);
-      expect(Number((await tx`select count(*) as n from notif_items where user_id = ${b} and kind = 'chat.group'`)[0].n)).toBe(0);
+      expect(await tx`select feed from notif_items where user_id = ${b} and kind = 'chat.group'`).toEqual([{ feed: false }]);
+      expect(Number((await tx`select count(*) as n from portal_push_deliveries where user_id = ${b}`)[0].n)).toBe(3);
 
       // Без звука: личное — нет, упоминание — да.
       await as(tx, b);
@@ -252,11 +253,11 @@ describe.skipIf(!url)("чаты (база)", () => {
       await as(tx, a);
       await send(tx, dm, "Ещё");
       await asServer(tx);
-      expect(Number((await tx`select count(*) as n from portal_push_deliveries where user_id = ${b}`)[0].n)).toBe(2);
+      expect(Number((await tx`select count(*) as n from portal_push_deliveries where user_id = ${b}`)[0].n)).toBe(3);
       await as(tx, a);
       await send(tx, g, "Борис, глянь", { mentions: [b] });
       await asServer(tx);
-      expect(Number((await tx`select count(*) as n from portal_push_deliveries where user_id = ${b}`)[0].n)).toBe(3);
+      expect(Number((await tx`select count(*) as n from portal_push_deliveries where user_id = ${b}`)[0].n)).toBe(4);
     });
   });
 

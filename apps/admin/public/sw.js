@@ -14,8 +14,16 @@
  * открытое окно портала переходит по ссылке (или открывается новое), а
  * уведомление в ленте отмечается прочитанным (параметр ?notif= — его
  * снимает страница, src/components/notifications/notif-url-reader.tsx).
+ *
+ * Уведомления приходят всегда и со звуком (решение владельца 2026-12-16).
+ * Пуш уходит и тогда, когда портал открыт: в Chrome / Edge с вкладкой
+ * портала в фокусе service worker сначала отдаёт его вкладке
+ * (`portal-push`) — та показывает карточку со звуком
+ * (src/components/notifications/use-notif-toasts.tsx) и отвечает; нет ответа
+ * за секунду или звук не сыграл — системное уведомление. Safari (iPhone,
+ * Mac) и Firefox — всегда системное: без него Safari отзывает подписку.
  */
-const VERSION = "v5";
+const VERSION = "v6";
 const CACHE = `offline-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -46,6 +54,36 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+// Вкладка портала в фокусе показала пуш сама: "shown" — карточка со звуком,
+// "skip" — человек смотрит в этот чат. Иначе — системное уведомление.
+async function shownByPage(data) {
+  // Не показать уведомление можно только в Chromium и только при вкладке в
+  // фокусе; Safari за такой пуш отзывает подписку.
+  if (!("userAgentData" in self.navigator)) return false;
+  const windows = await self.clients.matchAll({ type: "window" });
+  const win = windows.find(
+    (w) =>
+      w.focused &&
+      w.visibilityState === "visible" &&
+      new URL(w.url).origin === self.location.origin,
+  );
+  if (!win) return false;
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(false), 1000);
+    channel.port1.onmessage = (e) => {
+      clearTimeout(timer);
+      resolve(e.data === "shown" || e.data === "skip");
+    };
+    try {
+      win.postMessage({ type: "portal-push", push: data }, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -54,20 +92,32 @@ self.addEventListener("push", (event) => {
     data = { t: event.data ? event.data.text() : "" };
   }
   const title = data.t || "Портал";
-  const show = self.registration.showNotification(title, {
-    body: data.b || "",
-    tag: data.g || undefined,
-    lang: "ru",
-    requireInteraction: data.k === "chat.call",
-    // Новое сообщение в той же группе — снова со звуком, а не молча.
-    renotify: Boolean(data.g),
-    icon: typeof data.i === "string" && data.i.startsWith("https://") ? data.i : "/icon-192.png",
-    timestamp: Date.now(),
-    // Значок в строке состояния Android — только форма (белое LFP на
-    // прозрачном): непрозрачная иконка там превращается в белый квадрат.
-    badge: "/badge-96.png?v=1",
-    data: { u: data.u || "/notifications", n: data.n || null },
-  });
+  const show = shownByPage(data)
+    .catch(() => false)
+    .then((shown) =>
+      shown
+        ? undefined
+        : self.registration.showNotification(title, {
+            body: data.b || "",
+            tag: data.g || undefined,
+            lang: "ru",
+            requireInteraction: data.k === "chat.call",
+            // Со звуком и вибрацией; новое сообщение той же группы — снова
+            // со звуком, а не молча.
+            silent: false,
+            vibrate: data.k === "chat.call" ? [400, 200, 400, 200, 400] : [200, 100, 200],
+            renotify: Boolean(data.g),
+            icon:
+              typeof data.i === "string" && data.i.startsWith("https://")
+                ? data.i
+                : "/icon-192.png",
+            timestamp: Date.now(),
+            // Значок в строке состояния Android — только форма (белое LFP на
+            // прозрачном): непрозрачная иконка там превращается в белый квадрат.
+            badge: "/badge-96.png?v=1",
+            data: { u: data.u || "/notifications", n: data.n || null },
+          }),
+    );
   const badge =
     typeof data.c === "number" && "setAppBadge" in self.navigator
       ? (data.c > 0 ? self.navigator.setAppBadge(data.c) : self.navigator.clearAppBadge()).catch(
