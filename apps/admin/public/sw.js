@@ -7,13 +7,15 @@
  *
  * Пуш (src/lib/notifications/push-payload.ts): { t: заголовок, b: текст,
  * u: путь в портале, g: метка группы, n: id уведомления, c: непрочитанных,
- * i: аватарка автора — значок уведомления (видно, кто написал) }.
+ * i: аватарка автора — значок уведомления (видно, кто написал), k: вид
+ * уведомления }. Видеозвонок (`chat.call`) висит на экране, пока на него не
+ * нажмут или не смахнут (Android, компьютер; iOS так не умеет).
  * Уведомления одной группы (одного чата) заменяют друг друга. По нажатию —
  * открытое окно портала переходит по ссылке (или открывается новое), а
  * уведомление в ленте отмечается прочитанным (параметр ?notif= — его
  * снимает страница, src/components/notifications/notif-url-reader.tsx).
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const CACHE = `offline-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -55,6 +57,8 @@ self.addEventListener("push", (event) => {
   const show = self.registration.showNotification(title, {
     body: data.b || "",
     tag: data.g || undefined,
+    lang: "ru",
+    requireInteraction: data.k === "chat.call",
     // Новое сообщение в той же группе — снова со звуком, а не молча.
     renotify: Boolean(data.g),
     icon: typeof data.i === "string" && data.i.startsWith("https://") ? data.i : "/icon-192.png",
@@ -83,13 +87,31 @@ self.addEventListener("notificationclick", (event) => {
       const same = windows.filter((w) => new URL(w.url).origin === self.location.origin);
       const win = same.find((w) => w.focused) || same[0];
       if (win) {
-        await win.focus();
-        // Окно само переходит по ссылке (без перезагрузки портала).
-        win.postMessage({
-          type: "portal-open",
-          url: target.pathname + target.search + target.hash,
+        await win.focus().catch(() => {});
+        // Окно само переходит по ссылке (без перезагрузки портала) и
+        // отвечает «перешёл». Нет ответа за 1,5 с (iPhone будит свёрнутое
+        // приложение не сразу, старая вкладка без обработчика) —
+        // переходим перезагрузкой окна, а не оставляем человека не там.
+        const url = target.pathname + target.search + target.hash;
+        const handled = await new Promise((resolve) => {
+          const channel = new MessageChannel();
+          const timer = setTimeout(() => resolve(false), 1500);
+          channel.port1.onmessage = () => {
+            clearTimeout(timer);
+            resolve(true);
+          };
+          try {
+            win.postMessage({ type: "portal-open", url }, [channel.port2]);
+          } catch {
+            clearTimeout(timer);
+            resolve(false);
+          }
         });
-        return;
+        if (handled) return;
+        if ("navigate" in win) {
+          const moved = await win.navigate(target.href).catch(() => null);
+          if (moved) return;
+        }
       }
       await self.clients.openWindow(target.href);
     }),
