@@ -16,6 +16,7 @@ import { KB_ACTIONS_SLOT, KB_HEADER_ROW, KB_SEARCH_SLOT } from "@/lib/kb/header-
 import { MAIN_HEADER_GRID, MAIN_HEADER_STUDIO } from "@/lib/header-layout";
 import { useKbDarkTheme } from "@/lib/kb/theme";
 import { isKbToolPath, kbBaseIdOf, railSectionKey } from "@/lib/nav-sections";
+import { PreviewStripeHere } from "@/components/preview-mark";
 import { cn } from "@/lib/utils";
 import { CLUBS_HIDDEN } from "@/lib/launch";
 import { AnalyticsPresence } from "@/components/analytics/presence";
@@ -290,6 +291,8 @@ export function AdminShell({
           </header>
         </>
       )}
+      {/* Раздел в разработке (PREVIEW_SECTIONS) — полоса под шапкой. */}
+      <PreviewStripeHere />
       {/*
         На телефоне поля рабочей области уже: p-6 съедал 48px из 390.
         admin-main: пока на странице есть плавающие действия, снизу добавляется
