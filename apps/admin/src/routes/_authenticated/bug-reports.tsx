@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bug, Check, ExternalLink, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import { Bug, Check, ExternalLink, Loader2, Paperclip, RotateCcw, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { toast } from "sonner";
@@ -37,13 +37,16 @@ import { TableToolbar } from "@/components/table-toolbar";
 import { RowContextMenu } from "@/components/row-context-menu";
 import { useConfirm } from "@/components/confirm-dialog";
 import { BugReportsPageSkeleton } from "@/components/page-skeletons";
+import { BugReportAttachments } from "@/components/bug-report-files";
+import { bugReportFilesLabel, type BugReportFile } from "@/lib/bug-reports/files";
 
 /**
  * «Управление» → «Сообщения об ошибках» (решение владельца 2026-11-01):
  * что сотрудники прислали кнопкой «Сообщить об ошибке» (components/bug-report.tsx).
  * Только суперадминистратору (право portal.admin; проверяет и база — RPC
  * portal_bug_reports_*). Новые — первыми; «Исправлено» убирает из счётчика
- * у пункта меню.
+ * у пункта меню. Скриншоты и видео сообщения (2026-12-16) — в окне
+ * сообщения (components/bug-report-files.tsx), в таблице — скрепка с числом.
  */
 export const Route = createFileRoute("/_authenticated/bug-reports")({
   head: () => ({ meta: [{ title: `Сообщения об ошибках — ${PORTAL_NAME}` }] }),
@@ -67,6 +70,7 @@ type BugReport = {
   created_at: string;
   resolved_at: string | null;
   resolved_by_name: string | null;
+  attachments: BugReportFile[] | null;
 };
 
 const STATUS_OPTIONS: { value: Status; label: string }[] = [
@@ -204,7 +208,20 @@ function BugReportsPage() {
                       <TableCell className="max-w-[220px] truncate" title={r.page_path}>
                         {pageLabel(r)}
                       </TableCell>
-                      <TableCell className="max-w-[360px] truncate">{r.message}</TableCell>
+                      <TableCell className="max-w-[360px]">
+                        <span className="flex items-center gap-2">
+                          <span className="truncate">{r.message}</span>
+                          {(r.attachments?.length ?? 0) > 0 && (
+                            <span
+                              className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground"
+                              title={`Вложения: ${bugReportFilesLabel(r.attachments!.length)}`}
+                            >
+                              <Paperclip className="size-3.5" />
+                              {r.attachments!.length}
+                            </span>
+                          )}
+                        </span>
+                      </TableCell>
                       <TableCell>
                         {r.resolved_at ? (
                           <StatusChip tone="positive">Исправлено</StatusChip>
@@ -223,7 +240,9 @@ function BugReportsPage() {
       </div>
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelectedId(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent
+          className={(selected?.attachments?.length ?? 0) > 0 ? "sm:max-w-2xl" : "sm:max-w-lg"}
+        >
           {selected && (
             <BugReportDetails
               key={selected.id}
@@ -277,6 +296,7 @@ function BugReportDetails({
       <DialogBody>
         <div className="space-y-4">
           <p className="whitespace-pre-wrap break-words text-sm">{r.message}</p>
+          <BugReportAttachments files={r.attachments ?? []} />
           <InfoNote>
             <span className="block font-medium text-foreground">{pageLabel(r)}</span>
             {ownPath ? (

@@ -84,6 +84,8 @@ import type {
 import { formatDate, formatDateTime, todayISO } from "@/lib/format";
 import { useAccessNames } from "@/hooks/use-access-names";
 import { CLUBS_HIDDEN, isHiddenPermission } from "@/lib/launch";
+import { portalSections } from "@/lib/access/portal-sections";
+import { PortalSectionsList } from "@/components/access/portal-sections-list";
 import { unwrap } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
@@ -205,7 +207,7 @@ function UserCard({ user }: { user: PortalUserCard }) {
               <h2 className="text-lg font-semibold">{user.full_name ?? "—"}</h2>
               <UserStatusChip status={status} />
               {(canManage || isSelf) && (
-                <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <Button size="sm" onClick={() => setEditing(true)}>
                   <Pencil /> Изменить
                 </Button>
               )}
@@ -671,7 +673,7 @@ function UnitsSection({ user, canEdit }: { user: PortalUserCard; canEdit: boolea
       hint="Оргструктура УК: человек может быть в нескольких. Руководители и заместители видны в «Оргструктуре»."
       action={
         canEdit && free.length > 0 && !adding ? (
-          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+          <Button size="sm" onClick={() => setAdding(true)}>
             <Plus /> Добавить
           </Button>
         ) : null
@@ -796,7 +798,6 @@ function PersonalSection({ user, canManage }: { user: PortalUserCard; canManage:
         canManage ? (
           <Button
             size="sm"
-            variant="outline"
             onClick={() => {
               setDraft(user.personal);
               setOpen(true);
@@ -958,6 +959,7 @@ function EffectiveSection({ user }: { user: PortalUserCard }) {
           </div>
         </div>
       )}
+      {e.portal && <PortalSectionsList sections={portalSections(e, names.kbBase)} />}
     </AccessSection>
   );
 }

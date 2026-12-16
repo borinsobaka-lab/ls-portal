@@ -6469,6 +6469,40 @@
     "definer": true
    }
   ],
+  "bug_report_clean_attachments": [
+   {
+    "args": [
+     {
+      "name": "p_uid",
+      "required": true
+     },
+     {
+      "name": "p_files",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "bug_report_file_allowed": [
+   {
+    "args": [
+     {
+      "name": "p_name",
+      "required": true
+     },
+     {
+      "name": "p_write",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "cal_broadcast": [
    {
     "args": [
@@ -11755,11 +11789,22 @@
      {
       "name": "p_viewport",
       "required": false
+     },
+     {
+      "name": "p_attachments",
+      "required": false
      }
     ],
     "roles": [
      "authenticated"
     ],
+    "definer": true
+   }
+  ],
+  "portal_bug_reports_files_ad": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -18441,7 +18486,8 @@
     "created_at",
     "resolved_at",
     "resolved_by",
-    "resolved_by_name"
+    "resolved_by_name",
+    "attachments"
    ]
   },
   "portal_email_deliveries": {

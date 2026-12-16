@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BugReportUploads } from "@/components/bug-report-files";
+import { useBugReportUploads } from "@/hooks/use-bug-report-uploads";
 import { FormField, InfoNote } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,7 +31,9 @@ function submitErrorText(message: string): string {
  * Окно «Сообщить об ошибке» (components/bug-report.tsx): страница
  * запоминается сама — путь с параметрами и заголовок вкладки, — человек
  * пишет, что не так. Версия портала, браузер и размер окна уходят с
- * сообщением: по ним проще повторить ошибку. Разбирает суперадминистратор —
+ * сообщением: по ним проще повторить ошибку. К сообщению — до 5 скриншотов
+ * и видео (components/bug-report-files.tsx; кнопкой, вставкой Ctrl+V в поле,
+ * перетаскиванием в окно), без текста с файлом — тоже можно. Разбирает суперадминистратор —
  * «Управление» → «Сообщения об ошибках».
  */
 export default function BugReportForm({ onDone }: { onDone: () => void }) {
@@ -42,10 +46,19 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const uploads = useBugReportUploads();
 
   const submit = async () => {
-    if (!message.trim()) {
-      setError("Опишите, что не так");
+    if (!message.trim() && uploads.files.length === 0) {
+      setError("Опишите, что не так, или приложите скриншот");
+      return;
+    }
+    if (uploads.failed) {
+      toast.error("Файл не загрузился — уберите его или приложите снова");
+      return;
+    }
+    if (uploads.busy) {
+      toast.error("Дождитесь, пока загрузятся файлы");
       return;
     }
     setSaving(true);
@@ -57,6 +70,7 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
         p_app_version: runningVersion(),
         p_user_agent: navigator.userAgent,
         p_viewport: `${window.innerWidth}×${window.innerHeight}`,
+        p_attachments: uploads.files,
       });
       if (rpcError) {
         toast.error(submitErrorText(rpcError.message));
@@ -74,19 +88,30 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Сообщить об ошибке</DialogTitle>
         <DialogDescription>
-          Опишите, что не работает или что нужно исправить. Страницу мы запомнили сами.
+          Опишите, что не работает или что нужно исправить, и приложите скриншот или видео. Страницу
+          мы запомнили сами.
         </DialogDescription>
       </DialogHeader>
       <DialogForm onSubmit={() => void submit()}>
         <DialogBody>
-          <div className="space-y-4">
+          <div
+            className="space-y-4"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              if (!e.dataTransfer.files.length) return;
+              e.preventDefault();
+              void uploads.add(Array.from(e.dataTransfer.files));
+            }}
+          >
             <InfoNote>
               <span className="block font-medium text-foreground">
                 {page.title || "Страница портала"}
               </span>
               <span className="block break-all">{page.path}</span>
             </InfoNote>
-            <FormField label="Что случилось" required error={error}>
+            <FormField label="Что случилось" required={uploads.items.length === 0} error={error}>
               <Textarea
                 autoFocus
                 rows={6}
@@ -96,8 +121,18 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
                   setMessage(e.target.value);
                   if (error) setError(null);
                 }}
+                onPaste={(e) => {
+                  const files = Array.from(e.clipboardData.files);
+                  if (files.length === 0) return;
+                  e.preventDefault();
+                  if (error) setError(null);
+                  void uploads.add(files);
+                }}
                 placeholder="Например: нажимаю «Опубликовать», а статья остаётся черновиком"
               />
+            </FormField>
+            <FormField label="Скриншот или видео">
+              <BugReportUploads uploads={uploads} disabled={saving} />
             </FormField>
           </div>
         </DialogBody>
@@ -105,9 +140,9 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
           <Button variant="outline" onClick={onDone} disabled={saving}>
             Отмена
           </Button>
-          <Button type="submit" disabled={saving}>
-            {saving && <Loader2 className="animate-spin" />}
-            Отправить
+          <Button type="submit" disabled={saving || uploads.busy}>
+            {(saving || uploads.busy) && <Loader2 className="animate-spin" />}
+            {uploads.busy ? "Загружаем файлы…" : "Отправить"}
           </Button>
         </DialogFooter>
       </DialogForm>

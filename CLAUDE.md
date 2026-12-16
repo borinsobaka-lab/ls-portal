@@ -1502,7 +1502,17 @@ DEPLOY.md.
   `portal_bug_report_submit` (любой `is_portal_user`, не больше 20 в час),
   список, отметка, удаление, счётчик — `portal_bug_reports_list` /
   `_resolve` / `_delete` / `portal_bug_reports_open_count` (только
-  `portal.admin`). Тесты — `db/bug-reports.test.ts`.
+  `portal.admin`). Скриншоты и видео (решение владельца 2026-12-16):
+  `db/migrations/2026-12-16_zz_bug_report_files.sql` — закрытый бакет
+  `bug-reports` (папка — автор, 200 МБ на файл; пишет только в свою папку,
+  читают автор и `portal.admin` — `bug_report_file_allowed`),
+  `portal_bug_reports.attachments` (до 5 файлов, чистит
+  `bug_report_clean_attachments`; с файлом сообщение можно без текста);
+  удаление уносит файлы (`storage_purge_queue`), неприложенные стирает
+  суточная уборка через день. Актуальные определения
+  `portal_bug_report_submit`, `portal_bug_reports_list`,
+  `storage_file_referenced`, `storage_gc_candidates` — здесь. Тесты —
+  `db/bug-reports.test.ts`.
   **Уведомления портала, пуши сотрудникам, «в сети», «Компания»**
   (TASKS_CHATS_PLAN.md, веха 1, 2026-11-07):
   `db/migrations/2026-11-07_zz_portal_notifications.sql` — личные настройки
