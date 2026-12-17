@@ -414,6 +414,59 @@ describe.skipIf(!url)("чаты (база)", () => {
     });
   });
 
+  test("поиск — от новых к старым: окно новых сообщений, затем индекс слов", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c } = await three(tx);
+      await as(tx, a);
+      const [{ id: ab }] = await tx`select chat_open_direct(${b}) as id`;
+      const old = await send(tx, ab, "Отчёт по фламинго за прошлый год");
+      const m1 = await send(tx, ab, "Отчёт первый");
+      const m2 = await send(tx, ab, "Отчёт второй");
+      const m3 = await send(tx, ab, "Отчёт третий");
+      const gone = await send(tx, ab, "Отчёт удалённый");
+      await tx`select chat_delete_message(${gone.id})`;
+      await as(tx, b);
+      const [{ id: bc }] = await tx`select chat_open_direct(${c}) as id`;
+
+      // Время сообщений в одной транзакции одинаковое — расставляем сами.
+      await asServer(tx);
+      await tx`update chat_messages set created_at = now() - interval '2 years' where id = ${old.id}`;
+      await tx`update chat_messages set created_at = now() - interval '3 minutes' where id = ${m1.id}`;
+      await tx`update chat_messages set created_at = now() - interval '2 minutes' where id = ${m2.id}`;
+      await tx`update chat_messages set created_at = now() - interval '1 minute' where id = ${m3.id}`;
+
+      await as(tx, a);
+      const all = await tx`select * from chat_search('отчет')`;
+      expect(all.map((h: { message_id: string }) => h.message_id)).toEqual([m3.id, m2.id, m1.id, old.id]);
+      const two = await tx`select * from chat_search('отчет', null, 2)`;
+      expect(two.map((h: { message_id: string }) => h.message_id)).toEqual([m3.id, m2.id]);
+      expect(two[0].snippet).toContain("⟦");
+
+      // 50 000 более новых сообщений чужого чата: старое «фламинго» за
+      // окном шага 1 — его находит шаг 2 (индекс слов, только свои чаты).
+      await asServer(tx);
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into chat_messages (chat_id, seq, author_id, kind, body_text, search, created_at)
+               select ${bc}, 1000 + g, ${b}, 'text', 'фламинго шум', to_tsvector('russian', 'фламинго шум'),
+                      now() - interval '1 day' + g * interval '1 ms'
+                 from generate_series(1, 50000) g`;
+      await tx`set local session_replication_role = origin`;
+      await as(tx, a);
+      const rare = await tx`select * from chat_search('фламинго')`;
+      expect(rare.map((h: { message_id: string }) => h.message_id)).toEqual([old.id]);
+      const inChat = await tx`select * from chat_search('фламинго', ${ab})`;
+      expect(inChat.map((h: { message_id: string }) => h.message_id)).toEqual([old.id]);
+      // Чужой чат — пусто, хоть совпадений там 50 000.
+      expect((await tx`select * from chat_search('фламинго', ${bc})`).length).toBe(0);
+      // Свои 50 000 — самые свежие, лимит соблюдён.
+      await as(tx, c);
+      const mine = await tx`select * from chat_search('фламинго шум', null, 200)`;
+      expect(mine.length).toBe(200);
+      expect(mine.every((h: { chat_id: string }) => h.chat_id === bc)).toBe(true);
+      expect(Number(mine[0].seq)).toBe(51000);
+    });
+  });
+
   test("папки: свои, только свои чаты; «Прочитать всё»", async () => {
     await scenario(async (tx) => {
       const { a, b, c } = await three(tx);

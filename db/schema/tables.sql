@@ -3648,7 +3648,9 @@ create table chat_messages (
   constraint chat_messages_pkey PRIMARY KEY (id)
 );
 CREATE INDEX chat_messages_attachments_idx ON public.chat_messages USING gin (attachments jsonb_path_ops);
+CREATE INDEX chat_messages_chat_created_idx ON public.chat_messages USING btree (chat_id, created_at);
 CREATE UNIQUE INDEX chat_messages_client_uidx ON public.chat_messages USING btree (chat_id, client_id) WHERE (client_id IS NOT NULL);
+CREATE INDEX chat_messages_created_idx ON public.chat_messages USING btree (created_at);
 CREATE INDEX chat_messages_mentions_idx ON public.chat_messages USING gin (mentions);
 CREATE INDEX chat_messages_search_idx ON public.chat_messages USING gin (search);
 -- RLS: включена
