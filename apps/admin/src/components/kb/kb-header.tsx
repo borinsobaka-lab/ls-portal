@@ -27,6 +27,7 @@ import { ancestorsOf, indexTree, readerNodes, type KbTreeIndex } from "@/lib/kb/
 import { KB_LAST_BASE_KEY, useMyKbBases } from "@/lib/kb/my-bases";
 import { kbBaseIdOf } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
+import { KB_PLAQUE } from "@/lib/backdrop";
 
 /** Где стояла прокрутка вкладок: шапка заводится заново с каждой страницей. */
 const tabsScroll = { left: 0 };
@@ -498,7 +499,8 @@ export function KbPageHeading({ baseId, title }: { baseId: string; title: string
   const { data: bases } = useQuery(kbBasesQuery);
   const base = bases?.find((b) => b.id === baseId);
   return (
-    <div className="px-1 pb-1">
+    // С md — белой плашкой на градиенте, как шапка раздела базы (2026-12-17).
+    <div className={cn("px-1 pb-1 md:px-5 md:py-4", KB_PLAQUE)}>
       <Link
         to="/kb/$baseId"
         params={{ baseId }}

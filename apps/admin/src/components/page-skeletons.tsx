@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DEV_STATUSES, DEV_STATUS_COLUMN, DEV_STATUS_LABEL } from "@/lib/dev/board";
 import { cn } from "@/lib/utils";
+import { KB_PLAQUE } from "@/lib/backdrop";
 import { todayISO } from "@/lib/format";
 import { defaultPeriod, periodLabel, type PeriodKey } from "@/lib/payroll";
 import { STAFF_ITEMS } from "@/lib/nav-sections";
@@ -2229,7 +2230,7 @@ export function KbBasesPageSkeleton() {
 /** Шапка папки или статьи: крошки-надзаголовок, заголовок, строка «Обновлено». */
 function KbHeadSkeleton({ meta = true }: { meta?: boolean }) {
   return (
-    <div className="pt-2 pb-5 sm:pb-6">
+    <div className={cn("pt-2 pb-5 sm:pb-6 md:mb-3 md:p-5", KB_PLAQUE)}>
       <Skeleton className="mb-2 h-4 w-56 max-w-[70%]" />
       <Skeleton className="h-8 w-80 max-w-[85%]" />
       {meta && <Skeleton className="mt-3 h-4 w-60 max-w-[70%]" />}
@@ -2260,7 +2261,7 @@ export function KbArticleBodySkeleton() {
   return (
     <div className="mx-auto flex max-w-6xl gap-8">
       <div className="min-w-0 max-w-3xl flex-1">
-        <div className="px-5 py-5 sm:px-10 sm:py-8">
+        <div className={cn("px-5 py-5 sm:px-10 sm:py-8", KB_PLAQUE)}>
           <Skeleton className="mb-2 h-4 w-56 max-w-[70%]" />
           <Skeleton className="h-8 w-96 max-w-[85%]" />
           <Skeleton className="mt-3 h-4 w-64 max-w-[70%]" />
@@ -2271,7 +2272,7 @@ export function KbArticleBodySkeleton() {
           </div>
         </div>
       </div>
-      <div className="hidden w-56 shrink-0 space-y-2 pt-9 xl:block">
+      <div className="hidden w-56 shrink-0 space-y-2 self-start rounded-lg border bg-background p-4 xl:block">
         <Skeleton className="h-4 w-24" />
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-3.5 w-full" />
@@ -2295,7 +2296,7 @@ export function KbAnalyticsPageSkeleton() {
   return (
     <ShellSkeleton title="Аналитика" kb="tool">
       <div className="mx-auto max-w-6xl space-y-4">
-        <div className="px-1 pb-1">
+        <div className={cn("px-1 pb-1 md:px-5 md:py-4", KB_PLAQUE)}>
           <Skeleton className="h-4 w-40" />
           <Skeleton className="mt-1.5 h-7 w-44" />
         </div>

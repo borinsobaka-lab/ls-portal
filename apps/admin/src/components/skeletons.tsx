@@ -231,9 +231,9 @@ export function ShellSkeleton({
       <main
         className={cn(
           "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
-          kb === true && "bg-background",
-          // Градиент — как у AdminShell: с md, не в базе знаний.
-          !kb && WORKSPACE_BACKDROP,
+          kb === true && "max-md:bg-background",
+          // Градиент — как у AdminShell: с md, во всех разделах.
+          WORKSPACE_BACKDROP,
         )}
         aria-busy="true"
       >
