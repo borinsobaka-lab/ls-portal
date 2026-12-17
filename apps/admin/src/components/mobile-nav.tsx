@@ -7,7 +7,11 @@
  * - Нажатие на другой раздел — переход в него; на раздел, где человек уже
  *   стоит, — меню раздела шторкой снизу (папки чатов, дерево базы знаний,
  *   фильтры календаря — `MobileSidebar` в ui/sidebar.tsx, то же меню, что на
- *   компьютере справа от рейки). У такой кнопки — стрелка вверх.
+ *   компьютере справа от рейки). У такой кнопки — светлая подложка с белым
+ *   шевроном вверх (`TabPill`).
+ * - Над панелью — полоса «Раздел в разработке» тестового раздела (одна на
+ *   портал; у страниц она только с md). Нажатый раздел подсвечивается сразу,
+ *   полоса — вместе с ним (`setTappedSection`).
  * - «Меню» — шторка с остальными разделами (счётчики как в рейке), кто
  *   вошёл и «Выйти», версия портала. Раздел, в котором стоишь, подсвечен:
  *   нажатие на него — его меню.
@@ -15,14 +19,14 @@
  *   у переписки своя шапка «Назад» и поле ввода) и пока открыта клавиатура
  *   (курсор в поле ввода на сенсорном экране).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronUp } from "lucide-react";
 
 import { useAccountSignOut } from "@/hooks/use-account-sign-out";
 import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
 import { HamburgerMenu } from "@/components/nav-icons";
-import { PREVIEW_ICON_CLASS } from "@/components/preview-mark";
+import { PREVIEW_ICON_CLASS, PreviewStripe } from "@/components/preview-mark";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -30,7 +34,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useSidebar } from "@/components/ui/sidebar";
 import { CountBadge } from "@/components/ui/status-chip";
 import { avatarStyle } from "@/lib/avatar-color";
-import { useBottomNavHiddenByPage } from "@/lib/bottom-nav-store";
+import {
+  setTappedSection,
+  useBottomNavHiddenByPage,
+  useTappedSection,
+} from "@/lib/bottom-nav-store";
 import { initials } from "@/lib/format";
 import { CLUBS_HIDDEN } from "@/lib/launch";
 import { bottomNavKeys, bottomNavTapAction, isTextEntry, moreNavKeys } from "@/lib/mobile-nav";
@@ -98,23 +106,37 @@ function TabLabel({ text, active }: { text: string; active: boolean }) {
   );
 }
 
-function TabBadge({ count }: { count?: number }) {
+/** Счётчик у иконки; у раздела, где стоишь, — слева: справа шеврон меню. */
+function TabBadge({ count, left = false }: { count?: number; left?: boolean }) {
   if (!count) return null;
   return (
     <CountBadge
       count={count}
       aria-hidden
-      className="absolute -top-1.5 -right-3 min-w-4 px-1 leading-4 ring-2 ring-rail"
+      className={cn(
+        "absolute -top-1.5 min-w-4 px-1 leading-4 ring-2 ring-rail",
+        left ? "-left-3" : "-right-3",
+      )}
     />
   );
 }
 
 export function MobileTabBar() {
-  const { activeKey, main, admin } = useRailEntries();
+  const { activeKey: routeKey, main, admin } = useRailEntries();
   const { setOpenMobile } = useSidebar();
   const hiddenByPage = useBottomNavHiddenByPage();
   const typing = useTypingOnTouch();
   const [moreOpen, setMoreOpen] = useState(false);
+  // Нажатый раздел — подсвечен сразу, до смены адреса (bottom-nav-store).
+  const tapped = useTappedSection();
+  useEffect(() => setTappedSection(null), [routeKey]);
+  useEffect(() => {
+    if (!tapped) return;
+    // Переход не случился (закрытая страница, ошибка) — подсветка назад.
+    const t = window.setTimeout(() => setTappedSection(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [tapped]);
+  const activeKey = (tapped as RailSectionKey | null) ?? routeKey;
 
   // Права ещё грузятся — пустая панель той же высоты (страница не прыгает).
   const entries = main && admin ? [...main, ...admin] : null;
@@ -130,10 +152,18 @@ export function MobileTabBar() {
     setOpenMobile(true);
   };
 
-  if (hiddenByPage) return null;
+  // Полоса «Раздел в разработке» на телефоне — здесь, одна на портал, над
+  // панелью (у страниц она с md): не пропадает и не появляется заново,
+  // пока страница сменяет болванку.
+  const stripe = isPreviewSection(activeKey) && (
+    <PreviewStripe bar className={cn("md:hidden", typing && "hidden")} />
+  );
+
+  if (hiddenByPage) return stripe || null;
 
   return (
     <>
+      {stripe}
       <nav
         aria-label="Разделы"
         data-mobile-tabbar=""
@@ -154,31 +184,23 @@ export function MobileTabBar() {
                   key={key}
                   to={section.url ?? "/"}
                   aria-current={active ? "page" : undefined}
-                  aria-label={active ? `${aria} — меню раздела` : aria}
+                  aria-label={active ? `${aria} — открыть меню раздела` : aria}
                   className={TAB_CLASS}
                   onClick={(e) => {
                     if (bottomNavTapAction(key, activeKey) === "section-menu") {
                       e.preventDefault();
                       openSectionMenu();
+                    } else {
+                      setTappedSection(key);
                     }
                   }}
                 >
-                  <span
-                    className={cn(
-                      "relative inline-flex items-center justify-center rounded-full px-3 py-0.5 text-white",
-                      active && "bg-white/12",
-                    )}
-                  >
-                    <SectionIcon section={section} active={active} />
-                    <TabBadge count={badge} />
-                    {/* Повторное нажатие открывает меню раздела — подсказка стрелкой. */}
-                    {active && (
-                      <ChevronUp
-                        aria-hidden
-                        className="absolute -top-2 left-1/2 size-3 -translate-x-1/2 text-white/60"
-                      />
-                    )}
-                  </span>
+                  <TabPill active={active} menu={active}>
+                    <span className="relative inline-flex">
+                      <SectionIcon section={section} active={active} />
+                      <TabBadge count={badge} left={active} />
+                    </span>
+                  </TabPill>
                   <TabLabel text={label} active={active} />
                 </Link>
               );
@@ -192,20 +214,17 @@ export function MobileTabBar() {
               className={TAB_CLASS}
               onClick={() => setMoreOpen(true)}
             >
-              <span
-                className={cn(
-                  "relative inline-flex items-center justify-center rounded-full px-3 py-0.5 text-white",
-                  moreActive && "bg-white/12",
-                )}
-              >
-                <HamburgerMenu active={moreActive} className="size-6" />
-                {moreBadge && (
-                  <span
-                    aria-hidden
-                    className="absolute top-0 right-2 size-2.5 rounded-full bg-destructive ring-2 ring-rail"
-                  />
-                )}
-              </span>
+              <TabPill active={moreActive}>
+                <span className="relative inline-flex">
+                  <HamburgerMenu active={moreActive} className="size-6" />
+                  {moreBadge && (
+                    <span
+                      aria-hidden
+                      className="absolute -top-0.5 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-rail"
+                    />
+                  )}
+                </span>
+              </TabPill>
               <TabLabel text="Меню" active={moreActive} />
             </button>
           )}
@@ -219,6 +238,41 @@ export function MobileTabBar() {
         onSectionMenu={openSectionMenu}
       />
     </>
+  );
+}
+
+/**
+ * Подложка иконки. У раздела, где стоишь, — светлая «кнопка» с шевроном
+ * вверх справа от иконки: повторное нажатие открывает меню раздела
+ * (замечание владельца 2026-12-17: бледную стрелку над иконкой не замечали).
+ */
+function TabPill({
+  active,
+  menu = false,
+  children,
+}: {
+  active: boolean;
+  menu?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "relative inline-flex h-8 items-center justify-center gap-0.5 rounded-full px-3 text-white",
+        active && "bg-white/15",
+        menu && "pr-1.5 pl-2.5 ring-1 ring-white/25",
+      )}
+    >
+      {children}
+      {menu && (
+        <span
+          aria-hidden
+          className="inline-flex size-4 items-center justify-center rounded-full bg-white text-rail"
+        >
+          <ChevronUp className="size-3" strokeWidth={3} />
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -634,8 +634,17 @@ input[type="number"]::-webkit-outer-spin-button {
    Конец статьи, таблицы и пагинация прокручиваются из-под кнопок. */
 /* Полоса «Раздел в разработке» внизу (components/preview-mark.tsx, h-9):
    плавающие кнопки (FLOATING_STACK_CLASS) встают над ней. */
-:root:has(.preview-stripe) {
-  --preview-stripe-h: 2.25rem;
+/* Полоса страницы — с md, на телефоне — полоса над нижней панелью
+   (components/preview-mark.tsx). */
+@media (min-width: 768px) {
+  :root:has(.preview-stripe[data-page]) {
+    --preview-stripe-h: 2.25rem;
+  }
+}
+@media (max-width: 767px) {
+  :root:has(.preview-stripe[data-bar]:not(.hidden)) {
+    --preview-stripe-h: 2.25rem;
+  }
 }
 /* Нижняя панель телефона (components/mobile-nav.tsx): её высота — для
    плавающего поверх страницы (подсказка про уведомления, свёрнутый звонок,

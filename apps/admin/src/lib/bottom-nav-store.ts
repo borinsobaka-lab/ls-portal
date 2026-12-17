@@ -35,3 +35,29 @@ export function useBottomNavHiddenByPage(): boolean {
     () => false,
   );
 }
+
+/*
+ * Раздел, на который только что нажали в нижней панели: подсветка и полоса
+ * «Раздел в разработке» меняются в само нажатие, а не когда роутер сменит
+ * адрес (тогда полоса и подсветка менялись в разные кадры — панель
+ * «мигала», замечание владельца 2026-12-17). Снимается, когда адрес сменился.
+ */
+let tapped: string | null = null;
+const tapListeners = new Set<() => void>();
+
+export function setTappedSection(key: string | null) {
+  if (tapped === key) return;
+  tapped = key;
+  tapListeners.forEach((l) => l());
+}
+
+export function useTappedSection(): string | null {
+  return useSyncExternalStore(
+    (cb) => {
+      tapListeners.add(cb);
+      return () => tapListeners.delete(cb);
+    },
+    () => tapped,
+    () => null,
+  );
+}
