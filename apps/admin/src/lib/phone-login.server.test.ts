@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 
 /**
  * Вход по телефону — сервер без сети: база (PostgREST), GoTrue и Prelude —
@@ -36,6 +36,12 @@ beforeAll(async () => {
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = "anon";
   process.env.APP_SUPABASE_SERVICE_KEY = "service";
   process.env.PRELUDE_API_TOKEN = "prelude-key";
+  // Параметры Supabase читаются при импорте env.ts: если другой тест уже
+  // загрузил его без адреса базы (порядок файлов в CI другой), подставляем.
+  mock.module("@/integrations/supabase/env", () => ({
+    SUPABASE_URL: "https://sb.test",
+    SUPABASE_ANON_KEY: "anon",
+  }));
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = init?.method ?? "GET";
