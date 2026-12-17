@@ -336,7 +336,7 @@ function MobileSidebar({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Меню раздела"
+        aria-label="Меню"
         tabIndex={-1}
         inert={!open}
         data-sidebar="sidebar"

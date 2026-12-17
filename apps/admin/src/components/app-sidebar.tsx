@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Notebook, Settings } from "@/components/nav-icons";
+import { Book, Notebook, Settings } from "@/components/nav-icons";
+import { MobileSectionsMenu } from "@/components/mobile-sections-menu";
 import { AppRail } from "@/components/app-rail";
 import {
   ACADEMY_ITEMS,
@@ -235,18 +236,22 @@ export function AppSidebar() {
   const scriptsMenu = useScriptsMenu(railKey === "scripts");
   // База знаний: в меню — дерево открытой базы, панель шире.
   const kbBaseId = railKey === "kb" ? kbBaseIdOf(currentPath) : null;
-  const { data: kbBases } = useQuery({ ...kbBasesQuery, enabled: !!kbBaseId });
+  const { isMobile, setOpenMobile } = useSidebar();
+  // На телефоне список баз — подразделы «Базы знаний» в меню разделов.
+  const { data: kbBases } = useQuery({ ...kbBasesQuery, enabled: !!kbBaseId || isMobile });
   const kbBase = kbBases?.find((b) => b.id === kbBaseId);
   const kbBaseTitle = kbBase?.title ?? "База знаний";
   const kbWidth = useKbSidebarWidth();
   // Новые заявки на доработки — счётчик у пункта «Разработки».
   const openBugReports = useOpenBugReports(canOpenSection(access, "dev"));
-  const sectionMenu =
-    railKey === "scripts"
+  // Меню раздела `key`: блоки пунктов (у «Чатов», «Задач», «Календаря» и
+  // базы знаний — свои компоненты, блоков нет); undefined — меню клуба.
+  const menuFor = (key: RailSectionKey): { title: string; groups: NavGroup[] } | undefined =>
+    key === "scripts"
       ? { title: "Скрипты LS", groups: scriptsMenu.groups }
-      : railKey === "kb"
+      : key === "kb"
         ? { title: kbBaseId ? kbBaseTitle : "База знаний", groups: [] }
-        : railKey === "academy"
+        : key === "academy"
           ? {
               // Пункты — по правам в «Академии»; счётчики: свои непройденные
               // курсы; у «Проверки» — ответы, ждущие проверки, и новые
@@ -273,7 +278,7 @@ export function AppSidebar() {
                   ]
                 : [],
             }
-          : railKey === "analytics"
+          : key === "analytics"
             ? {
                 // Группы по модулям; пункт — по своему праву (их allowed_dashboards).
                 title: "Аналитика",
@@ -284,7 +289,7 @@ export function AppSidebar() {
                     })).filter((g) => g.items.length > 0)
                   : [],
               }
-            : railKey === "manage"
+            : key === "manage"
               ? {
                   // Блоки «Знания», «Доступы», «Клубы»; закрытые сотруднику пункты не показываем.
                   title: "Управление",
@@ -295,7 +300,7 @@ export function AppSidebar() {
                       })).filter((g) => g.items.length > 0)
                     : [],
                 }
-              : railKey === "dev"
+              : key === "dev"
                 ? {
                     title: "Разработка",
                     groups: [
@@ -308,7 +313,8 @@ export function AppSidebar() {
                       },
                     ],
                   }
-                : SECTION_MENUS[railKey];
+                : SECTION_MENUS[key];
+  const sectionMenu = menuFor(railKey);
   const feedbackStudios = useSectionStudios("feedback");
   const npsStudios = useSectionStudios("nps");
   const feedbackEnabled =
@@ -353,7 +359,6 @@ export function AppSidebar() {
   // Закрывает её только пункт меню второго уровня (и логотип); раздел рейки
   // шторку оставляет открытой — дальше выбирают пункт его меню (решение
   // владельца 2026-10-13).
-  const { isMobile, setOpenMobile } = useSidebar();
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -364,6 +369,56 @@ export function AppSidebar() {
     currentPath === path || (!exact && currentPath.startsWith(`${path}/`));
   const itemActive = (item: NavItem) =>
     isActive(item.url, item.exact) || !!item.paths?.some((path) => isActive(path));
+
+  const renderGroups = (list: NavGroup[]) =>
+    list.map((group) => (
+      <SidebarNavGroup key={group.key} id={group.key} label={group.label}>
+        {group.items.map((item) => (
+          <SidebarMenuItem key={item.url}>
+            <SidebarNavLink
+              to={item.url}
+              active={itemActive(item)}
+              icon={item.icon}
+              title={item.title}
+              badge={item.badge}
+              badgeTone={QUIET_BADGES.has(item.url) ? "quiet" : "urgent"}
+              onClick={closeMobile}
+            />
+          </SidebarMenuItem>
+        ))}
+      </SidebarNavGroup>
+    ));
+
+  // Телефон: подразделы раздела `key` в меню разделов (MobileSectionsMenu).
+  // Открытый раздел — его полное меню (с счётчиками и деревом базы), прочие —
+  // их пункты по правам.
+  const renderMobileMenu = (key: RailSectionKey) => {
+    if (key === "chats") return <ChatFoldersMenu onNavigate={closeMobile} />;
+    if (key === "tasks") return <TasksMenu onNavigate={closeMobile} />;
+    if (key === "calendar") return <CalendarMenu onNavigate={closeMobile} />;
+    if (key === "kb") {
+      if (kbBaseId)
+        return (
+          <Suspense fallback={<MenuSkeleton />}>
+            <KbSidebarMenu key={kbBaseId} baseId={kbBaseId} onNavigate={closeMobile} />
+          </Suspense>
+        );
+      const bases = (kbBases ?? []).filter(
+        (b) => !!access && canOpenPath(access, studioId, `/kb/${b.id}`),
+      );
+      if (!kbBases) return <MenuSkeleton items={3} />;
+      return renderGroups([
+        {
+          key: "mobile-kb-bases",
+          label: "Базы",
+          items: bases.map((b) => ({ title: b.title, url: `/kb/${b.id}`, icon: Book })),
+        },
+      ]);
+    }
+    if (key === railKey) return menuLoading ? <MenuSkeleton /> : renderGroups(groups);
+    const menu = menuFor(key);
+    return renderGroups(menu ? menu.groups : visibleGroups(access, studioId));
+  };
 
   return (
     /*
@@ -387,74 +442,87 @@ export function AppSidebar() {
         {!isMobile && <AppRail />}
         <div className="relative flex min-w-0 flex-1 flex-col">
           {kbBaseId && !isMobile && <KbSidebarResize {...kbWidth} />}
-          <SidebarHeader className="px-3 py-4 max-md:pt-1 max-md:pr-12">
-            {kbBaseId ? (
-              // В базе знаний шапка ведёт на главную базы.
-              <Link
-                to="/kb/$baseId"
-                params={{ baseId: kbBaseId }}
-                className="flex min-w-0 items-center px-2 text-white"
-                onClick={closeMobile}
-              >
-                <span className="min-w-0 text-lg leading-tight font-semibold">{kbBaseTitle}</span>
-              </Link>
-            ) : (
-              <Link
-                to="/"
-                aria-label="На главную"
-                className="flex items-center text-white"
-                onClick={closeMobile}
-              >
-                {/* Раздел общий для студий — логотип студии там не к месту. */}
-                {sectionMenu ? (
-                  <span className="text-lg leading-tight font-semibold">{sectionMenu.title}</span>
+          {isMobile ? (
+            <MobileSectionsMenu currentKey={railKey} renderMenu={renderMobileMenu} />
+          ) : (
+            <>
+              <SidebarHeader className="px-3 py-4 max-md:pt-1 max-md:pr-12">
+                {kbBaseId ? (
+                  // В базе знаний шапка ведёт на главную базы.
+                  <Link
+                    to="/kb/$baseId"
+                    params={{ baseId: kbBaseId }}
+                    className="flex min-w-0 items-center px-2 text-white"
+                    onClick={closeMobile}
+                  >
+                    <span className="min-w-0 text-lg leading-tight font-semibold">
+                      {kbBaseTitle}
+                    </span>
+                  </Link>
                 ) : (
-                  <StudioLogo />
+                  <Link
+                    to="/"
+                    aria-label="На главную"
+                    className="flex items-center text-white"
+                    onClick={closeMobile}
+                  >
+                    {/* Раздел общий для студий — логотип студии там не к месту. */}
+                    {sectionMenu ? (
+                      <span className="text-lg leading-tight font-semibold">
+                        {sectionMenu.title}
+                      </span>
+                    ) : (
+                      <StudioLogo />
+                    )}
+                  </Link>
                 )}
-              </Link>
-            )}
-          </SidebarHeader>
+              </SidebarHeader>
 
-          {/*
+              {/*
             Блоки плотнее, чем в shadcn: там между последним пунктом блока и
             заголовком следующего набегало ~33px пустоты (gap-2 + p-2 снизу +
             p-2 сверху + высокая строка заголовка h-8). Теперь gap-1, py-1 и
             заголовок h-7 — в меню по высоте помещается больше пунктов.
           */}
-          {kbBaseId && (
-            <Suspense fallback={<MenuSkeleton />}>
-              <KbSidebarMenu key={kbBaseId} baseId={kbBaseId} onNavigate={closeMobile} />
-            </Suspense>
-          )}
-          {railKey === "chats" && <ChatFoldersMenu onNavigate={closeMobile} />}
-          {railKey === "tasks" && <TasksMenu onNavigate={closeMobile} />}
-          {railKey === "calendar" && <CalendarMenu onNavigate={closeMobile} />}
-          <SidebarContent
-            className={cn(
-              "sidebar-scroll gap-1",
-              (kbBaseId || railKey === "chats" || railKey === "tasks" || railKey === "calendar") &&
-                "hidden",
-            )}
-          >
-            {menuLoading && <MenuSkeleton />}
-            {groups.map((group) => (
-              <SidebarNavGroup key={group.key} id={group.key} label={group.label}>
-                {group.items.map((item) => (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarNavLink
-                      to={item.url}
-                      active={itemActive(item)}
-                      icon={item.icon}
-                      title={item.title}
-                      badge={item.badge}
-                      badgeTone={QUIET_BADGES.has(item.url) ? "quiet" : "urgent"}
-                      onClick={closeMobile}
-                    />
-                  </SidebarMenuItem>
+              {kbBaseId && (
+                <Suspense fallback={<MenuSkeleton />}>
+                  <KbSidebarMenu key={kbBaseId} baseId={kbBaseId} onNavigate={closeMobile} />
+                </Suspense>
+              )}
+              {railKey === "chats" && <ChatFoldersMenu onNavigate={closeMobile} />}
+              {railKey === "tasks" && <TasksMenu onNavigate={closeMobile} />}
+              {railKey === "calendar" && <CalendarMenu onNavigate={closeMobile} />}
+              <SidebarContent
+                className={cn(
+                  "sidebar-scroll gap-1",
+                  (kbBaseId ||
+                    railKey === "chats" ||
+                    railKey === "tasks" ||
+                    railKey === "calendar") &&
+                    "hidden",
+                )}
+              >
+                {menuLoading && <MenuSkeleton />}
+                {groups.map((group) => (
+                  <SidebarNavGroup key={group.key} id={group.key} label={group.label}>
+                    {group.items.map((item) => (
+                      <SidebarMenuItem key={item.url}>
+                        <SidebarNavLink
+                          to={item.url}
+                          active={itemActive(item)}
+                          icon={item.icon}
+                          title={item.title}
+                          badge={item.badge}
+                          badgeTone={QUIET_BADGES.has(item.url) ? "quiet" : "urgent"}
+                          onClick={closeMobile}
+                        />
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarNavGroup>
                 ))}
-              </SidebarNavGroup>
-            ))}
-          </SidebarContent>
+              </SidebarContent>
+            </>
+          )}
 
           {/*
         До lg выбор студии не помещается в шапку страницы рядом с заголовком

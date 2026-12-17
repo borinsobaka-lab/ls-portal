@@ -2,8 +2,9 @@
  * Нижняя панель портала на телефоне (решение владельца 2026-12-17: раньше
  * разделы открывались кнопкой меню в верхнем углу — до неё не дотянуться
  * одной рукой). Вид — «нежный» (решение владельца 2026-12-17, по образцу
- * мобильного приложения ClickUp): белая плавающая «таблетка» с четырьмя
- * иконками разделов (lib/mobile-nav.ts — у фокус-группы «Чаты», «Задачи»,
+ * мобильного приложения ClickUp): белая «таблетка» с четырьмя иконками
+ * разделов, плавающая поверх страницы (страница прокручивается под ней,
+ * запас снизу — `.admin-main` в styles.css) (lib/mobile-nav.ts — у фокус-группы «Чаты», «Задачи»,
  * «Календарь», «База знаний») и отдельная круглая кнопка «Меню» справа.
  *
  * - Раздел, где стоишь, — на подложке с разноцветным свечением, как в рейке
@@ -22,14 +23,14 @@
  *   у переписки своя шапка «Назад» и поле ввода) и пока открыта клавиатура
  *   (курсор в поле ввода на сенсорном экране).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronUp, X } from "lucide-react";
 
 import { useAccountSignOut } from "@/hooks/use-account-sign-out";
 import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
-import { PreviewStripe } from "@/components/preview-mark";
+import { PreviewDot, PreviewStripe } from "@/components/preview-mark";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -69,10 +70,7 @@ function useTypingOnTouch(): boolean {
 /** Подпись раздела без мягких переносов рейки («Акаде­мия» → «Академия»). */
 const plainTitle = (s: RailSection) => s.title.replaceAll("\u00AD", "");
 
-/**
- * Цвет иконки раздела на светлом (панель и плитки меню). Раздел в разработке
- * — янтарный: жёлтый рейки (`PREVIEW_ICON_CLASS`) на белом не читается.
- */
+/** Цвет иконки раздела в плитках «Меню». */
 const TILE_COLOR: Record<RailSectionKey, string> = {
   dev: "text-amber-500",
   chats: "text-teal-500",
@@ -99,12 +97,7 @@ function SectionIcon({
   active: boolean;
   className?: string;
 }) {
-  return (
-    <section.icon
-      active={active}
-      className={cn("size-6", isPreviewSection(section.key) && "text-amber-500", className)}
-    />
-  );
+  return <section.icon active={active} className={cn("size-6", className)} />;
 }
 
 /** Иконка «Меню» — девять точек, как у окна приложений. */
@@ -170,95 +163,115 @@ export function MobileTabBar() {
   // Полоса «Раздел в разработке» на телефоне — здесь, одна на портал, над
   // панелью (у страниц она с md): не пропадает и не появляется заново,
   // пока страница сменяет болванку.
+  // Полоса — плашкой над панелью, тоже поверх страницы.
   const stripe = isPreviewSection(activeKey) && (
-    <PreviewStripe bar className={cn("md:hidden", typing && "hidden")} />
+    <PreviewStripe
+      bar
+      className={cn(
+        "pointer-events-auto mx-3 mb-1 rounded-xl border shadow-sm md:hidden",
+        typing && "hidden",
+      )}
+    />
   );
 
-  if (hiddenByPage) return stripe || null;
+  // Панель и полоса — поверх рабочей области (она `relative` в каркасе
+  // _authenticated/route.tsx); нажатия мимо кнопок проходят к странице.
+  const floating = (children: ReactNode) => (
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col md:hidden">
+      {children}
+    </div>
+  );
+
+  if (hiddenByPage) return stripe ? floating(stripe) : null;
 
   return (
     <>
-      {stripe}
-      <nav
-        aria-label="Разделы"
-        data-mobile-tabbar=""
-        className={cn(
-          "mobile-tabbar shrink-0 px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden",
-          typing && "hidden",
-        )}
-      >
-        <div className="flex h-14 items-stretch gap-2.5">
-          <div className="mobile-tabbar-surface flex min-w-0 flex-1 items-stretch overflow-hidden rounded-full p-1">
-            {entries &&
-              barKeys.map((key) => {
-                const { section, badge } = byKey.get(key)!;
-                const active = key === activeKey;
-                const label = plainTitle(section);
-                const aria = badge ? `${label}, ${railBadgeLabel(key)}: ${badge}` : label;
-                return (
-                  <Link
-                    key={key}
-                    to={section.url ?? "/"}
-                    aria-current={active ? "page" : undefined}
-                    aria-label={active ? `${aria} — открыть меню раздела` : aria}
-                    className={cn(TAB_CLASS, active && "tabbar-glow")}
-                    onClick={(e) => {
-                      if (bottomNavTapAction(key, activeKey) === "section-menu") {
-                        e.preventDefault();
-                        openSectionMenu();
-                      } else {
-                        setTappedSection(key);
-                      }
-                    }}
-                  >
-                    <span className="relative inline-flex items-center gap-1 text-foreground">
-                      <span className="relative inline-flex">
-                        <SectionIcon
-                          section={section}
-                          active={active}
-                          className={active ? undefined : "opacity-75"}
-                        />
-                        <TabBadge count={badge} left={active} />
-                      </span>
-                      {active && (
-                        <ChevronUp
-                          aria-hidden
-                          className="size-3.5 text-foreground/60"
-                          strokeWidth={3}
-                        />
-                      )}
-                    </span>
-                  </Link>
-                );
-              })}
-          </div>
-          {entries && (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={moreOpen}
-              aria-label={moreBadge ? "Меню, есть новое" : "Меню"}
-              className={cn(
-                "mobile-tabbar-surface relative inline-flex size-14 shrink-0 items-center justify-center rounded-full text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-tap-highlight-color:transparent]",
-                (moreOpen || moreActive) && "tabbar-glow",
+      {floating(
+        <>
+          {stripe}
+          <nav
+            aria-label="Разделы"
+            data-mobile-tabbar=""
+            className={cn(
+              "mobile-tabbar pointer-events-none shrink-0 px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden",
+              typing && "hidden",
+            )}
+          >
+            <div className="flex h-14 items-stretch gap-2.5">
+              <div className="mobile-tabbar-surface pointer-events-auto flex min-w-0 flex-1 items-stretch overflow-hidden rounded-full p-1">
+                {entries &&
+                  barKeys.map((key) => {
+                    const { section, badge } = byKey.get(key)!;
+                    const active = key === activeKey;
+                    const label = plainTitle(section);
+                    const aria = badge ? `${label}, ${railBadgeLabel(key)}: ${badge}` : label;
+                    return (
+                      <Link
+                        key={key}
+                        to={section.url ?? "/"}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={active ? `${aria} — открыть меню раздела` : aria}
+                        className={cn(TAB_CLASS, active && "tabbar-glow")}
+                        onClick={(e) => {
+                          if (bottomNavTapAction(key, activeKey) === "section-menu") {
+                            e.preventDefault();
+                            openSectionMenu();
+                          } else {
+                            setTappedSection(key);
+                          }
+                        }}
+                      >
+                        <span className="relative inline-flex items-center gap-1 text-foreground">
+                          <span className="relative inline-flex">
+                            <SectionIcon
+                              section={section}
+                              active={active}
+                              className={active ? undefined : "opacity-75"}
+                            />
+                            {isPreviewSection(key) && <PreviewDot className="ring-background" />}
+                            <TabBadge count={badge} left={active} />
+                          </span>
+                          {active && (
+                            <ChevronUp
+                              aria-hidden
+                              className="size-3.5 text-foreground/60"
+                              strokeWidth={3}
+                            />
+                          )}
+                        </span>
+                      </Link>
+                    );
+                  })}
+              </div>
+              {entries && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={moreOpen}
+                  aria-label={moreBadge ? "Меню, есть новое" : "Меню"}
+                  className={cn(
+                    "mobile-tabbar-surface pointer-events-auto relative inline-flex size-14 shrink-0 items-center justify-center rounded-full text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-tap-highlight-color:transparent]",
+                    (moreOpen || moreActive) && "tabbar-glow",
+                  )}
+                  onClick={() => setMoreOpen((v) => !v)}
+                >
+                  {moreOpen ? (
+                    <X className="size-6" strokeWidth={2} />
+                  ) : (
+                    <DotsGrid className="size-6" />
+                  )}
+                  {moreBadge && !moreOpen && (
+                    <span
+                      aria-hidden
+                      className="absolute top-3 right-3 size-2.5 rounded-full bg-destructive ring-2 ring-background"
+                    />
+                  )}
+                </button>
               )}
-              onClick={() => setMoreOpen((v) => !v)}
-            >
-              {moreOpen ? (
-                <X className="size-6" strokeWidth={2} />
-              ) : (
-                <DotsGrid className="size-6" />
-              )}
-              {moreBadge && !moreOpen && (
-                <span
-                  aria-hidden
-                  className="absolute top-3 right-3 size-2.5 rounded-full bg-destructive ring-2 ring-background"
-                />
-              )}
-            </button>
-          )}
-        </div>
-      </nav>
+            </div>
+          </nav>
+        </>,
+      )}
       <MoreMenu
         open={moreOpen}
         onOpenChange={setMoreOpen}
@@ -322,11 +335,14 @@ function MoreMenu({
                           active && "tabbar-glow",
                         )}
                       >
-                        <SectionIcon
-                          section={section}
-                          active
-                          className={cn("size-8", TILE_COLOR[section.key])}
-                        />
+                        <span className="relative inline-flex">
+                          <SectionIcon
+                            section={section}
+                            active
+                            className={cn("size-8", TILE_COLOR[section.key])}
+                          />
+                          {isPreviewSection(section.key) && <PreviewDot className="ring-muted" />}
+                        </span>
                         {!!badge && (
                           <CountBadge
                             count={badge}

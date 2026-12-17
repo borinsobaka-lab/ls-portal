@@ -495,13 +495,17 @@ export function AppShellSkeleton() {
           <MenuSkeleton items={8} />
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-xl">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-xl">
         <RoutePendingSkeleton />
-        {/* Нижняя панель телефона (components/mobile-nav.tsx) — её место. */}
+        {/* Нижняя панель телефона (components/mobile-nav.tsx) — её болванка
+            на том же месте, поверх страницы. */}
         <div
           aria-hidden
-          className="h-[calc(4.375rem+env(safe-area-inset-bottom,0px))] shrink-0 mobile-tabbar md:hidden"
-        />
+          className="pointer-events-none absolute inset-x-0 bottom-0 flex gap-2.5 px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:hidden"
+        >
+          <div className="mobile-tabbar-surface h-14 flex-1 rounded-full" />
+          <div className="mobile-tabbar-surface size-14 rounded-full" />
+        </div>
       </div>
     </div>
   );

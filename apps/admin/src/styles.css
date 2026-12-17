@@ -749,28 +749,25 @@ input[type="number"]::-webkit-outer-spin-button {
     --mobile-tabbar-h: calc(4.375rem + env(safe-area-inset-bottom, 0px));
   }
 }
-/* Нижняя панель телефона — «нежная» (решение владельца 2026-12-17, по
-   образцу ClickUp): на подложке портала белая плавающая «таблетка» разделов
-   и круглая кнопка меню (.mobile-tabbar-surface). Класс .mobile-tabbar — у
-   панели MobileTabBar и её болванки в ShellSkeleton. */
+/* Нижняя панель телефона — «нежная» (решения владельца 2026-12-17, по
+   образцу ClickUp): белая «таблетка» разделов и круглая кнопка меню
+   (.mobile-tabbar-surface) плавают поверх страницы — у самой панели фона
+   нет. Класс .mobile-tabbar — у панели MobileTabBar. */
 @media (max-width: 767px) {
-  .mobile-tabbar {
-    background: var(--canvas);
-  }
   .mobile-tabbar-surface {
     background: var(--background);
     box-shadow:
       0 0 0 1px rgb(0 0 0 / 0.05),
-      0 6px 24px rgb(0 0 0 / 0.08);
+      0 6px 24px rgb(0 0 0 / 0.12);
   }
   .dark .mobile-tabbar-surface {
     box-shadow:
       0 0 0 1px rgb(255 255 255 / 0.08),
       0 6px 24px rgb(0 0 0 / 0.4);
   }
-  /* Под панелью — тот же цвет: если каркас на долю пикселя ниже экрана,
-     между панелью и полосой навигации Android не видно белого фона body. */
-  body:has(nav[data-mobile-tabbar]:not(.hidden)) {
+  /* Под каркасом — цвет подложки: если каркас на долю пикселя ниже экрана,
+     у полосы навигации Android не видно белого фона body. */
+  body:has([data-app-shell]) {
     background-color: var(--canvas);
   }
 }
@@ -883,6 +880,19 @@ html:has([data-app-shell]) body {
   }
   .admin-main:has(.fab-actions) {
     padding-bottom: 9.75rem;
+  }
+}
+/* Телефон: панель разделов плавает поверх рабочей области — к запасу под
+   плавающие кнопки добавляется её высота и полоса «Раздел в разработке». */
+@media (max-width: 767px) {
+  .admin-main,
+  .admin-main:has(.fab-actions) {
+    padding-bottom: calc(5.5rem + var(--mobile-tabbar-h, 0px) + var(--preview-stripe-h, 0px));
+  }
+}
+@media (min-width: 640px) and (max-width: 767px) {
+  .admin-main:has(.fab-actions) {
+    padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px) + var(--preview-stripe-h, 0px));
   }
 }
 /* Стрелки пагинации — левее плавающих кнопок: пока таблица не докручена до

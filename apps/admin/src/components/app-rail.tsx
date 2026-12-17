@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { RailSkeleton } from "@/components/skeletons";
 import { RailAccount } from "@/components/rail-account";
 import { CountBadge } from "@/components/ui/status-chip";
-import { PREVIEW_ICON_CLASS } from "@/components/preview-mark";
+import { PreviewDot } from "@/components/preview-mark";
 
 function RailItem({
   section,
@@ -36,14 +36,9 @@ function RailItem({
               "before:absolute before:-inset-1 before:-z-10 before:rounded-full before:bg-current before:opacity-0 before:blur-[6px] before:transition-opacity before:duration-200 group-hover/rail:before:opacity-45 pointer-coarse:before:hidden",
         )}
       >
-        {/* Раздел в разработке (PREVIEW_SECTIONS) — жёлтая иконка, как у «Разработки». */}
-        <section.icon
-          active={active}
-          className={cn(
-            "size-5",
-            isPreviewSection(section.key) ? PREVIEW_ICON_CLASS : section.iconClass,
-          )}
-        />
+        <section.icon active={active} className={cn("size-5", section.iconClass)} />
+        {/* Раздел в разработке (PREVIEW_SECTIONS) — оранжевый кружок у иконки. */}
+        {isPreviewSection(section.key) && <PreviewDot className="ring-rail" />}
         {!!badge && (
           <CountBadge
             count={badge}

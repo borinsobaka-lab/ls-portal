@@ -313,7 +313,10 @@ export function AdminShell({
         прокручиваются из-под кнопок.
       */}
       {fill ? (
-        <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
+        // Панель телефона лежит поверх: страница во весь экран (чаты) кончается над ней.
+        <main className="min-h-0 flex-1 overflow-hidden max-md:pb-(--mobile-tabbar-h,0px)">
+          {children}
+        </main>
       ) : (
         <main
           className={cn(

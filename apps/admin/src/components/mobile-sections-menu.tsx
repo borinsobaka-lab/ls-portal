@@ -1,0 +1,117 @@
+/**
+ * Меню портала на телефоне (решение владельца 2026-12-17, по образцу бокового
+ * меню приложения «Лиги»): сверху — кто вошёл, ниже — все открытые разделы
+ * строками (иконка на плашке, название, счётчик, шеврон). Нажатие на раздел
+ * раскрывает его подразделы прямо в списке — то же меню второго уровня, что
+ * на компьютере справа от рейки (`renderMenu` из `AppSidebar`). Раздел, где
+ * стоишь, раскрыт сразу. Открывают меню повторное нажатие на раздел в нижней
+ * панели и кнопка меню в шапке (`MobileSidebar` в ui/sidebar.tsx).
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+
+import { PreviewDot } from "@/components/preview-mark";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { CountBadge } from "@/components/ui/status-chip";
+import { useAccountSignOut } from "@/hooks/use-account-sign-out";
+import { railBadgeLabel, useRailEntries } from "@/hooks/use-rail-entries";
+import { avatarStyle } from "@/lib/avatar-color";
+import { initials } from "@/lib/format";
+import { isPreviewSection, type RailSectionKey } from "@/lib/nav-sections";
+import { runningVersion } from "@/lib/running-version";
+import { MenuSkeleton } from "@/components/skeletons";
+import { cn } from "@/lib/utils";
+
+export function MobileSectionsMenu({
+  currentKey,
+  renderMenu,
+}: {
+  currentKey: RailSectionKey;
+  renderMenu: (key: RailSectionKey) => ReactNode;
+}) {
+  const { main, admin } = useRailEntries();
+  const { name, src } = useAccountSignOut();
+  const [expanded, setExpanded] = useState<Set<RailSectionKey>>(() => new Set([currentKey]));
+  // Перешли в другой раздел — раскрыт он, остальные свёрнуты.
+  useEffect(() => setExpanded(new Set([currentKey])), [currentKey]);
+
+  const toggle = (key: RailSectionKey) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const entries = main && admin ? [...main, ...admin] : null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Кто вошёл — как в шапке бокового меню образца. */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 pt-1 pb-3 pr-12">
+        <Avatar className="size-11">
+          {src && <AvatarImage src={src} alt={name} className="object-cover" />}
+          <AvatarFallback className="text-sm font-semibold" style={avatarStyle(name)}>
+            {initials(name, "?")}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold text-white">{name || "Сотрудник"}</div>
+          <div className="text-xs text-white/55">Версия портала {runningVersion()}</div>
+        </div>
+      </div>
+
+      <nav aria-label="Разделы" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {!entries && <MenuSkeleton />}
+        {entries?.map(({ section, badge }) => {
+          const key = section.key;
+          const open = expanded.has(key);
+          const current = key === currentKey;
+          const title = section.title.replaceAll("\u00AD", "");
+          return (
+            <div key={key} className="border-b border-white/[0.07] last:border-b-0">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-label={badge ? `${title}, ${railBadgeLabel(key)}: ${badge}` : title}
+                onClick={() => toggle(key)}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-white/40 active:bg-white/10 [-webkit-tap-highlight-color:transparent]"
+              >
+                <span
+                  className={cn(
+                    "relative isolate inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-white",
+                    current ? "bg-white/15 ring-1 ring-white/25" : "bg-white/[0.08]",
+                  )}
+                >
+                  <section.icon active={current} className={cn("size-5", section.iconClass)} />
+                  {isPreviewSection(key) && (
+                    <PreviewDot className="right-1 bottom-1 ring-sidebar" />
+                  )}
+                </span>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-base",
+                    current ? "font-semibold text-white" : "font-medium text-white/85",
+                  )}
+                >
+                  {title}
+                </span>
+                {!!badge && (
+                  <CountBadge count={badge} aria-hidden className="min-w-5 px-1.5 leading-5" />
+                )}
+                <ChevronDown
+                  aria-hidden
+                  className={cn(
+                    "size-4 shrink-0 text-white/50 transition-transform duration-200",
+                    open && "rotate-180",
+                  )}
+                />
+              </button>
+              {open && <div className="pb-2 pl-3">{renderMenu(key)}</div>}
+            </div>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
