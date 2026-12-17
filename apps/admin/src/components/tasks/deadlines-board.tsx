@@ -7,7 +7,7 @@
  * На телефоне — «Перенести» у карточки. Поиск и фильтры (проект, тег,
  * постановщик, исполнитель), дорожки — по проектам или исполнителям.
  */
-import { memo, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ListChecks, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -50,6 +50,8 @@ import {
 import {
   assigneeOf,
   cleanFilters,
+  parseTaskFilters,
+  rememberedTaskFilters,
   columnDeadline,
   COLUMNS,
   deadlineColumn,
@@ -62,6 +64,7 @@ import {
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { RoleTab, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
+import { readFilters, writeFilters } from "@/lib/remembered-filters";
 
 const ROLES: { value: RoleTab; label: string }[] = [
   { value: "do", label: "Делаю" },
@@ -90,8 +93,13 @@ export function DeadlinesBoard({
   const { tz, workdayEnd } = useTaskClock();
   const calendar = useWorkCalendar(tz);
   const { name } = usePeople();
-  // Фильтры доски — на время открытой страницы.
-  const [filters, setFilters] = useState<TaskFilters>({});
+  // Фильтры доски помнятся между заходами (lib/remembered-filters.ts).
+  const [filters, setFilters] = useState<TaskFilters>(() =>
+    parseTaskFilters(readFilters("task-deadlines") ?? {}),
+  );
+  useEffect(() => {
+    writeFilters("task-deadlines", rememberedTaskFilters(filters));
+  }, [filters]);
   const [q, setQ] = useState("");
   const debounced = useDebouncedValue(q.trim(), 300);
   const refs = useTaskFilterRefs();

@@ -61,6 +61,7 @@ import { FeedbackPageSkeleton, FeedbackStatsSkeleton } from "@/components/page-s
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TrainerCommentsModeration } from "@/components/trainer-comments-moderation";
 import { useTrainerComments } from "@/hooks/use-trainer-comments";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -167,10 +168,10 @@ function FeedbackPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
-  const [studioFilter, setStudioFilter] = useState("all");
-  const [topicFilter, setTopicFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [moodFilter, setMoodFilter] = useState("all");
+  const [studioFilter, setStudioFilter] = useRememberedState("feedback", "studioFilter", "all");
+  const [topicFilter, setTopicFilter] = useRememberedState("feedback", "topicFilter", "all");
+  const [statusFilter, setStatusFilter] = useRememberedState("feedback", "statusFilter", "all");
+  const [moodFilter, setMoodFilter] = useRememberedState("feedback", "moodFilter", "all");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [linksOpen, setLinksOpen] = useState(false);
   // Вкладки: обращения и комментарии клиентов о тренерах — на модерацию

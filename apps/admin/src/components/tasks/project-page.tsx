@@ -6,7 +6,7 @@
  * модераторы: проект, стадии, архив, удаление). Чат проекта — в «Чатах» →
  * «Проекты».
  */
-import { memo, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -61,6 +61,8 @@ import {
 import {
   assigneeOf,
   cleanFilters,
+  parseTaskFilters,
+  rememberedTaskFilters,
   DEADLINE_RULE_LABEL,
   groupTasks,
   hasExtraFilters,
@@ -72,6 +74,7 @@ import { useTaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
+import { readFilters, writeFilters } from "@/lib/remembered-filters";
 
 export type ProjectTab = "tasks" | "members" | "settings";
 
@@ -90,8 +93,13 @@ export function ProjectPage({
 }) {
   const { data: project, isPending, error } = useQuery(projectQuery(projectId));
   const [creating, setCreating] = useState(false);
-  // Фильтры задач проекта — на время открытой страницы (в адресе — вкладка и вид).
-  const [filters, setFilters] = useState<TaskFilters>({});
+  // Фильтры задач проекта помнятся между заходами (в адресе — вкладка и вид).
+  const [filters, setFilters] = useState<TaskFilters>(() =>
+    parseTaskFilters(readFilters(`task-project:${projectId}`) ?? {}),
+  );
+  useEffect(() => {
+    writeFilters(`task-project:${projectId}`, rememberedTaskFilters(filters));
+  }, [filters, projectId]);
   const [q, setQ] = useState("");
   const debounced = useDebouncedValue(q.trim(), 300);
   const refs = useTaskFilterRefs();

@@ -44,6 +44,7 @@ import { TableToolbar, ToolbarReset } from "@/components/table-toolbar";
 import { DateRangeFilter, type DateRange } from "@/components/date-range-filter";
 import { RowContextMenu, type RowAction } from "@/components/row-context-menu";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
  * «Обратная связь» → «Комментарии о тренерах» (решение владельца 2026-11-14):
@@ -94,9 +95,21 @@ export function TrainerCommentsModeration({ studios }: { studios: Studio[] | nul
   const reload = () => queryClient.invalidateQueries({ queryKey: ["client-trainer-comments"] });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [studioFilter, setStudioFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [trainerFilter, setTrainerFilter] = useState("all");
+  const [studioFilter, setStudioFilter] = useRememberedState(
+    "trainer-comments",
+    "studioFilter",
+    "all",
+  );
+  const [statusFilter, setStatusFilter] = useRememberedState(
+    "trainer-comments",
+    "statusFilter",
+    "all",
+  );
+  const [trainerFilter, setTrainerFilter] = useRememberedState(
+    "trainer-comments",
+    "trainerFilter",
+    "all",
+  );
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
 
   const trainers = useMemo(() => {

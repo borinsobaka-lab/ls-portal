@@ -23,6 +23,7 @@ import {
 import { acadError, plural } from "@/lib/academy/logic";
 import type { AcadCourse, AcadCourseStatus } from "@/lib/academy/types";
 import { unwrap } from "@/lib/query";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 export const Route = createFileRoute("/_authenticated/academy/courses/")({
   head: () => ({ meta: [{ title: "Курсы — Академия — LadyFitPro" }] }),
@@ -67,7 +68,7 @@ function CoursesPage() {
     meta: { errorMessage: "Не удалось посчитать уроки курсов" },
   });
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [status, setStatus] = useRememberedState<StatusFilter>("academy-courses", "status", "all");
   const [creating, setCreating] = useState(false);
 
   const term = q.trim().toLowerCase();

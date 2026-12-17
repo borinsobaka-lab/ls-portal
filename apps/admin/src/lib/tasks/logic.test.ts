@@ -14,6 +14,7 @@ import {
   quickDeadlines,
   taskPerms,
   zoned,
+  rememberedTaskFilters,
 } from "./logic";
 import { dayKind, parseIsDayOff, type DayKind } from "./work-calendar";
 import { yearsToLoad } from "./worker.server";
@@ -430,4 +431,21 @@ describe("теги", () => {
       ),
     ).toBe("добавил(а) теги: #Казань; убрал(а) теги: #VK");
   });
+});
+
+test("запоминаются фильтры задач без поиска и дат периода", () => {
+  expect(
+    rememberedTaskFilters({
+      role: "do",
+      status: ["new"],
+      q: "отчёт",
+      deadline: "range",
+      dfrom: "2026-12-01",
+      dto: "2026-12-31",
+      cfrom: "2026-11-01",
+      assignee: "x",
+      group: "project",
+    }),
+  ).toEqual({ role: "do", status: ["new"], assignee: "x", group: "project" });
+  expect(rememberedTaskFilters({ deadline: "week" })).toEqual({ deadline: "week" });
 });

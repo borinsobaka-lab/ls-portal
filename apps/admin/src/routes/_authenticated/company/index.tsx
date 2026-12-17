@@ -40,6 +40,7 @@ import {
   unitWithDescendants,
 } from "@/lib/company";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
  * «Компания» → «Сотрудники» (TASKS_CHATS_PLAN.md, веха 1; бриф 8.3, боль
@@ -62,10 +63,10 @@ function CompanyPeoplePage() {
   const { data: people = [], isPending } = useQuery(companyPeopleQuery);
   const { data: units = [] } = useQuery(companyStructureQuery);
   const [search, setSearch] = useState("");
-  const [position, setPosition] = useState(ALL);
-  const [unit, setUnit] = useState(ALL);
-  const [type, setType] = useState(ALL);
-  const [onlineOnly, setOnlineOnly] = useState(false);
+  const [position, setPosition] = useRememberedState("company", "position", ALL);
+  const [unit, setUnit] = useRememberedState("company", "unit", ALL);
+  const [type, setType] = useRememberedState("company", "type", ALL);
+  const [onlineOnly, setOnlineOnly] = useRememberedState("company", "onlineOnly", false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const positions = useMemo(() => {
