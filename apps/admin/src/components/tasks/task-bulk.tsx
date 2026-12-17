@@ -44,6 +44,7 @@ import {
   useTaskClock,
   useWorkCalendar,
 } from "@/lib/tasks/data";
+import { playSound } from "@/lib/sounds";
 import { plural } from "@/lib/tasks/logic";
 import { BULK_LIMIT } from "@/lib/tasks/selection";
 import type { TaskRow } from "@/lib/tasks/types";
@@ -76,6 +77,7 @@ export function BulkBar({ tasks, onClear }: { tasks: TaskRow[]; onClear: () => v
         p_reason: reason,
       });
       void invalidateTasks(qc);
+      if (r.ok > 0 && patch.status === "complete") void playSound("task-done");
       if (r.failed.length === 0) {
         toast.success(`Изменено: ${tasksWord(r.ok)}`);
         onClear();

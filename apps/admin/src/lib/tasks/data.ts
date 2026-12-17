@@ -21,6 +21,7 @@ import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tan
 import { useMemo } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
+import { playSound } from "@/lib/sounds";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { usePortalSettings } from "@/lib/notifications/data";
 import { unwrap } from "@/lib/query";
@@ -527,13 +528,18 @@ export const setTaskStatus = (
   action: string,
   comment?: string,
 ) =>
-  withCard(qc, t.number, () =>
-    taskRpc<TaskFull>("task_set_status", {
+  withCard(qc, t.number, async () => {
+    const card = await taskRpc<TaskFull>("task_set_status", {
       p_task: t.id,
       p_action: action,
       p_comment: comment ?? null,
-    }),
-  );
+    });
+    // Задача выполнена (не «На проверку», не отмена) — звук.
+    if (card?.status === "done" && (action === "complete" || action === "accept")) {
+      void playSound("task-done");
+    }
+    return card;
+  });
 
 export const setTaskResult = (qc: QueryClient, t: Pick<TaskFull, "id" | "number">, text: string) =>
   withCard(qc, t.number, () =>

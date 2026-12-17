@@ -6,19 +6,61 @@
  * например при открытии окна подтверждения), расшифровывается при первом
  * проигрывании. Контекст заводится в нажатии — браузер так разрешает звук.
  */
+import { useSyncExternalStore } from "react";
 
-export type PortalSound = "delete" | "notification";
+export type PortalSound = "delete" | "notification" | "send" | "task-done";
 
 const FILES: Record<PortalSound, string> = {
   delete: "/sounds/delete.mp3",
   notification: "/sounds/notification.mp3",
+  send: "/sounds/send.mp3",
+  "task-done": "/sounds/task-done.mp3",
 };
 
 /** Громкость каждого звука: звук действия тише уведомления. */
 const VOLUME: Record<PortalSound, number> = {
   delete: 0.45,
   notification: 0.6,
+  send: 0.35,
+  "task-done": 0.5,
 };
+
+/**
+ * Звуки действий человека (всё, кроме уведомления) выключаются отдельно —
+ * «Звуки действий» в настройках уведомлений; настройка этого браузера.
+ * Звук уведомлений — свой выключатель (`notifSoundEnabled`).
+ */
+const ACTION_SOUNDS_STORAGE = "portal.actionSounds";
+const actionListeners = new Set<() => void>();
+
+export function actionSoundsEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(ACTION_SOUNDS_STORAGE) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setActionSounds(on: boolean) {
+  try {
+    if (on) window.localStorage.removeItem(ACTION_SOUNDS_STORAGE);
+    else window.localStorage.setItem(ACTION_SOUNDS_STORAGE, "off");
+  } catch {
+    // приватный режим — настройка не запомнится
+  }
+  actionListeners.forEach((l) => l());
+}
+
+export function useActionSounds(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      actionListeners.add(l);
+      return () => actionListeners.delete(l);
+    },
+    actionSoundsEnabled,
+    () => true,
+  );
+}
 
 let ctx: AudioContext | null = null;
 const raw = new Map<PortalSound, Promise<ArrayBuffer | null>>();
@@ -61,6 +103,7 @@ function fetchSound(name: PortalSound): Promise<ArrayBuffer | null> {
 /** Скачать звук заранее, чтобы он прозвучал без задержки. */
 export function preloadSound(name: PortalSound) {
   if (typeof window === "undefined") return;
+  if (name !== "notification" && !actionSoundsEnabled()) return;
   void fetchSound(name);
 }
 
@@ -69,6 +112,7 @@ export function preloadSound(name: PortalSound) {
  * молча; `true` — звук пошёл.
  */
 export async function playSound(name: PortalSound): Promise<boolean> {
+  if (name !== "notification" && !actionSoundsEnabled()) return false;
   const ac = portalAudio();
   if (!ac) return false;
   if (ac.state === "suspended") void ac.resume().catch(() => {});

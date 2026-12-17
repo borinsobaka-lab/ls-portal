@@ -34,6 +34,7 @@ import {
 } from "@/lib/notifications/data";
 import { promptInstall, useCanInstall } from "@/lib/notifications/install";
 import { setNotifSound, useNotifSound } from "@/lib/notifications/live";
+import { playSound, setActionSounds, useActionSounds } from "@/lib/sounds";
 import { playNotifChime, unlockCallAudio } from "@/lib/chats/calls";
 import {
   emailEnabled,
@@ -132,6 +133,7 @@ function ThisDeviceCard() {
   const installed = typeof window !== "undefined" && isInstalledApp();
   const ios = typeof window !== "undefined" && isIos();
   const sound = useNotifSound();
+  const actionSounds = useActionSounds();
 
   useEffect(() => {
     void hasPushSubscription().then(setSubscribed);
@@ -218,6 +220,18 @@ function ThisDeviceCard() {
           if (on) {
             unlockCallAudio();
             void playNotifChime();
+          }
+        }}
+      />
+      <SwitchRow
+        title="Звуки действий"
+        hint="Короткие звуки, когда вы сами что-то делаете: отправили сообщение, выполнили задачу, удалили. Настройка этого устройства."
+        checked={actionSounds}
+        onCheckedChange={(on) => {
+          setActionSounds(on);
+          if (on) {
+            unlockCallAudio();
+            void playSound("send");
           }
         }}
       />
