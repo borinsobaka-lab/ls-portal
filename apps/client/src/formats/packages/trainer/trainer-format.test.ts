@@ -14,7 +14,7 @@ import {
 } from "./format";
 import { healthRestrictions } from "./profile-labels";
 
-const t = getTranslator("ru");
+const t = getTranslator();
 
 describe("тренер: подписи", () => {
   test("ограничения: «Ничего из перечисленного» не в счёт, комментарий — в счёт", () => {

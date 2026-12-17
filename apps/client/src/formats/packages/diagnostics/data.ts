@@ -1,6 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import type { ContentTranslations } from "@/i18n";
 import { untypedDb } from "@/lib/untyped-db";
 
 /**
@@ -57,7 +56,6 @@ export type BodyDiagnostic = DiagnosticFields & {
     id: string;
     full_name: string | null;
     photo_url: string | null;
-    translations?: ContentTranslations | null;
   } | null;
 };
 

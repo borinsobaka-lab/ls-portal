@@ -1,7 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
-import type { ContentTranslations } from "@/i18n";
 import { APP_FORMAT } from "@/lib/app-format";
 import { untypedDb } from "@/lib/untyped-db";
 import { appTimeZone, clubToday, clubWall, fromWall } from "@/lib/club-time";
@@ -130,7 +129,6 @@ export type Pack = {
   /** «Что входит» — пункты из админки («Номенклатуры»). */
   benefits?: string[] | null;
   /** Переводы названия, описания, тега, подарка и пунктов (src/i18n/content.ts). */
-  translations?: ContentTranslations | null;
 };
 
 export type MyMembership = {
@@ -149,7 +147,6 @@ export type MyMembership = {
   memberships: {
     name: string;
     kind: MembershipKind | null;
-    translations?: ContentTranslations | null;
   } | null;
   sale_id: string | null;
   /**
@@ -203,7 +200,7 @@ export function packMyMembershipsQuery(userId: string | null) {
         .from("client_memberships")
         // «*», а не список колонок: diagnostics_left (миграция 2026-10-15)
         // приходит, когда она есть в базе, и не ломает запрос до её выкатки.
-        .select("*, memberships(name, kind, translations)")
+        .select("*, memberships(name, kind)")
         .eq("client_id", (client as { id: string }).id)
         .in("status", ["active", "frozen", "pending"])
         .or(`ends_at.is.null,ends_at.gte.${clubToday()},status.eq.frozen`)
@@ -305,11 +302,10 @@ export type StudioTrainer = {
   rating_count: number;
   tip_url: string | null;
   /** Переводы имени и «О тренере» (src/i18n/content.ts). */
-  translations?: ContentTranslations | null;
 };
 
 const TRAINER_CARD_COLUMNS =
-  "id, full_name, photo_url, bio, role, rating_avg, rating_count, tip_url, translations";
+  "id, full_name, photo_url, bio, role, rating_avg, rating_count, tip_url";
 
 /** numeric приходит строкой. */
 function normalizeTrainer(t: StudioTrainer): StudioTrainer {

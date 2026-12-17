@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 import { AltArrowDown, CheckCircle, MapPoint } from "@solar-icons/react";
 
-import { useLocalize, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { buttonVariants } from "@/components/ui/button";
 import { GoogleMapsIcon, YandexMapsIcon } from "@/components/map-icons";
 import { cn } from "@/lib/utils";
@@ -29,13 +29,12 @@ import { setViewedStudioId, useFormatStudios, useViewedStudioId } from "@/hooks/
  */
 export function StudioSwitcher() {
   const t = useT();
-  const loc = useLocalize();
   const { studioId, homeStudioId } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
   const [open, setOpen] = useState(false);
-  const current = loc(studios.find((s) => s.id === studioId));
+  const current = studios.find((s) => s.id === studioId);
   const canSwitch = studios.length > 1;
-  const shortNames = shortStudioNames(studios.map(loc));
+  const shortNames = shortStudioNames(studios);
 
   if (!current) return null;
 
@@ -81,7 +80,6 @@ export function StudioSwitcher() {
                 {/* Выбранная — всегда первой (решение владельца 2026-11-10). */}
                 {[...studios]
                   .sort((a, b) => Number(b.id === studioId) - Number(a.id === studioId))
-                  .map(loc)
                   .map((s) => (
                     <StudioRow
                       key={s.id}

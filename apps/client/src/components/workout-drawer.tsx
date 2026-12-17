@@ -43,7 +43,7 @@ import { TrainerDrawer } from "@/formats/packages/trainer-drawer";
 import { formatRating } from "@/formats/packages/trainer-rating";
 import { TrainerEntryClients } from "@/formats/packages/trainer/entry-clients";
 import { UnderlineTabs } from "@/components/underline-tabs";
-import { useLocalize, useT, type Translator } from "@/i18n";
+import { useT, type Translator } from "@/i18n";
 import { clubWall } from "@/lib/club-time";
 
 export type WorkoutDrawerData = {
@@ -140,13 +140,11 @@ export function WorkoutDrawer({
   onBookFromWaitlist?: () => void;
 }) {
   const t = useT();
-  const loc = useLocalize();
   const isPack = !!data?.trainers;
   const typeMeta = data && !isPack ? workoutTypeMeta(data.type) : null;
   const TypeIcon = typeMeta?.icon ?? null;
   const { data: studios } = useFormatStudios();
-  const studio =
-    isPack && data?.studioId ? loc(studios?.find((s) => s.id === data.studioId)) : null;
+  const studio = isPack && data?.studioId ? studios?.find((s) => s.id === data.studioId) : null;
   const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
   // Окно «Отменить запись?» — подтверждение, чтобы не отменить случайным касанием.
   const [cancelOpen, setCancelOpen] = useState(false);

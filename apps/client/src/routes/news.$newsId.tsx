@@ -7,11 +7,11 @@ import { mediaUrl } from "@/lib/media";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormattedText } from "@/lib/formatted-text";
-import { getTranslator, useLocalize, useT, type ContentTranslations } from "@/i18n";
+import { getTranslator, useT } from "@/i18n";
 
 export const Route = createFileRoute("/news/$newsId")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Новость — {brand}", { brand: APP_BRAND }) },
@@ -32,7 +32,6 @@ type NewsItem = {
   full_text: string | null;
   button_text: string | null;
   button_url: string | null;
-  translations?: ContentTranslations | null;
 };
 
 // Корень страницы — h-full, а не flex-1: <main> в AppShell не flex-контейнер
@@ -41,10 +40,8 @@ type NewsItem = {
 // без возможности прокрутки.
 function NewsDetailPage() {
   const t = useT();
-  const loc = useLocalize();
   const { newsId } = Route.useParams();
-  const [raw, setItem] = useState<NewsItem | null>(null);
-  const item = loc(raw);
+  const [item, setItem] = useState<NewsItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [imgLoaded, setImgLoaded] = useState(false);
 
@@ -55,7 +52,7 @@ function NewsDetailPage() {
     supabase
       .from("news")
       .select(
-        "id,title,description,image_url,banner_url,full_title,full_text,button_text,button_url,translations",
+        "id,title,description,image_url,banner_url,full_title,full_text,button_text,button_url",
       )
       .eq("id", newsId)
       .maybeSingle()

@@ -8,8 +8,8 @@ import { PackagesStudioPage } from "@/formats/packages/studio-page";
 import { getTranslator, useT } from "@/i18n";
 
 export const Route = createFileRoute("/club")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: `${IS_PACKAGES ? t("Студия") : t("Клуб")} — ${APP_BRAND}` },

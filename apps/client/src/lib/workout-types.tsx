@@ -3,7 +3,7 @@ import { HeartPulse, Leaf, Pulse } from "@solar-icons/react";
 import Dumbbell from "@solar-icons/react/icons/sports/Dumbbell";
 import Filters from "@solar-icons/react/icons/tools/Filters";
 import type { WorkoutDrawerData } from "@/components/workout-drawer";
-import { currentT, localizeRow, msg, type ContentTranslations, type Translator } from "@/i18n";
+import { currentT, msg, type Translator } from "@/i18n";
 import { mediaUrl } from "@/lib/media";
 
 /** Занятие из schedule_entries в том виде, в каком его выбирают страницы. */
@@ -17,30 +17,28 @@ export type ScheduleEntryForDrawer = {
     description: string | null;
     photo_url: string | null;
     /** Переводы названия и описания (src/i18n/content.ts), если пришли в select. */
-    translations?: ContentTranslations | null;
   } | null;
   trainers:
     | {
         trainer: {
           full_name: string | null;
           photo_url: string | null;
-          translations?: ContentTranslations | null;
         } | null;
       }[]
     | null;
 };
 
 /**
- * Данные шторки тренировки (общие для главной и расписания) — на языке
- * клиента; t — из компонента (useT()), по умолчанию — текущий язык браузера.
+ * Данные шторки тренировки (общие для главной и расписания); t — из
+ * компонента (useT()), по умолчанию — currentT().
  */
 export function entryToDrawerData(
   entry: ScheduleEntryForDrawer,
   t: Translator = currentT(),
 ): WorkoutDrawerData {
-  const workout = localizeRow(entry.workout, t.locale);
+  const workout = entry.workout;
   const trainerList = (entry.trainers ?? [])
-    .map((x) => localizeRow(x.trainer, t.locale))
+    .map((x) => x.trainer)
     .filter((x): x is NonNullable<typeof x> => !!x);
   const trainerName =
     trainerList

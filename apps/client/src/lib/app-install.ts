@@ -141,14 +141,14 @@ export async function fetchAppInstall(): Promise<AppInstall> {
   return cached ? cached.value : refreshing;
 }
 
-/** Веб-манифест (/manifest.webmanifest) на языке клиента. */
+/** Веб-манифест (/manifest.webmanifest). */
 export function buildManifest(app: AppInstall, t: Translator) {
   return {
     id: "/",
     name: app.name,
     short_name: app.name,
     description: t("Расписание, запись на тренировки и абонементы."),
-    lang: t.locale,
+    lang: "ru",
     start_url: "/",
     scope: "/",
     display: "standalone",

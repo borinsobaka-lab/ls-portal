@@ -5,7 +5,6 @@ import { Loader2, LogIn, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
-import { ContentLangLabel, ContentLangNote, ContentLangSwitch } from "@/components/content-lang";
 import { ImageUploadField, StorageImage } from "@/components/image-upload-field";
 import { RowContextMenu } from "@/components/row-context-menu";
 import { useTableSort } from "@/hooks/use-table-sort";
@@ -34,7 +33,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { setActiveStudioId, useActiveStudioId } from "@/hooks/use-active-studio";
-import { useContentTranslations } from "@/hooks/use-content-translations";
 import { useStudios, type Studio } from "@/hooks/use-studios";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { hasRight } from "@/lib/admin-access";
@@ -309,12 +307,10 @@ function StudioForm({
   const [yandexMaps, setYandexMaps] = useState(item?.yandex_maps_url ?? "");
   const [bookingClosed, setBookingClosed] = useState(item?.booking_closed ?? false);
   const [timezone, setTimezone] = useState(studioTimeZone(item));
-  const tr = useContentTranslations(item?.translations);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     if (!name.trim()) {
-      tr.setLang("ru");
       toast.error("Укажите название клуба");
       return;
     }
@@ -339,7 +335,6 @@ function StudioForm({
       // Формат после создания не меняется: под ним у студии свои абонементы,
       // расписание и данные, переключение — это миграция, а не правка поля.
       const addressValue = address.trim() || null;
-      const translations = tr.cleaned();
       let error;
       if (item) {
         ({ error } = await supabase
@@ -353,7 +348,6 @@ function StudioForm({
             ...maps,
             booking_closed: bookingClosed,
             timezone,
-            translations,
           })
           .eq("id", item.id));
       } else {
@@ -364,7 +358,7 @@ function StudioForm({
           _logo_url: logo,
         });
         error = created.error;
-        // create_studio адрес, картинку, карты, «Закрытую запись» и переводы
+        // create_studio адрес, картинку, карты и «Закрытую запись»
         // не принимает — дописываем: создатель уже владелец новой студии и
         // может её править.
         if (
@@ -374,8 +368,7 @@ function StudioForm({
             photo ||
             maps.google_maps_url ||
             maps.yandex_maps_url ||
-            bookingClosed ||
-            Object.keys(translations).length > 0) &&
+            bookingClosed) &&
           created.data
         ) {
           ({ error } = await supabase
@@ -386,7 +379,6 @@ function StudioForm({
               ...maps,
               booking_closed: bookingClosed,
               timezone,
-              translations,
             })
             .eq("id", created.data as string));
         }
@@ -412,25 +404,24 @@ function StudioForm({
         <DialogDescription>
           Логотип и основной цвет видны в админке, пока открыт этот клуб.
         </DialogDescription>
-        <ContentLangSwitch tr={tr} />
       </DialogHeader>
       <DialogForm onSubmit={handleSave}>
         <DialogBody>
           <div className="space-y-4">
-            <ContentLangNote lang={tr.lang} />
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Название</ContentLangLabel>}
-              required={tr.lang === "ru"}
-            >
-              <Input {...tr.input("name", name, setName, "Lady Stretch Москва")} />
+            <FormField label="Название" required>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Lady Stretch Москва"
+              />
             </FormField>
 
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Адрес</ContentLangLabel>}
-              optional
-              tip={TIPS.address}
-            >
-              <Input {...tr.input("address", address, setAddress, "Москва, ул. Тверская, 1")} />
+            <FormField label="Адрес" optional tip={TIPS.address}>
+              <Input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Москва, ул. Тверская, 1"
+              />
             </FormField>
 
             <FormField label="Часовой пояс" required tip={TIPS.timezone}>

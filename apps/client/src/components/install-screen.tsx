@@ -5,19 +5,16 @@ import { Check } from "lucide-react";
 import packagesLogo from "@/assets/packages-logo.svg";
 import androidChromeMenuRu from "@/assets/install/android-chrome-menu-ru.webp";
 import chromeIcon from "@/assets/install/chrome-icon.webp";
-import iosHomeScreenEn from "@/assets/install/ios-home-screen-en.webp";
 import iosHomeScreenRu from "@/assets/install/ios-home-screen-ru.webp";
 import iosShareButton from "@/assets/install/ios-share-button.webp";
-import iosShareMoreEn from "@/assets/install/ios-share-more-en.webp";
 import iosShareMoreRu from "@/assets/install/ios-share-more-ru.webp";
 import safariIcon from "@/assets/install/safari-icon.webp";
-import { LanguageSwitcher } from "@/components/language-switcher";
 import { UnderlineTabs } from "@/components/underline-tabs";
 import { Button } from "@/components/ui/button";
 import { DarkFrame } from "@/formats/packages/dark-frame";
 import { STUDIO_WHATSAPP_URL, WhatsAppIcon } from "@/formats/packages/studio-contacts";
 import { useInstallPrompt } from "@/hooks/use-pwa-install";
-import { msg, useI18n, useT } from "@/i18n";
+import { msg, useT } from "@/i18n";
 import { copyText } from "@/lib/clipboard";
 import {
   detectIosGuide,
@@ -43,27 +40,24 @@ import { IS_PACKAGES } from "@/lib/terms";
  *
  * Тексты шагов — от владельца; названия кнопок телефона — в кавычках, на
  * экране они жирные, названия браузеров — жирные со значком. Скриншоты —
- * src/assets/install/ (≈720×364 от владельца): у русского свои, у
- * английского и грузинского — английские (грузинского интерфейса у iOS нет).
+ * src/assets/install/ (≈720×364 от владельца), русские.
  */
-type Screenshot = { ru: string; en?: string };
 
 type Step = {
   text: string;
   /** Подсказка мелким шрифтом под шагом. */
   hint?: string;
-  image?: Screenshot;
+  image?: string;
   /** Под шагом — адрес приложения и кнопка «Скопировать ссылку». */
   copyLink?: boolean;
 };
 
 const SCREENSHOT_SIZE = { width: 720, height: 364 };
 
-const IOS_SHARE_BUTTON: Screenshot = { ru: iosShareButton, en: iosShareButton };
-const IOS_SHARE_MORE: Screenshot = { ru: iosShareMoreRu, en: iosShareMoreEn };
-const IOS_HOME_SCREEN: Screenshot = { ru: iosHomeScreenRu, en: iosHomeScreenEn };
-// Без надписей — один на все языки.
-const ANDROID_CHROME_MENU: Screenshot = { ru: androidChromeMenuRu, en: androidChromeMenuRu };
+const IOS_SHARE_BUTTON = iosShareButton;
+const IOS_SHARE_MORE = iosShareMoreRu;
+const IOS_HOME_SCREEN = iosHomeScreenRu;
+const ANDROID_CHROME_MENU = androidChromeMenuRu;
 
 const BROWSER_ICONS: Record<string, string> = { Safari: safariIcon, Chrome: chromeIcon };
 
@@ -120,7 +114,6 @@ export function InstallScreen() {
         top={
           <div className="mx-6 mt-4 flex items-center justify-between gap-3">
             <img src={packagesLogo} alt={t("Логотип студии")} className="h-auto w-[150px]" />
-            <LanguageSwitcher />
           </div>
         }
         header={
@@ -149,7 +142,6 @@ export function InstallScreen() {
         }}
       />
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col pt-16 pb-[max(env(safe-area-inset-bottom),2rem)]">
-        <LanguageSwitcher tone="light" className="absolute right-4 top-4" />
         <div className="mb-8 text-center text-2xl font-black tracking-widest">
           Base<span className="text-primary">40</span>
         </div>
@@ -248,7 +240,7 @@ function InstallGuide() {
 }
 
 function StepItem({ n, step, last }: { n: number; step: Step; last: boolean }) {
-  const { t, locale } = useI18n();
+  const t = useT();
   return (
     <li className="relative flex gap-3">
       {/* Линия от кружка к кружку следующего шага (зазор 4px с обеих сторон;
@@ -274,7 +266,7 @@ function StepItem({ n, step, last }: { n: number; step: Step; last: boolean }) {
         {step.copyLink && <CopyLink />}
         {step.image && (
           <img
-            src={locale === "ru" ? step.image.ru : (step.image.en ?? step.image.ru)}
+            src={step.image}
             alt=""
             {...SCREENSHOT_SIZE}
             loading="lazy"

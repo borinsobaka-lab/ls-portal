@@ -2,7 +2,6 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { PACK_ENTRY_SELECT, attachSubstitutions, type PackEntry } from "@/formats/packages/entries";
 import { chunks } from "@/formats/packages/substitutions";
-import type { ContentTranslations } from "@/i18n";
 import { untypedDb } from "@/lib/untyped-db";
 import { IS_PACKAGES } from "@/lib/terms";
 import {
@@ -16,7 +15,6 @@ type Trainer = {
   id: string;
   full_name: string | null;
   photo_url: string | null;
-  translations?: ContentTranslations | null;
 };
 
 export type MyBooking = {
@@ -30,7 +28,6 @@ export type MyBooking = {
       type: string | null;
       description: string | null;
       photo_url: string | null;
-      translations?: ContentTranslations | null;
     } | null;
     trainers: { trainer: Trainer | null }[] | null;
   } | null;
@@ -57,7 +54,7 @@ export function homeBookingsQuery(userId: string | null) {
           IS_PACKAGES
             ? // Пакетное — карточка как в расписании: цвет, места, фото тренеров.
               `entry_id, entry:schedule_entries!inner(${PACK_ENTRY_SELECT})`
-            : "entry_id, entry:schedule_entries!inner(id, starts_at, ends_at, workout:workouts(name, type, description, photo_url, translations), trainers:schedule_entry_trainers(trainer:trainers(id, full_name, photo_url, translations)))",
+            : "entry_id, entry:schedule_entries!inner(id, starts_at, ends_at, workout:workouts(name, type, description, photo_url), trainers:schedule_entry_trainers(trainer:trainers(id, full_name, photo_url)))",
         )
         .eq("user_id", userId)
         .eq("status", "booked")
@@ -86,7 +83,7 @@ type VisitLogRow = Omit<VisitRow, "workout" | "trainers"> & { workout_id: string
 /**
  * История посещений (главная → «История посещений», src/lib/visit-history.ts):
  * прошедшие занятия клиента из журнала bookings_log, новые сверху. Название
- * тренировки с переводами и тренеры — отдельными запросами: если они не
+ * тренировки и тренеры — отдельными запросами: если они не
  * прошли (или занятие клиенту не видно — отменено студией, персональное),
  * остаются снимок названия из журнала и пустой тренер.
  */
@@ -114,14 +111,14 @@ export function visitHistoryQuery(userId: string | null) {
         fetchByIds(workoutIds, async (part) => {
           const res = await untypedDb
             .from("workouts")
-            .select("id, name, type, color, translations")
+            .select("id, name, type, color")
             .in("id", part);
           return (res.data as VisitWorkout[] | null) ?? [];
         }),
         fetchByIds(entryIds, async (part) => {
           const res = await untypedDb
             .from("schedule_entry_trainers")
-            .select("entry_id, trainer:trainers(id, full_name, translations)")
+            .select("entry_id, trainer:trainers(id, full_name)")
             .in("entry_id", part);
           return (res.data as { entry_id: string; trainer: VisitTrainer | null }[] | null) ?? [];
         }),

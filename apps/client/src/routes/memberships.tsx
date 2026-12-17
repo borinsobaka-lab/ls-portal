@@ -39,19 +39,11 @@ import { mediaUrl } from "@/lib/media";
 import { MembershipCardsSkeleton } from "@/components/content-skeletons";
 import { PackagesMembershipsPage } from "@/formats/packages/memberships-page";
 import { FormattedText } from "@/lib/formatted-text";
-import {
-  type ContentTranslations,
-  type Translator,
-  currentT,
-  getTranslator,
-  msg,
-  useLocalize,
-  useT,
-} from "@/i18n";
+import { type Translator, currentT, getTranslator, msg, useT } from "@/i18n";
 
 export const Route = createFileRoute("/memberships")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: `${t("Абонементы")} — ${APP_BRAND}` },
@@ -79,7 +71,6 @@ type Membership = {
   cover_url: string | null;
   for_couple?: boolean | null;
   freeze_days_allowed?: number | null;
-  translations?: ContentTranslations | null;
 };
 
 function formatPeriod(days: number, t: Translator): string {
@@ -122,7 +113,6 @@ type ActiveMembership = {
     duration_days: number | null;
     price: number | null;
     freeze_days_allowed?: number | null;
-    translations?: ContentTranslations | null;
   } | null;
 };
 
@@ -145,7 +135,7 @@ async function fetchActiveMembership(clientId: string) {
   let query = db
     .from("client_memberships")
     .select(
-      `id, ends_at, visits_left, auto_renew, ${isPackages ? "balance_kind, personal_left, " : ""}memberships(name, description, benefits, visits_count, duration_days, price, freeze_days_allowed, translations)`,
+      `id, ends_at, visits_left, auto_renew, ${isPackages ? "balance_kind, personal_left, " : ""}memberships(name, description, benefits, visits_count, duration_days, price, freeze_days_allowed)`,
     )
     .eq("client_id", clientId)
     .in("status", ["active", "frozen"])
@@ -170,7 +160,6 @@ function localDateISO(d: Date) {
 
 function MembershipsPage() {
   const t = useT();
-  const loc = useLocalize();
   const { user, loading: authLoading } = useAuth();
   const [client, setClient] = useState<{ id: string; studio_id: string } | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
@@ -270,7 +259,6 @@ function MembershipsPage() {
     }
     let cancelled = false;
     (async () => {
-      // Текст ошибки — на языке на момент загрузки (эффект не зависит от языка).
       const t = currentT();
       setLoading(true);
       setError(null);
@@ -309,7 +297,7 @@ function MembershipsPage() {
         // держит триггер на clients (db/client_app_fixes.sql).
 
         const membershipSelect =
-          "id, name, description, benefits, visits_count, duration_days, price, installment_enabled, studio_id, cover_url, for_couple, freeze_days_allowed, translations";
+          "id, name, description, benefits, visits_count, duration_days, price, installment_enabled, studio_id, cover_url, for_couple, freeze_days_allowed";
         const [{ data: m, error: mErr }, { data: act, error: aErr }] = await Promise.all([
           db
             .from("memberships")
@@ -399,7 +387,7 @@ function MembershipsPage() {
       fire({ origin: { x: 0.8, y: 0.7 }, angle: 120 });
       setTimeout(() => fire({ origin: { x: 0.5, y: 0.6 }, spread: 100 }), 200);
 
-      const name = loc(selected).name;
+      const name = selected.name;
       toast.success(
         active
           ? t("Вы перешли на «{name}»", { name })
@@ -473,7 +461,7 @@ function MembershipsPage() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-base font-semibold text-foreground truncate">
-                            {loc(active.memberships)?.name ?? t("Абонемент")}
+                            {active.memberships?.name ?? t("Абонемент")}
                           </div>
                           {active.ends_at && (
                             <div className="text-sm text-muted-foreground mt-0.5">
@@ -729,7 +717,7 @@ function MembershipsPage() {
 }
 
 function MembershipCard({
-  membership: rawMembership,
+  membership,
   color,
   onSelect,
   topMinHeight,
@@ -746,7 +734,6 @@ function MembershipCard({
   onBottomRef?: (el: HTMLDivElement | null) => void;
 }) {
   const t = useT();
-  const membership = useLocalize()(rawMembership);
   const cover = mediaUrl(membership.cover_url, "memberships-media");
   const features = [
     membership.visits_count === null
@@ -819,7 +806,7 @@ function MembershipCard({
 }
 
 function CheckoutSheet({
-  membership: rawMembership,
+  membership,
   open,
   onOpenChange,
   onPurchase,
@@ -834,7 +821,6 @@ function CheckoutSheet({
   hasActive: boolean;
 }) {
   const t = useT();
-  const membership = useLocalize()(rawMembership);
   const isSubscription = membership.visits_count === null;
   const [cardNumber, setCardNumber] = useState("");
   const [expiry, setExpiry] = useState("");
@@ -1032,7 +1018,7 @@ function ActiveMembershipDrawer({
   onManage: () => void;
 }) {
   const t = useT();
-  const m = useLocalize()(active.memberships);
+  const m = active.memberships;
   const autoOn = active.auto_renew !== false;
   // Пакет персональных: visits_count = 0, остаток — в personal_left (иначе «0 из 0»).
   const isPersonal = active.balance_kind === "personal";

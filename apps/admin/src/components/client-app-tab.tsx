@@ -8,7 +8,6 @@ import { StatusChip, type StatusTone } from "@/components/ui/status-chip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CardSkeleton } from "@/components/skeletons";
 import {
-  LOCALE_LABEL,
   PUSH_PERMISSION_LABEL,
   activeDays,
   activityStrip,
@@ -127,10 +126,6 @@ export function ClientAppTab({ clientId, hasUser }: { clientId: string; hasUser:
           <Value
             label="Согласие с политикой"
             value={formatDate(data.account?.privacy_accepted_at)}
-          />
-          <Value
-            label="Язык приложения"
-            value={latest?.locale ? (LOCALE_LABEL[latest.locale] ?? latest.locale) : "—"}
           />
         </div>
         {devices.length > 0 && <ActivityStrip strip={strip} />}

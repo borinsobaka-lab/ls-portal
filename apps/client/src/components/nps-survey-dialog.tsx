@@ -5,7 +5,7 @@ import { CheckCircle } from "@solar-icons/react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { msg, useI18n, useT } from "@/i18n";
+import { msg, useT } from "@/i18n";
 import {
   NPS_COMMENT_MAX,
   NPS_FOLLOW_UP,
@@ -49,7 +49,6 @@ export default function NpsSurveyDialog({
   onDone: () => void;
 }) {
   const t = useT();
-  const { locale } = useI18n();
   const [open, setOpen] = useState(true);
   const [score, setScore] = useState<number | null>(null);
   const [comment, setComment] = useState("");
@@ -85,7 +84,7 @@ export default function NpsSurveyDialog({
     setError(null);
     setSending(true);
     try {
-      await submitNpsResponse(survey, { score: score!, comment, language: locale });
+      await submitNpsResponse(survey, { score: score!, comment });
       setDone(true);
     } catch (e) {
       // Уже ответили с другого телефона — тоже «спасибо».

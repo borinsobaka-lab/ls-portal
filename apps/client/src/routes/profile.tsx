@@ -20,7 +20,6 @@ import {
   Card2,
   ChatRound,
   AltArrowRight,
-  Global,
 } from "@solar-icons/react";
 import { FloatingLabelInput, FloatingLabelSelect } from "@/components/ui/floating-input";
 import { toast } from "sonner";
@@ -34,15 +33,14 @@ import { STUDIO_WHATSAPP_URL } from "@/formats/packages/studio-contacts";
 import { PRIVACY_POLICY_INFO } from "@/lib/legal";
 import { isValidPhone } from "@/lib/phone";
 import { PhoneInput } from "@/components/ui/phone-input";
-import { LanguageSheet } from "@/components/language-switcher";
 import { PushSettingsRow } from "@/components/push-prompt";
 import { AboutAppRow } from "@/components/about-app";
 import { PrivacyPolicyDrawer } from "@/components/privacy-policy-drawer";
-import { LOCALES, currentT, getTranslator, msg, useI18n, useT, type Translator } from "@/i18n";
+import { currentT, getTranslator, msg, useT, type Translator } from "@/i18n";
 
 export const Route = createFileRoute("/profile")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Профиль — {brand}", { brand: APP_BRAND }) },
@@ -280,9 +278,6 @@ async function saveClient(
 function ProfilePage() {
   const { user, signOut } = useAuth();
   const t = useT();
-  const { locale } = useI18n();
-  const currentLanguage = LOCALES.find((l) => l.code === locale) ?? LOCALES[0];
-  const [languageOpen, setLanguageOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const queryClient = useQueryClient();
   // Карточка — из общего с главной кэша (src/lib/client-card.ts): профиль
@@ -431,15 +426,6 @@ function ProfilePage() {
                     : undefined
                 }
               />
-              {/* Язык — как остальные строки; по нажатию — шторка со списком языков. */}
-              <ProfileLink
-                icon={<Global className="h-5 w-5" weight="BoldDuotone" />}
-                label={t("Язык")}
-                right={
-                  <span className="text-sm text-muted-foreground">{currentLanguage.name}</span>
-                }
-                onClick={() => setLanguageOpen(true)}
-              />
               {/* По нажатию — шторка снизу: о приложении, версия и
                   техническая информация для администратора (2026-10-15). */}
               <AboutAppRow />
@@ -481,7 +467,6 @@ function ProfilePage() {
           />
         )}
       </div>
-      <LanguageSheet open={languageOpen} onOpenChange={setLanguageOpen} />
       <PrivacyPolicyDrawer open={privacyOpen} onOpenChange={setPrivacyOpen} />
     </PageShell>
   );

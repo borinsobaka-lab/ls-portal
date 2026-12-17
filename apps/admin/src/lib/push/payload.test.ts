@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   MAX_PAYLOAD_BYTES,
   buildPushPayload,
-  localizePush,
   normalizeActionUrl,
   type PushContent,
 } from "./payload";
@@ -13,25 +12,9 @@ const push: PushContent = {
   title: "Скидка 20%",
   message: "Только до воскресенья",
   action_url: "memberships",
-  translations: { en: { title: "20% off" }, ka: { title: "ფასდაკლება", message: "  " } },
 };
 
-describe("текст пуша на языке устройства", () => {
-  test("язык → английский → русский, по каждому полю", () => {
-    expect(localizePush(push, "ru")).toEqual({
-      title: "Скидка 20%",
-      body: "Только до воскресенья",
-    });
-    expect(localizePush(push, "en")).toEqual({ title: "20% off", body: "Только до воскресенья" });
-    expect(localizePush(push, "ka")).toEqual({
-      title: "ფასდაკლება",
-      body: "Только до воскресенья",
-    });
-    // Неизвестный язык — как английский (язык приложения по умолчанию).
-    expect(localizePush(push, "de").title).toBe("20% off");
-    expect(localizePush({ ...push, translations: null }, "ka").title).toBe("Скидка 20%");
-  });
-
+describe("содержимое пуша", () => {
   test("ссылка перехода", () => {
     expect(normalizeActionUrl(" schedule ")).toBe("/schedule");
     expect(normalizeActionUrl("/memberships")).toBe("/memberships");
@@ -42,15 +25,15 @@ describe("текст пуша на языке устройства", () => {
   });
 
   test("поля пуша и предел размера", () => {
-    expect(JSON.parse(buildPushPayload(push, "en", "d1", "https://x/icon.png"))).toEqual({
-      t: "20% off",
+    expect(JSON.parse(buildPushPayload(push, "d1", "https://x/icon.png"))).toEqual({
+      t: "Скидка 20%",
       b: "Только до воскресенья",
       u: "/memberships",
       n: "n1",
       d: "d1",
       i: "https://x/icon.png",
     });
-    expect(JSON.parse(buildPushPayload(push, "ru", "d1", null)).i).toBeUndefined();
+    expect(JSON.parse(buildPushPayload(push, "d1", null)).i).toBeUndefined();
 
     const long = buildPushPayload(
       {
@@ -59,7 +42,6 @@ describe("текст пуша на языке устройства", () => {
         message: "ქ".repeat(5000),
         action_url: "https://x/" + "a".repeat(2500),
       },
-      "ru",
       "d1",
       null,
     );
@@ -74,7 +56,6 @@ describe("текст пуша на языке устройства", () => {
     for (const message of ["!", "🎉", "Да"]) {
       const json = buildPushPayload(
         { ...push, title: "Т", message, action_url: "https://x/" + "a".repeat(3900) },
-        "ru",
         "d1",
         null,
       );

@@ -3,7 +3,6 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { APP_FORMAT } from "@/lib/app-format";
 import { untypedDb } from "@/lib/untyped-db";
-import type { ContentTranslations } from "@/i18n";
 
 /**
  * Лента «Уведомления» (колокольчик на главной): пуш-уведомления из админки,
@@ -11,7 +10,6 @@ import type { ContentTranslations } from "@/i18n";
  * тем, кто не включил пуши на телефоне. Прочитано — в базе (на всех
  * телефонах клиента): открыл уведомление здесь или нажал на пуш. RPC
  * my_push_inbox / push_mark_read — db/migrations/2026-10-15_push_delivery.sql.
- * Текст — на языке приложения: useLocalize() (title, message из translations).
  */
 export type InboxNotification = {
   notification_id: string;
@@ -19,7 +17,6 @@ export type InboxNotification = {
   message: string | null;
   /** Раздел приложения (/schedule) или внешняя ссылка — кнопка «Перейти». */
   action_url: string | null;
-  translations: ContentTranslations | null;
   sent_at: string;
   read_at: string | null;
 };

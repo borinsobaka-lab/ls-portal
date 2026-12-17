@@ -30,8 +30,8 @@ import { APP_BRAND, IS_PACKAGES } from "@/lib/terms";
 import { currentT, getTranslator, msg, useT } from "@/i18n";
 
 export const Route = createFileRoute("/onboarding")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Знакомство — {brand}", { brand: APP_BRAND }) },
@@ -143,8 +143,6 @@ function OnboardingPage() {
       // Та же причина, что и в гейте: при ошибке нельзя показывать пустую
       // анкету — сохранение затрёт реальные ответы.
       if (error) {
-        // Язык на момент ошибки; в зависимости эффекта t не берём — смена
-        // языка не должна перезагружать анкету.
         const t = currentT();
         toast.error(t("Не удалось загрузить анкету. Обновите страницу."));
         return;

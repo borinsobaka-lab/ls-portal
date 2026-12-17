@@ -20,7 +20,7 @@ import { RescheduleOfferDialog } from "@/components/reschedule-offer-dialog";
 import { useClubSettings } from "@/hooks/use-club-settings";
 import { useBookingClosed } from "@/hooks/use-booking-closed";
 import { useFormatStudios, useViewedStudioId } from "@/hooks/use-viewed-studio";
-import { msg, useLocalize, useT, type Translator } from "@/i18n";
+import { msg, useT, type Translator } from "@/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { ScheduleListSkeleton } from "@/components/content-skeletons";
 import { ScheduleDayList } from "@/components/schedule-day-list";
@@ -81,7 +81,6 @@ type FilterOption = {
 
 export function PackagesSchedulePage() {
   const t = useT();
-  const loc = useLocalize();
   const navigate = useNavigate();
   // Дни и «сегодня» — по часам студии, не телефона (src/lib/club-time.ts).
   const tz = useAppTimeZone();
@@ -103,7 +102,7 @@ export function PackagesSchedulePage() {
   const { user } = useAuth();
   const { studioId, studioReady, isHome } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
-  const viewedStudioName = loc(studios.find((s) => s.id === studioId))?.name ?? null;
+  const viewedStudioName = studios.find((s) => s.id === studioId)?.name ?? null;
   const bookingClosed = useBookingClosed(studioId);
   const tabs = useMemo(() => TABS.map((x) => ({ ...x, label: t(x.label) })), [t]);
   const daysContainerRef = useRef<HTMLDivElement>(null);
@@ -327,13 +326,13 @@ export function PackagesSchedulePage() {
       if (e.workout && !map.has(e.workout.id)) {
         map.set(e.workout.id, {
           id: e.workout.id,
-          label: loc(e.workout).name,
+          label: e.workout.name,
           color: entryColor(e),
         });
       }
     }
     return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, t.intl));
-  }, [entries, loc, t]);
+  }, [entries, t]);
   const trainerOptions = useMemo<FilterOption[]>(() => {
     const map = new Map<string, FilterOption>();
     for (const e of entries) {
@@ -341,7 +340,7 @@ export function PackagesSchedulePage() {
         if (!map.has(tr.id)) {
           map.set(tr.id, {
             id: tr.id,
-            label: loc(tr).full_name ?? t("Тренер"),
+            label: tr.full_name ?? t("Тренер"),
             photo: trainerPhoto(tr),
             rating: trainerRating(tr),
           });
@@ -349,7 +348,7 @@ export function PackagesSchedulePage() {
       }
     }
     return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, t.intl));
-  }, [entries, loc, t]);
+  }, [entries, t]);
 
   const entriesByDay = useMemo(
     () =>
@@ -597,7 +596,7 @@ export function PackagesSchedulePage() {
   );
 }
 
-/** «Пн» / «Mon» / «ორშ» — короткий день недели на языке клиента. */
+/** «Пн» — короткий день недели. */
 function dayName(d: Date, t: Translator) {
   const raw = t.date(d, { weekday: "short" });
   return t.capitalize(raw);

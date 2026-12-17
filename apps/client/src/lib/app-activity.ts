@@ -10,7 +10,6 @@ import {
 import { readPushDevice, readPushPermission } from "@/lib/push";
 import { isInstalledDisplay } from "@/lib/pwa-install";
 import { untypedDb } from "@/lib/untyped-db";
-import type { Locale } from "@/i18n";
 
 /**
  * Устройство и активность клиента в приложении (решение владельца
@@ -132,7 +131,7 @@ function readClientHints(): Promise<ClientHints | null> {
   return hintsPromise;
 }
 
-async function collectDevice(locale: Locale): Promise<Record<string, unknown>> {
+async function collectDevice(): Promise<Record<string, unknown>> {
   const ua = navigator.userAgent;
   const parsed = mergeClientHints(
     parseUserAgent(ua, navigator.maxTouchPoints),
@@ -156,7 +155,7 @@ async function collectDevice(locale: Locale): Promise<Record<string, unknown>> {
     standalone: isInstalledDisplay(),
     push_permission: readPushPermission(),
     push_subscribed: pushDevice === "subscribed",
-    locale,
+    locale: "ru",
     device_language: navigator.language || null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
     screen: `${width}×${height}@${Math.round(dpr * 100) / 100}`,
@@ -171,7 +170,7 @@ let inFlight: Promise<void> | null = null;
 let lastSentAt = 0;
 let lastSignature = "";
 
-/** Без новостей (разделов, языка, уведомлений) — не чаще раза в минуту. */
+/** Без новостей (разделов, уведомлений) — не чаще раза в минуту. */
 const QUIET_INTERVAL_MS = 60_000;
 /** С новостями — не чаще раза в 10 секунд. */
 const MIN_INTERVAL_MS = 10_000;
@@ -181,12 +180,12 @@ const MIN_INTERVAL_MS = 10_000;
  * запуске, возвращении в приложение, уходе из него и по таймеру — частые
  * вызовы сам пропускает.
  */
-export function sendAppPing(userId: string, locale: Locale): Promise<void> {
+export function sendAppPing(userId: string): Promise<void> {
   if (inFlight) return inFlight;
   const now = Date.now();
   const screens = readPending(userId);
   const hasScreens = Object.keys(screens).length > 0;
-  const signature = [userId, locale, readPushPermission()].join("|");
+  const signature = [userId, readPushPermission()].join("|");
   const fresh = signature !== lastSignature;
   const since = now - lastSentAt;
   if (since < MIN_INTERVAL_MS || (!hasScreens && !fresh && since < QUIET_INTERVAL_MS)) {
@@ -195,7 +194,7 @@ export function sendAppPing(userId: string, locale: Locale): Promise<void> {
 
   inFlight = (async () => {
     try {
-      const device = await collectDevice(locale);
+      const device = await collectDevice();
       const { error } = await untypedDb.rpc("app_ping", {
         p_device_id: appDeviceId(),
         p_app_format: APP_FORMAT,

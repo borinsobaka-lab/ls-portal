@@ -10,7 +10,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
-import { useLocalize, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import {
   SquircleAvatar,
   SquircleAvatarFallback,
@@ -112,11 +112,8 @@ export function PackWorkoutCard({
   onOpen: () => void;
 }) {
   const t = useT();
-  const loc = useLocalize();
   const color = entryColor(entry);
-  const trainers = entryTrainers(entry)
-    .filter((tr) => tr.id !== hideTrainerId)
-    .map(loc);
+  const trainers = entryTrainers(entry).filter((tr) => tr.id !== hideTrainerId);
   const meSubstitute = !!hideTrainerId && !!replacedTrainer(entry, hideTrainerId);
   const minutes = durationMinutes(entry);
   const left = spotsLeft(entry);
@@ -152,7 +149,7 @@ export function PackWorkoutCard({
         </div>
         <div className="ml-1 min-w-0 flex-1">
           <div className="break-words font-semibold leading-snug">
-            {entryName(entry, loc(entry.workout)?.name, t)}
+            {entryName(entry, entry.workout?.name, t)}
           </div>
           {studioName && (
             <div className="mt-0.5 truncate text-xs font-medium text-muted-foreground">

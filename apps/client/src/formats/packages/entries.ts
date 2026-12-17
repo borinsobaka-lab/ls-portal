@@ -1,5 +1,5 @@
 import type { WorkoutDrawerData } from "@/components/workout-drawer";
-import { currentT, localizeRow, type ContentTranslations, type Translator } from "@/i18n";
+import { currentT, type Translator } from "@/i18n";
 import { clubWall } from "@/lib/club-time";
 import { mediaUrl } from "@/lib/media";
 import { untypedDb } from "@/lib/untyped-db";
@@ -24,7 +24,6 @@ export type PackTrainer = {
   rating_avg?: number | string | null;
   rating_count?: number | null;
   /** Переводы имени (src/i18n/content.ts). */
-  translations?: ContentTranslations | null;
 };
 
 export type PackEntry = {
@@ -46,7 +45,6 @@ export type PackEntry = {
     description: string | null;
     photo_url: string | null;
     capacity: number | null;
-    translations?: ContentTranslations | null;
   } | null;
   trainers: { trainer: PackTrainer | null }[] | null;
   /**
@@ -66,7 +64,7 @@ export type PackEntry = {
 
 /** select для schedule_entries (и вложенного entry в schedule_bookings). */
 export const PACK_ENTRY_SELECT =
-  "id, studio_id, kind, starts_at, ends_at, capacity, booked_count, workout:workouts(id, name, color, description, photo_url, capacity, translations), trainers:schedule_entry_trainers(trainer:trainers(id, full_name, photo_url, rating_avg, rating_count, translations))";
+  "id, studio_id, kind, starts_at, ends_at, capacity, booked_count, workout:workouts(id, name, color, description, photo_url, capacity), trainers:schedule_entry_trainers(trainer:trainers(id, full_name, photo_url, rating_avg, rating_count))";
 
 /**
  * Замены тренеров к занятиям — отдельным запросом, а не в PACK_ENTRY_SELECT:
@@ -82,7 +80,7 @@ export async function attachSubstitutions<T extends PackEntry>(entries: T[]): Pr
         untypedDb
           .from("schedule_entry_substitutions")
           .select(
-            "entry_id, trainer_id, replaced:trainers(id, full_name, photo_url, rating_avg, rating_count, translations)",
+            "entry_id, trainer_id, replaced:trainers(id, full_name, photo_url, rating_avg, rating_count)",
           )
           .in("entry_id", part),
       ),
@@ -194,13 +192,12 @@ export function fmtTime(iso: string, t: Translator = currentT()) {
 }
 
 /**
- * Данные шторки тренировки — на языке клиента (переводы тренировки и
- * тренеров, src/i18n/content.ts). t — из компонента (useT()); по умолчанию —
- * текущий язык браузера.
+ * Данные шторки тренировки. t — из компонента (useT()); по умолчанию —
+ * currentT().
  */
 export function packEntryToDrawerData(e: PackEntry, t: Translator = currentT()): WorkoutDrawerData {
-  const workout = localizeRow(e.workout, t.locale);
-  const trainers = entryTrainers(e).map((tr) => localizeRow(tr, t.locale));
+  const workout = e.workout;
+  const trainers = entryTrainers(e);
   const diagnostic = isDiagnostic(e);
   return {
     id: e.id,
@@ -218,8 +215,7 @@ export function packEntryToDrawerData(e: PackEntry, t: Translator = currentT()):
     endsAt: e.ends_at,
     color: entryColor(e),
     trainers: trainers.map((tr) => {
-      const was = replacedTrainer(e, tr.id);
-      const old = was ? localizeRow(was, t.locale) : null;
+      const old = replacedTrainer(e, tr.id) ?? null;
       return {
         id: tr.id,
         name: tr.full_name ?? t("Тренер"),

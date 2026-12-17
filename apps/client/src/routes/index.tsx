@@ -51,17 +51,11 @@ import { toast } from "sonner";
 import { CarouselSkeleton } from "@/components/content-skeletons";
 import { fireQueuedHomeConfetti } from "@/lib/confetti";
 import { clubWall, useAppTimeZone } from "@/lib/club-time";
-import {
-  getTranslator,
-  useLocalize,
-  useT,
-  type ContentTranslations,
-  type Translator,
-} from "@/i18n";
+import { getTranslator, useT, type Translator } from "@/i18n";
 
 export const Route = createFileRoute("/")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Главное — {brand}", { brand: APP_BRAND }) },
@@ -81,7 +75,7 @@ export const Route = createFileRoute("/")({
 const QUICK_ACTION_CLASS =
   "flex flex-1 flex-col items-center gap-1 rounded-xl px-2 py-1 active:scale-[0.97] transition";
 
-/** «Понедельник, 12 октября» — день недели с заглавной, на языке клиента. */
+/** «Понедельник, 12 октября» — день недели с заглавной. */
 function dayHeading(d: Date, t: Translator) {
   const weekday = t.date(d, { weekday: "long" });
   const date = t.date(d, { day: "2-digit", month: "long" });
@@ -109,7 +103,6 @@ type News = {
   description: string | null;
   image_url: string | null;
   position: number;
-  translations?: ContentTranslations | null;
 };
 
 type Service = {
@@ -120,13 +113,11 @@ type Service = {
   button_text: string | null;
   button_url: string | null;
   position: number;
-  translations?: ContentTranslations | null;
 };
 
 function HomePage() {
   const { user } = useAuth();
   const t = useT();
-  const loc = useLocalize();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [openNewsId, setOpenNewsId] = useState<string | null>(null);
@@ -149,7 +140,7 @@ function HomePage() {
   const { data: formatStudios = [] } = useFormatStudios();
   const guestStudioName = (id: string) =>
     homeStudioId && id !== homeStudioId
-      ? (loc(formatStudios.find((s) => s.id === id))?.name ?? null)
+      ? (formatStudios.find((s) => s.id === id)?.name ?? null)
       : null;
   const userId = user?.id ?? null;
   // Тренер (2026-11-05): над «Тренировками» — «Моё расписание».
@@ -253,7 +244,7 @@ function HomePage() {
   const newsQuery = useQuery({
     queryKey: ["news", studioId],
     queryFn: async (): Promise<News[]> => {
-      let q = supabase.from("news").select("id,title,description,image_url,position,translations");
+      let q = supabase.from("news").select("id,title,description,image_url,position");
       if (studioId) q = q.contains("studio_ids", [studioId]);
       const { data, error } = await q
         .order("position", { ascending: true })
@@ -275,7 +266,7 @@ function HomePage() {
     queryFn: async (): Promise<Service[]> => {
       let q = untypedDb
         .from("services")
-        .select("id,title,description,image_url,button_text,button_url,position,translations");
+        .select("id,title,description,image_url,button_text,button_url,position");
       if (studioId) q = q.contains("studio_ids", [studioId]);
       const { data, error } = await q
         .order("position", { ascending: true })
@@ -370,8 +361,7 @@ function HomePage() {
               </div>
             ) : (
               <div className="flex gap-3 overflow-x-auto px-4 snap-x snap-mandatory no-scrollbar scroll-pl-4 scroll-pr-4">
-                {news.map((item) => {
-                  const n = loc(item);
+                {news.map((n) => {
                   return (
                     <button
                       key={n.id}
@@ -515,9 +505,9 @@ function HomePage() {
                         }
                         const meta = workoutTypeMeta(e.workout?.type);
                         const timeLabel = t.time(clubWall(e.starts_at, tz));
-                        const workout = loc(e.workout);
+                        const workout = e.workout;
                         const trainerNames = (e.trainers ?? [])
-                          .map((tr) => loc(tr.trainer)?.full_name)
+                          .map((tr) => tr.trainer?.full_name)
                           .filter((n): n is string => !!n);
                         return (
                           <button
@@ -587,8 +577,7 @@ function HomePage() {
             ) : (
               <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar scroll-pl-4 scroll-pr-4">
                 <div className="w-1 shrink-0 snap-none" aria-hidden="true" />
-                {services.map((item) => {
-                  const s = loc(item);
+                {services.map((s) => {
                   const url = mediaUrl(s.image_url, "services-media");
                   return (
                     <button

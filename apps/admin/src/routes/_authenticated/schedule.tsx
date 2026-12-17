@@ -72,7 +72,6 @@ import {
   type PaymentInfo,
 } from "@/lib/membership-status";
 import type { ClubStatus } from "@/lib/client-status";
-import { parseTranslations, translationText } from "@/lib/content-i18n";
 import {
   ACTIVITY_KIND_VALUES,
   activityKind,
@@ -147,8 +146,6 @@ type Trainer = {
   role?: string;
   /** Фото из справочника — аватарка в выпадающих списках. */
   photo_url?: string | null;
-  /** Переводы имени — английское в полноэкранном просмотре. */
-  translations?: unknown;
 };
 type Entry = {
   id: string;
@@ -173,7 +170,6 @@ type Entry = {
     capacity?: number | null;
     /** Цвет полоски на карточке. */
     color?: string | null;
-    translations?: unknown;
   } | null;
   schedule_entry_trainers?: {
     trainer_id: string;
@@ -244,7 +240,7 @@ type EntryDraft = {
 };
 
 const ENTRY_SELECT =
-  "*, workout:workouts(name, capacity, color, translations), schedule_entry_trainers(trainer_id, trainer:trainers(id, full_name, translations), substitution:schedule_entry_substitutions(replaced_trainer_id, replaced:trainers(full_name))), participants:schedule_bookings(status, client_id, client:clients(id, first_name, last_name, full_name, client_memberships(created_at, membership:memberships(kind))))";
+  "*, workout:workouts(name, capacity, color), schedule_entry_trainers(trainer_id, trainer:trainers(id, full_name), substitution:schedule_entry_substitutions(replaced_trainer_id, replaced:trainers(full_name))), participants:schedule_bookings(status, client_id, client:clients(id, first_name, last_name, full_name, client_memberships(created_at, membership:memberships(kind))))";
 // Колонки справочников входят в ключ запроса: разделы «Тренировки» и «Сотрудники»
 // грузят те же таблицы целиком, и общий ключ подсовывал бы им наш урезанный кэш.
 const WORKOUT_COLS =
@@ -277,14 +273,6 @@ const ADMIN_CANCEL_REASONS = [
   "Другое",
 ];
 const DAY_NAMES = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-// Полноэкранный просмотр — на английском: скриншот уходит клиентам с разными
-// языками (решение владельца 2026-10-13).
-const DAY_NAMES_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-/** Английский перевод поля контента, нет — русский текст. */
-function enText(translations: unknown, field: string, ru: string) {
-  return translationText(parseTranslations(translations), "en", field).trim() || ru;
-}
 // Часы сетки по умолчанию — 7..22; занятие раньше или позже расширяет сетку
 // (иначе оно было бы в базе, но не на экране).
 // С 9:00: на 7 и 8 утра занятий не бывает (решение владельца 2026-10-13);
@@ -317,8 +305,8 @@ function addDays(d: Date, n: number) {
   return x;
 }
 
-function fmtDate(d: Date, en = false) {
-  return d.toLocaleDateString(en ? "en-GB" : "ru-RU", { day: "2-digit", month: "short" });
+function fmtDate(d: Date) {
+  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
 }
 
 /** Время занятия по часам клуба (lib/studio-time.ts). */
@@ -372,14 +360,12 @@ function regularTrainerIdsOf(e: Pick<Entry, "schedule_entry_trainers">) {
   return regularTrainerIds(e.schedule_entry_trainers);
 }
 
-/** Подпись занятия на карточке и в баннере копирования; `en` — полный экран. */
-function entryTitle(e: Entry, en = false) {
-  if (e.kind === "personal") return en ? "Personal training" : "Персональное занятие";
-  if (e.kind === "diagnostic") return en ? "Body diagnostics" : "Диагностика";
-  // Название прочей активности — свободный текст без переводов.
-  if (e.kind === "other") return e.title ?? (en ? "Activity" : "Прочая активность");
-  const name = e.workout?.name ?? (en ? "Class" : "Занятие");
-  return en ? enText(e.workout?.translations, "name", name) : name;
+/** Подпись занятия на карточке и в баннере копирования. */
+function entryTitle(e: Entry) {
+  if (e.kind === "personal") return "Персональное занятие";
+  if (e.kind === "diagnostic") return "Диагностика";
+  if (e.kind === "other") return e.title ?? "Прочая активность";
+  return e.workout?.name ?? "Занятие";
 }
 
 /**
@@ -989,12 +975,10 @@ function SchedulePage() {
                     больше места сетке (решение владельца 2026-10-19). */}
                 <div className="flex min-w-0 items-baseline gap-3">
                   <div className="truncate text-xl font-bold">
-                    {studio?.name
-                      ? `Schedule · ${enText(studio.translations, "name", studio.name)}`
-                      : "Schedule"}
+                    {studio?.name ? `Расписание · ${studio.name}` : "Расписание"}
                   </div>
                   <div className="shrink-0 whitespace-nowrap text-base font-medium text-muted-foreground">
-                    {fmtDate(weekStart, true)} — {fmtDate(addDays(weekStart, 6), true)}
+                    {fmtDate(weekStart)} — {fmtDate(addDays(weekStart, 6))}
                   </div>
                 </div>
                 <Button
@@ -1018,7 +1002,7 @@ function SchedulePage() {
                       key={i}
                       type="button"
                       aria-pressed={selected}
-                      aria-label={d.toLocaleDateString(fullscreen ? "en-GB" : "ru-RU", {
+                      aria-label={d.toLocaleDateString("ru-RU", {
                         weekday: "long",
                         day: "numeric",
                         month: "long",
@@ -1033,7 +1017,7 @@ function SchedulePage() {
                       <span
                         className={cn("uppercase", !selected && !today && "text-muted-foreground")}
                       >
-                        {(fullscreen ? DAY_NAMES_EN : DAY_NAMES)[i]}
+                        {DAY_NAMES[i]}
                       </span>
                       <span className="text-base font-semibold tabular-nums leading-tight">
                         {d.getDate()}
@@ -1088,10 +1072,10 @@ function SchedulePage() {
                         >
                           {fullscreen ? (
                             <>
-                              {d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}{" "}
+                              {d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}{" "}
                               {/* День недели чуть мельче даты (решение владельца 2026-10-19). */}
                               <span className="text-base font-semibold text-foreground/70">
-                                ({DAY_NAMES_EN[i]})
+                                ({DAY_NAMES[i]})
                               </span>
                             </>
                           ) : (
@@ -1490,10 +1474,7 @@ function EntryCard({
   const trainers = (entry.schedule_entry_trainers ?? []).flatMap((x) =>
     x.trainer ? [x.trainer] : [],
   );
-  // Полный экран (скриншот клиентам) — имена тренеров на английском.
-  const names = trainers
-    .map((t) => (clean ? enText(t.translations, "full_name", t.full_name) : t.full_name))
-    .join(", ");
+  const names = trainers.map((t) => t.full_name).join(", ");
   // Персональное: «тренер + клиент» — видно, с кем занятие. В полном экране
   // имён клиентов нет: скриншот уходит другим клиентам.
   const clients = isOneOnOne(entry.kind) && !clean ? participantNames(entry) : "";
@@ -1540,7 +1521,7 @@ function EntryCard({
             {cancelled && (
               <Ban
                 className={cn("shrink-0 text-rose-600", clean ? "size-4" : "size-3")}
-                aria-label={clean ? "Cancelled" : "Отменено"}
+                aria-label="Отменено"
               />
             )}
             {fmtTime(entry.starts_at, tz)}–{fmtTime(entry.ends_at, tz)}
@@ -1561,7 +1542,7 @@ function EntryCard({
             clients ? "truncate" : "line-clamp-2",
           )}
         >
-          {entryTitle(entry, clean)}
+          {entryTitle(entry)}
         </span>
         {/* Фото тренеров на карточке нет (решение владельца 2026-10-11) —
               только имена: карточка ниже. У персонального «тренер + клиент» —

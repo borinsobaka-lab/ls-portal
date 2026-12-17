@@ -2,7 +2,7 @@ import * as React from "react";
 import { Global } from "@solar-icons/react";
 
 import { cn } from "@/lib/utils";
-import { LocaleFlag, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import {
   DIAL_CODES,
   applyCodeInput,
@@ -124,11 +124,12 @@ export function PhoneInput({
   );
 }
 
-/** Флаг кода: свои SVG для Грузии, России, Британии; остальные — эмодзи. */
+/**
+ * Флаг кода: России — свой SVG (эмодзи-флагов нет на Windows, и рисуются они
+ * на разных телефонах по-разному), остальные — эмодзи.
+ */
 function CountryFlag({ country }: { country: string | undefined }) {
-  if (country === "GE") return <LocaleFlag locale="ka" className="h-5 w-5" />;
-  if (country === "RU") return <LocaleFlag locale="ru" className="h-5 w-5" />;
-  if (country === "GB") return <LocaleFlag locale="en" className="h-5 w-5" />;
+  if (country === "RU") return <FlagRU />;
   if (country) {
     const emoji = String.fromCodePoint(...[...country].map((c) => 0x1f1a5 + c.charCodeAt(0)));
     return (
@@ -138,4 +139,19 @@ function CountryFlag({ country }: { country: string | undefined }) {
     );
   }
   return <Global className="h-5 w-5 text-muted-foreground" weight="BoldDuotone" />;
+}
+
+function FlagRU() {
+  return (
+    <span
+      className="inline-block h-5 w-5 shrink-0 overflow-hidden rounded-full ring-1 ring-black/10"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" className="block h-full w-full">
+        <rect width="24" height="8" fill="#fff" />
+        <rect y="8" width="24" height="8" fill="#0039A6" />
+        <rect y="16" width="24" height="8" fill="#D52B1E" />
+      </svg>
+    </span>
+  );
 }

@@ -6,7 +6,7 @@ import { useClientStudioId } from "@/hooks/use-client-studio";
 import { APP_FORMAT } from "@/lib/app-format";
 import { IS_PACKAGES } from "@/lib/terms";
 import type { Studio } from "@/hooks/use-studios";
-import { useLocalize } from "@/i18n";
+
 import { setAppTimeZone, studioTimeZone } from "@/lib/club-time";
 
 /**
@@ -60,7 +60,7 @@ export function useFormatStudios() {
       const { data, error } = await supabase
         .from("studios")
         .select(
-          "id, name, format, brand_color, logo_url, timezone, address, photo_url, google_maps_url, yandex_maps_url, translations",
+          "id, name, format, brand_color, logo_url, timezone, address, photo_url, google_maps_url, yandex_maps_url",
         )
         .eq("format", APP_FORMAT)
         .order("name");
@@ -110,18 +110,16 @@ export function useSyncAppTimeZone() {
   useEffect(() => setAppTimeZone(tz), [tz]);
 }
 
-/** Название смотримой студии (заголовки «Студии» и подсказки записи) — на языке клиента. */
+/** Название смотримой студии (заголовки «Студии» и подсказки записи). */
 export function useViewedStudioName(): string | null {
-  const loc = useLocalize();
   const { studioId } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
-  return loc(studios.find((s) => s.id === studioId))?.name ?? null;
+  return studios.find((s) => s.id === studioId)?.name ?? null;
 }
 
-/** Название своей студии клиента — на языке клиента. */
+/** Название своей студии клиента. */
 export function useHomeStudioName(): string | null {
-  const loc = useLocalize();
   const { homeStudioId } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
-  return loc(studios.find((s) => s.id === homeStudioId))?.name ?? null;
+  return studios.find((s) => s.id === homeStudioId)?.name ?? null;
 }

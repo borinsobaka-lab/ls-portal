@@ -4,26 +4,23 @@ import { AltArrowLeft } from "@solar-icons/react";
 
 import { PageShell } from "@/components/page-shell";
 import { FeedbackForm, useFeedbackStudio } from "@/components/feedback-form";
-import { LanguageSwitcher } from "@/components/language-switcher";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { parseFeedbackSearch } from "@/lib/feedback";
 import { APP_BRAND, IS_PACKAGES } from "@/lib/terms";
-import { getTranslator, useLocalize, useT } from "@/i18n";
+import { getTranslator, useT } from "@/i18n";
 
 /**
  * Обратная связь (решение владельца 2026-10-15) — страница для ссылки и
  * QR-кода клуба из админки (`/feedback?studio=<id>`); кнопка «Фидбэк» на
  * главной открывает ту же форму шторкой (components/feedback-form.tsx).
  * Открывается и без входа (PUBLIC_ROUTES в __root.tsx); студия из ссылки
- * подставляется, выбор студии не показывается. Язык — языка приложения;
- * переключатель — только без входа (посетитель по QR-коду ещё не выбирал
- * язык).
+ * подставляется, выбор студии не показывается.
  */
 export const Route = createFileRoute("/feedback")({
   validateSearch: parseFeedbackSearch,
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Обратная связь — {brand}", { brand: APP_BRAND }) },
@@ -39,13 +36,12 @@ export const Route = createFileRoute("/feedback")({
 
 function FeedbackPage() {
   const t = useT();
-  const loc = useLocalize();
   const { session } = useAuth();
   const search = Route.useSearch();
   const { studios, fixedStudio } = useFeedbackStudio(search.studio);
   const [sent, setSent] = useState(false);
 
-  const studioName = fixedStudio && studios.length > 1 ? loc(fixedStudio).name : null;
+  const studioName = fixedStudio && studios.length > 1 ? fixedStudio.name : null;
 
   return (
     <PageShell
@@ -63,7 +59,6 @@ function FeedbackPage() {
               </Link>
             )}
             <h1 className="flex-1 text-2xl font-semibold leading-tight">{t("Обратная связь")}</h1>
-            {!session && <LanguageSwitcher />}
           </div>
           <p className="mt-2 text-sm text-white/70">
             {studioName

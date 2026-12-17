@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 
 import { APP_FORMAT } from "@/lib/app-format";
 import { untypedDb } from "@/lib/untyped-db";
-import type { Locale } from "@/i18n";
 
 /**
  * Пуш-уведомления на телефоне (решение владельца 2026-10-15). Стандарт Web
@@ -15,9 +14,9 @@ import type { Locale } from "@/i18n";
  * - Разрешение спрашиваем только по нажатию (плашка на главной, «Включить» в
  *   профиле): iOS иначе не покажет окно, а отказ браузеры запоминают
  *   навсегда — повторно включить можно только в настройках телефона.
- * - Подписка привязана к вошедшему и к языку приложения на телефоне (на нём
- *   придёт пуш): usePushSync в __root.tsx обновляет её при запуске, входе и
- *   смене языка; при выходе устройство отвязывается (unregisterPushDevice).
+ * - Подписка привязана к вошедшему: usePushSync в __root.tsx обновляет её
+ *   при запуске и входе; при выходе устройство отвязывается
+ *   (unregisterPushDevice). Язык подписки — всегда «ru».
  * - Приём и нажатие — public/sw.js.
  */
 
@@ -177,16 +176,12 @@ async function getRegistration(): Promise<ServiceWorkerRegistration | null> {
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
- * Подписка устройства в базе — для вошедшего и на языке приложения. Без
- * разрешения ничего не спрашивает и ничего не делает. В базу пишет раз в
- * сутки (или сразу — force, смена языка, другой человек, новая подписка).
+ * Подписка устройства в базе — для вошедшего. Без разрешения ничего не
+ * спрашивает и ничего не делает. В базу пишет раз в сутки (или сразу —
+ * force, другой человек, новая подписка). Язык пушей — всегда русский.
  * Возвращает, подписано ли устройство.
  */
-export async function syncPushDevice(
-  userId: string,
-  locale: Locale,
-  force = false,
-): Promise<boolean> {
+export async function syncPushDevice(userId: string, force = false): Promise<boolean> {
   if (readPushPermission() !== "granted") return false;
   const registration = await getRegistration();
   if (!registration) return false;
@@ -205,14 +200,14 @@ export async function syncPushDevice(
     applicationServerKey: serverKey,
   });
 
-  const stamp = [userId, subscription.endpoint, locale, today()].join("|");
+  const stamp = [userId, subscription.endpoint, today()].join("|");
   if (!force && storageGet(SYNC_STORAGE) === stamp) return true;
   const keys = subscription.toJSON().keys ?? {};
   const { error } = await untypedDb.rpc("register_push_subscription", {
     p_endpoint: subscription.endpoint,
     p_p256dh: keys.p256dh ?? "",
     p_auth: keys.auth ?? "",
-    p_locale: locale,
+    p_locale: "ru",
     p_app_format: APP_FORMAT,
     p_user_agent: navigator.userAgent,
   });
@@ -227,7 +222,6 @@ export async function syncPushDevice(
  */
 export async function enablePush(
   userId: string,
-  locale: Locale,
 ): Promise<{ permission: PushPermission; subscribed: boolean }> {
   if (!pushSupported()) return { permission: "unsupported", subscribed: false };
   // Ключ — заранее, параллельно с окном разрешения.
@@ -243,7 +237,7 @@ export async function enablePush(
   }
   notifyPermission();
   if (permission !== "granted") return { permission, subscribed: false };
-  const subscribed = await syncPushDevice(userId, locale, true).catch(() => false);
+  const subscribed = await syncPushDevice(userId, true).catch(() => false);
   return { permission, subscribed };
 }
 

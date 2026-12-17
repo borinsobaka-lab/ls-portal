@@ -4,7 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { unwrap } from "@/lib/query";
 import { STAFF_ROLES, type StaffRole } from "@/lib/roles";
-import type { ContentTranslations } from "@/lib/content-i18n";
 import type { StudioFormat } from "@/lib/studio-formats";
 import { studioTimeZone } from "@/lib/studio-time";
 
@@ -35,8 +34,6 @@ export type Studio = {
    * клуба — по нему (lib/studio-time.ts). У старой копии на устройстве — нет.
    */
   timezone?: string | null;
-  /** Переводы для приложения: {en|ka: {name, address}} (lib/content-i18n.ts). */
-  translations: ContentTranslations;
   created_at: string;
   /** Роли текущего сотрудника в этой студии. */
   roles: StaffRole[];
@@ -51,7 +48,7 @@ export type Studio = {
  * (`_authenticated/route.tsx`), чтобы меню не ждало своей очереди.
  */
 const STUDIO_COLUMNS =
-  "id, name, format, brand_color, logo_url, address, photo_url, google_maps_url, yandex_maps_url, booking_closed, timezone, translations, created_at";
+  "id, name, format, brand_color, logo_url, address, photo_url, google_maps_url, yandex_maps_url, booking_closed, timezone, created_at";
 
 export const studiosQuery = queryOptions({
   queryKey: ["studios"],
