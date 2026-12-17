@@ -1286,6 +1286,39 @@ body[data-sidebar-resizing] {
   }
 }
 
+/* Фон страницы входа (решение владельца 2026-12-17): белый, сверху — мягкий
+   градиент в палитре свечения активного раздела (rail-glow), пастелью: слева
+   розовый с оранжевым, в середине фиолетовый, справа синий. Книзу плавно
+   уходит в белый. Без движения и blur — просто фон. Класс — у страницы
+   (routes/auth.tsx) и её болванки (AuthPageSkeleton). */
+@utility auth-backdrop {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0) 0%,
+      rgb(255 255 255 / 0.28) 25%,
+      rgb(255 255 255 / 0.62) 50%,
+      rgb(255 255 255 / 0.88) 72%,
+      #ffffff 97%
+    ),
+    radial-gradient(70% 75% at 0% 60%, rgb(249 115 22 / 0.2) 0%, rgb(249 115 22 / 0) 100%),
+    linear-gradient(
+      90deg,
+      rgb(236 72 153 / 0.36) 0%,
+      rgb(168 85 247 / 0.32) 45%,
+      rgb(99 102 241 / 0.32) 72%,
+      rgb(59 130 246 / 0.34) 100%
+    );
+  background-repeat: no-repeat;
+  /* Белая вуаль на 2px выше цвета — иначе при дробной высоте внизу видна
+     тонкая цветная линия. */
+  background-size:
+    100% calc(min(45vh, 30rem) + 2px),
+    100% min(45vh, 30rem),
+    100% min(45vh, 30rem);
+}
+
 @keyframes rail-glow-spin {
   to {
     transform: rotate(360deg);

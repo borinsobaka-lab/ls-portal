@@ -206,7 +206,7 @@ function TablePage({
 
 export function AuthPageSkeleton() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
+    <div className="flex min-h-screen items-center justify-center auth-backdrop px-4">
       <div className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6">
         <Skeleton className="h-7 w-28" />
         <Skeleton className="h-4 w-3/4" />

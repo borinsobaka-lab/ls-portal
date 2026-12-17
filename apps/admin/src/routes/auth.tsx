@@ -215,9 +215,9 @@ function AuthPage() {
     }
   };
 
-  // Белая карточка лежит на канве, как и всё в админке.
+  // Фон — белый с градиентом сверху (auth-backdrop в styles.css), не канва.
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-6">
+    <div className="flex min-h-screen flex-col items-center justify-center auth-backdrop px-4 py-6">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">
