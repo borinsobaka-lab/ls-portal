@@ -68,11 +68,18 @@ export function FloatingActions({ children }: { children: ReactNode }) {
  * Кнопка меню раздела на узком экране (папки чатов, дерево базы знаний…):
  * шторка снизу. Разделы и непрочитанные уведомления — в нижней панели
  * (components/mobile-nav.tsx); туда же ведёт повторное нажатие на раздел.
+ * Вид — как у кнопок шапки базы знаний (обводка), но скруглённый квадрат,
+ * а не круг: так видно, что это меню (решение владельца 2026-12-17).
  */
 function MenuTrigger() {
   return (
-    <span className="relative -ml-1 inline-flex shrink-0 md:hidden">
-      <SidebarTrigger className="size-10" aria-label="Меню раздела" />
+    <span className="relative inline-flex shrink-0 md:hidden">
+      <SidebarTrigger
+        variant="outline"
+        size="icon-menu"
+        className="size-10"
+        aria-label="Меню раздела"
+      />
     </span>
   );
 }
@@ -139,10 +146,12 @@ export function AdminShell({
     }
   };
 
-  // В шапке базы знаний — в кружке, как кнопка темы (outline).
-  const refreshButton = (variant: "ghost" | "outline" = "ghost") => (
+  // Все кнопки шапки — кружок с обводкой (outline), как в базе знаний
+  // (решение владельца 2026-12-17). «Обновить» всегда самая правая в шапке:
+  // её место не меняется от раздела к разделу.
+  const refreshButton = (
     <Button
-      variant={variant}
+      variant="outline"
       size="icon"
       aria-label={refreshing ? "Обновляется…" : "Обновить"}
       title="Обновить"
@@ -151,9 +160,7 @@ export function AdminShell({
       disabled={refreshing}
       onClick={() => void refresh()}
     >
-      <RefreshCw
-        className={cn(variant === "ghost" ? "h-5 w-5" : "size-4", refreshing && "animate-spin")}
-      />
+      <RefreshCw className={cn(refreshing && "animate-spin")} />
     </Button>
   );
 
@@ -192,7 +199,7 @@ export function AdminShell({
               >
                 <Sun />
               </Button>
-              {refreshButton("outline")}
+              {refreshButton}
             </div>
           </div>
           <KbBaseTabs />
@@ -204,15 +211,16 @@ export function AdminShell({
         соседний блок), поэтому полупрозрачность только подмешивала подложку и
         размывала границу между шапкой и рабочей областью.
 
-        С lg — три части: слева заголовок и «Обновить», по центру поиск
-        клиента и «Рабочий день», справа Kate и выбор клуба. С xl — сетка
+        С lg — три части: слева заголовок, по центру поиск клиента и
+        «Рабочий день», справа Kate, выбор клуба и «Обновить» (всегда
+        самая правая, решение владельца 2026-12-17). С xl — сетка
         (MAIN_HEADER_GRID): крайние колонки равны и не меньше правой части,
         заголовок обрезается, поэтому поиск стоит на одном месте на всех
         страницах, какой бы длины ни был заголовок (решение владельца
         2026-10-26: поиск «скакал» при переходе между разделами). С lg до xl
         места на равные колонки нет — заголовок берёт ширину по тексту.
-        Узкий экран (до lg): первая строка — меню, заголовок, «Обновить»,
-        «Рабочий день», Kate; поиск — второй строкой на всю ширину, а выбор
+        Узкий экран (до lg): первая строка — меню, заголовок, «Рабочий
+        день», Kate, «Обновить»; поиск — второй строкой на всю ширину, а выбор
         клуба — в низ бокового меню (AppSidebar).
         Действия страницы в шапку больше не ставим — они плавают в правом
         нижнем углу (FloatingActions).
@@ -254,7 +262,6 @@ export function AdminShell({
               >
                 {title}
               </h1>
-              {refreshButton()}
               {fill && <BugReportButton variant="header" className="ml-auto" />}
             </div>
 
@@ -267,27 +274,34 @@ export function AdminShell({
               </div>
             )}
 
+            {/* Справа: Kate, выбор клуба и «Обновить» — последней, у края
+                шапки на всех страницах (в разделах сети — только она). */}
             <div
               className={cn(
-                "flex shrink-0 items-center justify-end gap-2 lg:flex-1 lg:basis-0 xl:col-start-3",
-                network && "hidden",
+                "flex shrink-0 items-center justify-end gap-2",
+                !network && "lg:flex-1 lg:basis-0 xl:col-start-3",
               )}
             >
-              <button
-                type="button"
-                onClick={() => setKateOpen(true)}
-                onPointerEnter={() => void loadKateChat()}
-                onFocus={() => void loadKateChat()}
-                aria-label="Kate — AI ассистент"
-                className="ai-gradient group relative inline-flex h-10 shrink-0 items-center gap-2 overflow-hidden rounded-full px-4 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 max-sm:w-10 max-sm:justify-center max-sm:px-0"
-              >
-                <Cat className="h-4 w-4" />
-                <span className="max-sm:hidden">Kate</span>
-              </button>
+              {!network && (
+                <button
+                  type="button"
+                  onClick={() => setKateOpen(true)}
+                  onPointerEnter={() => void loadKateChat()}
+                  onFocus={() => void loadKateChat()}
+                  aria-label="Kate — AI ассистент"
+                  className="ai-gradient group relative inline-flex h-10 shrink-0 items-center gap-2 overflow-hidden rounded-full px-4 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 max-sm:w-10 max-sm:justify-center max-sm:px-0"
+                >
+                  <Cat className="h-4 w-4" />
+                  <span className="max-sm:hidden">Kate</span>
+                </button>
+              )}
               {/* «Выход» — в рейке слева, под аватаркой сотрудника (RailAccount). */}
-              <div className="hidden items-center gap-2 lg:flex">
-                <StudioSwitcher triggerClassName={MAIN_HEADER_STUDIO} />
-              </div>
+              {!network && (
+                <div className="hidden items-center gap-2 lg:flex">
+                  <StudioSwitcher triggerClassName={MAIN_HEADER_STUDIO} />
+                </div>
+              )}
+              {refreshButton}
             </div>
           </header>
         </>

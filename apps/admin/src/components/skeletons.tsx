@@ -146,7 +146,7 @@ export function ShellSkeleton({
       {kb ? (
         <header className="shrink-0 border-b bg-background">
           <div className={cn(KB_HEADER_ROW, "mobile-header")}>
-            <span className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center md:hidden">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border md:hidden">
               <PanelLeft className="size-4" />
             </span>
             <h1 className="sr-only">{title}</h1>
@@ -191,32 +191,40 @@ export function ShellSkeleton({
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 lg:basis-auto xl:col-start-1">
             {/* Кнопка меню на узком экране — как SidebarTrigger. */}
-            <span className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center md:hidden">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border md:hidden">
               <PanelLeft className="size-4" />
             </span>
             <h1 className="min-w-0 truncate text-xl font-semibold leading-tight lg:text-2xl">
               {title}
             </h1>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center">
-              <RefreshCw className="h-5 w-5" />
-            </span>
           </div>
           {!network && (
-            <>
-              {/* Поиск клиента и «Рабочий день» — как в AdminShell. */}
-              <div className="contents xl:col-start-2 xl:flex xl:items-center xl:gap-2">
-                <Skeleton className="order-last h-10 w-full lg:order-none lg:w-auto lg:min-w-56 lg:flex-[0_1_30rem] xl:min-w-0 xl:flex-1" />
-                <Skeleton className="h-10 w-10 shrink-0 rounded-full sm:w-36 lg:max-xl:w-10" />
-              </div>
-              <div className="flex shrink-0 items-center justify-end gap-2 lg:flex-1 lg:basis-0 xl:col-start-3">
+            // Поиск клиента и «Рабочий день» — как в AdminShell.
+            <div className="contents xl:col-start-2 xl:flex xl:items-center xl:gap-2">
+              <Skeleton className="order-last h-10 w-full lg:order-none lg:w-auto lg:min-w-56 lg:flex-[0_1_30rem] xl:min-w-0 xl:flex-1" />
+              <Skeleton className="h-10 w-10 shrink-0 rounded-full sm:w-36 lg:max-xl:w-10" />
+            </div>
+          )}
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-end gap-2",
+              !network && "lg:flex-1 lg:basis-0 xl:col-start-3",
+            )}
+          >
+            {!network && (
+              <>
                 <Skeleton className="h-10 w-10 shrink-0 rounded-full sm:w-20" />
                 {/* Выбор клуба; «Выход» — в рейке (RailAccount), не в шапке. */}
                 <div className="hidden items-center gap-2 lg:flex">
-                  <Skeleton className="h-10 w-60 xl:w-52" />
+                  <Skeleton className="h-10 w-60 xl:w-44" />
                 </div>
-              </div>
-            </>
-          )}
+              </>
+            )}
+            {/* «Обновить» — всегда самая правая, кружок с обводкой. */}
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border">
+              <RefreshCw className="size-4" />
+            </span>
+          </div>
         </header>
       )}
       <main

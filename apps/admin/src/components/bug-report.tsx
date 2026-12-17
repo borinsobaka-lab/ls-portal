@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { Bug } from "lucide-react";
 
+import { buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { BUG_BUTTON_CLASS } from "@/lib/floating-layout";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ export function BugReportButton({
   variant = "floating",
 }: {
   className?: string;
-  /** header — значок в шапке (страницы во всю высоту: чаты). */
+  /** header — кружок с обводкой в шапке, как прочие кнопки шапки (страницы во всю высоту: чаты). */
   variant?: "floating" | "header";
 }) {
   const [open, setOpen] = useState(false);
@@ -35,12 +36,12 @@ export function BugReportButton({
         title="Сообщить об ошибке"
         className={cn(
           variant === "header"
-            ? "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            ? cn(buttonVariants({ variant: "outline", size: "icon" }), "shrink-0")
             : cn(BUG_BUTTON_CLASS, "pointer-events-auto"),
           className,
         )}
       >
-        <Bug className={variant === "header" ? "size-5" : "size-5 sm:size-4"} />
+        <Bug className={variant === "header" ? undefined : "size-5 sm:size-4"} />
         {variant === "floating" && <span className="max-sm:sr-only">Сообщить об ошибке</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
