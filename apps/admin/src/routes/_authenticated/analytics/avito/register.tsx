@@ -80,7 +80,7 @@ function AnalyticsAvitoRegisterPage() {
   return (
     <AdminShell title={AN_TITLES.avitoRegister}>
       <div className="space-y-4">
-        <InfoNote>{AVITO_REGISTER_TEXT.lead}</InfoNote>
+        <InfoNote variant="help">{AVITO_REGISTER_TEXT.lead}</InfoNote>
         <TableToolbar>
           <DateRangeFilter
             value={draft ?? { from: toDate(shownFrom), to: toDate(shownTo) }}

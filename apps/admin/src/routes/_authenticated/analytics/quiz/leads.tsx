@@ -126,7 +126,7 @@ function AnalyticsQuizLeadsPage() {
   return (
     <AdminShell title={AN_TITLES.quizLeads}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Заявки квиз-лендинга, новые сверху; время — московское, как в их таблицах. Заявка с
           ошибкой записи останавливает отправку следующих (как у них) — настройте таблицу города или
           удалите заявку.

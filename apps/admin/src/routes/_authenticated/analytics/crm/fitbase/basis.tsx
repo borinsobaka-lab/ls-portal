@@ -84,7 +84,7 @@ function AnalyticsFbBasisPage() {
             Интеграция FitBase
           </Link>
         </Button>
-        <InfoNote>{TEXT.intro}</InfoNote>
+        <InfoNote variant="help">{TEXT.intro}</InfoNote>
         {error ? (
           <InfoNote variant="warning">{(error as Error).message}</InfoNote>
         ) : !data ? null : (

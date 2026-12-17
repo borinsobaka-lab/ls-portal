@@ -85,7 +85,7 @@ function AnalyticsVkRegisterPage() {
   return (
     <AdminShell title={AN_TITLES.vkRegister}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           План заявок общий для VK: ЛФ и СС в нём не делятся. План периода учитывает остаток
           месячного плана после уже полученных заявок и оставшиеся дни месяца. Для будущих дат
           учитывается факт по сегодня, для прошедших — до начала периода. При выполненном месячном

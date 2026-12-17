@@ -39,7 +39,7 @@ function AnalyticsJournalPage() {
   return (
     <AdminShell title={AN_TITLES.journal}>
       <div className="space-y-3">
-        <InfoNote>
+        <InfoNote variant="help">
           Входы в «Аналитику», просмотры отчётов, загрузка данных 1С в отчёты, изменения партнёров и
           ключей API. Время — московское, как на старом портале.
         </InfoNote>

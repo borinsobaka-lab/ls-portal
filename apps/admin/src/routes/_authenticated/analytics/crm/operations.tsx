@@ -105,7 +105,7 @@ function AmoOpsPage() {
   return (
     <AdminShell title={AN_TITLES.amoOps}>
       <div className="max-w-6xl space-y-5">
-        <InfoNote variant="info">{TEXT.lead}</InfoNote>
+        <InfoNote variant="help">{TEXT.lead}</InfoNote>
         {overview.isPending ? (
           <AnalyticsAmoOpsBodySkeleton />
         ) : overview.error ? (

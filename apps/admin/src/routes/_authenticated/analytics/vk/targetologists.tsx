@@ -99,7 +99,7 @@ function AnalyticsVkTargetologistsPage() {
       }
     >
       <div className="space-y-3">
-        <InfoNote>
+        <InfoNote variant="help">
           Назначьте сотрудника с ролью «Таргетолог» на бренд и город. Для Lady Stretch и Lady Jump в
           одном городе можно назначить разных ответственных.
         </InfoNote>

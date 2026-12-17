@@ -120,7 +120,7 @@ function AnalyticsVkPlansPage() {
       }
     >
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           План задаётся по бренду и городу на весь месяц: общее число заявок VK и целевая цена
           заявки. ЛФ и СС не делятся в плане.
         </InfoNote>
