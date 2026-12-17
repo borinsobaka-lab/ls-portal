@@ -21394,7 +21394,7 @@ AS $function$
     union all select c.cover from public.acad_courses c where c.cover is not null
     union all select an.answer::text from public.acad_answers an
     union all select tk.description::text from public.tasks tk where tk.description is not null
-    union all select tt.task::text from public.task_templates tt
+    union all select tr.task::text from public.task_recurrences tr
   ),
   refs as (
     select distinct m[1] as path
@@ -30264,8 +30264,8 @@ begin
       return exists (select 1 from public.tasks t
                       where t.description is not null
                         and strpos(t.description::text, 'kbfile:' || p_name) > 0)
-          or exists (select 1 from public.task_templates tt
-                      where strpos(tt.task::text, 'kbfile:' || p_name) > 0);
+          or exists (select 1 from public.task_recurrences tr
+                      where strpos(tr.task::text, 'kbfile:' || p_name) > 0);
     when 'avatars' then
       if p_name not like 'staff/%' then
         return true;
@@ -31574,39 +31574,6 @@ AS $function$
    where f.user_id = auth.uid() order by f.sort_order, f.created_at
 $function$;
 
--- task_from_template(p_template uuid, p_owner uuid, p_recurrence uuid, p_now timestamp with time zone) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.task_from_template(p_template uuid, p_owner uuid, p_recurrence uuid, p_now timestamp with time zone DEFAULT now())
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  tp public.task_templates;
-  s public.portal_user_settings;
-  v_tz text;
-  v_task jsonb;
-  v_deadline timestamptz;
-  v_day date;
-  r jsonb;
-begin
-  select * into tp from public.task_templates where id = p_template;
-  select * into s from public.portal_user_settings where user_id = p_owner;
-  v_tz := coalesce(s.timezone, 'Europe/Moscow');
-  v_task := tp.task;
-  if v_task ? 'deadline_days' and nullif(v_task->>'deadline_days', '') is not null then
-    v_day := public.work_add_days((p_now at time zone v_tz)::date, (v_task->>'deadline_days')::int);
-    v_deadline := (v_day + coalesce(nullif(v_task->>'deadline_time', '')::time, s.workday_end, '18:00'::time))
-                  at time zone v_tz;
-  end if;
-  r := public.task_create_as(p_owner,
-         (v_task - 'deadline_days' - 'deadline_time')
-         || jsonb_build_object('deadline', v_deadline, 'recurrence_id', p_recurrence,
-                               'project_id', coalesce(tp.project_id::text, v_task->>'project_id')));
-  return (r->'tasks'->0->>'id')::uuid;
-end;
-$function$;
-
 -- task_get(p_number bigint) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_get(p_number bigint)
  RETURNS jsonb
@@ -32825,7 +32792,35 @@ begin
 end;
 $function$;
 
--- task_recurrence_save(p_id uuid, p jsonb) — выдана: authenticated
+-- task_recurrence_run(p_task jsonb, p_owner uuid, p_recurrence uuid, p_now timestamp with time zone) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.task_recurrence_run(p_task jsonb, p_owner uuid, p_recurrence uuid, p_now timestamp with time zone DEFAULT now())
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  s public.portal_user_settings;
+  v_tz text;
+  v_deadline timestamptz;
+  v_day date;
+  r jsonb;
+begin
+  select * into s from public.portal_user_settings where user_id = p_owner;
+  v_tz := coalesce(s.timezone, 'Europe/Moscow');
+  if p_task ? 'deadline_days' and nullif(p_task->>'deadline_days', '') is not null then
+    v_day := public.work_add_days((p_now at time zone v_tz)::date, (p_task->>'deadline_days')::int);
+    v_deadline := (v_day + coalesce(nullif(p_task->>'deadline_time', '')::time, s.workday_end, '18:00'::time))
+                  at time zone v_tz;
+  end if;
+  r := public.task_create_as(p_owner,
+         (p_task - 'deadline_days' - 'deadline_time')
+         || jsonb_build_object('deadline', v_deadline, 'recurrence_id', p_recurrence));
+  return (r->'tasks'->0->>'id')::uuid;
+end;
+$function$;
+
+-- task_recurrence_save(p_id uuid, p jsonb) — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.task_recurrence_save(p_id uuid, p jsonb)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -32835,16 +32830,27 @@ AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
   v_id uuid := p_id;
-  tp public.task_templates;
+  v_task jsonb := case when jsonb_typeof(p->'task') = 'object' then p->'task' end;
   v_rule jsonb := p->'rule';
   v_time time := coalesce(nullif(p->>'at_time', '')::time, '09:00');
   v_tz text;
   v_next timestamptz;
   v_active boolean := coalesce((p->>'active')::boolean, true);
 begin
-  select * into tp from public.task_templates where id = nullif(p->>'template_id', '')::uuid;
-  if not found or not public.task_template_visible(tp, v_uid) then
-    raise exception 'template_forbidden' using errcode = '42501';
+  if v_task is null and v_id is not null then
+    select r.task into v_task from public.task_recurrences r where r.id = v_id and r.owner_id = v_uid;
+  end if;
+  if v_task is null or char_length(btrim(coalesce(v_task->>'title', ''))) not between 1 and 300 then
+    raise exception 'task_title_invalid' using errcode = '22023';
+  end if;
+  if octet_length(v_task::text) > 200000 then
+    raise exception 'task_too_large' using errcode = '22023';
+  end if;
+  v_task := v_task - 'recurrence_id' - 'deadline' - 'source' - 'parent_id';
+  if nullif(v_task->>'project_id', '') is not null
+     and public.task_project_role((v_task->>'project_id')::uuid, v_uid) is null
+     and not public.access_has_right(v_uid, 'tasks.admin') then
+    raise exception 'project_forbidden' using errcode = '42501';
   end if;
   if v_rule is null or not public.task_rec_valid(v_rule) then
     raise exception 'recurrence_invalid' using errcode = '22023';
@@ -32857,12 +32863,12 @@ begin
     if (select count(*) from public.task_recurrences where owner_id = v_uid) >= 100 then
       raise exception 'too_many_recurrences' using errcode = '22023';
     end if;
-    insert into public.task_recurrences (template_id, owner_id, rule, at_time, tz, mode, active, next_run_at)
-    values (tp.id, v_uid, v_rule, v_time, v_tz, coalesce(nullif(p->>'mode', ''), 'wait'), v_active, v_next)
+    insert into public.task_recurrences (task, owner_id, rule, at_time, tz, mode, active, next_run_at)
+    values (v_task, v_uid, v_rule, v_time, v_tz, coalesce(nullif(p->>'mode', ''), 'wait'), v_active, v_next)
     returning id into v_id;
   else
     update public.task_recurrences
-       set template_id = tp.id, rule = v_rule, at_time = v_time, tz = v_tz,
+       set task = v_task, rule = v_rule, at_time = v_time, tz = v_tz,
            mode = coalesce(nullif(p->>'mode', ''), mode), active = v_active, next_run_at = v_next,
            last_error = null
      where id = v_id and owner_id = v_uid;
@@ -32914,7 +32920,7 @@ begin
       perform public.task_broadcast(v_last.id);
     end if;
     begin
-      v_task := public.task_from_template(rc.template_id, rc.owner_id, rc.id, p_now);
+      v_task := public.task_recurrence_run(rc.task, rc.owner_id, rc.id, p_now);
       update public.task_recurrences
          set last_task_id = v_task, last_run_at = p_now, last_error = null,
              next_run_at = case when rule->>'freq' = 'after_close' then null
@@ -32923,7 +32929,7 @@ begin
        where id = rc.id;
       n := n + 1;
     exception when others then
-      -- Шаблон больше не годится (ушёл исполнитель, нет доступа к проекту) —
+      -- Задача больше не ставится (ушёл исполнитель, нет доступа к проекту) —
       -- выключаем, причина видна владельцу.
       update public.task_recurrences set active = false, last_error = left(sqlerrm, 300) where id = rc.id;
     end;
@@ -32932,7 +32938,7 @@ begin
 end;
 $function$;
 
--- task_recurrences_list() — выдана: authenticated
+-- task_recurrences_list() — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.task_recurrences_list()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -32944,15 +32950,16 @@ declare
 begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-             'id', r.id, 'template_id', r.template_id, 'template_name', tp.name,
-             'title', tp.task->>'title', 'rule', r.rule, 'at_time', to_char(r.at_time, 'HH24:MI'),
+             'id', r.id, 'task', r.task, 'title', r.task->>'title',
+             'project', case when nullif(r.task->>'project_id', '') is not null
+                             then public.task_project_brief((r.task->>'project_id')::uuid) end,
+             'rule', r.rule, 'at_time', to_char(r.at_time, 'HH24:MI'),
              'tz', r.tz, 'mode', r.mode, 'active', r.active, 'next_run_at', r.next_run_at,
              'last_run_at', r.last_run_at, 'last_error', r.last_error,
              'last_task', (select jsonb_build_object('number', t.number, 'status', t.status)
                              from public.tasks t where t.id = r.last_task_id))
            order by r.active desc, r.next_run_at nulls last)
       from public.task_recurrences r
-      join public.task_templates tp on tp.id = r.template_id
      where r.owner_id = v_uid), '[]');
 end;
 $function$;
@@ -33580,117 +33587,6 @@ begin
                                         order by cardinality(u.path), u.sort_order, u.name), '[]'::jsonb)
                 from public.org_units u where u.id = any (v_units)),
     'people', v_rows);
-end;
-$function$;
-
--- task_template_delete(p_id uuid) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.task_template_delete(p_id uuid)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  tp public.task_templates;
-begin
-  select * into tp from public.task_templates where id = p_id;
-  if not found then
-    return;
-  end if;
-  if not public.task_template_editable(tp, public.chat_require_portal()) then
-    raise exception 'template_forbidden' using errcode = '42501';
-  end if;
-  delete from public.task_templates where id = p_id;
-end;
-$function$;
-
--- task_template_editable(tp task_templates, p_uid uuid) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.task_template_editable(tp task_templates, p_uid uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select (tp.scope = 'personal' and tp.owner_id = p_uid)
-      or (tp.scope = 'project' and public.task_project_manages(tp.project_id, p_uid))
-      or public.access_has_right(p_uid, 'tasks.admin')
-$function$;
-
--- task_template_save(p_id uuid, p jsonb) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.task_template_save(p_id uuid, p jsonb)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-  v_scope text := coalesce(nullif(p->>'scope', ''), 'personal');
-  v_project uuid := case when v_scope = 'project' then nullif(p->>'project_id', '')::uuid end;
-  v_task jsonb := case when jsonb_typeof(p->'task') = 'object' then p->'task' else '{}'::jsonb end;
-  v_id uuid := p_id;
-  tp public.task_templates;
-begin
-  if char_length(btrim(coalesce(p->>'name', ''))) not between 1 and 120 then
-    raise exception 'template_name_invalid' using errcode = '22023';
-  end if;
-  if char_length(btrim(coalesce(v_task->>'title', ''))) not between 1 and 300 then
-    raise exception 'task_title_invalid' using errcode = '22023';
-  end if;
-  if v_scope = 'shared' and not public.access_has_right(v_uid, 'tasks.admin')
-     or v_scope = 'project' and (v_project is null or not public.task_project_manages(v_project, v_uid))
-     or v_scope not in ('personal', 'project', 'shared') then
-    raise exception 'template_forbidden' using errcode = '42501';
-  end if;
-  if v_id is not null then
-    select * into tp from public.task_templates where id = v_id;
-    if not found or not public.task_template_editable(tp, v_uid) then
-      raise exception 'template_forbidden' using errcode = '42501';
-    end if;
-    update public.task_templates
-       set name = btrim(p->>'name'), scope = v_scope, project_id = v_project, task = v_task, updated_at = now()
-     where id = v_id;
-  else
-    insert into public.task_templates (owner_id, scope, project_id, name, task)
-    values (v_uid, v_scope, v_project, btrim(p->>'name'), v_task)
-    returning id into v_id;
-  end if;
-  return v_id;
-end;
-$function$;
-
--- task_template_visible(tp task_templates, p_uid uuid) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.task_template_visible(tp task_templates, p_uid uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select tp.scope = 'shared'
-      or (tp.scope = 'personal' and tp.owner_id = p_uid)
-      or (tp.scope = 'project' and public.task_project_role(tp.project_id, p_uid) is not null)
-      or public.access_has_right(p_uid, 'tasks.admin')
-$function$;
-
--- task_templates_list() — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.task_templates_list()
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-begin
-  return coalesce((
-    select jsonb_agg(jsonb_build_object(
-             'id', tp.id, 'name', tp.name, 'scope', tp.scope, 'project_id', tp.project_id,
-             'project', case when tp.project_id is not null then public.task_project_brief(tp.project_id) end,
-             'owner_id', tp.owner_id, 'task', tp.task, 'updated_at', tp.updated_at,
-             'can_edit', public.task_template_editable(tp, v_uid))
-           order by case tp.scope when 'personal' then 0 when 'project' then 1 else 2 end, lower(tp.name))
-      from public.task_templates tp
-     where public.task_template_visible(tp, v_uid)), '[]');
 end;
 $function$;
 

@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Loader2, Paperclip, Plus, RotateCw, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,7 +54,6 @@ import {
   TASK_BUCKET,
   createTask,
   taskErrorText,
-  templatesQuery,
   useMyProjects,
   useTaskClock,
   useWorkCalendar,
@@ -63,13 +62,11 @@ import {
   cleanLists,
   plural,
   REMINDER_OPTIONS,
-  templateDeadline,
   titleFromMessage,
   type DraftList,
 } from "@/lib/tasks/logic";
-import type { TaskBrief, TaskTemplate } from "@/lib/tasks/types";
+import type { TaskBrief } from "@/lib/tasks/types";
 import type { ChatAttachment } from "@/lib/chats/types";
-import { documentLines } from "@/lib/kb/document";
 import { cn } from "@/lib/utils";
 
 const FULL_KEY = "tasks_form_full";
@@ -146,7 +143,6 @@ export function NewTaskDialog({
   onClose,
   initialAssignee,
   initialProject,
-  template,
   parent,
   fromMessage,
   onCreated,
@@ -156,8 +152,6 @@ export function NewTaskDialog({
   initialAssignee?: string;
   /** Задача в проект (страница проекта). */
   initialProject?: string;
-  /** Поля из шаблона («Поставить по шаблону»). */
-  template?: TaskTemplate;
   /** Подзадача к этой задаче. */
   parent?: Pick<TaskBrief, "id" | "number" | "title">;
   /** Задача из сообщения чата. */
@@ -173,7 +167,6 @@ export function NewTaskDialog({
             onClose={onClose}
             initialAssignee={initialAssignee}
             initialProject={initialProject}
-            template={template}
             parent={parent}
             fromMessage={fromMessage}
             onCreated={onCreated}
@@ -188,7 +181,6 @@ function TaskForm({
   onClose,
   initialAssignee,
   initialProject,
-  template,
   parent,
   fromMessage,
   onCreated,
@@ -196,7 +188,6 @@ function TaskForm({
   onClose: () => void;
   initialAssignee?: string;
   initialProject?: string;
-  template?: TaskTemplate;
   parent?: Pick<TaskBrief, "id" | "number" | "title">;
   fromMessage?: TaskFromMessage;
   onCreated?: (numbers: number[]) => void;
@@ -224,13 +215,11 @@ function TaskForm({
   const [description, setDescription] = useState(() => fromMessage?.text ?? "");
   const [lists, setLists] = useState<DraftList[]>([]);
   const [project, setProject] = useState(initialProject ?? NONE);
-  const [templateId, setTemplateId] = useState(template?.id ?? "");
-  // Описание из шаблона — документ; пока текст не трогали, уходит он (с оформлением).
+  // Описание из сообщения — документ; пока текст не трогали, уходит он (с оформлением).
   const [descDoc, setDescDoc] = useState<unknown[] | null>(() =>
     fromMessage ? messageDoc(fromMessage) : null,
   );
   const projects = useMyProjects();
-  const { data: templates = [] } = useQuery(templatesQuery);
   const [urgent, setUrgent] = useState(false);
   const [review, setReview] = useState(false);
   const [resultRequired, setResultRequired] = useState(false);
@@ -246,53 +235,6 @@ function TaskForm({
     const map = handles.current;
     return () => map.forEach((h) => h.cancel(false));
   }, []);
-
-  const applyTemplate = useCallback(
-    (tp: TaskTemplate) => {
-      const t = tp.task;
-      setTitle(t.title ?? "");
-      setAssignees(t.assignees ?? []);
-      setMode(t.mode ?? "shared");
-      setCoassignees(t.coassignees ?? []);
-      setWatchers(t.watchers ?? []);
-      const doc = Array.isArray(t.description) && t.description.length ? t.description : null;
-      setDescDoc(doc);
-      setDescription(
-        doc
-          ? documentLines(doc)
-              .map((l) => l.text)
-              .join("\n")
-          : "",
-      );
-      setLists(
-        (t.checklists ?? []).map((l) => ({
-          title: l.title,
-          items: l.items.map((i) => ({ ...i })),
-        })),
-      );
-      setUrgent(!!t.urgent);
-      setReview(!!t.requires_review);
-      const d = templateDeadline(
-        new Date(),
-        tz,
-        workdayEnd,
-        calendar,
-        t.deadline_days,
-        t.deadline_time,
-      );
-      setDeadline(d ? d.toISOString() : null);
-      if (tp.project_id) setProject(tp.project_id);
-      setFull(true);
-    },
-    [tz, workdayEnd, calendar],
-  );
-  const applied = useRef(false);
-  useEffect(() => {
-    if (template && !applied.current) {
-      applied.current = true;
-      applyTemplate(template);
-    }
-  }, [template, applyTemplate]);
 
   const addFiles = useCallback(
     (files: File[]) => {
@@ -434,50 +376,22 @@ function TaskForm({
             }}
           />
         </FormField>
-        {(templates.length > 0 || projects.length > 0) && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {templates.length > 0 && (
-              <FormField label="Из шаблона">
-                <Select
-                  value={templates.some((x) => x.id === templateId) ? templateId : ""}
-                  onValueChange={(id) => {
-                    const tp = templates.find((x) => x.id === id);
-                    if (!tp) return;
-                    setTemplateId(id);
-                    applyTemplate(tp);
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Выбрать шаблон" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {templates.map((tp) => (
-                      <SelectItem key={tp.id} value={tp.id}>
-                        {tp.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
-            {projects.length > 0 && (
-              <FormField label="Проект" tip={TIPS.project}>
-                <Select value={project} onValueChange={setProject}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Без проекта</SelectItem>
-                    {projects.map((pr) => (
-                      <SelectItem key={pr.id} value={pr.id}>
-                        {pr.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
-          </div>
+        {projects.length > 0 && (
+          <FormField label="Проект" tip={TIPS.project}>
+            <Select value={project} onValueChange={setProject}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Без проекта</SelectItem>
+                {projects.map((pr) => (
+                  <SelectItem key={pr.id} value={pr.id}>
+                    {pr.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormField>
         )}
         <FormField
           label="Исполнитель"

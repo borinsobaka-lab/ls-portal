@@ -15215,32 +15215,6 @@
     "definer": true
    }
   ],
-  "task_from_template": [
-   {
-    "args": [
-     {
-      "name": "p_template",
-      "required": true
-     },
-     {
-      "name": "p_owner",
-      "required": true
-     },
-     {
-      "name": "p_recurrence",
-      "required": true
-     },
-     {
-      "name": "p_now",
-      "required": false
-     }
-    ],
-    "roles": [
-     "service_role"
-    ],
-    "definer": true
-   }
-  ],
   "task_get": [
    {
     "args": [
@@ -15934,6 +15908,32 @@
     "definer": true
    }
   ],
+  "task_recurrence_run": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_owner",
+      "required": true
+     },
+     {
+      "name": "p_recurrence",
+      "required": true
+     },
+     {
+      "name": "p_now",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "task_recurrence_save": [
    {
     "args": [
@@ -15947,7 +15947,8 @@
      }
     ],
     "roles": [
-     "authenticated"
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }
@@ -15970,7 +15971,8 @@
    {
     "args": [],
     "roles": [
-     "authenticated"
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }
@@ -16295,83 +16297,6 @@
       "required": false
      }
     ],
-    "roles": [
-     "authenticated"
-    ],
-    "definer": true
-   }
-  ],
-  "task_template_delete": [
-   {
-    "args": [
-     {
-      "name": "p_id",
-      "required": true
-     }
-    ],
-    "roles": [
-     "authenticated"
-    ],
-    "definer": true
-   }
-  ],
-  "task_template_editable": [
-   {
-    "args": [
-     {
-      "name": "tp",
-      "required": true
-     },
-     {
-      "name": "p_uid",
-      "required": true
-     }
-    ],
-    "roles": [
-     "service_role"
-    ],
-    "definer": true
-   }
-  ],
-  "task_template_save": [
-   {
-    "args": [
-     {
-      "name": "p_id",
-      "required": true
-     },
-     {
-      "name": "p",
-      "required": true
-     }
-    ],
-    "roles": [
-     "authenticated"
-    ],
-    "definer": true
-   }
-  ],
-  "task_template_visible": [
-   {
-    "args": [
-     {
-      "name": "tp",
-      "required": true
-     },
-     {
-      "name": "p_uid",
-      "required": true
-     }
-    ],
-    "roles": [
-     "service_role"
-    ],
-    "definer": true
-   }
-  ],
-  "task_templates_list": [
-   {
-    "args": [],
     "roles": [
      "authenticated"
     ],
@@ -21426,7 +21351,6 @@
    "view": false,
    "columns": [
     "id",
-    "template_id",
     "owner_id",
     "rule",
     "at_time",
@@ -21437,7 +21361,8 @@
     "last_run_at",
     "last_task_id",
     "last_error",
-    "created_at"
+    "created_at",
+    "task"
    ]
   },
   "task_reminders": {
@@ -21490,19 +21415,6 @@
     "color",
     "created_by",
     "created_at"
-   ]
-  },
-  "task_templates": {
-   "view": false,
-   "columns": [
-    "id",
-    "owner_id",
-    "scope",
-    "project_id",
-    "name",
-    "task",
-    "created_at",
-    "updated_at"
    ]
   },
   "task_user_state": {

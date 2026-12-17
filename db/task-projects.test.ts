@@ -281,44 +281,43 @@ describe.skipIf(!url)("проекты, шаблоны, регулярные за
     });
   });
 
-  test("шаблоны: личный, проекта, общий — по правам", async () => {
-    await scenario(async (tx) => {
-      const { a, b } = await people(tx);
-      await as(tx, a);
-      const pr = await project(tx, { title: "Казань", members: [b] });
-      const task = { title: "Еженедельный отчёт", deadline_days: 2, checklists: [{ title: "Шаги", items: [{ text: "Выгрузить" }] }] };
-      const [{ id: personal }] = await tx`select task_template_save(null, ${{ name: "Мой отчёт", task }}::jsonb) as id`;
-      await tx`select task_template_save(null, ${{ name: "Отчёт Казани", scope: "project", project_id: pr, task }}::jsonb)`;
-      expect(
-        await failure(tx, () => tx`select task_template_save(null, ${{ name: "Всем", scope: "shared", task }}::jsonb)`),
-      ).toContain("template_forbidden");
-      await as(tx, b);
-      const [{ l }] = await tx`select task_templates_list() as l`;
-      expect(l.map((x: { name: string }) => x.name)).toEqual(["Отчёт Казани"]);
-      expect(l[0].can_edit).toBe(false);
-      expect(await failure(tx, () => tx`select task_template_delete(${personal})`)).toContain("template_forbidden");
-    });
-  });
-
   test("регулярные: по расписанию, не копятся, «пропустить», после закрытия", async () => {
     await scenario(async (tx) => {
       const { a, b } = await people(tx);
       await as(tx, a);
       const task = { title: "Отчёт за день", assignees: [b], deadline_days: 0, deadline_time: "18:00" };
-      const [{ tpl }] = await tx`select task_template_save(null, ${{ name: "Отчёт", task }}::jsonb) as tpl`;
       expect(
         await failure(tx, () =>
-          tx`select task_recurrence_save(null, ${{ template_id: tpl, rule: { freq: "weekly", weekdays: [] } }}::jsonb)`,
+          tx`select task_recurrence_save(null, ${{ task, rule: { freq: "weekly", weekdays: [] } }}::jsonb)`,
         ),
       ).toContain("recurrence_invalid");
+      expect(
+        await failure(tx, () =>
+          tx`select task_recurrence_save(null, ${{ task: { title: " " }, rule: { freq: "daily" } }}::jsonb)`,
+        ),
+      ).toContain("task_title_invalid");
+      // Проект, где человек не участник, — нельзя.
+      await as(tx, b);
+      const alien = await project(tx, { title: "Чужой" });
+      await as(tx, a);
+      expect(
+        await failure(tx, () =>
+          tx`select task_recurrence_save(null, ${{ task: { ...task, project_id: alien }, rule: { freq: "daily" } }}::jsonb)`,
+        ),
+      ).toContain("project_forbidden");
       const [{ rid }] = await tx`select task_recurrence_save(null, ${{
-        template_id: tpl,
+        task,
         rule: { freq: "daily" },
         at_time: "09:00",
       }}::jsonb) as rid`;
       await asServer(tx);
       // Первый запуск — понедельник 2030-03-04, 09:00 МСК.
       await tx`update task_recurrences set next_run_at = '2030-03-04T06:00:00Z' where id = ${rid}`;
+      await as(tx, a);
+      const [{ l }] = await tx`select task_recurrences_list() as l`;
+      expect(l[0].title).toBe("Отчёт за день");
+      expect(l[0].task.assignees).toEqual([b]);
+      await asServer(tx);
       const [{ t1 }] = await tx`select task_tick('2030-03-04T06:00:30Z') as t1`;
       expect(t1.recurring).toBe(1);
       const [rec] = await tx`select next_run_at, last_task_id from task_recurrences where id = ${rid}`;

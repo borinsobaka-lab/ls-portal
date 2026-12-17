@@ -5,7 +5,7 @@
  *   ["tasks", "list", параметры], карточка — ["tasks", "card", номер],
  *   история — ["tasks", "history", id], счётчики — ["tasks", "counters"],
  *   «Мой план», список проектов (в нём счётчики задач), отчёт руководителя.
- * - Справочники раздела — под ["tasks-ref", …] (фильтры, проект, шаблоны,
+ * - Справочники раздела — под ["tasks-ref", …] (фильтры, проект,
  *   регулярные, теги) и ["tasks-calendar", …]: событие задачи их не трогает,
  *   обновляют их свои записи (invalidateTaskRefs) — иначе каждая отметка
  *   пункта перезапрашивала бы и их.
@@ -42,7 +42,6 @@ import type {
   TaskPlan,
   TaskRow,
   TaskTagInfo,
-  TaskTemplate,
 } from "./types";
 import type { DayKind } from "./work-calendar";
 
@@ -61,7 +60,7 @@ export const PLAN_KEY = ["tasks", "plan"] as const;
 /** Задачи: списки, карточки, история, счётчики, план, счётчики проектов. */
 export const invalidateTasks = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["tasks"] });
 
-/** Проект, стадии, участники, шаблоны, регулярные, фильтры, теги. */
+/** Проект, стадии, участники, регулярные, фильтры, теги. */
 export const invalidateTaskRefs = (qc: QueryClient) => qc.invalidateQueries({ queryKey: [REFS] });
 
 /** То же, что invalidateTasks, но без карточки, которую только что положили в кэш. */
@@ -248,7 +247,7 @@ export function useWorkCalendar(tz: string): WorkCalendar {
   return useMemo(() => new Map((data ?? []).map((d) => [d.day, d.kind])), [data]);
 }
 
-// ---- Проекты, «Подчинённые», шаблоны, регулярные (веха 4) ---------------------------
+// ---- Проекты, «Подчинённые», регулярные (веха 4) ------------------------------------
 
 export const projectsQuery = queryOptions({
   queryKey: ["tasks", "projects"],
@@ -308,12 +307,6 @@ export const teamReportQuery = (from: string, to: string, all: boolean) =>
     staleTime: 60_000,
     meta: { errorMessage: "Не удалось загрузить отчёт" },
   });
-
-export const templatesQuery = queryOptions({
-  queryKey: [REFS, "templates"],
-  queryFn: async () => (await taskRpc<TaskTemplate[] | null>("task_templates_list")) ?? [],
-  meta: { errorMessage: "Не удалось загрузить шаблоны" },
-});
 
 export const recurrencesQuery = queryOptions({
   queryKey: [REFS, "recurrences"],
@@ -445,8 +438,7 @@ export function taskErrorText(e: unknown): string {
     stage_title_invalid: "Название стадии — до 60 символов",
     too_many_stages: "Не больше 20 стадий",
     last_stage: "Последнюю стадию не удалить",
-    template_forbidden: "Этот шаблон вам не изменить",
-    template_name_invalid: "Название шаблона — до 120 символов",
+    task_too_large: "Задача слишком большая — сократите описание",
     recurrence_invalid: "Проверьте расписание",
     recurrence_forbidden: "Это не ваша регулярная задача",
     too_many_recurrences: "Не больше 100 регулярных задач",
@@ -552,10 +544,10 @@ export const setTaskResult = (qc: QueryClient, t: Pick<TaskFull, "id" | "number"
     taskRpc<TaskFull>("task_set_result", { p_task: t.id, p_text: text }),
   );
 
-/** Записи справочников раздела: проект, его участники и стадии, шаблоны, регулярные, фильтры. */
-const REF_ACTION = /^task_(project|stages?|template|recurrence|filter)_/;
+/** Записи справочников раздела: проект, его участники и стадии, регулярные, фильтры. */
+const REF_ACTION = /^task_(project|stages?|recurrence|filter)_/;
 /** Из них задач не касаются (списки и карточки перезапрашивать незачем). */
-const REF_ONLY_ACTION = /^task_(template|recurrence|filter)_/;
+const REF_ONLY_ACTION = /^task_(recurrence|filter)_/;
 
 export const taskAction = async (qc: QueryClient, fn: string, args: Record<string, unknown>) => {
   const r = await taskRpc(fn, args);

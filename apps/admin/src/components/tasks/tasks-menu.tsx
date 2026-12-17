@@ -18,7 +18,6 @@ import {
   CalendarMark,
   ChecklistMinimalistic,
   ClipboardList,
-  Copy,
   Filter,
   FolderOpen,
   Repeat,
@@ -151,13 +150,6 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
             onNavigate={onNavigate}
           />
         )}
-        <MenuLink
-          to="/tasks/templates"
-          icon={Copy}
-          title="Шаблоны"
-          active={location.pathname.startsWith("/tasks/templates")}
-          onNavigate={onNavigate}
-        />
         <MenuLink
           to="/tasks/recurring"
           icon={Repeat}

@@ -14,7 +14,6 @@ import {
   ArrowLeftRight,
   Bell,
   Copy,
-  CopyCheck,
   CornerLeftUp,
   Eye,
   EyeOff,
@@ -33,7 +32,6 @@ import { TaskFiles } from "@/components/tasks/task-files";
 import { TaskOrigin, TaskResult, TaskSubtasks } from "@/components/tasks/task-subtasks";
 import { TaskTagsField } from "@/components/tasks/task-tags";
 import { useConfirm } from "@/components/confirm-dialog";
-import { TemplateDialog } from "@/components/tasks/templates-page";
 import {
   AbsentNote,
   PeopleField,
@@ -180,7 +178,6 @@ function TaskCardBody({
   const [ask, setAsk] = useState<Ask | null>(null);
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState(false);
-  const [asTemplate, setAsTemplate] = useState(false);
   // После смены статуса кнопки на миг не нажимаются: на месте «Начать»
   // оказывается «Завершить», и второй щелчок завершал бы задачу.
   const [statusLock, setStatusLock] = useState(false);
@@ -671,16 +668,11 @@ function TaskCardBody({
             </FormField>
           )}
         </div>
-        {perms.edit && (
+        {perms.edit && !task.parent_id && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAsTemplate(true)}>
-              <CopyCheck className="size-4" /> Сохранить как шаблон
+            <Button variant="outline" size="sm" onClick={attachParent}>
+              <CornerLeftUp className="size-4" /> Сделать подзадачей
             </Button>
-            {!task.parent_id && (
-              <Button variant="outline" size="sm" onClick={attachParent}>
-                <CornerLeftUp className="size-4" /> Сделать подзадачей
-              </Button>
-            )}
           </div>
         )}
         <p className="px-1 text-xs text-muted-foreground">
@@ -697,31 +689,6 @@ function TaskCardBody({
 
       <AskTextDialog ask={ask} onClose={() => setAsk(null)} />
       {confirmDialog}
-      <TemplateDialog
-        template={
-          asTemplate
-            ? {
-                name: task.title,
-                scope: "personal",
-                task: {
-                  title: task.title,
-                  description: task.description,
-                  assignees: assignee ? [assignee] : [],
-                  coassignees: co,
-                  watchers,
-                  checklists: task.checklists.map((l) => ({
-                    title: l.title,
-                    items: l.items.map((i) => ({ text: i.text, assignee_id: i.assignee_id })),
-                  })),
-                  urgent: task.urgent,
-                  requires_review: task.requires_review,
-                  deadline_days: null,
-                },
-              }
-            : null
-        }
-        onClose={() => setAsTemplate(false)}
-      />
     </div>
   );
 }
