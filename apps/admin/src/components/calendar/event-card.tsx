@@ -2,15 +2,16 @@
  * Карточка события календаря: когда, где, участники и их ответы, мой ответ
  * «Приду / Возможно / Не приду», мои напоминания, правка и удаление
  * (повторение или вся серия). Чата у встречи нет (решение владельца
- * 2026-12-17): ссылку на звонок пишут в «Место» или описание.
+ * 2026-12-17); звонок — переключатель в событии и «Подключиться» здесь
+ * (комната Kinescope одна на событие, lib/calendar/call.functions.ts).
  */
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock, HelpCircle, Loader2, MapPin, Pencil, Repeat, Trash2, X } from "lucide-react";
+import { Check, Clock, HelpCircle, Loader2, Pencil, Repeat, Trash2, Video, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { ReminderPicker, type EventDraft } from "@/components/calendar/event-form";
-import { Linkified } from "@/components/linkified";
+import { EventDescription } from "@/components/calendar/event-description";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PersonButton } from "@/components/people/person-card";
 import { PersonLine } from "@/components/tasks/task-bits";
@@ -26,7 +27,15 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calEventQuery, deleteEvent, respondEvent, saveMyReminders } from "@/lib/calendar/data";
-import { calColor, calErrorText, eventWhen, RESPONSE_LABEL, rruleText } from "@/lib/calendar/logic";
+import { joinEventCall } from "@/lib/calendar/call.functions";
+import { setEventCall } from "@/lib/calendar/event-call";
+import {
+  calErrorText,
+  eventColor,
+  eventWhen,
+  RESPONSE_LABEL,
+  rruleText,
+} from "@/lib/calendar/logic";
 import type { CalEvent, Response } from "@/lib/calendar/types";
 import { useTaskClock } from "@/lib/tasks/data";
 import { cn } from "@/lib/utils";
@@ -175,7 +184,7 @@ function EventCardView({
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span
             className="size-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: calColor(e.calendar.color) }}
+            style={{ backgroundColor: eventColor(e.color, e.calendar.color) }}
           />
           <span className="truncate">{e.calendar.visible ? e.calendar.name : "Приглашение"}</span>
         </div>
@@ -194,20 +203,31 @@ function EventCardView({
         )}
       </DialogHeader>
       <DialogBody className="space-y-4">
-        {e.location && (
-          <p className="flex items-start gap-2 text-sm">
-            <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 break-words">
-              <Linkified text={e.location} />
-            </span>
-          </p>
+        {e.video && (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 p-3">
+            <Video className="size-5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 text-sm">В событии есть звонок</span>
+            <Button
+              disabled={busy === "call"}
+              onClick={() =>
+                void run("call", async () => {
+                  const { link, title } = await joinEventCall({ data: { eventId: e.id } });
+                  setEventCall({ eventId: e.id, title, link, minimized: false, external: false });
+                  onClose();
+                })
+              }
+            >
+              {busy === "call" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Video className="size-4" />
+              )}
+              Подключиться
+            </Button>
+          </div>
         )}
 
-        {e.description && (
-          <p className="text-sm break-words whitespace-pre-wrap">
-            <Linkified text={e.description} />
-          </p>
-        )}
+        {e.description && <EventDescription text={e.description} />}
 
         {/* Личное событие без приглашённых — отвечать некому. */}
         {attendee && e.attendees.length > 1 && (

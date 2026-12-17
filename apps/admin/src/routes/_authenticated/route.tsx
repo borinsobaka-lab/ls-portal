@@ -34,10 +34,15 @@ import { usePreloadSections } from "@/hooks/use-preload-sections";
 import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
 import { PortalBackground } from "@/components/notifications/portal-background";
 import { PushPrompt } from "@/components/notifications/push-prompt";
+import { useEventCall } from "@/lib/calendar/event-call";
 
 // Видеозвонки чатов — окно входящего и конференции (отдельный чанк).
 const CallLayer = lazy(() =>
   import("@/components/chats/call-layer").then((m) => ({ default: m.CallLayer })),
+);
+// Звонок встречи календаря — чанк грузится, только когда в него вошли.
+const EventCallLayer = lazy(() =>
+  import("@/components/calendar/event-call-layer").then((m) => ({ default: m.EventCallLayer })),
 );
 
 /**
@@ -285,6 +290,7 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   usePreloadSections();
   useKeyboardViewport();
+  const eventCall = useEventCall();
   return (
     // Меню всегда развёрнуто: кнопку сворачивания убрали, а сохранённое в
     // cookie «свёрнуто» иначе оставило бы меню свёрнутым без пути назад.
@@ -296,6 +302,11 @@ function AuthenticatedLayout() {
       <Suspense fallback={null}>
         <CallLayer />
       </Suspense>
+      {eventCall && (
+        <Suspense fallback={null}>
+          <EventCallLayer />
+        </Suspense>
+      )}
       {/* h-dvh, а не h-screen: в мобильном Safari 100vh выше видимой области
           (под адресной строкой), и низ страницы с пагинацией уезжал за экран.
           На сенсорном экране — высота видимой части без клавиатуры

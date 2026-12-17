@@ -13319,6 +13319,58 @@ begin
 end;
 $function$;
 
+-- cal_event_call_join(p_id uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.cal_event_call_join(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  e public.cal_events := public.cal_require_event(p_id, 'view');
+begin
+  if not e.video then
+    raise exception 'cal_call_off' using errcode = '22023';
+  end if;
+  return jsonb_build_object('event_id', e.id, 'title', e.title,
+                            'link', e.call_room_link, 'needs_room', e.call_room_link is null);
+end;
+$function$;
+
+-- cal_event_call_set_room(p_id uuid, p_room_id text, p_link text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.cal_event_call_set_room(p_id uuid, p_room_id text, p_link text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_link text;
+begin
+  update public.cal_events set call_room_id = p_room_id, call_room_link = p_link
+   where id = p_id and video and call_room_id is null
+  returning call_room_link into v_link;
+  if found then
+    return jsonb_build_object('link', v_link, 'used', true);
+  end if;
+  select call_room_link into v_link from public.cal_events where id = p_id and video;
+  return jsonb_build_object('link', v_link, 'used', false);
+end;
+$function$;
+
+-- cal_event_colors() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.cal_event_colors()
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select array['radicchio', 'cherry', 'flamingo', 'tomato', 'tangerine', 'pumpkin', 'mango',
+               'banana', 'citron', 'avocado', 'pistachio', 'basil', 'sage', 'eucalyptus',
+               'peacock', 'cobalt', 'blueberry', 'lavender', 'wisteria', 'grape', 'amethyst',
+               'graphite', 'birch', 'cocoa']
+$function$;
+
 -- cal_event_delete(p_id uuid, p_occ timestamp with time zone) — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.cal_event_delete(p_id uuid, p_occ timestamp with time zone DEFAULT NULL::timestamp with time zone)
  RETURNS void
@@ -13406,7 +13458,7 @@ begin
     'day_to', case when e.all_day then ((v_end at time zone e.tz) - interval '1 minute')::date
                    else (v_end at time zone e.tz)::date end,
     'rrule', e.rrule, 'series_id', e.series_id, 'original_start', e.original_start,
-    'video', e.video, 'reminders', to_jsonb(e.reminders),
+    'video', e.video, 'color', e.color, 'reminders', to_jsonb(e.reminders),
     'my_reminders', case when a.user_id is not null then to_jsonb(coalesce(a.reminders, e.reminders)) end,
     'my_response', a.response,
     'organizer_id', e.organizer_id,
@@ -13457,10 +13509,10 @@ begin
   end if;
   insert into public.cal_events
     (id, calendar_id, title, description, location, all_day, starts_at, ends_at, tz, rrule, exdates,
-     series_id, original_start, video, reminders, organizer_id, created_by)
+     series_id, original_start, video, reminders, organizer_id, created_by, color)
   values (v_new, s.calendar_id, s.title, s.description, s.location, s.all_day, p_occ,
           p_occ + (s.ends_at - s.starts_at), s.tz, null, '{}', s.id, p_occ, s.video, s.reminders,
-          s.organizer_id, auth.uid());
+          s.organizer_id, auth.uid(), s.color);
   insert into public.cal_attendees (event_id, user_id, response, responded_at, reminders)
   select v_new, a.user_id, a.response, a.responded_at, a.reminders
     from public.cal_attendees a where a.event_id = s.id;
@@ -13571,6 +13623,19 @@ begin
   if p ? 'ends_at' then n.ends_at := (p->>'ends_at')::timestamptz; end if;
   if p ? 'rrule' then n.rrule := case when jsonb_typeof(p->'rrule') = 'object' then p->'rrule' end; end if;
   if p ? 'video' then n.video := coalesce((p->>'video')::boolean, false); end if;
+  if p ? 'color' then
+    n.color := nullif(p->>'color', '');
+    if n.color is not null and not (n.color = any (public.cal_event_colors())) then
+      raise exception 'cal_invalid' using errcode = '22023';
+    end if;
+  end if;
+  -- Звонок выключили — комнату Kinescope удалит уборка звонков.
+  if not n.video and n.call_room_id is not null then
+    insert into public.chat_call_room_purge (call_id, room_id) values (n.id, n.call_room_id)
+    on conflict do nothing;
+    n.call_room_id := null;
+    n.call_room_link := null;
+  end if;
   if p ? 'reminders' then n.reminders := coalesce(public.cal_reminders_parse(p->'reminders'), '{}'); end if;
 
   if coalesce(n.title, '') = '' then
@@ -13619,7 +13684,8 @@ begin
     update public.cal_events
        set calendar_id = n.calendar_id, title = n.title, description = n.description, location = n.location,
            all_day = n.all_day, starts_at = n.starts_at, ends_at = n.ends_at, tz = n.tz, rrule = n.rrule,
-           exdates = n.exdates, video = n.video, reminders = n.reminders, updated_at = n.updated_at
+           exdates = n.exdates, video = n.video, reminders = n.reminders, updated_at = n.updated_at,
+           color = n.color, call_room_id = n.call_room_id, call_room_link = n.call_room_link
      where id = n.id;
   end if;
 
@@ -13688,6 +13754,10 @@ CREATE OR REPLACE FUNCTION public.cal_events_cleanup_ad()
 AS $function$
 begin
   delete from public.notif_items where group_key = 'cal:' || old.id::text;
+  if old.call_room_id is not null then
+    insert into public.chat_call_room_purge (call_id, room_id) values (old.id, old.call_room_id)
+    on conflict do nothing;
+  end if;
   return null;
 end;
 $function$;
@@ -13739,7 +13809,7 @@ begin
              'day_from', (o.occ at time zone (ev.r).tz)::date,
              'day_to', ((o.occ + ((ev.r).ends_at - (ev.r).starts_at)) at time zone (ev.r).tz - interval '1 minute')::date,
              'title', (ev.r).title, 'location', (ev.r).location, 'calendar_id', (ev.r).calendar_id,
-             'color', ev.cal_color, 'recurring', (ev.r).rrule is not null or (ev.r).series_id is not null,
+             'color', ev.cal_color, 'event_color', (ev.r).color, 'recurring', (ev.r).rrule is not null or (ev.r).series_id is not null,
              'video', (ev.r).video,
              'my_response', (select a.response from public.cal_attendees a
                               where a.event_id = (ev.r).id and a.user_id = v_uid),
@@ -13864,7 +13934,7 @@ begin
                'day_from', (e.starts_at at time zone e.tz)::date,
                'day_to', ((e.ends_at at time zone e.tz) - interval '1 minute')::date,
                'rrule', e.rrule, 'exdates', to_jsonb(e.exdates),
-               'video', e.video,
+               'video', e.video, 'color', e.color,
                'reminders', to_jsonb(coalesce(e.my_reminders, e.reminders)),
                'off_weekdays', case when e.rrule->>'freq' = 'workdays' then (
                  select coalesce(jsonb_agg(d::date order by d), '[]'::jsonb)

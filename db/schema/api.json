@@ -6850,6 +6850,53 @@
     "definer": true
    }
   ],
+  "cal_event_call_join": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_event_call_set_room": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_room_id",
+      "required": true
+     },
+     {
+      "name": "p_link",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_event_colors": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "cal_event_delete": [
    {
     "args": [
@@ -19357,7 +19404,10 @@
     "organizer_id",
     "created_by",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "color",
+    "call_room_id",
+    "call_room_link"
    ]
   },
   "cal_google_accounts": {

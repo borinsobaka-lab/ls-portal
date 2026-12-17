@@ -63,14 +63,6 @@ export function GoogleEventDialog({
                 />
                 Google Календарь{calendar ? ` · ${calendar.name}` : ""}
               </div>
-              {e.location && (
-                <div className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 break-words">
-                    <Linkified text={e.location} />
-                  </span>
-                </div>
-              )}
               {meet && (
                 <div className="flex items-center gap-2">
                   <Video className="size-4 shrink-0 text-muted-foreground" />

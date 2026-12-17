@@ -73,6 +73,8 @@ export type CalOccurrence = {
   location: string | null;
   calendar_id: string;
   color: CalColor;
+  /** Свой цвет события (ключ EVENT_COLORS); null — цвет календаря. */
+  event_color: string | null;
   recurring: boolean;
   video: boolean;
   my_response: Response | null;
@@ -99,6 +101,8 @@ export type CalEvent = {
   series_id: string | null;
   original_start: string | null;
   video: boolean;
+  /** Свой цвет события (ключ EVENT_COLORS); null — цвет календаря. */
+  color: string | null;
   reminders: number[];
   my_reminders: number[] | null;
   my_response: Response | null;

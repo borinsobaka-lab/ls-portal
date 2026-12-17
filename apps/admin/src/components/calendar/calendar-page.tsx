@@ -36,7 +36,14 @@ import {
   useCalendarOverlays,
   useCalendarPrefs,
 } from "@/lib/calendar/data";
-import { calColor, calErrorText, fromWallClock, wallClock, wallDay } from "@/lib/calendar/logic";
+import {
+  calErrorText,
+  eventColor,
+  fromWallClock,
+  textOnColor,
+  wallClock,
+  wallDay,
+} from "@/lib/calendar/logic";
 import {
   googleColor,
   googlePrefKey,
@@ -390,7 +397,7 @@ type Extended =
   | { kind: "google"; event: GoogleOccurrence };
 
 function toInput(o: CalOccurrence, tz: string): EventInput {
-  const color = calColor(o.color);
+  const color = eventColor(o.event_color, o.color);
   const pending = o.my_response === "pending";
   return {
     id: `${o.id}|${o.occ}`,
@@ -400,7 +407,7 @@ function toInput(o: CalOccurrence, tz: string): EventInput {
     allDay: o.all_day,
     backgroundColor: pending ? "transparent" : color,
     borderColor: color,
-    textColor: pending ? color : "#fff",
+    textColor: pending ? color : textOnColor(color),
     classNames: [
       pending ? "cal-ev-pending" : "",
       o.my_response === "maybe" ? "cal-ev-maybe" : "",

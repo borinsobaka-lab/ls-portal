@@ -24,6 +24,54 @@ export const CAL_COLOR_KEYS = Object.keys(CAL_COLORS) as CalColor[];
 export const calColor = (c: string | null | undefined) =>
   CAL_COLORS[(c as CalColor) in CAL_COLORS ? (c as CalColor) : "blue"].solid;
 
+/**
+ * Цвет события (решение владельца 2026-12-17) — палитра Google Календаря.
+ * Хранится ключ (`cal_events.color`, список — `cal_event_colors()` в базе),
+ * null — цвет календаря. `google` — ближайший colorId события Google (1…11).
+ */
+export const EVENT_COLORS: { key: string; name: string; hex: string; google: string }[] = [
+  { key: "radicchio", name: "Радиккио", hex: "#AD1457", google: "11" },
+  { key: "cherry", name: "Цветущая вишня", hex: "#D81B60", google: "11" },
+  { key: "flamingo", name: "Фламинго", hex: "#E67C73", google: "4" },
+  { key: "tomato", name: "Помидор", hex: "#D50000", google: "11" },
+  { key: "tangerine", name: "Мандарин", hex: "#F4511E", google: "6" },
+  { key: "pumpkin", name: "Тыква", hex: "#EF6C00", google: "6" },
+  { key: "mango", name: "Манго", hex: "#F09300", google: "6" },
+  { key: "banana", name: "Банан", hex: "#F6BF26", google: "5" },
+  { key: "citron", name: "Лимон", hex: "#E4C441", google: "5" },
+  { key: "avocado", name: "Авокадо", hex: "#C0CA33", google: "2" },
+  { key: "pistachio", name: "Фисташка", hex: "#7CB342", google: "2" },
+  { key: "basil", name: "Базилик", hex: "#0B8043", google: "10" },
+  { key: "sage", name: "Шалфей", hex: "#33B679", google: "2" },
+  { key: "eucalyptus", name: "Эвкалипт", hex: "#009688", google: "10" },
+  { key: "peacock", name: "Павлин", hex: "#039BE5", google: "7" },
+  { key: "cobalt", name: "Кобальт", hex: "#4285F4", google: "9" },
+  { key: "blueberry", name: "Черника", hex: "#3F51B5", google: "9" },
+  { key: "lavender", name: "Лаванда", hex: "#7986CB", google: "1" },
+  { key: "wisteria", name: "Глициния", hex: "#B39DDB", google: "1" },
+  { key: "grape", name: "Виноград", hex: "#8E24AA", google: "3" },
+  { key: "amethyst", name: "Аметист", hex: "#9E69AF", google: "3" },
+  { key: "graphite", name: "Графит", hex: "#616161", google: "8" },
+  { key: "birch", name: "Берёза", hex: "#A79B8E", google: "8" },
+  { key: "cocoa", name: "Какао", hex: "#795548", google: "8" },
+];
+const EVENT_COLOR_BY_KEY = new Map(EVENT_COLORS.map((c) => [c.key, c]));
+export const eventColorOf = (key: string | null | undefined) =>
+  key ? EVENT_COLOR_BY_KEY.get(key) : undefined;
+/** Цвет события на сетке и в карточке: свой или цвет календаря. */
+export const eventColor = (
+  eventKey: string | null | undefined,
+  calendarKey: string | null | undefined,
+) => eventColorOf(eventKey)?.hex ?? calColor(calendarKey);
+
+/** Текст на заливке цветом: тёмный на светлых (банан, лимон…), белый на остальных. */
+export function textOnColor(hex: string): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  if (Number.isNaN(n)) return "#fff";
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? "#1F2937" : "#fff";
+}
+
 export const LEVEL_LABEL: Record<CalLevel, string> = {
   view: "Смотрит",
   edit: "Добавляет события",
@@ -206,18 +254,64 @@ export type EventForm = {
   allDay: boolean;
   dayFrom: string;
   timeFrom: string;
+  /** Последний день — только у события на весь день. */
   dayTo: string;
-  timeTo: string;
+  /** Длительность в минутах — у события со временем. */
+  duration: number;
   freq: RRuleFreq | "none";
   interval: number;
   weekdays: number[];
   monthdays: number[];
   until: string;
-  location: string;
+  /** Markdown из редактора описания. */
   description: string;
   attendees: string[];
   reminders: number[];
+  /** Ключ EVENT_COLORS; null — цвет календаря. */
+  color: string | null;
+  /** В событии есть звонок — приглашённые видят «Подключиться». */
+  video: boolean;
 };
+
+/** Длительность по умолчанию и варианты «Срока»: шаг 15 минут, до 4 часов. */
+export const DEFAULT_DURATION = 60;
+export const DURATION_STEP = 15;
+export const MAX_PICK_DURATION = 240;
+export function durationOptions(current?: number): number[] {
+  const list = Array.from(
+    { length: MAX_PICK_DURATION / DURATION_STEP },
+    (_, i) => (i + 1) * DURATION_STEP,
+  );
+  // Старое событие длиннее или с другим шагом — его длительность тоже в списке.
+  if (current && current > 0 && !list.includes(current)) list.push(current);
+  return list.sort((a, b) => a - b);
+}
+
+/** «15 мин», «1 ч», «1 ч 30 мин», «2 дн 3 ч». */
+export function durationLabel(m: number): string {
+  if (m <= 0) return "0 мин";
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const min = m % 60;
+  return [d && `${d} дн`, h && `${h} ч`, min && `${min} мин`].filter(Boolean).join(" ");
+}
+
+/** Подпись поля «Срок»: «Вторник, 10 ноября · 11:00–12:00 (1 ч)». */
+export function formWhenText(f: EventForm, tz: string): string {
+  const { start, end } = formTimes(f, tz);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Выберите дату и время";
+  const when = eventWhen(
+    {
+      start: start.toISOString(),
+      end: end.toISOString(),
+      all_day: f.allDay,
+      day_from: f.dayFrom,
+      day_to: f.allDay && f.dayTo >= f.dayFrom ? f.dayTo : f.dayFrom,
+    },
+    tz,
+  );
+  return f.allDay ? when : `${when} (${durationLabel(f.duration)})`;
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 function addMinutes(time: string, mins: number): { time: string; dayShift: number } {
@@ -246,12 +340,13 @@ export function newEventForm(
     dayFrom = addDays(localDay(now, tz), next.dayShift);
     timeFrom = next.time;
   }
-  let dayTo = pick?.endDay ?? dayFrom;
-  let timeTo = pick?.endTime ?? "";
-  if (!timeTo) {
-    const end = addMinutes(timeFrom, 60);
-    timeTo = end.time;
-    if (!pick?.endDay) dayTo = addDays(dayFrom, end.dayShift);
+  const dayTo = pick?.allDay ? (pick.endDay ?? dayFrom) : dayFrom;
+  let duration = DEFAULT_DURATION;
+  if (pick && !pick.allDay && pick.time && pick.endTime) {
+    const s = zoned(pick.day, pick.time, "UTC").getTime();
+    const e = zoned(pick.endDay ?? pick.day, pick.endTime, "UTC").getTime();
+    const mins = Math.round((e - s) / 60_000);
+    if (mins > 0) duration = mins;
   }
   return {
     calendarId,
@@ -260,16 +355,17 @@ export function newEventForm(
     dayFrom,
     timeFrom,
     dayTo,
-    timeTo,
+    duration,
     freq: "none",
     interval: 1,
     weekdays: [isoDow(dayFrom)],
     monthdays: [Number(dayFrom.slice(8, 10))],
     until: "",
-    location: "",
     description: "",
     attendees: [],
     reminders: pick?.allDay ? [-540] : [15],
+    color: null,
+    video: false,
   };
 }
 
@@ -284,8 +380,10 @@ export function eventToForm(e: CalEvent, tz: string): EventForm {
     allDay: e.all_day,
     dayFrom,
     timeFrom: e.all_day ? "10:00" : localTime(s, tz),
-    dayTo: e.all_day ? e.day_to : localDay(f, tz),
-    timeTo: e.all_day ? "11:00" : localTime(f, tz),
+    dayTo: e.all_day ? e.day_to : dayFrom,
+    duration: e.all_day
+      ? DEFAULT_DURATION
+      : Math.max(0, Math.round((f.getTime() - s.getTime()) / 60_000)),
     freq: e.rrule?.freq ?? "none",
     interval: e.rrule?.interval ?? 1,
     weekdays: e.rrule?.weekdays?.length ? e.rrule.weekdays : [isoDow(dayFrom)],
@@ -293,10 +391,11 @@ export function eventToForm(e: CalEvent, tz: string): EventForm {
       ? normalizeMonthdays(e.rrule.monthdays)
       : [Number((e.rrule ? e.day_from : dayFrom).slice(8, 10))],
     until: e.rrule?.until ?? "",
-    location: e.location ?? "",
     description: e.description ?? "",
     attendees: e.attendees.map((a) => a.user_id),
     reminders: e.my_reminders ?? e.reminders,
+    color: eventColorOf(e.color) ? e.color : null,
+    video: e.video,
   };
 }
 
@@ -306,7 +405,8 @@ export function formTimes(f: EventForm, tz: string): { start: Date; end: Date } 
     const to = f.dayTo < f.dayFrom ? f.dayFrom : f.dayTo;
     return { start: zoned(f.dayFrom, "00:00", tz), end: zoned(addDays(to, 1), "00:00", tz) };
   }
-  return { start: zoned(f.dayFrom, f.timeFrom, tz), end: zoned(f.dayTo, f.timeTo, tz) };
+  const start = zoned(f.dayFrom, f.timeFrom, tz);
+  return { start, end: new Date(start.getTime() + Math.max(0, f.duration) * 60_000) };
 }
 
 export function formRRule(f: EventForm): RRule | null {
@@ -322,11 +422,11 @@ export function formRRule(f: EventForm): RRule | null {
 /** Проверка формы: текст ошибки или null. */
 export function formProblem(f: EventForm, tz: string): string | null {
   if (!f.title.trim()) return "Напишите название";
-  if (!f.dayFrom || (!f.allDay && (!f.timeFrom || !f.dayTo || !f.timeTo)))
-    return "Укажите дату и время";
+  if (!f.dayFrom || (!f.allDay && !f.timeFrom)) return "Укажите дату и время";
   const { start, end } = formTimes(f, tz);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Укажите дату и время";
   if (end < start) return "Окончание раньше начала";
+  if (!f.allDay && f.duration <= 0) return "Выберите длительность";
   if (f.freq === "weekly" && f.weekdays.length === 0) return "Выберите дни недели";
   if (f.freq === "monthly" && normalizeMonthdays(f.monthdays).length === 0)
     return "Выберите числа месяца";
@@ -361,10 +461,11 @@ export function formPayload(
     ends_at: endsAt,
     tz,
     rrule: formRRule(f),
-    location: f.location.trim(),
+    // «Место» больше не заполняют (решение владельца 2026-12-17) — старое стираем при правке.
+    location: "",
     description: f.description.trim(),
-    // Видеовстречи у событий больше нет (была в чате встречи) — флаг снимаем.
-    video: false,
+    video: f.video,
+    color: f.color,
     attendees: f.attendees,
     reminders: f.reminders,
   };
@@ -388,6 +489,8 @@ const ERRORS: Record<string, string> = {
   cal_google_not_connected: "Google Календарь не подключён",
   cal_google_disabled: "Интеграция с Google не настроена на сервере портала",
   cal_invalid: "Проверьте данные события",
+  cal_call_off: "В этом событии звонок выключен",
+  chat_call_disabled: "Видеозвонки не настроены на сервере",
 };
 
 export function calErrorText(e: unknown): string {

@@ -514,4 +514,84 @@ describe.skipIf(!url)("календарь (база)", () => {
       expect(ov.absences.map((x) => [x.user_id, x.kind])).toEqual([[b, "vacation"]]);
     });
   });
+  test("цвет события, звонок: комната одна, выключили или удалили — в уборку", async () => {
+    await scenario(async (tx) => {
+      const { a, b, d } = await people(tx);
+      await as(tx, a);
+      const ev = await save(tx, null, {
+        title: "Созвон",
+        starts_at: "2099-11-10T07:00:00Z",
+        ends_at: "2099-11-10T08:00:00Z",
+        attendees: [b],
+        color: "tomato",
+        video: true,
+      });
+      expect(
+        await failure(tx, () =>
+          save(tx, null, {
+            title: "x",
+            starts_at: "2099-11-10T07:00:00Z",
+            ends_at: "2099-11-10T08:00:00Z",
+            color: "red",
+          }),
+        ),
+      ).toContain("cal_invalid");
+      const [{ r: card }] = await tx`select cal_event_get(${ev}) as r`;
+      expect(card.color).toBe("tomato");
+
+      // Участник входит в звонок: комнаты ещё нет.
+      await as(tx, b);
+      const [{ r: j1 }] = await tx`select cal_event_call_join(${ev}) as r`;
+      expect(j1).toMatchObject({ link: null, needs_room: true });
+      // Посторонний — нет.
+      await as(tx, d);
+      expect(await failure(tx, () => tx`select cal_event_call_join(${ev})`)).toContain("cal_");
+      // Комнату ставит только сервер, второй раз — не заменяет.
+      await as(tx, b);
+      expect(
+        await failure(tx, () => tx`select cal_event_call_set_room(${ev}, 'r1', 'https://x/r1')`),
+      ).not.toBeNull();
+      await asServer(tx);
+      await tx`set local role service_role`;
+      const [{ r: s1 }] =
+        await tx`select cal_event_call_set_room(${ev}, 'r1', 'https://x/r1') as r`;
+      expect(s1).toMatchObject({ link: "https://x/r1", used: true });
+      const [{ r: s2 }] =
+        await tx`select cal_event_call_set_room(${ev}, 'r2', 'https://x/r2') as r`;
+      expect(s2).toMatchObject({ link: "https://x/r1", used: false });
+      await as(tx, b);
+      const [{ r: j2 }] = await tx`select cal_event_call_join(${ev}) as r`;
+      expect(j2).toMatchObject({ link: "https://x/r1", needs_room: false });
+
+      // Выключили звонок — комната в уборку, вход закрыт.
+      await as(tx, a);
+      await save(tx, ev, { video: false });
+      await asServer(tx);
+      expect(
+        (await tx`select room_id from chat_call_room_purge where call_id = ${ev}`).map(
+          (x) => x.room_id,
+        ),
+      ).toEqual(["r1"]);
+      await as(tx, b);
+      expect(await failure(tx, () => tx`select cal_event_call_join(${ev})`)).toContain(
+        "cal_call_off",
+      );
+
+      // Включили снова, новая комната; удалили событие — и она в уборку.
+      await as(tx, a);
+      await save(tx, ev, { video: true });
+      await asServer(tx);
+      await tx`delete from chat_call_room_purge`;
+      await tx`set local role service_role`;
+      await tx`select cal_event_call_set_room(${ev}, 'r3', 'https://x/r3')`;
+      await as(tx, a);
+      await tx`select cal_event_delete(${ev})`;
+      await asServer(tx);
+      expect(
+        (await tx`select room_id from chat_call_room_purge where call_id = ${ev}`).map(
+          (x) => x.room_id,
+        ),
+      ).toEqual(["r3"]);
+    });
+  });
 });

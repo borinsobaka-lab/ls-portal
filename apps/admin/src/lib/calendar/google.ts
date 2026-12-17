@@ -12,7 +12,8 @@
  *   же выгруженное и отклонённое не загружаем.
  */
 import type { RRule } from "./types";
-import { normalizeMonthdays } from "./logic";
+import { marked } from "marked";
+import { eventColorOf, normalizeMonthdays } from "./logic";
 import { localDay, localTime, zoned } from "@/lib/tasks/logic";
 
 /** Метка выгруженного порталом события в Google (extendedProperties.private). */
@@ -38,6 +39,8 @@ export type ExportEvent = {
   rrule: RRule | null;
   exdates: string[];
   video: boolean;
+  /** Свой цвет события (ключ EVENT_COLORS) или null. */
+  color?: string | null;
   reminders: number[] | null;
   off_weekdays: string[] | null;
 };
@@ -62,6 +65,7 @@ export type GoogleEventBody = {
   summary: string;
   description: string;
   location?: string;
+  colorId?: string;
   start: { date: string } | { dateTime: string; timeZone: string };
   end: { date: string } | { dateTime: string; timeZone: string };
   recurrence?: string[];
@@ -184,15 +188,18 @@ export function toGoogleEvent(
   portal: { name: string; url: string | null },
 ): GoogleEventBody {
   const link = portal.url ? `${portal.url}/calendar?event=${ev.id}` : null;
+  // Описание — Markdown из редактора портала; Google показывает HTML.
   const notes = [
-    ev.description?.trim() || null,
-    link ? `Событие в ${portal.name}: ${link}` : `Событие из ${portal.name}.`,
+    ev.description?.trim() ? descriptionHtml(ev.description) : null,
+    link
+      ? `<p>Событие в ${escapeHtml(portal.name)}: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`
+      : `<p>Событие из ${escapeHtml(portal.name)}.</p>`,
   ].filter(Boolean);
   const body: GoogleEventBody = {
     id: googleEventId(ev.id),
     status: "confirmed",
     summary: ev.title,
-    description: notes.join("\n\n"),
+    description: notes.join("\n"),
     start: ev.all_day
       ? { date: ev.day_from }
       : { dateTime: new Date(ev.starts_at).toISOString(), timeZone: ev.tz },
@@ -203,11 +210,30 @@ export function toGoogleEvent(
     extendedProperties: { private: { [EXPORT_MARK]: ev.id } },
   };
   if (ev.location) body.location = ev.location;
+  const color = eventColorOf(ev.color);
+  if (color) body.colorId = color.google;
   const recurrence = recurrenceLines(ev);
   if (recurrence.length) body.recurrence = recurrence;
   if (link) body.source = { title: portal.name, url: link };
   return body;
 }
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Markdown описания → HTML для Google (сырой HTML из текста — экранируется). */
+export function descriptionHtml(md: string): string {
+  const html = marked.parse(md.trim(), {
+    gfm: true,
+    breaks: true,
+    async: false,
+    renderer: htmlSafeRenderer,
+  });
+  return html.trim();
+}
+const htmlSafeRenderer = new marked.Renderer();
+htmlSafeRenderer.html = ({ text }) => escapeHtml(text);
+htmlSafeRenderer.image = ({ text }) => escapeHtml(text);
 
 function nextDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);

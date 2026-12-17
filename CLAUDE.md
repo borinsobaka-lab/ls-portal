@@ -2011,6 +2011,26 @@ DEPLOY.md.
   актуальные определения `cal_rrule_valid` и `cal_occurrences` — здесь. В
   форме повтор — сегментами «Нет / День / Неделя / Месяц / Год», «По рабочим
   дням» новым событиям не предлагается (у старых остаётся).
+  Цвет, звонок, «Срок», описание с форматированием (решения владельца
+  2026-12-17): `db/migrations/2026-12-17_zzzzzzzz_calendar_event_color_call.sql`
+  — `cal_events.color` (ключ палитры Google — `cal_event_colors()`, в
+  портале `EVENT_COLORS` в `lib/calendar/logic.ts`; null — цвет календаря;
+  в Google уходит `colorId`); звонок события — `cal_events.video`
+  (переключатель «Звонок» в форме) и одна комната Kinescope на событие
+  (`call_room_id` / `call_room_link`): создаёт сервер портала при первом
+  входе (`joinEventCall` в `lib/calendar/call.functions.ts` → RPC
+  `cal_event_call_join` — видит событие и звонок включён;
+  `cal_event_call_set_room` — только service_role), окно звонка —
+  `components/calendar/event-call-layer.tsx`; комната выключенного звонка и
+  удалённого события — в `chat_call_room_purge`. Описание — Markdown из
+  редактора TipTap (`components/calendar/description-editor.tsx`, отдельный
+  чанк; показ — `event-description.tsx`, в Google — HTML), до 20000 знаков.
+  «Место» портал не показывает и не пишет (колонка осталась); начало и конец
+  в форме — одно поле «Срок» (дата, время, длительность шагом 15 минут до
+  4 часов, по умолчанию 1 час). Актуальные определения `cal_event_json`,
+  `cal_events_range`, `cal_event_save`, `cal_event_occurrence_save`,
+  `cal_events_cleanup_ad`, `cal_google_export_rows` — здесь. Тесты —
+  `db/calendar.test.ts`.
   **Темы в группах** (TASKS_CHATS_PLAN.md, этап 2, Д.5 — «как в Telegram»,
   2026-11-08): `db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql` —
   тема — отдельный чат `chat_chats.kind = 'topic'` с `parent_id` = группа

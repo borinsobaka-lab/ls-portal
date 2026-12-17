@@ -4,9 +4,9 @@
  * событие) или «все» (время серии сдвигается на столько же). Проверки
  * прав — у базы (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql).
  */
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, X } from "lucide-react";
+import { ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PeopleField } from "@/components/tasks/task-bits";
@@ -31,12 +31,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { calendarsQuery, saveEvent, saveOccurrence } from "@/lib/calendar/data";
 import {
   calColor,
   calErrorText,
+  durationLabel,
+  durationOptions,
+  EVENT_COLORS,
+  eventColorOf,
+  formWhenText,
   eventToForm,
   formPayload,
   formProblem,
@@ -51,6 +55,7 @@ import {
   type EventForm,
 } from "@/lib/calendar/logic";
 import type { CalEvent, RRuleFreq } from "@/lib/calendar/types";
+import { useChatCallsEnabled } from "@/lib/chats/calls-config";
 import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText } from "@/lib/people-calendar";
 import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
@@ -71,7 +76,13 @@ const TIPS = {
   attendees:
     "Им придёт приглашение «Приду / Не приду» и напоминания. Встреча будет и в их календаре.",
   reminders: "Придут уведомлением в портале и пушем. Участник может поменять свои.",
+  video:
+    "Видеовстреча прямо в портале: у события появится кнопка «Подключиться» — у вас и у приглашённых.",
+  color: "Каким цветом событие видно в календаре. По умолчанию — цвет календаря.",
 };
+
+// Редактор описания (TipTap) — отдельным чанком, грузится с окном события.
+const DescriptionEditor = lazy(() => import("@/components/calendar/description-editor"));
 
 export function EventFormDialog({
   draft,
@@ -111,6 +122,7 @@ function EventFormBody({
   const { tz } = useTaskClock();
   const { data: me } = useStaffProfile();
   const { data: calendars = [] } = useQuery(calendarsQuery);
+  const callsEnabled = useChatCallsEnabled();
   const editing = draft.mode === "edit" ? draft.event : null;
   const scope = draft.mode === "edit" ? draft.scope : null;
   const organizer = editing?.organizer_id ?? me?.id ?? null;
@@ -275,81 +287,9 @@ function EventFormBody({
           </Select>
         </FormField>
 
-        <SwitchRow
-          title="Весь день"
-          checked={f.allDay}
-          onCheckedChange={(allDay) =>
-            set({
-              allDay,
-              reminders: allDay
-                ? f.reminders.filter((m) => REMINDERS_ALL_DAY.includes(m)).length
-                  ? f.reminders.filter((m) => REMINDERS_ALL_DAY.includes(m))
-                  : [-540]
-                : f.reminders.filter((m) => REMINDERS_TIMED.includes(m)).length
-                  ? f.reminders.filter((m) => REMINDERS_TIMED.includes(m))
-                  : [15],
-            })
-          }
-        />
-
-        <div
-          className={cn(
-            "grid gap-3",
-            f.allDay ? "grid-cols-2" : "grid-cols-[1fr_auto] sm:grid-cols-[1fr_8rem]",
-          )}
-        >
-          <FormField label={f.allDay ? "С" : "Начало"} required htmlFor="cal-day-from">
-            <Input
-              id="cal-day-from"
-              type="date"
-              value={f.dayFrom}
-              onChange={(e) => {
-                const dayFrom = e.target.value;
-                // Конец едет вслед за началом.
-                const shift = f.dayTo && f.dayFrom ? daysBetween(f.dayFrom, f.dayTo) : 0;
-                set({ dayFrom, dayTo: dayFrom ? addDaysSafe(dayFrom, shift) : f.dayTo });
-              }}
-            />
-          </FormField>
-          {!f.allDay && (
-            <FormField label="Время" required htmlFor="cal-time-from">
-              <Input
-                id="cal-time-from"
-                type="time"
-                value={f.timeFrom}
-                onChange={(e) => {
-                  const timeFrom = e.target.value;
-                  const dur = minutesBetween(f.timeFrom, f.timeTo);
-                  set({ timeFrom, timeTo: timeFrom ? shiftTime(timeFrom, dur) : f.timeTo });
-                }}
-              />
-            </FormField>
-          )}
-          <FormField
-            label={f.allDay ? "По" : "Окончание"}
-            required
-            htmlFor="cal-day-to"
-            error={timeProblem}
-          >
-            <Input
-              id="cal-day-to"
-              type="date"
-              value={f.dayTo}
-              min={f.dayFrom}
-              onChange={(e) => set({ dayTo: e.target.value })}
-            />
-          </FormField>
-          {!f.allDay && (
-            <FormField label="Время" required htmlFor="cal-time-to">
-              <Input
-                id="cal-time-to"
-                type="time"
-                value={f.timeTo}
-                onChange={(e) => set({ timeTo: e.target.value })}
-              />
-            </FormField>
-          )}
-        </div>
+        <FormField label="Срок" required htmlFor={null} error={timeProblem}>
+          <WhenField f={f} tz={tz} set={set} />
+        </FormField>
 
         {recurrenceShown && (
           <div className="space-y-3">
@@ -483,25 +423,36 @@ function EventFormBody({
           </div>
         </FormField>
 
-        <FormField label="Место" optional htmlFor="cal-location">
-          <Input
-            id="cal-location"
-            maxLength={300}
-            value={f.location}
-            placeholder="Переговорная, адрес или ссылка"
-            onChange={(e) => set({ location: e.target.value })}
+        <SwitchRow
+          title="Звонок"
+          tip={TIPS.video}
+          hint={
+            f.video
+              ? callsEnabled
+                ? "Участники увидят в событии кнопку «Подключиться»"
+                : "Видеозвонки ещё не настроены на сервере портала — кнопка появится, когда их включат"
+              : undefined
+          }
+          checked={f.video}
+          onCheckedChange={(video) => set({ video })}
+        />
+
+        <FormField label="Цвет" htmlFor={null} tip={TIPS.color}>
+          <ColorPicker
+            value={f.color}
+            calendarColor={currentCal?.color ?? editing?.calendar.color}
+            onChange={(color) => set({ color })}
           />
         </FormField>
 
         <FormField label="Описание" optional htmlFor="cal-description">
-          <Textarea
-            id="cal-description"
-            rows={3}
-            maxLength={5000}
-            value={f.description}
-            placeholder="Повестка, ссылки, что подготовить"
-            onChange={(e) => set({ description: e.target.value })}
-          />
+          <Suspense fallback={<div className="h-[9.5rem] rounded-md border bg-muted/30" />}>
+            <DescriptionEditor
+              id="cal-description"
+              value={f.description}
+              onChange={(description) => set({ description })}
+            />
+          </Suspense>
         </FormField>
 
         <FormField label="Напоминания" htmlFor={null} tip={TIPS.reminders}>
@@ -630,14 +581,181 @@ function addDaysSafe(day: string, n: number): string {
     ? day
     : new Date(t + Math.max(0, n) * 86_400_000).toISOString().slice(0, 10);
 }
-function minutesBetween(a: string, b: string): number {
-  const [ah, am] = a.split(":").map(Number);
-  const [bh, bm] = b.split(":").map(Number);
-  const d = bh * 60 + bm - (ah * 60 + am);
-  return Number.isFinite(d) && d > 0 ? d : 60;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** Время начала — шагом 15 минут; своё время старого события тоже в списке. */
+function timeOptions(current: string): string[] {
+  const list = Array.from(
+    { length: 96 },
+    (_, i) => `${pad2(Math.floor(i / 4))}:${pad2((i % 4) * 15)}`,
+  );
+  if (current && !list.includes(current)) list.push(current);
+  return list.sort();
 }
-function shiftTime(t: string, mins: number): string {
-  const [h, m] = t.split(":").map(Number);
-  const total = Math.min(23 * 60 + 59, h * 60 + m + mins);
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+
+/**
+ * «Срок» (решение владельца 2026-12-17): одно поле вместо начала и окончания.
+ * Свёрнуто — «Вторник, 10 ноября · 11:00–12:00 (1 ч)»; по нажатию — дата,
+ * время и длительность (шаг 15 минут, до 4 часов) или «Весь день» с датами.
+ */
+function WhenField({
+  f,
+  tz,
+  set,
+}: {
+  f: EventForm;
+  tz: string;
+  set: (patch: Partial<EventForm>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-md border bg-background">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-sm"
+        onClick={() => setOpen((x) => !x)}
+      >
+        <span className="min-w-0 flex-1">{formWhenText(f, tz)}</span>
+        <ChevronDown
+          className={cn(
+            "size-4 shrink-0 text-muted-foreground transition-transform",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {open && (
+        <div className="space-y-3 border-t p-3">
+          <SwitchRow
+            title="Весь день"
+            checked={f.allDay}
+            onCheckedChange={(allDay) =>
+              set({
+                allDay,
+                dayTo: f.dayTo < f.dayFrom ? f.dayFrom : f.dayTo,
+                reminders: allDay
+                  ? f.reminders.filter((m) => REMINDERS_ALL_DAY.includes(m)).length
+                    ? f.reminders.filter((m) => REMINDERS_ALL_DAY.includes(m))
+                    : [-540]
+                  : f.reminders.filter((m) => REMINDERS_TIMED.includes(m)).length
+                    ? f.reminders.filter((m) => REMINDERS_TIMED.includes(m))
+                    : [15],
+              })
+            }
+          />
+          {f.allDay ? (
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="С" required htmlFor="cal-day-from">
+                <Input
+                  id="cal-day-from"
+                  type="date"
+                  value={f.dayFrom}
+                  onChange={(e) => {
+                    const dayFrom = e.target.value;
+                    // Конец едет вслед за началом.
+                    const shift = f.dayTo && f.dayFrom ? daysBetween(f.dayFrom, f.dayTo) : 0;
+                    set({ dayFrom, dayTo: dayFrom ? addDaysSafe(dayFrom, shift) : f.dayTo });
+                  }}
+                />
+              </FormField>
+              <FormField label="По" required htmlFor="cal-day-to">
+                <Input
+                  id="cal-day-to"
+                  type="date"
+                  value={f.dayTo}
+                  min={f.dayFrom}
+                  onChange={(e) => set({ dayTo: e.target.value })}
+                />
+              </FormField>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7rem_9rem]">
+              <FormField label="Дата" required htmlFor="cal-day-from">
+                <Input
+                  id="cal-day-from"
+                  type="date"
+                  value={f.dayFrom}
+                  onChange={(e) => set({ dayFrom: e.target.value, dayTo: e.target.value })}
+                />
+              </FormField>
+              <div className="grid grid-cols-2 gap-3 sm:contents">
+                <FormField label="Время" required htmlFor="cal-time-from">
+                  <Select value={f.timeFrom} onValueChange={(timeFrom) => set({ timeFrom })}>
+                    <SelectTrigger id="cal-time-from">
+                      <SelectValue placeholder="Время" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {timeOptions(f.timeFrom).map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {t}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                <FormField label="Длительность" required htmlFor="cal-duration">
+                  <Select
+                    value={String(f.duration)}
+                    onValueChange={(v) => set({ duration: Number(v) })}
+                  >
+                    <SelectTrigger id="cal-duration">
+                      <SelectValue placeholder="Длительность" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {durationOptions(f.duration).map((m) => (
+                        <SelectItem key={m} value={String(m)}>
+                          {durationLabel(m)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Цвет события: «Цвет календаря» или один из цветов палитры Google. */
+function ColorPicker({
+  value,
+  calendarColor,
+  onChange,
+}: {
+  value: string | null;
+  calendarColor?: string;
+  onChange: (v: string | null) => void;
+}) {
+  const current = eventColorOf(value);
+  return (
+    <Select
+      value={current ? current.key : "calendar"}
+      onValueChange={(v) => onChange(v === "calendar" ? null : v)}
+    >
+      <SelectTrigger aria-label="Цвет события">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-80">
+        <SelectItem value="calendar">
+          <span className="inline-flex items-center gap-2">
+            <span
+              className="size-3.5 shrink-0 rounded-full"
+              style={{ backgroundColor: calColor(calendarColor) }}
+            />
+            Цвет календаря
+          </span>
+        </SelectItem>
+        {EVENT_COLORS.map((c) => (
+          <SelectItem key={c.key} value={c.key}>
+            <span className="inline-flex items-center gap-2">
+              <span className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: c.hex }} />
+              {c.name}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }

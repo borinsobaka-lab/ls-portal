@@ -165,8 +165,10 @@ export function PeopleField({
           )}
         </span>
       ))}
+      {/* modal: в окне (событие, задача) иначе блокировка прокрутки окна
+          не даёт листать список людей — он в портале вне окна. */}
       {!disabled && (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={setOpen} modal>
           <PopoverTrigger asChild>
             <Button id={id} variant="outline" size="sm" className="h-8">
               <Plus className="size-4" />

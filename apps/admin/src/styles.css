@@ -1588,3 +1588,73 @@ body[data-sidebar-resizing] {
   border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
+
+/* Текст с форматированием из Markdown: описание события календаря — в
+   редакторе (components/calendar/description-editor.tsx, TipTap) и в
+   карточке (event-description.tsx, react-markdown). */
+.md-content > * + * {
+  margin-top: 0.5rem;
+}
+.md-content h1,
+.md-content h2 {
+  font-size: 1.125em;
+  font-weight: 600;
+}
+.md-content h3,
+.md-content h4 {
+  font-weight: 600;
+}
+.md-content ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.md-content ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.md-content li + li {
+  margin-top: 0.125rem;
+}
+.md-content ul[data-type="taskList"],
+.md-content ul.contains-task-list {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+.md-content ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.md-content ul[data-type="taskList"] li > label {
+  margin-top: 0.2rem;
+}
+.md-content ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+.md-content li.task-list-item input[type="checkbox"] {
+  margin-right: 0.375rem;
+  vertical-align: middle;
+}
+.md-content blockquote {
+  border-left: 2px solid color-mix(in oklab, currentColor 30%, transparent);
+  padding-left: 0.5rem;
+  color: var(--muted-foreground);
+}
+.md-content code {
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, currentColor 10%, transparent);
+  padding: 0.05rem 0.25rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+}
+.md-content a {
+  color: rgb(3 105 161);
+  text-decoration: underline;
+}
+.md-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}

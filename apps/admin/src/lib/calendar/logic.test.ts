@@ -1,15 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  calColor,
   calendarSearch,
   calErrorText,
+  durationLabel,
+  durationOptions,
+  eventColor,
   eventWhen,
   formPayload,
   formProblem,
+  formWhenText,
   fromWallClock,
   newEventForm,
   reminderLabel,
   rruleText,
+  textOnColor,
   wallClock,
   type EventForm,
 } from "./logic";
@@ -104,16 +110,19 @@ describe("форма события", () => {
 
   test("новое — со следующего часа на час", () => {
     const f = newEventForm("cal", TZ, new Date("2026-11-10T07:20:00Z"));
-    expect([f.dayFrom, f.timeFrom, f.dayTo, f.timeTo]).toEqual([
-      "2026-11-10",
-      "11:00",
-      "2026-11-10",
-      "12:00",
-    ]);
+    expect([f.dayFrom, f.timeFrom, f.duration]).toEqual(["2026-11-10", "11:00", 60]);
+    expect([f.color, f.video]).toEqual([null, false]);
     expect(f.weekdays).toEqual([2]);
     expect(f.reminders).toEqual([15]);
     const late = newEventForm("cal", TZ, new Date("2026-11-10T20:30:00Z"));
-    expect([late.dayFrom, late.timeFrom, late.timeTo]).toEqual(["2026-11-11", "00:00", "01:00"]);
+    expect([late.dayFrom, late.timeFrom, late.duration]).toEqual(["2026-11-11", "00:00", 60]);
+    const drag = newEventForm("cal", TZ, new Date(), {
+      day: "2026-11-12",
+      time: "10:00",
+      endDay: "2026-11-12",
+      endTime: "11:45",
+    });
+    expect([drag.timeFrom, drag.duration]).toEqual(["10:00", 105]);
     const pick = newEventForm("cal", TZ, new Date(), {
       day: "2026-11-12",
       endDay: "2026-11-14",
@@ -124,7 +133,7 @@ describe("форма события", () => {
 
   test("проверки", () => {
     expect(formProblem(base({ title: " " }), TZ)).toBe("Напишите название");
-    expect(formProblem(base({ timeTo: "09:00" }), TZ)).toBe("Окончание раньше начала");
+    expect(formProblem(base({ duration: 0 }), TZ)).toBe("Выберите длительность");
     expect(formProblem(base({ freq: "weekly", weekdays: [] }), TZ)).toBe("Выберите дни недели");
     expect(formProblem(base({ freq: "daily", until: "2026-11-01" }), TZ)).toBe(
       "Повтор заканчивается раньше начала",
@@ -161,8 +170,7 @@ describe("форма события", () => {
     const f = base({
       dayFrom: "2026-11-09",
       timeFrom: "11:00",
-      dayTo: "2026-11-09",
-      timeTo: "11:30",
+      duration: 30,
     });
     const p = formPayload(f, TZ, {
       occStart: "2026-11-09T07:00:00Z",
@@ -174,6 +182,47 @@ describe("форма события", () => {
       "2026-11-02T08:00:00.000Z",
       "2026-11-02T08:30:00.000Z",
     ]);
+  });
+});
+
+describe("срок, цвет, звонок", () => {
+  const base = (patch: Partial<EventForm> = {}): EventForm => ({
+    ...newEventForm("cal", TZ, new Date("2026-11-10T07:20:00Z")),
+    title: "Планёрка",
+    ...patch,
+  });
+
+  test("длительность: шаг 15 минут до 4 часов, своя — тоже в списке", () => {
+    const list = durationOptions();
+    expect(list[0]).toBe(15);
+    expect(list.at(-1)).toBe(240);
+    expect(list).toHaveLength(16);
+    expect(durationOptions(300).at(-1)).toBe(300);
+    expect(durationOptions(50)).toContain(50);
+    expect(durationLabel(90)).toBe("1 ч 30 мин");
+    expect(durationLabel(45)).toBe("45 мин");
+    expect(durationLabel(1500)).toBe("1 дн 1 ч");
+  });
+
+  test("конец — начало плюс длительность, через полночь тоже", () => {
+    const p = formPayload(base({ dayFrom: "2026-11-10", timeFrom: "23:30", duration: 60 }), TZ);
+    expect([p.starts_at, p.ends_at]).toEqual([
+      "2026-11-10T20:30:00.000Z",
+      "2026-11-10T21:30:00.000Z",
+    ]);
+    expect(formWhenText(base({ timeFrom: "11:00", duration: 90 }), TZ)).toBe(
+      "Вторник, 10 ноября · 11:00–12:30 (1 ч 30 мин)",
+    );
+  });
+
+  test("цвет и звонок уходят в базу, место — стирается", () => {
+    const p = formPayload(base({ color: "tomato", video: true }), TZ);
+    expect([p.color, p.video, p.location]).toEqual(["tomato", true, ""]);
+    expect(eventColor("tomato", "blue")).toBe("#D50000");
+    expect(eventColor(null, "blue")).toBe(calColor("blue"));
+    expect(eventColor("нет-такого", "green")).toBe(calColor("green"));
+    expect(textOnColor("#F6BF26")).toBe("#1F2937");
+    expect(textOnColor("#D50000")).toBe("#fff");
   });
 });
 

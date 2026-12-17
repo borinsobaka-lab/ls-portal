@@ -55,6 +55,17 @@ describe("событие портала → Google", () => {
     expect(googleEventId(ID)).toBe(b.id);
   });
 
+  test("цвет события и описание с форматированием", () => {
+    const b = toGoogleEvent(
+      ev({ color: "tomato", description: "**Повестка**\n- пункт <b>" }),
+      portal,
+    );
+    expect(b.colorId).toBe("11");
+    expect(b.description).toContain("<strong>Повестка</strong>");
+    expect(b.description).toContain("<li>пункт &lt;b&gt;</li>");
+    expect(toGoogleEvent(ev({}), portal).colorId).toBeUndefined();
+  });
+
   test("весь день: даты, конец — следующий день", () => {
     const b = toGoogleEvent(
       ev({ all_day: true, day_from: "2026-12-27", day_to: "2026-12-29" }),
