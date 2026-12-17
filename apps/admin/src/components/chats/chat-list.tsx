@@ -275,7 +275,7 @@ export function ChatList({
         <BugReportButton variant="header" className="max-md:hidden" />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 max-md:pb-[calc(var(--mobile-tabbar-h,0px)+var(--preview-stripe-h,0px)+0.75rem)]">
         {searching ? (
           <div className="space-y-3">
             {foundChats.length > 0 && (
