@@ -390,9 +390,32 @@ html.dark.kb-dark .kb-own-checks {
   --kb-check-mark: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%2315191e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
+/* Суперэллипс при том же радиусе выглядит острее круга — радиус больше. */
+@supports (corner-shape: squircle) {
+  :root {
+    --radius: 0.8125rem;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
+  }
+
+  /* Суперэллипс вместо скруглённого прямоугольника (решение владельца
+     2026-12-17): плашки, поля, кнопки, окна, сообщения чатов — везде, где
+     есть скругление. Браузер без corner-shape (Safari, Firefox) рисует
+     обычное скругление. Круги и «таблетки» (rounded-full, 9999px) остаются
+     круглыми — у них corner-shape: round. */
+  *,
+  ::before,
+  ::after {
+    corner-shape: squircle;
+  }
+  [class*="rounded-full"],
+  [class*="rounded-full"]::before,
+  [class*="rounded-full"]::after {
+    corner-shape: round;
   }
 
   html {
@@ -923,6 +946,7 @@ html:has([data-app-shell]) body {
   &::-webkit-scrollbar-thumb {
     background-color: rgb(255 255 255 / 0.1);
     border-radius: 9999px;
+    corner-shape: round;
   }
   &::-webkit-scrollbar-thumb:hover {
     background-color: rgb(255 255 255 / 0.2);
@@ -1083,6 +1107,7 @@ html:has([data-app-shell]) body {
   gap: 0.3em;
   vertical-align: bottom;
   border-radius: 999px;
+  corner-shape: round;
   background: color-mix(in oklab, var(--brand) 12%, transparent);
   padding: 0.05em 0.5em 0.05em 0.1em;
   font-weight: 500;
@@ -1252,6 +1277,7 @@ body[data-sidebar-resizing] {
     inset: -6px;
     z-index: -1;
     border-radius: 9999px;
+    corner-shape: round;
     background: conic-gradient(#ec4899, #f97316, #a855f7, #6366f1, #06b6d4, #ec4899);
     filter: blur(7px);
     animation: rail-glow-spin 8s linear infinite;
@@ -1497,6 +1523,7 @@ body[data-sidebar-resizing] {
   background: var(--brand);
   color: var(--brand-foreground);
   border-radius: 9999px;
+  corner-shape: round;
   min-width: 1.75em;
   text-align: center;
   margin: 2px;
