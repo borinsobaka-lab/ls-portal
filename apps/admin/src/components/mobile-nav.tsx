@@ -14,9 +14,8 @@
  *   стоит, — меню раздела шторкой снизу (папки чатов, дерево базы знаний,
  *   фильтры календаря — `MobileSidebar` в ui/sidebar.tsx, то же меню, что на
  *   компьютере справа от рейки).
- * - Над панелью — полоса «Раздел в разработке» тестового раздела (одна на
- *   портал; у страниц она только с md). Нажатый раздел подсвечивается сразу,
- *   полоса — вместе с ним (`setTappedSection`).
+ * - Нажатый раздел подсвечивается сразу (`setTappedSection`). Полоса
+ *   «Раздел в разработке» — не здесь, под шапкой страницы (preview-mark.tsx).
  * - Круглая кнопка «Меню» открывает то же меню, что повторное нажатие на
  *   раздел: все разделы с раскрывающимися подразделами
  *   (`MobileSectionsMenu`; решение владельца 2026-12-17 — всплывающее белое
@@ -30,7 +29,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronUp, X } from "lucide-react";
 
 import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
-import { PreviewDot, PreviewStripe } from "@/components/preview-mark";
+import { PreviewDot } from "@/components/preview-mark";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CountBadge } from "@/components/ui/status-chip";
 import {
@@ -131,21 +130,7 @@ export function MobileTabBar() {
 
   const openSectionMenu = () => setOpenMobile(true);
 
-  // Полоса «Раздел в разработке» на телефоне — здесь, одна на портал, над
-  // панелью (у страниц она с md): не пропадает и не появляется заново,
-  // пока страница сменяет болванку.
-  // Полоса — плашкой над панелью, тоже поверх страницы.
-  const stripe = isPreviewSection(activeKey) && (
-    <PreviewStripe
-      bar
-      className={cn(
-        "pointer-events-auto mx-3 mb-1 rounded-xl border shadow-sm md:hidden",
-        typing && "hidden",
-      )}
-    />
-  );
-
-  // Панель и полоса — поверх рабочей области (она `relative` в каркасе
+  // Панель — поверх рабочей области (она `relative` в каркасе
   // _authenticated/route.tsx); нажатия мимо кнопок проходят к странице.
   const floating = (children: ReactNode) => (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col md:hidden">
@@ -153,13 +138,12 @@ export function MobileTabBar() {
     </div>
   );
 
-  if (hiddenByPage) return stripe ? floating(stripe) : null;
+  if (hiddenByPage) return null;
 
   return (
     <>
       {floating(
         <>
-          {stripe}
           <nav
             aria-label="Разделы"
             data-mobile-tabbar=""

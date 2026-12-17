@@ -2,9 +2,10 @@
  * Метки разделов в разработке (решение владельца 2026-12-16; какие разделы —
  * `PREVIEW_SECTIONS` в lib/nav-sections.ts): оранжевый кружок у иконки
  * раздела (`PreviewDot`, с 2026-12-17; была жёлтая иконка, до неё — гаечный
- * ключ) и оранжевая полоса внизу рабочей области (оранжевый — цвет
- * разработки, решение владельца 2026-12-17) (не под шапкой —
- * решение владельца 2026-12-16) — чтобы фокус-группа видела,
+ * ключ) и оранжевая полоса под шапкой раздела (оранжевый — цвет
+ * разработки, решение владельца 2026-12-17; под шапкой, а не внизу рабочей
+ * области и не над нижней панелью телефона — решение владельца 2026-12-17)
+ * — чтобы фокус-группа видела,
  * какие разделы готовы, а какие на тестировании.
  */
 import { useRouterState } from "@tanstack/react-router";
@@ -32,19 +33,15 @@ export function PreviewDot({ className }: { className?: string }) {
 }
 
 /**
- * Полоса внизу рабочей области раздела в разработке. Высота постоянная:
- * на неё поднимаются плавающие кнопки (`--preview-stripe-h` в styles.css,
- * `FLOATING_STACK_CLASS`).
+ * Полоса под шапкой раздела в разработке. Высота постоянная: её вычитают
+ * страницы с высотой по экрану (`--preview-stripe-h` в styles.css).
  */
-export function PreviewStripe({ bar = false, className }: { bar?: boolean; className?: string }) {
+export function PreviewStripe({ className }: { className?: string }) {
   return (
     <div
       role="note"
-      // data-page / data-bar — для `--preview-stripe-h` в styles.css.
-      data-page={bar ? undefined : ""}
-      data-bar={bar ? "" : undefined}
       className={cn(
-        "preview-stripe flex h-9 shrink-0 items-center gap-2 border-t border-orange-300 bg-orange-100 px-3 text-xs text-orange-950 sm:text-sm lg:px-4",
+        "preview-stripe flex h-9 shrink-0 items-center gap-2 border-b border-orange-300 bg-orange-100 px-3 text-xs text-orange-950 sm:text-sm lg:px-4",
         className,
       )}
     >
@@ -64,15 +61,13 @@ export function PreviewStripe({ bar = false, className }: { bar?: boolean; class
 }
 
 /**
- * Полоса, если открытая страница — раздел в разработке (каркас страницы и его
- * болванка). На телефоне её нет: там полосу рисует нижняя панель
- * (`MobileTabBar`) — одна на портал, над панелью. Страница и её болванка
- * сменяют друг друга при переходе, и полоса над панелью то пропадала, то
- * появлялась — панель «мигала» (замечание владельца 2026-12-17).
+ * Полоса, если открытая страница — раздел в разработке: каркас страницы и
+ * его болванка ставят её сразу под шапкой, на всех ширинах. `className` —
+ * например, скрыть на телефоне вместе с шапкой (у переписки своя шапка).
  */
-export function PreviewStripeHere() {
+export function PreviewStripeHere({ className }: { className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   return isPreviewSection(railSectionKey(pathname)) ? (
-    <PreviewStripe className="max-md:hidden" />
+    <PreviewStripe className={className} />
   ) : null;
 }
