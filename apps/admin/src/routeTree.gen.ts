@@ -43,7 +43,6 @@ import { Route as AuthenticatedKbBasesRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedImport1cRouteImport } from './routes/_authenticated/import-1c'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
 import { Route as AuthenticatedEmployeesRouteImport } from './routes/_authenticated/employees'
-import { Route as AuthenticatedDevRouteImport } from './routes/_authenticated/dev'
 import { Route as AuthenticatedClubSettingsRouteImport } from './routes/_authenticated/club-settings'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
 import { Route as AuthenticatedClientMembershipsRouteImport } from './routes/_authenticated/client-memberships'
@@ -59,6 +58,7 @@ import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedScriptsIndexRouteImport } from './routes/_authenticated/scripts/index'
 import { Route as AuthenticatedNotificationsIndexRouteImport } from './routes/_authenticated/notifications/index'
 import { Route as AuthenticatedKbIndexRouteImport } from './routes/_authenticated/kb/index'
+import { Route as AuthenticatedDevIndexRouteImport } from './routes/_authenticated/dev/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedCompanyIndexRouteImport } from './routes/_authenticated/company/index'
 import { Route as AuthenticatedChatsIndexRouteImport } from './routes/_authenticated/chats/index'
@@ -76,6 +76,7 @@ import { Route as AuthenticatedTasksNumberRouteImport } from './routes/_authenti
 import { Route as AuthenticatedScriptsSettingsRouteImport } from './routes/_authenticated/scripts/settings'
 import { Route as AuthenticatedScriptsSectionIdRouteImport } from './routes/_authenticated/scripts/$sectionId'
 import { Route as AuthenticatedNotificationsSettingsRouteImport } from './routes/_authenticated/notifications/settings'
+import { Route as AuthenticatedDevBoardRouteImport } from './routes/_authenticated/dev/board'
 import { Route as AuthenticatedDashboardSalesRouteImport } from './routes/_authenticated/dashboard/sales'
 import { Route as AuthenticatedDashboardMarketingRouteImport } from './routes/_authenticated/dashboard/marketing'
 import { Route as AuthenticatedDashboardClientsRouteImport } from './routes/_authenticated/dashboard/clients'
@@ -341,11 +342,6 @@ const AuthenticatedEmployeesRoute = AuthenticatedEmployeesRouteImport.update({
   path: '/employees',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedDevRoute = AuthenticatedDevRouteImport.update({
-  id: '/dev',
-  path: '/dev',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedClubSettingsRoute =
   AuthenticatedClubSettingsRouteImport.update({
     id: '/club-settings',
@@ -427,6 +423,11 @@ const AuthenticatedNotificationsIndexRoute =
 const AuthenticatedKbIndexRoute = AuthenticatedKbIndexRouteImport.update({
   id: '/kb/',
   path: '/kb/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDevIndexRoute = AuthenticatedDevIndexRouteImport.update({
+  id: '/dev/',
+  path: '/dev/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDashboardIndexRoute =
@@ -528,6 +529,11 @@ const AuthenticatedNotificationsSettingsRoute =
     path: '/notifications/settings',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDevBoardRoute = AuthenticatedDevBoardRouteImport.update({
+  id: '/dev/board',
+  path: '/dev/board',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDashboardSalesRoute =
   AuthenticatedDashboardSalesRouteImport.update({
     id: '/dashboard/sales',
@@ -1094,7 +1100,6 @@ export interface FileRoutesByFullPath {
   '/client-memberships': typeof AuthenticatedClientMembershipsRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/club-settings': typeof AuthenticatedClubSettingsRoute
-  '/dev': typeof AuthenticatedDevRoute
   '/employees': typeof AuthenticatedEmployeesRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/import-1c': typeof AuthenticatedImport1cRoute
@@ -1137,6 +1142,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/clients': typeof AuthenticatedDashboardClientsRoute
   '/dashboard/marketing': typeof AuthenticatedDashboardMarketingRoute
   '/dashboard/sales': typeof AuthenticatedDashboardSalesRoute
+  '/dev/board': typeof AuthenticatedDevBoardRoute
   '/notifications/settings': typeof AuthenticatedNotificationsSettingsRoute
   '/scripts/$sectionId': typeof AuthenticatedScriptsSectionIdRoute
   '/scripts/settings': typeof AuthenticatedScriptsSettingsRoute
@@ -1154,6 +1160,7 @@ export interface FileRoutesByFullPath {
   '/chats/': typeof AuthenticatedChatsIndexRoute
   '/company/': typeof AuthenticatedCompanyIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/dev/': typeof AuthenticatedDevIndexRoute
   '/kb/': typeof AuthenticatedKbIndexRoute
   '/notifications/': typeof AuthenticatedNotificationsIndexRoute
   '/scripts/': typeof AuthenticatedScriptsIndexRoute
@@ -1253,7 +1260,6 @@ export interface FileRoutesByTo {
   '/client-memberships': typeof AuthenticatedClientMembershipsRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/club-settings': typeof AuthenticatedClubSettingsRoute
-  '/dev': typeof AuthenticatedDevRoute
   '/employees': typeof AuthenticatedEmployeesRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/import-1c': typeof AuthenticatedImport1cRoute
@@ -1297,6 +1303,7 @@ export interface FileRoutesByTo {
   '/dashboard/clients': typeof AuthenticatedDashboardClientsRoute
   '/dashboard/marketing': typeof AuthenticatedDashboardMarketingRoute
   '/dashboard/sales': typeof AuthenticatedDashboardSalesRoute
+  '/dev/board': typeof AuthenticatedDevBoardRoute
   '/notifications/settings': typeof AuthenticatedNotificationsSettingsRoute
   '/scripts/$sectionId': typeof AuthenticatedScriptsSectionIdRoute
   '/scripts/settings': typeof AuthenticatedScriptsSettingsRoute
@@ -1314,6 +1321,7 @@ export interface FileRoutesByTo {
   '/chats': typeof AuthenticatedChatsIndexRoute
   '/company': typeof AuthenticatedCompanyIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/dev': typeof AuthenticatedDevIndexRoute
   '/kb': typeof AuthenticatedKbIndexRoute
   '/notifications': typeof AuthenticatedNotificationsIndexRoute
   '/scripts': typeof AuthenticatedScriptsIndexRoute
@@ -1415,7 +1423,6 @@ export interface FileRoutesById {
   '/_authenticated/client-memberships': typeof AuthenticatedClientMembershipsRoute
   '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/club-settings': typeof AuthenticatedClubSettingsRoute
-  '/_authenticated/dev': typeof AuthenticatedDevRoute
   '/_authenticated/employees': typeof AuthenticatedEmployeesRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
   '/_authenticated/import-1c': typeof AuthenticatedImport1cRoute
@@ -1459,6 +1466,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/clients': typeof AuthenticatedDashboardClientsRoute
   '/_authenticated/dashboard/marketing': typeof AuthenticatedDashboardMarketingRoute
   '/_authenticated/dashboard/sales': typeof AuthenticatedDashboardSalesRoute
+  '/_authenticated/dev/board': typeof AuthenticatedDevBoardRoute
   '/_authenticated/notifications/settings': typeof AuthenticatedNotificationsSettingsRoute
   '/_authenticated/scripts/$sectionId': typeof AuthenticatedScriptsSectionIdRoute
   '/_authenticated/scripts/settings': typeof AuthenticatedScriptsSettingsRoute
@@ -1476,6 +1484,7 @@ export interface FileRoutesById {
   '/_authenticated/chats/': typeof AuthenticatedChatsIndexRoute
   '/_authenticated/company/': typeof AuthenticatedCompanyIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/_authenticated/dev/': typeof AuthenticatedDevIndexRoute
   '/_authenticated/kb/': typeof AuthenticatedKbIndexRoute
   '/_authenticated/notifications/': typeof AuthenticatedNotificationsIndexRoute
   '/_authenticated/scripts/': typeof AuthenticatedScriptsIndexRoute
@@ -1578,7 +1587,6 @@ export interface FileRouteTypes {
     | '/client-memberships'
     | '/clients'
     | '/club-settings'
-    | '/dev'
     | '/employees'
     | '/feedback'
     | '/import-1c'
@@ -1621,6 +1629,7 @@ export interface FileRouteTypes {
     | '/dashboard/clients'
     | '/dashboard/marketing'
     | '/dashboard/sales'
+    | '/dev/board'
     | '/notifications/settings'
     | '/scripts/$sectionId'
     | '/scripts/settings'
@@ -1638,6 +1647,7 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/company/'
     | '/dashboard/'
+    | '/dev/'
     | '/kb/'
     | '/notifications/'
     | '/scripts/'
@@ -1737,7 +1747,6 @@ export interface FileRouteTypes {
     | '/client-memberships'
     | '/clients'
     | '/club-settings'
-    | '/dev'
     | '/employees'
     | '/feedback'
     | '/import-1c'
@@ -1781,6 +1790,7 @@ export interface FileRouteTypes {
     | '/dashboard/clients'
     | '/dashboard/marketing'
     | '/dashboard/sales'
+    | '/dev/board'
     | '/notifications/settings'
     | '/scripts/$sectionId'
     | '/scripts/settings'
@@ -1798,6 +1808,7 @@ export interface FileRouteTypes {
     | '/chats'
     | '/company'
     | '/dashboard'
+    | '/dev'
     | '/kb'
     | '/notifications'
     | '/scripts'
@@ -1898,7 +1909,6 @@ export interface FileRouteTypes {
     | '/_authenticated/client-memberships'
     | '/_authenticated/clients'
     | '/_authenticated/club-settings'
-    | '/_authenticated/dev'
     | '/_authenticated/employees'
     | '/_authenticated/feedback'
     | '/_authenticated/import-1c'
@@ -1942,6 +1952,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/clients'
     | '/_authenticated/dashboard/marketing'
     | '/_authenticated/dashboard/sales'
+    | '/_authenticated/dev/board'
     | '/_authenticated/notifications/settings'
     | '/_authenticated/scripts/$sectionId'
     | '/_authenticated/scripts/settings'
@@ -1959,6 +1970,7 @@ export interface FileRouteTypes {
     | '/_authenticated/chats/'
     | '/_authenticated/company/'
     | '/_authenticated/dashboard/'
+    | '/_authenticated/dev/'
     | '/_authenticated/kb/'
     | '/_authenticated/notifications/'
     | '/_authenticated/scripts/'
@@ -2304,13 +2316,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEmployeesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/dev': {
-      id: '/_authenticated/dev'
-      path: '/dev'
-      fullPath: '/dev'
-      preLoaderRoute: typeof AuthenticatedDevRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/club-settings': {
       id: '/_authenticated/club-settings'
       path: '/club-settings'
@@ -2414,6 +2419,13 @@ declare module '@tanstack/react-router' {
       path: '/kb'
       fullPath: '/kb/'
       preLoaderRoute: typeof AuthenticatedKbIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/dev/': {
+      id: '/_authenticated/dev/'
+      path: '/dev'
+      fullPath: '/dev/'
+      preLoaderRoute: typeof AuthenticatedDevIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard/': {
@@ -2533,6 +2545,13 @@ declare module '@tanstack/react-router' {
       path: '/notifications/settings'
       fullPath: '/notifications/settings'
       preLoaderRoute: typeof AuthenticatedNotificationsSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/dev/board': {
+      id: '/_authenticated/dev/board'
+      path: '/dev/board'
+      fullPath: '/dev/board'
+      preLoaderRoute: typeof AuthenticatedDevBoardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard/sales': {
@@ -3194,7 +3213,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedClientMembershipsRoute: typeof AuthenticatedClientMembershipsRoute
   AuthenticatedClientsRoute: typeof AuthenticatedClientsRoute
   AuthenticatedClubSettingsRoute: typeof AuthenticatedClubSettingsRoute
-  AuthenticatedDevRoute: typeof AuthenticatedDevRoute
   AuthenticatedEmployeesRoute: typeof AuthenticatedEmployeesRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
   AuthenticatedImport1cRoute: typeof AuthenticatedImport1cRoute
@@ -3231,6 +3249,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardClientsRoute: typeof AuthenticatedDashboardClientsRoute
   AuthenticatedDashboardMarketingRoute: typeof AuthenticatedDashboardMarketingRoute
   AuthenticatedDashboardSalesRoute: typeof AuthenticatedDashboardSalesRoute
+  AuthenticatedDevBoardRoute: typeof AuthenticatedDevBoardRoute
   AuthenticatedNotificationsSettingsRoute: typeof AuthenticatedNotificationsSettingsRoute
   AuthenticatedScriptsSectionIdRoute: typeof AuthenticatedScriptsSectionIdRoute
   AuthenticatedScriptsSettingsRoute: typeof AuthenticatedScriptsSettingsRoute
@@ -3247,6 +3266,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChatsIndexRoute: typeof AuthenticatedChatsIndexRoute
   AuthenticatedCompanyIndexRoute: typeof AuthenticatedCompanyIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
+  AuthenticatedDevIndexRoute: typeof AuthenticatedDevIndexRoute
   AuthenticatedKbIndexRoute: typeof AuthenticatedKbIndexRoute
   AuthenticatedNotificationsIndexRoute: typeof AuthenticatedNotificationsIndexRoute
   AuthenticatedScriptsIndexRoute: typeof AuthenticatedScriptsIndexRoute
@@ -3340,7 +3360,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedClientMembershipsRoute: AuthenticatedClientMembershipsRoute,
   AuthenticatedClientsRoute: AuthenticatedClientsRoute,
   AuthenticatedClubSettingsRoute: AuthenticatedClubSettingsRoute,
-  AuthenticatedDevRoute: AuthenticatedDevRoute,
   AuthenticatedEmployeesRoute: AuthenticatedEmployeesRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
   AuthenticatedImport1cRoute: AuthenticatedImport1cRoute,
@@ -3377,6 +3396,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardClientsRoute: AuthenticatedDashboardClientsRoute,
   AuthenticatedDashboardMarketingRoute: AuthenticatedDashboardMarketingRoute,
   AuthenticatedDashboardSalesRoute: AuthenticatedDashboardSalesRoute,
+  AuthenticatedDevBoardRoute: AuthenticatedDevBoardRoute,
   AuthenticatedNotificationsSettingsRoute:
     AuthenticatedNotificationsSettingsRoute,
   AuthenticatedScriptsSectionIdRoute: AuthenticatedScriptsSectionIdRoute,
@@ -3394,6 +3414,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChatsIndexRoute: AuthenticatedChatsIndexRoute,
   AuthenticatedCompanyIndexRoute: AuthenticatedCompanyIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
+  AuthenticatedDevIndexRoute: AuthenticatedDevIndexRoute,
   AuthenticatedKbIndexRoute: AuthenticatedKbIndexRoute,
   AuthenticatedNotificationsIndexRoute: AuthenticatedNotificationsIndexRoute,
   AuthenticatedScriptsIndexRoute: AuthenticatedScriptsIndexRoute,

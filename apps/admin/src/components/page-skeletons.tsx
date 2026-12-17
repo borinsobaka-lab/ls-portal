@@ -2178,23 +2178,39 @@ export function DevTestsSkeleton() {
   );
 }
 
-/** «Разработка» (/dev): плашка с фокус-группой, «Что тестировать», доска. */
-export function DevPageSkeleton() {
+function DevIntroSkeleton() {
   return (
-    <ShellSkeleton title="Разработка">
+    <div className="space-y-3 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-400/30 dark:bg-yellow-400/10">
+      <Skeleton className="h-12 w-full" />
+      <Skeleton className="h-4 w-32" />
+      <div className="flex flex-wrap gap-2">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Skeleton key={i} className="h-7 w-36 rounded-full" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** «Разработка» → «Что тестировать» (/dev): плашка с фокус-группой и чек-листы. */
+export function DevTestsPageSkeleton() {
+  return (
+    <ShellSkeleton title="Что тестировать">
       <div className="space-y-4">
-        <div className="space-y-3 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-400/30 dark:bg-yellow-400/10">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-4 w-32" />
-          <div className="flex flex-wrap gap-2">
-            {Array.from({ length: 5 }, (_, i) => (
-              <Skeleton key={i} className="h-7 w-36 rounded-full" />
-            ))}
-          </div>
-        </div>
-        <span className="block text-sm font-semibold text-muted-foreground">Что тестировать</span>
+        <DevIntroSkeleton />
         <DevTestsSkeleton />
-        <span className="block text-sm font-semibold text-muted-foreground">Доработки</span>
+      </div>
+    </ShellSkeleton>
+  );
+}
+
+/** «Разработка» → «Доработки» (/dev/board): плашка с фокус-группой и доска. */
+export function DevBoardPageSkeleton() {
+  return (
+    <ShellSkeleton title="Доработки">
+      <div className="space-y-4">
+        <DevIntroSkeleton />
+        <Skeleton className="h-4 w-40" />
         <DevBoardSkeleton />
       </div>
     </ShellSkeleton>

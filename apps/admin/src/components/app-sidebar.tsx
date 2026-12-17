@@ -10,7 +10,7 @@ import {
   COMPANY_ITEMS,
   DASHBOARD_ITEMS,
   DEV_ITEMS,
-  DEV_URL,
+  DEV_BOARD_URL,
   MANAGE_GROUPS,
   MOBILE_APP_ITEMS,
   NOTIFICATIONS_ITEMS,
@@ -311,7 +311,7 @@ export function AppSidebar() {
                         key: "dev",
                         label: "Разделы",
                         items: DEV_ITEMS.map((i) =>
-                          i.url === DEV_URL ? { ...i, badge: openBugReports } : i,
+                          i.url === DEV_BOARD_URL ? { ...i, badge: openBugReports } : i,
                         ),
                       },
                     ],
