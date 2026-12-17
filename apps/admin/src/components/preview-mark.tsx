@@ -2,7 +2,8 @@
  * Метки разделов в разработке (решение владельца 2026-12-16; какие разделы —
  * `PREVIEW_SECTIONS` в lib/nav-sections.ts): оранжевый кружок у иконки
  * раздела (`PreviewDot`, с 2026-12-17; была жёлтая иконка, до неё — гаечный
- * ключ) и цветная полоса внизу рабочей области (не под шапкой —
+ * ключ) и оранжевая полоса внизу рабочей области (оранжевый — цвет
+ * разработки, решение владельца 2026-12-17) (не под шапкой —
  * решение владельца 2026-12-16) — чтобы фокус-группа видела,
  * какие разделы готовы, а какие на тестировании.
  */
@@ -43,11 +44,11 @@ export function PreviewStripe({ bar = false, className }: { bar?: boolean; class
       data-page={bar ? undefined : ""}
       data-bar={bar ? "" : undefined}
       className={cn(
-        "preview-stripe flex h-9 shrink-0 items-center gap-2 border-t border-amber-300 bg-amber-100 px-3 text-xs text-amber-950 sm:text-sm lg:px-4",
+        "preview-stripe flex h-9 shrink-0 items-center gap-2 border-t border-orange-300 bg-orange-100 px-3 text-xs text-orange-950 sm:text-sm lg:px-4",
         className,
       )}
     >
-      <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-400">
+      <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white">
         <Wrench className="size-3" strokeWidth={2.5} />
       </span>
       <span className="min-w-0">

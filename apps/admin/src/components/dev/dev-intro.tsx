@@ -1,6 +1,8 @@
 /**
- * «Разработка» — жёлтая плашка вверху обоих подразделов («Что тестировать»,
+ * «Разработка» — оранжевая плашка вверху обоих подразделов («Что тестировать»,
  * «Доработки»): пояснение и кто в фокус-группе (RPC `dev_focus_group`).
+ * Оранжевый — цвет разработки (решение владельца 2026-12-17): иконка
+ * раздела, кружок и полоса разделов в разработке (preview-mark.tsx).
  */
 import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
@@ -14,7 +16,7 @@ import { unwrap } from "@/lib/query";
 type FocusMember = { user_id: string; full_name: string | null };
 
 export const DEV_INTRO_CLASS =
-  "space-y-3 rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm text-yellow-950 dark:border-yellow-400/30 dark:bg-yellow-400/10 dark:text-yellow-100";
+  "space-y-3 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-950 dark:border-orange-400/30 dark:bg-orange-400/10 dark:text-orange-100";
 
 export function DevIntro() {
   const group = useQuery({
@@ -28,7 +30,7 @@ export function DevIntro() {
   return (
     <div className={DEV_INTRO_CLASS}>
       <div className="flex items-start gap-3">
-        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-yellow-300 text-yellow-950">
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white">
           <CodeSquare className="size-4" />
         </span>
         <div className="min-w-0 space-y-1">
@@ -42,7 +44,7 @@ export function DevIntro() {
         </div>
       </div>
 
-      <section className="space-y-2 border-t border-yellow-300/70 pt-3 dark:border-yellow-400/20">
+      <section className="space-y-2 border-t border-orange-300/70 pt-3 dark:border-orange-400/20">
         <h2 className="flex items-center gap-2 font-semibold">
           <Users className="size-4" />
           Фокус-группа

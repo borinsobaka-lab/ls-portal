@@ -2115,7 +2115,7 @@ export function DevTestsSkeleton() {
 
 function DevIntroSkeleton() {
   return (
-    <div className="space-y-3 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-400/30 dark:bg-yellow-400/10">
+    <div className="space-y-3 rounded-lg border border-orange-300 bg-orange-50 p-3 dark:border-orange-400/30 dark:bg-orange-400/10">
       <Skeleton className="h-12 w-full" />
       <Skeleton className="h-4 w-32" />
       <div className="flex flex-wrap gap-2">
