@@ -798,6 +798,10 @@ const ALL_SECTIONS: RailSection[] = [
     iconClass: "text-orange-400",
     paths: [BUG_REPORTS_URL],
   },
+  // «Клуб» — сразу после «Разработки», перед «Чатами» (решение владельца
+  // 2026-12-17). Вход в клуб — первая страница его меню; закрытую в активной студии
+  // AccessGate сменит на первую доступную. «Сотрудники» — тоже в меню клуба.
+  { key: "club", title: "Клуб", url: CLUB_GROUPS[0].items[0].url, icon: HomeSmile },
   { key: "chats", title: "Чаты", fullTitle: "Чаты", url: CHATS_URL, icon: ChatRoundLine },
   { key: "tasks", title: "Задачи", fullTitle: "Задачи", url: TASKS_URL, icon: ClipboardCheck },
   {
@@ -814,17 +818,6 @@ const ALL_SECTIONS: RailSection[] = [
     url: DASHBOARD_ITEM.url,
     icon: Widget5,
     paths: DASHBOARD_ITEMS.map((i) => i.url),
-  },
-  // Вход в клуб — первая страница его меню; закрытую в активной студии
-  // AccessGate сменит на первую доступную. «Сотрудники» — тоже в меню клуба.
-  { key: "club", title: "Клуб", url: CLUB_GROUPS[0].items[0].url, icon: HomeSmile },
-  {
-    key: "app",
-    title: "Прило\u00ADжение",
-    fullTitle: "Мобильное приложение",
-    url: MOBILE_APP_ITEMS[0].url,
-    icon: Smartphone,
-    paths: MOBILE_APP_ITEMS.map((i) => i.url),
   },
   // Скрипты администраторов Lady Stretch: меню раздела — его разделы
   // (они в базе, поэтому меню собирает AppSidebar), плюс «Настройки».
@@ -853,8 +846,8 @@ const ALL_SECTIONS: RailSection[] = [
     icon: UsersGroupRounded,
     paths: COMPANY_ITEMS.slice(1).map((i) => i.url),
   },
-  // Перенос портала аналитики Lady Stretch — в конце рейки (решение
-  // владельца 2026-10-26).
+  // Перенос портала аналитики Lady Stretch — в конце рейки, перед
+  // «Мобильным приложением» (решения владельца 2026-10-26, 2026-12-17).
   {
     key: "analytics",
     title: "Анали\u00ADтика",
@@ -862,6 +855,16 @@ const ALL_SECTIONS: RailSection[] = [
     url: ANALYTICS_URL,
     icon: Chart2,
     paths: ANALYTICS_PATHS.slice(1),
+  },
+  // «Мобильное приложение» — последним, после «Аналитики» (решение
+  // владельца 2026-12-17).
+  {
+    key: "app",
+    title: "Прило\u00ADжение",
+    fullTitle: "Мобильное приложение",
+    url: MOBILE_APP_ITEMS[0].url,
+    icon: Smartphone,
+    paths: MOBILE_APP_ITEMS.map((i) => i.url),
   },
 ];
 
