@@ -1,6 +1,6 @@
 /**
- * Сетка календаря — FullCalendar (MIT, свободные плагины: день и неделя по
- * часам, месяц, список). Отдельный чанк: грузится только с «Календарём».
+ * Сетка календаря — FullCalendar (MIT, свободные плагины: день, 3 дня и
+ * неделя по часам, месяц, список). Отдельный чанк: грузится только с «Календарём».
  *
  * Время: FullCalendar работает в `timeZone: "UTC"`, а события ему отдаются
  * «стенным» временем пояса человека (`wallClock`) — так сетка показывает его
@@ -67,6 +67,7 @@ export default function CalendarGrid({
       timeZone="UTC"
       now={() => wallClock(new Date(), tz)}
       initialView={view}
+      views={{ timeGrid3Day: { type: "timeGrid", duration: { days: 3 } } }}
       headerToolbar={false}
       height="100%"
       firstDay={1}

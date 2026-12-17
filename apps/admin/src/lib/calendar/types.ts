@@ -130,4 +130,4 @@ export type CalOverlays = {
 /** Слои поверх событий — включаются в меню. */
 export type CalLayer = "tasks" | "birthdays" | "absences";
 
-export type CalView = "timeGridDay" | "timeGridWeek" | "dayGridMonth" | "listWeek";
+export type CalView = "timeGridDay" | "timeGrid3Day" | "timeGridWeek" | "dayGridMonth" | "listWeek";
