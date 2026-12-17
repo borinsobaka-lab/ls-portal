@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, Loader2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -85,7 +85,7 @@ export const Route = createFileRoute("/_authenticated/admin-shifts")({
  */
 
 const TIPS = {
-  grid: "Нажмите «+», чтобы поставить администратора на день; нажмите на администратора, чтобы заменить его или убрать. Смена оплачивается по ставке «Смена администратора».",
+  grid: "Нажмите «+», чтобы поставить администратора на день; нажмите на администратора, чтобы заменить его, или на крестик у него, чтобы убрать — день может остаться без администратора. Смена оплачивается по ставке «Смена администратора».",
   adjustment:
     "Вычет или надбавка к окладу сотрудника. Попадает в зарплату за период, в который входит дата: 1–19 — аванс, с 20-го — основная часть.",
   stats: "Смены за месяц по всем вашим клубам; «отработано» — по сегодняшний день.",
@@ -389,29 +389,40 @@ function ShiftGrid({
                             const e = employeeById.get(shift.trainer_id);
                             const name = e?.full_name ?? "Сотрудник";
                             return (
-                              <AdminPicker
-                                key={shift.id}
-                                title="Заменить на"
-                                candidates={candidates}
-                                taken={taken}
-                                current={shift.trainer_id}
-                                onPick={(id) => onReplace(shift, id)}
-                                onRemove={() => onRemove(shift)}
-                              >
+                              <div key={shift.id} className="group/shift relative">
+                                <AdminPicker
+                                  title="Заменить на"
+                                  candidates={candidates}
+                                  taken={taken}
+                                  current={shift.trainer_id}
+                                  onPick={(id) => onReplace(shift, id)}
+                                  onRemove={() => onRemove(shift)}
+                                >
+                                  <button
+                                    type="button"
+                                    title={name}
+                                    aria-label={`${dayLabel}: ${name}. Заменить или убрать`}
+                                    className="flex w-full cursor-pointer items-center gap-1 rounded-md border bg-background px-1 py-0.5 pr-5 text-left text-xs transition-colors hover:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                  >
+                                    <EmployeePhoto
+                                      value={e?.photo_url ?? null}
+                                      name={name}
+                                      className="size-5 text-xs"
+                                    />
+                                    <span className="min-w-0 truncate">{shortName(name)}</span>
+                                  </button>
+                                </AdminPicker>
+                                {/* Убрать одним нажатием, без окна выбора: день может остаться без администратора. */}
                                 <button
                                   type="button"
-                                  title={name}
-                                  aria-label={`${dayLabel}: ${name}. Заменить или убрать`}
-                                  className="flex w-full cursor-pointer items-center gap-1 rounded-md border bg-background px-1 py-0.5 text-left text-xs transition-colors hover:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                  title="Убрать из смены"
+                                  aria-label={`${dayLabel}: убрать ${name} из смены`}
+                                  onClick={() => void onRemove(shift)}
+                                  className="absolute top-1/2 right-0.5 flex size-4 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/shift:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(hover:none)]:opacity-100"
                                 >
-                                  <EmployeePhoto
-                                    value={e?.photo_url ?? null}
-                                    name={name}
-                                    className="size-5 text-xs"
-                                  />
-                                  <span className="min-w-0 truncate">{shortName(name)}</span>
+                                  <X className="size-3" />
                                 </button>
-                              </AdminPicker>
+                              </div>
                             );
                           })}
                           <AdminPicker
@@ -494,23 +505,24 @@ function AdminPicker({
                 ))}
               </CommandGroup>
             )}
-            {onRemove && (
-              <CommandGroup>
-                <CommandItem
-                  value="__remove"
-                  onSelect={() => {
-                    setOpen(false);
-                    void onRemove();
-                  }}
-                  className="text-destructive data-[selected=true]:text-destructive"
-                >
-                  <Trash2 />
-                  Убрать из смены
-                </CommandItem>
-              </CommandGroup>
-            )}
           </CommandList>
         </Command>
+        {onRemove && (
+          // Вне прокручиваемого списка и поиска: видна всегда, сколько бы ни было администраторов.
+          <div className="border-t p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                void onRemove();
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-destructive outline-none hover:bg-destructive/10 focus-visible:bg-destructive/10 [&_svg]:size-4"
+            >
+              <Trash2 />
+              Убрать из смены
+            </button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

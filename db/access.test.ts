@@ -218,7 +218,6 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
         "feedback",
         "nps",
         "requests",
-        "sales",
         "schedule",
       ]);
 

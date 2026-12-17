@@ -5,7 +5,6 @@ import { Plus, Loader2, Pencil, Trash2, Copy, GripVertical } from "lucide-react"
 
 import { AdminShell } from "@/components/admin-shell";
 import { RequireStudio } from "@/components/require-studio";
-import { RequireFormat } from "@/components/require-format";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { useCatalogStudioIds } from "@/hooks/use-catalog-studios";
 import { supabase } from "@/integrations/supabase/client";
@@ -60,7 +59,9 @@ import type { SortGetters } from "@/lib/table-sort";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
-  kind: "Пакет тренировок расходуется на групповых занятиях, пакет персональных — на персональных с тренером. Разовое посещение — одна групповая тренировка на месяц, продаёт администратор, в приложении его нет. Пробное посещение продаётся типом «Оплата пробного» в «Абонементах».",
+  kind: "Пакет тренировок расходуется на групповых занятиях, пакет персональных — на персональных с тренером. Разовое посещение — одна групповая тренировка на месяц, продаёт администратор, в приложении его нет. Пробное посещение продаётся типом «Оплата пробного» в «Абонементах». Абонемент переноса — для клиентов купленной студии: остаток и срок у каждого свои, выдаётся типом «Перенос» в «Абонементах».",
+  carryover:
+    "У абонемента переноса только название: остаток тренировок и срок у каждого клиента свои — их задают при выдаче (тип «Перенос» в «Абонементах»). В приложении не продаётся, клиент видит его название в «Моих абонементах».",
   single:
     "У разового посещения условия постоянные: 1 групповая тренировка, срок 1 месяц (30 дней), оплата одним платежом. Меняется только стоимость.",
   visits:
@@ -85,6 +86,12 @@ const TIPS = {
   tag: "Короткая пометка справа от названия в приложении: «Популярно», «Максимум», «Старт». Пусто — без тега. Яркий — розовая плашка с белым текстом, бледный — светлая.",
   benefits:
     "Пункты «Что входит» в карточке пакета в приложении, по одному: «2 диагностики тела», «Продление со скидкой 35%». Пусто — приложение напишет число тренировок и рассрочку само.",
+  fullPrice:
+    "Зачёркнутая цена под ценой пакета в приложении — как в прайсе студии. Только для показа: в продажу не подставляется. Пусто — не показывается.",
+  pricePerClass:
+    "«N ₾ за занятие» рядом с ценой пакета в приложении, как в прайсе студии. Пишется вручную, не считается. Пусто — не показывается.",
+  savings:
+    "Плашка «выгода N ₾» рядом с зачёркнутой ценой в приложении. Пишется вручную, не считается. Пусто — не показывается.",
   gift: "Блок «В подарок» под составом пакета в приложении (заголовок всегда «В подарок»). Например: **Персональная тренировка** — 110 ₾. Персональные в подарок отдельной строкой в составе не показываются — напишите их здесь.",
 };
 
@@ -116,16 +123,16 @@ const MAX_PAYMENTS_LIMIT = 12;
 
 /**
  * Номенклатура «Зала с пакетами тренировок» (STUDIO_FORMATS.md): пакеты —
- * строки той же таблицы memberships, что и подписки, но без автопродления,
+ * строки таблицы memberships без автопродления,
  * заморозки и безлимита. Рассрочка своя — «сколькими платежами можно
- * оплатить» (max_payments), подписочная installment_enabled не используется. В номенклатуре — только полная цена:
+ * оплатить» (max_payments), installment_enabled не используется. В номенклатуре — только полная цена:
  * скидку (например, постоянному клиенту) дают при продаже, снижая стоимость
- * (решение владельца 2026-10-11). Подписочная номенклатура — memberships.tsx.
+ * (решение владельца 2026-10-11).
  */
 export const Route = createFileRoute("/_authenticated/packages")({
   head: () => ({ meta: [{ title: "Номенклатуры — LadyFitPro" }] }),
   pendingComponent: PackagesPageSkeleton,
-  component: PackagesRoute,
+  component: PackagesPage,
 });
 
 type Package = {
@@ -152,6 +159,11 @@ type Package = {
   tag_style: TagStyle | null;
   /** Блок «В подарок» в приложении (текст с разметкой). */
   gift_text: string | null;
+  /** Зачёркнутая «полная стоимость до скидки» и «выгода» в приложении — вручную, только витрина. */
+  full_price: number | null;
+  savings_amount: number | null;
+  /** «N ₾ за занятие» рядом с ценой в приложении — вручную, только витрина. */
+  price_per_class: number | null;
   /** «Что входит» в приложении — пункты по одному. */
   benefits: string[] | null;
   /** Переводы для приложения: {en|ka: {name, description, tag_text, gift_text, benefits[]}}. */
@@ -162,10 +174,11 @@ type Package = {
 type PackageDraft = Omit<Package, "id" | "studio_id" | "sort_order">;
 
 const COLUMNS =
-  "id, studio_id, name, description, visits_count, duration_days, price, max_payments, kind, personal_count, diagnostics_count, is_active, sort_order, tag_text, tag_style, gift_text, benefits, translations";
+  "id, studio_id, name, description, visits_count, duration_days, price, max_payments, kind, personal_count, diagnostics_count, is_active, sort_order, tag_text, tag_style, gift_text, full_price, savings_amount, price_per_class, benefits, translations";
 
 /** «Тренировок» в таблице: обычные и персональные по типу номенклатуры. */
 function trainingsLabel(p: Package) {
+  if (p.kind === "carryover") return "у каждого свой";
   const diagnostics = p.diagnostics_count > 0 ? ` + ${p.diagnostics_count} диагн.` : "";
   if (p.kind === "personal") return `${p.personal_count} перс.${diagnostics}`;
   const visits = p.visits_count ?? "—";
@@ -183,7 +196,7 @@ const SORT_GETTERS: SortGetters<Package> = {
   price: (p) => Number(p.price),
   payments: (p) => p.max_payments,
   description: (p) => (p.description ? stripFormatting(p.description) : null),
-  status: (p) => (p.kind === "single" ? null : p.is_active),
+  status: (p) => (p.kind === "single" || p.kind === "carryover" ? null : p.is_active),
 };
 
 function formatDuration(days: number | null) {
@@ -191,14 +204,6 @@ function formatDuration(days: number | null) {
   if (days % 365 === 0) return `${days / 365} г.`;
   if (days % 30 === 0) return `${days / 30} мес.`;
   return `${days} дн.`;
-}
-
-function PackagesRoute() {
-  return (
-    <RequireFormat format="packages" title="Номенклатуры" other={{ subscription: "/memberships" }}>
-      <PackagesPage />
-    </RequireFormat>
-  );
 }
 
 function PackagesPage() {
@@ -466,10 +471,12 @@ function PackagesPage() {
                           {trainingsLabel(p)}
                         </TableCell>
                         <TableCell className="tabular-nums">
-                          {formatDuration(p.duration_days)}
+                          {p.kind === "carryover"
+                            ? "у каждого свой"
+                            : formatDuration(p.duration_days)}
                         </TableCell>
                         <TableCell className="text-right font-medium tabular-nums">
-                          {formatMoney(Number(p.price))}
+                          {p.kind === "carryover" ? "—" : formatMoney(Number(p.price))}
                         </TableCell>
                         <TableCell className="tabular-nums">
                           {p.max_payments > 1 ? `до ${p.max_payments}` : "1"}
@@ -478,8 +485,8 @@ function PackagesPage() {
                           {p.description ? stripFormatting(p.description) : "—"}
                         </TableCell>
                         <TableCell>
-                          {p.kind === "single" ? (
-                            // Разовое в приложении не показывается — переключать нечего.
+                          {p.kind === "single" || p.kind === "carryover" ? (
+                            // Разовое и перенос в приложении не продаются — переключать нечего.
                             <Badge variant="outline">Не в приложении</Badge>
                           ) : (
                             <div className="flex items-center gap-2">
@@ -572,8 +579,23 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
     init?.duration_days != null ? String(init.duration_days) : "",
   );
   const [price, setPrice] = useState(init?.price != null ? String(init.price) : "");
+  const [fullPrice, setFullPrice] = useState(
+    init?.full_price != null ? String(init.full_price) : "",
+  );
+  const [pricePerClass, setPricePerClass] = useState(
+    init?.price_per_class != null ? String(init.price_per_class) : "",
+  );
+  const [savings, setSavings] = useState(
+    init?.savings_amount != null ? String(init.savings_amount) : "",
+  );
   const [kind, setKind] = useState<MembershipKind>(init?.kind ?? "package");
   const isSingle = kind === "single";
+  // Абонемент переноса: только название — остаток и срок задают при выдаче.
+  const isCarryover = kind === "carryover";
+  // Тип проданной номенклатуры «перенос» ⇄ другой не меняется: у переноса
+  // остаток и срок — у продажи (база тоже не даст — memberships_carryover_kind_guard).
+  const kindLocked = (k: MembershipKind) =>
+    !!item && (item.kind === "carryover") !== (k === "carryover");
   const [maxPayments, setMaxPayments] = useState(String(init?.max_payments ?? 1));
   const [isActive, setIsActive] = useState(init?.is_active ?? true);
   const [tagText, setTagText] = useState(init?.tag_text ?? "");
@@ -594,6 +616,34 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
     if (!name.trim()) {
       tr.setLang("ru");
       toast.error("Укажите название");
+      return;
+    }
+    if (isCarryover) {
+      await save({
+        name: name.trim(),
+        description: null,
+        visits_count: null,
+        personal_count: 0,
+        diagnostics_count: 0,
+        duration_days: null,
+        price: 0,
+        max_payments: 1,
+        kind,
+        // В приложении не продаётся: витрина показывает только is_active.
+        is_active: false,
+        tag_text: null,
+        tag_style: null,
+        gift_text: null,
+        full_price: null,
+        savings_amount: null,
+        price_per_class: null,
+        auto_renew: false,
+        installment_enabled: false,
+        for_couple: false,
+        freeze_days_allowed: 0,
+        benefits: [],
+        translations: tr.cleaned(),
+      });
       return;
     }
     const isPersonal = kind === "personal";
@@ -638,6 +688,28 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
       toast.error("Укажите стоимость");
       return;
     }
+    // Витринные «полная стоимость» и «выгода» — необязательные, вручную.
+    const optionalMoney = (v: string) => {
+      const t = v.trim().replace(",", ".");
+      if (t === "") return null;
+      const n = Number(t);
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    };
+    const fullPriceNum = isSingle ? null : optionalMoney(fullPrice);
+    if (fullPriceNum === undefined) {
+      toast.error("Полная стоимость до скидки — число (пусто — не показывать)");
+      return;
+    }
+    const savingsNum = isSingle ? null : optionalMoney(savings);
+    if (savingsNum === undefined) {
+      toast.error("Выгода — число (пусто — не показывать)");
+      return;
+    }
+    const perClassNum = isSingle ? null : optionalMoney(pricePerClass);
+    if (perClassNum === undefined) {
+      toast.error("Цена за занятие — число (пусто — не показывать)");
+      return;
+    }
     // У пробного и разового посещения рассрочки нет — всегда один платёж.
     const payments =
       kind === "trial" || isSingle ? SINGLE_VISIT.payments : positiveInt(maxPayments);
@@ -652,34 +724,41 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
       !!tagText.trim() ||
       TRANSLATED_LANGS.some((l) => translationText(translations, l, "tag_text"));
 
+    // Всё, чего у пакетов нет, — явно выключено: строка в общей таблице
+    // memberships не должна унаследовать прежние условия (автопродление
+    // выключает ещё и триггер в БД).
+    await save({
+      name: name.trim(),
+      description: description.trim() || null,
+      visits_count: visits,
+      personal_count: personal,
+      diagnostics_count: diagnostics,
+      duration_days: days,
+      price: priceNum,
+      max_payments: payments,
+      kind,
+      // Разовое в приложении не показывается (его отсекает тип), is_active
+      // ему не нужен — держим включённым.
+      is_active: isSingle ? true : isActive,
+      tag_text: tagText.trim() || null,
+      tag_style: hasTag ? tagStyle : null,
+      gift_text: giftText.trim() || null,
+      full_price: fullPriceNum,
+      savings_amount: savingsNum,
+      price_per_class: perClassNum,
+      auto_renew: false,
+      installment_enabled: false,
+      for_couple: false,
+      freeze_days_allowed: 0,
+      benefits,
+      translations,
+    });
+  };
+
+  const save = async (payload: Record<string, unknown>) => {
+    if (!studioId) return;
     setSaving(true);
     try {
-      // Всё, чего у пакетов нет, — явно выключено: строка в общей таблице
-      // memberships не должна унаследовать подписочные условия (автопродление
-      // в пакетной студии выключает ещё и триггер в БД).
-      const payload = {
-        name: name.trim(),
-        description: description.trim() || null,
-        visits_count: visits,
-        personal_count: personal,
-        diagnostics_count: diagnostics,
-        duration_days: days,
-        price: priceNum,
-        max_payments: payments,
-        kind,
-        // Разовое в приложении не показывается (его отсекает тип), is_active
-        // ему не нужен — держим включённым.
-        is_active: isSingle ? true : isActive,
-        tag_text: tagText.trim() || null,
-        tag_style: hasTag ? tagStyle : null,
-        gift_text: giftText.trim() || null,
-        auto_renew: false,
-        installment_enabled: false,
-        for_couple: false,
-        freeze_days_allowed: 0,
-        benefits,
-        translations,
-      };
       const { error } = item
         ? await supabase.from("memberships").update(payload).eq("id", item.id)
         : // Новая — в активном клубе (видна во всех пакетных); правка клуб строки не меняет.
@@ -709,8 +788,9 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
           Пакет — несколько тренировок за фиксированную цену на ограниченный срок: групповых (пакет
           тренировок) или персональных с тренером (пакет персональных). Разовое посещение — одна
           групповая тренировка, продаёт администратор, в приложении его нет. Пробное посещение
-          продаётся типом «Оплата пробного» в «Абонементах». Номенклатура общая для всех клубов с
-          пакетами тренировок: изменения сразу видны во всех клубах.
+          продаётся типом «Оплата пробного» в «Абонементах». Абонемент переноса — для клиентов
+          купленной студии, выдаётся типом «Перенос». Номенклатура общая для всех клубов с пакетами
+          тренировок: изменения сразу видны во всех клубах.
         </DialogDescription>
         <ContentLangSwitch tr={tr} />
       </DialogHeader>
@@ -729,8 +809,11 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                 className="flex flex-wrap gap-x-4 gap-y-2 rounded-md border p-3"
               >
                 {MEMBERSHIP_KINDS.map((k) => (
-                  <label key={k} className="flex cursor-pointer items-center gap-2 text-sm">
-                    <RadioGroupItem value={k} />
+                  <label
+                    key={k}
+                    className={`flex items-center gap-2 text-sm ${kindLocked(k) ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                  >
+                    <RadioGroupItem value={k} disabled={kindLocked(k)} />
                     <span>{MEMBERSHIP_KIND_LABEL[k]}</span>
                   </label>
                 ))}
@@ -750,57 +833,68 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                     ? "Например: Пробное занятие"
                     : kind === "single"
                       ? SINGLE_VISIT.name
-                      : kind === "personal"
-                        ? "Например: 5 персональных"
-                        : "Например: 8 тренировок",
+                      : isCarryover
+                        ? "Например: Перенос — Палиашвили"
+                        : kind === "personal"
+                          ? "Например: 5 персональных"
+                          : "Например: 8 тренировок",
                 )}
               />
             </FormField>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {kind === "personal" ? (
-                <FormField label="Персональных" tip={TIPS.personal} required>
+            {isCarryover && (
+              <InfoNote>
+                {TIPS.carryover} Название можно перевести на английский и грузинский переключателем
+                языков вверху.
+              </InfoNote>
+            )}
+
+            {!isCarryover && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {kind === "personal" ? (
+                  <FormField label="Персональных" tip={TIPS.personal} required>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={personalCount}
+                      onChange={(e) => setPersonalCount(e.target.value)}
+                      placeholder="5"
+                    />
+                  </FormField>
+                ) : (
+                  <FormField label="Тренировок" tip={isSingle ? TIPS.single : TIPS.visits} required>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={isSingle ? String(SINGLE_VISIT.visits) : visitsCount}
+                      onChange={(e) => setVisitsCount(e.target.value)}
+                      placeholder="8"
+                      disabled={isSingle}
+                    />
+                  </FormField>
+                )}
+                <FormField label="Срок, дней" tip={isSingle ? TIPS.single : TIPS.duration} required>
                   <Input
                     type="number"
                     min={1}
-                    value={personalCount}
-                    onChange={(e) => setPersonalCount(e.target.value)}
-                    placeholder="5"
-                  />
-                </FormField>
-              ) : (
-                <FormField label="Тренировок" tip={isSingle ? TIPS.single : TIPS.visits} required>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={isSingle ? String(SINGLE_VISIT.visits) : visitsCount}
-                    onChange={(e) => setVisitsCount(e.target.value)}
-                    placeholder="8"
+                    value={isSingle ? String(SINGLE_VISIT.durationDays) : durationDays}
+                    onChange={(e) => setDurationDays(e.target.value)}
+                    placeholder="30"
                     disabled={isSingle}
                   />
                 </FormField>
-              )}
-              <FormField label="Срок, дней" tip={isSingle ? TIPS.single : TIPS.duration} required>
-                <Input
-                  type="number"
-                  min={1}
-                  value={isSingle ? String(SINGLE_VISIT.durationDays) : durationDays}
-                  onChange={(e) => setDurationDays(e.target.value)}
-                  placeholder="30"
-                  disabled={isSingle}
-                />
-              </FormField>
-              <FormField label="Стоимость, ₾" tip={TIPS.price} required>
-                <Input
-                  inputMode="decimal"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  placeholder="0"
-                />
-              </FormField>
-            </div>
+                <FormField label="Стоимость, ₾" tip={TIPS.price} required>
+                  <Input
+                    inputMode="decimal"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder="0"
+                  />
+                </FormField>
+              </div>
+            )}
 
-            {kind !== "trial" && !isSingle && (
+            {kind !== "trial" && !isSingle && !isCarryover && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {kind === "package" && (
                   <FormField label="Персональных в подарок" tip={TIPS.giftPersonal} optional>
@@ -825,7 +919,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
               </div>
             )}
 
-            {kind !== "trial" && !isSingle && (
+            {kind !== "trial" && !isSingle && !isCarryover && (
               <FormField
                 label="Сколькими платежами можно оплатить"
                 tip={TIPS.payments}
@@ -843,7 +937,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
               </FormField>
             )}
 
-            {isSingle ? (
+            {isCarryover ? null : isSingle ? (
               <InfoNote>
                 Разовое посещение в мобильном приложении не показывается и не продаётся: его
                 оформляет администратор в «Абонементах» или в карточке клиента.
@@ -860,6 +954,33 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                     {...tr.text("description", description, setDescription)}
                   />
                 </FormField>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <FormField label="За занятие, ₾" tip={TIPS.pricePerClass} optional>
+                    <Input
+                      inputMode="decimal"
+                      value={pricePerClass}
+                      onChange={(e) => setPricePerClass(e.target.value)}
+                      placeholder="Например: 20"
+                    />
+                  </FormField>
+                  <FormField label="Полная стоимость до скидки, ₾" tip={TIPS.fullPrice} optional>
+                    <Input
+                      inputMode="decimal"
+                      value={fullPrice}
+                      onChange={(e) => setFullPrice(e.target.value)}
+                      placeholder="Например: 1400"
+                    />
+                  </FormField>
+                  <FormField label="Выгода, ₾" tip={TIPS.savings} optional>
+                    <Input
+                      inputMode="decimal"
+                      value={savings}
+                      onChange={(e) => setSavings(e.target.value)}
+                      placeholder="Например: 410"
+                    />
+                  </FormField>
+                </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
                   <FormField
@@ -914,7 +1035,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
               </>
             )}
 
-            {item && (
+            {item && !isCarryover && (
               <InfoNote variant="warning">
                 Изменения цены и условий применятся ко всем будущим продажам этого пакета. Если у
                 вас уже есть купившие, лучше нажмите «Дублировать» в списке, измените копию, а

@@ -21,6 +21,14 @@ export type Studio = {
    * studio-logos или полный URL.
    */
   photo_url: string | null;
+  /** Ссылки на клуб в Google и Яндекс Картах (выбор студии в приложении). */
+  google_maps_url: string | null;
+  yandex_maps_url: string | null;
+  /**
+   * «Закрытая запись»: расписание в приложении видно, записаться нельзя
+   * (db/migrations/2026-12-17_zzzzz_club_17_studio_booking_closed.sql).
+   */
+  booking_closed: boolean;
   /** Переводы для приложения: {en|ka: {name, address}} (lib/content-i18n.ts). */
   translations: ContentTranslations;
   created_at: string;
@@ -37,7 +45,7 @@ export type Studio = {
  * (`_authenticated/route.tsx`), чтобы меню не ждало своей очереди.
  */
 const STUDIO_COLUMNS =
-  "id, name, format, brand_color, logo_url, address, photo_url, translations, created_at";
+  "id, name, format, brand_color, logo_url, address, photo_url, google_maps_url, yandex_maps_url, booking_closed, translations, created_at";
 
 export const studiosQuery = queryOptions({
   queryKey: ["studios"],

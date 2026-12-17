@@ -1,5 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-
 import { supabase } from "@/integrations/supabase/client";
 import { isHttpUrl } from "@/lib/format";
 
@@ -7,59 +5,58 @@ import { isHttpUrl } from "@/lib/format";
  * Бакеты Storage для картинок админки. В таблицах хранится ПУТЬ внутри бакета
  * (или полный URL у старых записей), картинку получаем по нему.
  *
- * public — getPublicUrl (синхронно). signed — подписанная ссылка на час: так
- * исторически сделаны фото тренеров и тренировок. По db/*.sql эти бакеты тоже
- * публичные; если в живой базе это подтвердится — перевести на public и
- * убрать запрос на каждую картинку.
+ * Все они публичные: адрес картинки постоянный, и браузер берёт её из своего
+ * кэша, а не качает при каждом открытии раздела. Фото тренеров и тренировок
+ * раньше шли подписанными ссылками на час (новая подпись — новый адрес —
+ * загрузка заново, просроченные ссылки — ошибки InvalidJWT в Storage);
+ * бакеты публичные и на живой базе (проверено 2026-12-16), клиентское
+ * приложение берёт их публичными адресами. Закрытые бакеты (kb-media,
+ * body-diagnostics, crm-media) — сюда не добавлять: их показывают
+ * подписанными ссылками (lib/signed-url-cache.ts).
  */
 export const STORAGE_BUCKETS = {
-  news: { id: "news-media", access: "public" },
-  services: { id: "services-media", access: "public" },
-  memberships: { id: "memberships-media", access: "public" },
-  trainers: { id: "trainer-photos", access: "signed" },
-  workouts: { id: "workout-photos", access: "signed" },
-  studios: { id: "studio-logos", access: "public" },
+  news: { id: "news-media" },
+  services: { id: "services-media" },
+  memberships: { id: "memberships-media" },
+  trainers: { id: "trainer-photos" },
+  workouts: { id: "workout-photos" },
+  studios: { id: "studio-logos" },
   // Аватарки сотрудников — папка staff/ (db/migrations/…_staff_avatars.sql);
   // в остальных папках — фото клиентов из приложения.
-  avatars: { id: "avatars", access: "public" },
+  avatars: { id: "avatars" },
   // Иконки клиентского приложения (lib/app-icons.ts): папка на каждую загрузку.
-  appIcons: { id: "app-icons", access: "public" },
+  appIcons: { id: "app-icons" },
   // Фото раздела «О нас» приложения пакетных клубов, папка about/
   // (db/migrations/2026-10-12_zzzzzz_app_about_page.sql).
-  studioPhotos: { id: "studio-photos", access: "public" },
+  studioPhotos: { id: "studio-photos" },
 } as const;
 
 export type StorageBucket = keyof typeof STORAGE_BUCKETS;
 
-const SIGNED_URL_TTL = 3600;
-
 /** URL картинки по значению из таблицы (путь в бакете или полный URL). */
-export function useStorageUrl(bucket: StorageBucket, value: string | null | undefined) {
-  const { id, access } = STORAGE_BUCKETS[bucket];
-  const isPath = !!value && !isHttpUrl(value);
-  const signed = useQuery({
-    queryKey: ["storage-url", id, value],
-    queryFn: async () => {
-      const { data, error } = await supabase.storage
-        .from(id)
-        .createSignedUrl(value as string, SIGNED_URL_TTL);
-      if (error) return null;
-      return data?.signedUrl ?? null;
-    },
-    enabled: isPath && access === "signed",
-    // Ссылка живёт час — перезапрашиваем заранее.
-    staleTime: (SIGNED_URL_TTL - 600) * 1000,
-  });
-
+export function storageUrl(bucket: StorageBucket, value: string | null | undefined) {
   if (!value) return null;
-  if (!isPath) return value;
-  if (access === "signed") return signed.data ?? null;
-  return supabase.storage.from(id).getPublicUrl(value).data.publicUrl ?? null;
+  if (isHttpUrl(value)) return value;
+  return (
+    supabase.storage.from(STORAGE_BUCKETS[bucket].id).getPublicUrl(value).data.publicUrl ?? null
+  );
+}
+
+/** То же для компонентов (прежнее имя; запросов к серверу не делает). */
+export function useStorageUrl(bucket: StorageBucket, value: string | null | undefined) {
+  return storageUrl(bucket, value);
 }
 
 /**
  * Загружает файл в бакет в папку `folder` под случайным именем и возвращает
  * путь — его и сохраняем в таблицу.
+ *
+ * Файл по этому пути больше не меняется (новая картинка — новое имя), поэтому
+ * браузер может хранить его год (`cacheControl`; по умолчанию у Supabase —
+ * час, и телефоны клиентов перепроверяли фото при каждом заходе). Service
+ * worker клиентского приложения на этом же и держит фото у себя
+ * (apps/client/public/sw.js). Перезаписывать файл по старому пути нельзя —
+ * клиенты так и будут видеть прежний.
  */
 export async function uploadToStorage(bucket: StorageBucket, folder: string, file: File) {
   const dot = file.name.lastIndexOf(".");
@@ -67,6 +64,7 @@ export async function uploadToStorage(bucket: StorageBucket, folder: string, fil
   const path = `${folder}/${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage.from(STORAGE_BUCKETS[bucket].id).upload(path, file, {
     upsert: false,
+    cacheControl: "31536000",
     contentType: file.type || (ext === "svg" ? "image/svg+xml" : undefined),
   });
   if (error) throw new Error(error.message);

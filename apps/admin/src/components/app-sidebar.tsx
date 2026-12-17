@@ -44,11 +44,11 @@ import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
 import { canOpenClubSection, canOpenRail, type AdminAccess } from "@/lib/admin-access";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { useActiveStudio, useStudios } from "@/hooks/use-studios";
+import { usePendingTrainerComments } from "@/hooks/use-trainer-comments";
 import { MenuSkeleton } from "@/components/skeletons";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStorageUrl } from "@/lib/storage";
-import type { StudioFormat } from "@/lib/studio-formats";
 import { SidebarNavGroup, SidebarNavLink } from "@/components/sidebar-nav";
 import { cn } from "@/lib/utils";
 import {
@@ -92,24 +92,16 @@ const SECTION_MENUS: Partial<Record<RailSectionKey, { title: string; groups: Nav
 };
 
 /**
- * Пункты клуба для формата активной студии и прав сотрудника («Доступы»);
+ * Пункты клуба по правам сотрудника («Доступы»);
  * опустевшие группы не показываем. Пока права грузятся — меню пустое, чтобы
  * закрытые пункты не мелькали.
  */
-function visibleGroups(
-  format: StudioFormat | undefined,
-  access: AdminAccess | null,
-  studioId: string | null,
-): NavGroup[] {
+function visibleGroups(access: AdminAccess | null, studioId: string | null): NavGroup[] {
   if (!access) return [];
   return CLUB_GROUPS.map((g) => ({
     ...g,
     items: [
-      ...g.items.filter(
-        (i) =>
-          (!i.formats || (!!format && i.formats.includes(format))) &&
-          canOpenClubSection(access, studioId, i.section),
-      ),
+      ...g.items.filter((i) => canOpenClubSection(access, studioId, i.section)),
       // «Сотрудники» — в блоке «Клуб», но право у них — раздел рейки:
       // справочник общий для всех клубов.
       ...(g.key === STAFF_CLUB_GROUP && canOpenRail(access, "staff") ? [STAFF_NAV_ITEM] : []),
@@ -235,7 +227,6 @@ function StudioLogo() {
 }
 
 export function AppSidebar() {
-  const studioFormat = useActiveStudio()?.format;
   const studioId = useActiveStudioId();
   const access = useAdminAccess();
   const currentPath = useRouterState({ select: (router) => router.location.pathname });
@@ -319,13 +310,16 @@ export function AppSidebar() {
                 : SECTION_MENUS[railKey];
   const feedbackStudios = useSectionStudios("feedback");
   const npsStudios = useSectionStudios("nps");
-  const pendingFeedback = usePendingFeedback(
-    studioIdsKey(feedbackStudios),
+  const feedbackEnabled =
     !sectionMenu &&
-      !!feedbackStudios &&
-      !!access &&
-      canOpenClubSection(access, studioId, "feedback"),
-  );
+    !!feedbackStudios &&
+    !!access &&
+    canOpenClubSection(access, studioId, "feedback");
+  // На «Обратной связи» — неотработанные обращения и комментарии о тренерах
+  // на модерации (вкладки раздела, 2026-11-14).
+  const pendingFeedback =
+    usePendingFeedback(studioIdsKey(feedbackStudios), feedbackEnabled) +
+    usePendingTrainerComments(studioIdsKey(feedbackStudios), feedbackEnabled);
   const openRequests = useClubRequestsBadge();
   const unreadNps = useUnreadNps(
     studioIdsKey(npsStudios),
@@ -342,7 +336,7 @@ export function AppSidebar() {
   };
   const groups =
     sectionMenu?.groups ??
-    visibleGroups(studioFormat, access, studioId).map((g) => ({
+    visibleGroups(access, studioId).map((g) => ({
       ...g,
       items: g.items.map((i) => (i.url in badges ? { ...i, badge: badges[i.url] } : i)),
     }));

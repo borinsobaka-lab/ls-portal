@@ -18,6 +18,7 @@ import { UnderlineTabs } from "@/components/underline-tabs";
 import { WorkoutDrawer, type WorkoutDrawerData } from "@/components/workout-drawer";
 import { RescheduleOfferDialog } from "@/components/reschedule-offer-dialog";
 import { useClubSettings } from "@/hooks/use-club-settings";
+import { useBookingClosed } from "@/hooks/use-booking-closed";
 import { useFormatStudios, useViewedStudioId } from "@/hooks/use-viewed-studio";
 import { msg, useLocalize, useT, type Translator } from "@/i18n";
 import { useAuth } from "@/hooks/use-auth";
@@ -27,6 +28,7 @@ import {
   entryColor,
   entryTrainers,
   packEntryToDrawerData,
+  spotsLeft,
   trainerInitials,
   trainerPhoto,
   trainerRating,
@@ -54,6 +56,8 @@ import {
  * Вкладки «Персональные» и «Диагностика» — заявки администратору и свои
  * диагностики (schedule-requests.tsx). Фильтры — по тренировкам и по тренерам
  * (у пакетных тренировок нет типа, прежний фильтр по типу был пустым).
+ * «Закрытая запись» студии (2026-11-11, `useBookingClosed`) — расписание
+ * видно, карточки не нажимаются, подпись «Запись пока закрыта».
  */
 
 const TABS = [
@@ -96,6 +100,7 @@ export function PackagesSchedulePage() {
   const { studioId, studioReady, isHome } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
   const viewedStudioName = loc(studios.find((s) => s.id === studioId))?.name ?? null;
+  const bookingClosed = useBookingClosed(studioId);
   const tabs = useMemo(() => TABS.map((x) => ({ ...x, label: t(x.label) })), [t]);
   const daysContainerRef = useRef<HTMLDivElement>(null);
   const dayBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -182,11 +187,13 @@ export function PackagesSchedulePage() {
     return () => el.removeEventListener("wheel", onWheel);
   }, [loading, error, activeTab, shiftDay]);
 
-  async function toggleBooking(entryId: string) {
+  // fromWaitlist — записаться из листа ожидания, когда место освободилось
+  // (2026-11-17): без него нажатие у ожидающего — выход из очереди.
+  async function toggleBooking(entryId: string, fromWaitlist = false) {
     if (pendingId) return;
     const wasBooked = bookedIds.has(entryId);
     const wasWaitlisted = waitlistedIds.has(entryId);
-    const isActive = wasBooked || wasWaitlisted;
+    const isActive = !fromWaitlist && (wasBooked || wasWaitlisted);
     setPendingId(entryId);
     const fn = isActive ? ("cancel_schedule_booking" as const) : ("book_schedule_entry" as const);
     // Продление могло стать действующим — иначе запись ответила бы «нет абонемента».
@@ -215,6 +222,7 @@ export function PackagesSchedulePage() {
       past: t("Эта тренировка уже прошла"),
       full: t("Свободных мест больше нет"),
       not_booked: t("Вы не были записаны на эту тренировку"),
+      booking_closed: t("Запись пока закрыта"),
     };
     const res = data as {
       ok: boolean;
@@ -261,7 +269,10 @@ export function PackagesSchedulePage() {
         addTo("waitlist", entryId);
         toast.success(t("Мест нет — вы в листе ожидания"), noMembershipNote);
       } else {
-        addTo("booked", entryId);
+        updateMine((m) => ({
+          booked: m.booked.includes(entryId) ? m.booked : [...m.booked, entryId],
+          waitlist: m.waitlist.filter((id) => id !== entryId),
+        }));
         setCount((e) =>
           typeof res.booked_count === "number" ? res.booked_count : e.booked_count + 1,
         );
@@ -282,6 +293,11 @@ export function PackagesSchedulePage() {
       }
     } else if (res?.reason === "already_waitlisted") {
       addTo("waitlist", entryId);
+      if (fromWaitlist) {
+        // Место успели занять, пока клиент открывал приложение.
+        queryClient.invalidateQueries({ queryKey: scheduleQuery.queryKey });
+        toast.info(t("Место уже заняли — вы остаётесь в листе ожидания"));
+      }
     } else if (res?.reason === "no_membership" || res?.reason === "no_visits_left") {
       toast.info(reasonMessages[res.reason]);
       navigate({ to: "/memberships" });
@@ -290,6 +306,9 @@ export function PackagesSchedulePage() {
       // заполненным, чтобы не нажимали «Записаться» снова.
       if (res.reason === "full")
         queryClient.invalidateQueries({ queryKey: scheduleQuery.queryKey });
+      // Студия закрыла запись, пока расписание было открыто.
+      if (res.reason === "booking_closed")
+        queryClient.invalidateQueries({ queryKey: ["studio-booking-closed"] });
       toast.error(
         reasonMessages[res.reason] ??
           t("Не удалось выполнить действие: {reason}", { reason: res.reason }),
@@ -347,6 +366,10 @@ export function PackagesSchedulePage() {
   const filtered = !!workoutFilter || !!trainerFilter;
 
   const openEntryRow = openEntry ? entries.find((x) => x.id === openEntry.id) : undefined;
+  // «Закрытая запись»: свободных мест не показываем и в окне тренировки (оно
+  // открывается только у своей записи, сделанной до закрытия).
+  const hideSpots = (d: WorkoutDrawerData | null) =>
+    bookingClosed && d ? { ...d, spotsLabel: null, spotsLeft: null } : d;
 
   return (
     <PageShell
@@ -373,11 +396,15 @@ export function PackagesSchedulePage() {
 
       {/* Персональные и диагностика — заявки администратору (2026-10-15). */}
       {activeTab === "personal" ? (
-        <PersonalRequestTab />
+        <div key="personal" className="content-enter">
+          <PersonalRequestTab />
+        </div>
       ) : activeTab === "diagnostics" ? (
-        <DiagnosticsTab />
+        <div key="diagnostics" className="content-enter">
+          <DiagnosticsTab />
+        </div>
       ) : (
-        <div className="p-4 space-y-4">
+        <div key="group" className="content-enter p-4 space-y-4">
           <div
             ref={daysContainerRef}
             className="sticky top-0 z-20 bg-background flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pt-2 pb-2"
@@ -392,7 +419,7 @@ export function PackagesSchedulePage() {
                     dayBtnRefs.current[i] = el;
                   }}
                   onClick={() => selectDay(i)}
-                  className={`flex flex-col items-center justify-center min-w-14 h-16 rounded-xl transition-colors ${
+                  className={`flex flex-col items-center justify-center min-w-14 h-16 rounded-xl transition ${
                     active ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"
                   } ${isPastDay ? "opacity-20" : ""}`}
                 >
@@ -505,6 +532,7 @@ export function PackagesSchedulePage() {
                             entry={c}
                             isBooked={bookedIds.has(c.id)}
                             isWaitlisted={waitlistedIds.has(c.id)}
+                            bookingClosed={bookingClosed}
                             onOpen={() => setOpenEntry(packEntryToDrawerData(c, t))}
                           />
                         )}
@@ -531,7 +559,7 @@ export function PackagesSchedulePage() {
       />
 
       <WorkoutDrawer
-        data={openEntryRow ? packEntryToDrawerData(openEntryRow, t) : openEntry}
+        data={hideSpots(openEntryRow ? packEntryToDrawerData(openEntryRow, t) : openEntry)}
         open={openEntry !== null}
         onOpenChange={(o) => {
           if (!o) setOpenEntry(null);
@@ -541,9 +569,19 @@ export function PackagesSchedulePage() {
         isFull={openEntryRow ? packEntryToDrawerData(openEntryRow, t).spotsLeft === 0 : false}
         isPending={openEntry ? pendingId === openEntry.id : false}
         cancelMinutes={clubSettings.cancel_booking_minutes}
+        bookingNote={bookingClosed ? t("Запись пока закрыта") : null}
         onBook={() => {
           if (openEntry) toggleBooking(openEntry.id);
         }}
+        onBookFromWaitlist={
+          openEntry &&
+          openEntryRow &&
+          !bookingClosed &&
+          waitlistedIds.has(openEntry.id) &&
+          spotsLeft(openEntryRow) !== 0
+            ? () => toggleBooking(openEntry.id, true)
+            : undefined
+        }
       />
       {/* Уже в расписании: «Выбрать время» закрывает шторку тренировки. */}
       <RescheduleOfferDialog
@@ -574,7 +612,7 @@ function FilterChip({
     <button
       type="button"
       onClick={onClick}
-      className={`shrink-0 inline-flex max-w-[60%] items-center gap-1 px-3 h-8 rounded-full border text-xs font-medium transition-colors ${
+      className={`shrink-0 inline-flex max-w-[60%] items-center gap-1 px-3 h-8 rounded-full border text-xs font-medium transition ${
         active
           ? "bg-foreground text-background border-foreground"
           : "bg-transparent text-muted-foreground border-border"
@@ -665,7 +703,10 @@ function FilterSheet({
                         </span>
                       )}
                       {active && (
-                        <CheckCircle className="h-5 w-5 shrink-0 text-primary" weight="Bold" />
+                        <CheckCircle
+                          className="pop-in h-5 w-5 shrink-0 text-primary"
+                          weight="Bold"
+                        />
                       )}
                     </button>
                   </li>

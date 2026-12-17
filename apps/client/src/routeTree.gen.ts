@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TrainerDiagnosticRouteImport } from './routes/trainer-diagnostic'
+import { Route as SiteRouteImport } from './routes/site'
 import { Route as ScheduleRouteImport } from './routes/schedule'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -21,10 +23,21 @@ import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as ClubRouteImport } from './routes/club'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SitePageRouteImport } from './routes/site.$page'
 import { Route as NewsNewsIdRouteImport } from './routes/news.$newsId'
 import { Route as ApiPushAckRouteImport } from './routes/api/push-ack'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 
+const TrainerDiagnosticRoute = TrainerDiagnosticRouteImport.update({
+  id: '/trainer-diagnostic',
+  path: '/trainer-diagnostic',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SiteRoute = SiteRouteImport.update({
+  id: '/site',
+  path: '/site',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ScheduleRoute = ScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
@@ -85,6 +98,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitePageRoute = SitePageRouteImport.update({
+  id: '/$page',
+  path: '/$page',
+  getParentRoute: () => SiteRoute,
+} as any)
 const NewsNewsIdRoute = NewsNewsIdRouteImport.update({
   id: '/news/$newsId',
   path: '/news/$newsId',
@@ -114,9 +132,12 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/schedule': typeof ScheduleRoute
+  '/site': typeof SiteRouteWithChildren
+  '/trainer-diagnostic': typeof TrainerDiagnosticRoute
   '/api/health': typeof ApiHealthRoute
   '/api/push-ack': typeof ApiPushAckRoute
   '/news/$newsId': typeof NewsNewsIdRoute
+  '/site/$page': typeof SitePageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -131,9 +152,12 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/schedule': typeof ScheduleRoute
+  '/site': typeof SiteRouteWithChildren
+  '/trainer-diagnostic': typeof TrainerDiagnosticRoute
   '/api/health': typeof ApiHealthRoute
   '/api/push-ack': typeof ApiPushAckRoute
   '/news/$newsId': typeof NewsNewsIdRoute
+  '/site/$page': typeof SitePageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -149,9 +173,12 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/schedule': typeof ScheduleRoute
+  '/site': typeof SiteRouteWithChildren
+  '/trainer-diagnostic': typeof TrainerDiagnosticRoute
   '/api/health': typeof ApiHealthRoute
   '/api/push-ack': typeof ApiPushAckRoute
   '/news/$newsId': typeof NewsNewsIdRoute
+  '/site/$page': typeof SitePageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -168,9 +195,12 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/profile'
     | '/schedule'
+    | '/site'
+    | '/trainer-diagnostic'
     | '/api/health'
     | '/api/push-ack'
     | '/news/$newsId'
+    | '/site/$page'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -185,9 +215,12 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/profile'
     | '/schedule'
+    | '/site'
+    | '/trainer-diagnostic'
     | '/api/health'
     | '/api/push-ack'
     | '/news/$newsId'
+    | '/site/$page'
   id:
     | '__root__'
     | '/'
@@ -202,9 +235,12 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/profile'
     | '/schedule'
+    | '/site'
+    | '/trainer-diagnostic'
     | '/api/health'
     | '/api/push-ack'
     | '/news/$newsId'
+    | '/site/$page'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -220,6 +256,8 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   ScheduleRoute: typeof ScheduleRoute
+  SiteRoute: typeof SiteRouteWithChildren
+  TrainerDiagnosticRoute: typeof TrainerDiagnosticRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiPushAckRoute: typeof ApiPushAckRoute
   NewsNewsIdRoute: typeof NewsNewsIdRoute
@@ -227,6 +265,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/trainer-diagnostic': {
+      id: '/trainer-diagnostic'
+      path: '/trainer-diagnostic'
+      fullPath: '/trainer-diagnostic'
+      preLoaderRoute: typeof TrainerDiagnosticRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/site': {
+      id: '/site'
+      path: '/site'
+      fullPath: '/site'
+      preLoaderRoute: typeof SiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/schedule': {
       id: '/schedule'
       path: '/schedule'
@@ -311,6 +363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/site/$page': {
+      id: '/site/$page'
+      path: '/$page'
+      fullPath: '/site/$page'
+      preLoaderRoute: typeof SitePageRouteImport
+      parentRoute: typeof SiteRoute
+    }
     '/news/$newsId': {
       id: '/news/$newsId'
       path: '/news/$newsId'
@@ -335,6 +394,16 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface SiteRouteChildren {
+  SitePageRoute: typeof SitePageRoute
+}
+
+const SiteRouteChildren: SiteRouteChildren = {
+  SitePageRoute: SitePageRoute,
+}
+
+const SiteRouteWithChildren = SiteRoute._addFileChildren(SiteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
@@ -348,6 +417,8 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   ScheduleRoute: ScheduleRoute,
+  SiteRoute: SiteRouteWithChildren,
+  TrainerDiagnosticRoute: TrainerDiagnosticRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiPushAckRoute: ApiPushAckRoute,
   NewsNewsIdRoute: NewsNewsIdRoute,

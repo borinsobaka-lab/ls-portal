@@ -6,6 +6,8 @@ import {
   monthDays,
   monthLabel,
   payDate,
+  payoutPeriods,
+  payrollBounds,
   periodLabel,
   periodRange,
   periodTitle,
@@ -39,6 +41,68 @@ const adj = (p: Partial<PayrollAdjustment>): PayrollAdjustment => ({
   created_by_name: null,
   created_at: "2026-10-05T10:00:00Z",
   ...p,
+});
+
+describe("периоды прогрессивной ставки: выплаты 11-го и 26-го", () => {
+  test("26–10 и 11–25", () => {
+    expect(periodRange("2026-11", "advance", "progressive")).toEqual({
+      from: "2026-10-26",
+      to: "2026-11-10",
+    });
+    expect(periodRange("2026-11", "main", "progressive")).toEqual({
+      from: "2026-11-11",
+      to: "2026-11-25",
+    });
+    // Январь: первый период начинается в декабре прошлого года.
+    expect(periodRange("2027-01", "advance", "progressive").from).toBe("2026-12-26");
+    expect(payrollBounds("2026-11", "progressive")).toEqual({
+      from: "2026-10-26",
+      to: "2026-11-25",
+    });
+    expect(payoutPeriods("2026-11", "month", "progressive")).toEqual([
+      { from: "2026-10-26", to: "2026-11-10" },
+      { from: "2026-11-11", to: "2026-11-25" },
+    ]);
+  });
+
+  test("периоды идут подряд без пропусков и наложений", () => {
+    expect(periodRange("2026-12", "advance", "progressive").from).toBe("2026-11-26");
+    expect(periodRange("2026-11", "main", "progressive").to).toBe("2026-11-25");
+  });
+
+  test("день выплаты и подписи", () => {
+    expect(payDate("2026-11", "advance", "progressive")).toBe("2026-11-11");
+    expect(payDate("2026-11", "main", "progressive")).toBe("2026-11-26");
+    expect(payDate("2026-11", "month", "progressive")).toBeNull();
+    expect(periodLabel("2026-11", "advance", "progressive")).toBe("26 окт – 10 нояб");
+    expect(periodLabel("2026-11", "main", "progressive")).toBe("11–25 нояб");
+    expect(periodLabel("2026-11", "month", "progressive")).toBe("Оба периода");
+    expect(periodTitle("2026-11", "advance", "progressive")).toBe("26 октября – 10 ноября 2026");
+    expect(periodTitle("2026-11", "main", "progressive")).toBe("Ноябрь 11–25, 2026");
+  });
+
+  test("период по умолчанию — ближайшая выплата", () => {
+    expect(defaultPeriod("2026-11-05", "progressive")).toEqual({
+      month: "2026-11",
+      period: "advance",
+    });
+    expect(defaultPeriod("2026-11-11", "progressive")).toEqual({
+      month: "2026-11",
+      period: "advance",
+    });
+    expect(defaultPeriod("2026-11-12", "progressive")).toEqual({
+      month: "2026-11",
+      period: "main",
+    });
+    expect(defaultPeriod("2026-11-26", "progressive")).toEqual({
+      month: "2026-11",
+      period: "main",
+    });
+    expect(defaultPeriod("2026-12-27", "progressive")).toEqual({
+      month: "2027-01",
+      period: "advance",
+    });
+  });
 });
 
 describe("периоды", () => {
@@ -92,6 +156,7 @@ describe("summarize", () => {
     ];
     const s = summarize(lines, adjustments, periodRange("2026-10", "advance"));
     expect(s.get("t1")).toEqual({
+      bonusRate: 0.05,
       base: 150,
       shifts: 0,
       groups: 2,
@@ -99,6 +164,8 @@ describe("summarize", () => {
       others: 1,
       sales: 4718,
       salesCount: 2,
+      trialBonus: 0,
+      trialSales: 0,
       bonus: 235.9,
       adjustments: -110,
       total: 275.9,
@@ -109,6 +176,19 @@ describe("summarize", () => {
     const main = summarize(lines, adjustments, periodRange("2026-10", "main"));
     expect(main.get("t1")?.total).toBe(130);
     expect(main.has("t2")).toBe(false);
+  });
+
+  test("бонус за абонементы после пробного — в бонусе и итоге, не в окладе", () => {
+    const s = summarize(
+      [
+        line({ kind: "group", units: 1, amount: 33 }),
+        line({ kind: "trial_bonus", units: 2, amount: 20 }),
+        line({ kind: "sale", units: 1, amount: 100 }),
+      ],
+      [],
+      periodRange("2026-10", "advance"),
+    ).get("t1")!;
+    expect([s.base, s.trialBonus, s.trialSales, s.bonus, s.total]).toEqual([33, 20, 2, 25, 58]);
   });
 
   test("подпись оклада", () => {
@@ -131,5 +211,22 @@ describe("studioAbbrs", () => {
     expect(m.get("Old Town")).toBe("OT");
     expect(m.get("Ваке")).toBe("Вак");
     expect(m.get("Варкетили")).toBe("Вар");
+  });
+
+  describe("свой процент с продаж", () => {
+    test("бонус считается по проценту сотрудника, без него — 5 %", () => {
+      const lines = [
+        line({ trainer_id: "a", kind: "sale", amount: 1000 }),
+        line({ trainer_id: "b", kind: "sale", amount: 1000 }),
+      ];
+      const out = summarize(lines, [], { from: "2026-10-01", to: "2026-10-31" }, (id) =>
+        id === "a" ? 0.03 : 0.05,
+      );
+      expect(out.get("a")?.bonus).toBe(30);
+      expect(out.get("b")?.bonus).toBe(50);
+      expect(summarize(lines, [], { from: "2026-10-01", to: "2026-10-31" }).get("a")?.bonus).toBe(
+        50,
+      );
+    });
   });
 });

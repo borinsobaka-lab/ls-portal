@@ -20,12 +20,7 @@ import { cn } from "@/lib/utils";
 import { todayISO } from "@/lib/format";
 import { defaultPeriod, periodLabel, type PeriodKey } from "@/lib/payroll";
 import { STAFF_ITEMS } from "@/lib/nav-sections";
-import type { StudioFormat } from "@/lib/studio-formats";
-import {
-  SCHEDULE_SKELETON_HOURS,
-  isScheduleSkeletonCell,
-  readSkeletonFormat,
-} from "@/lib/page-skeleton-layout";
+import { SCHEDULE_SKELETON_HOURS, isScheduleSkeletonCell } from "@/lib/page-skeleton-layout";
 import {
   CLASSES_CHARTS,
   CLASSES_COLUMNS,
@@ -66,7 +61,7 @@ import { CLUBS_HIDDEN } from "@/lib/launch";
  * — только на месте данных.
  *
  * Кто показывает: `pendingComponent` роута (пока грузится код страницы), а
- * через RoutePendingSkeleton — AccessGate, каркас до входа и RequireFormat.
+ * через RoutePendingSkeleton — AccessGate и каркас до входа.
  * Тела-скелетоны (ScriptsListSkeleton, NpsSurveysSkeleton…) страницы берут
  * и для своих данных — тогда переход «скелетон роута → страница грузит
  * данные → данные» идёт без смены раскладки.
@@ -83,16 +78,6 @@ import { CLUBS_HIDDEN } from "@/lib/launch";
 // Общие кусочки
 
 const noSubscribe = () => () => {};
-
-/**
- * Формат активного клуба для страниц, у которых от него зависит раскладка
- * (колонки «Продаж», «Тренировок», фильтр «Расписания»). Без запроса: из
- * localStorage (его пишет StudioBranding). На сервере и при гидратации —
- * подписочный, чтобы разметка совпала с серверной.
- */
-function useSkeletonFormat(): StudioFormat {
-  return useSyncExternalStore(noSubscribe, readSkeletonFormat, () => "subscription");
-}
 
 /**
  * Вкладки со статичными подписями, активная — как у настоящих Tabs.
@@ -644,7 +629,7 @@ export function EntryCardSkeleton() {
   );
 }
 
-function ScheduleGridSkeleton({ days, packages }: { days: number; packages: boolean }) {
+function ScheduleGridSkeleton({ days }: { days: number }) {
   const single = days === 1;
   return (
     <div className="overflow-auto rounded-lg border bg-background md:max-h-[calc(100dvh-220px)]">
@@ -679,10 +664,7 @@ function ScheduleGridSkeleton({ days, packages }: { days: number; packages: bool
               {Array.from({ length: days }, (_, di) => (
                 <div
                   key={di}
-                  className={cn(
-                    "relative border-b border-r max-md:border-r-0",
-                    packages && "bg-canvas/50",
-                  )}
+                  className="relative border-b border-r bg-canvas/50 max-md:border-r-0"
                   style={{ height }}
                 >
                   {isScheduleSkeletonCell(hour, di, single) && <EntryCardSkeleton />}
@@ -697,7 +679,6 @@ function ScheduleGridSkeleton({ days, packages }: { days: number; packages: bool
 }
 
 export function SchedulePageSkeleton() {
-  const packages = useSkeletonFormat() === "packages";
   return (
     <ShellSkeleton
       title="Расписание"
@@ -707,7 +688,6 @@ export function SchedulePageSkeleton() {
         <div className="table-toolbar flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 sm:px-3">
           <PeriodStepperSkeleton />
           <div className="toolbar-full flex flex-wrap items-center gap-2 sm:ml-auto">
-            {!packages && <Skeleton className="h-10 w-40 max-sm:flex-1" />}
             <Skeleton className="h-10 w-[25rem] max-sm:h-[4.5rem] max-sm:w-full" />
             <Skeleton className="h-10 w-48 max-sm:flex-1" />
             <Skeleton className="h-10 w-48 max-sm:flex-1" />
@@ -723,10 +703,10 @@ export function SchedulePageSkeleton() {
           ))}
         </div>
         <div className="md:hidden">
-          <ScheduleGridSkeleton days={1} packages={packages} />
+          <ScheduleGridSkeleton days={1} />
         </div>
         <div className="max-md:hidden">
-          <ScheduleGridSkeleton days={7} packages={packages} />
+          <ScheduleGridSkeleton days={7} />
         </div>
       </div>
     </ShellSkeleton>
@@ -754,31 +734,6 @@ export function ClientsPageSkeleton() {
         "Дата рождения",
         "Регистрация",
         "Добавлен",
-      ]}
-    />
-  );
-}
-
-export function SalesPageSkeleton() {
-  return (
-    <TablePage
-      title="Продажи"
-      actions={[{ label: "Новая продажа" }]}
-      toolbar={{}}
-      headers={[
-        { label: "Клиент", className: "min-w-[220px]" },
-        "Контакты",
-        "Дата",
-        "Источник",
-        "Абонемент",
-        "Статус",
-        "Тип оплаты",
-        "Промо-код",
-        "Сумма",
-        "Первый взнос",
-        "Рассрочка",
-        "Администратор",
-        "Комментарий",
       ]}
     />
   );
@@ -832,19 +787,17 @@ export function OtherSalesPageSkeleton() {
 }
 
 export function BookingsLogPageSkeleton() {
-  // «Отметить пропущенные» — только у подписочных клубов.
-  const packages = useSkeletonFormat() === "packages";
   return (
     <TablePage
       title="История записей"
-      actions={packages ? [] : [{ label: "Отметить пропущенные", icon: false }]}
-      toolbar={{ controls: ["w-48"] }}
+      actions={[]}
+      toolbar={{ controls: ["w-56"] }}
       headers={[
         { label: "Клиент", className: "min-w-[220px]" },
         "Контакты",
         "Тренировка",
         { label: "Дата и время", className: "w-[160px]" },
-        { label: "Статус", className: "w-[140px]" },
+        { label: "Статус", className: "w-[200px]" },
         { label: "MET", className: "w-[70px] text-right" },
         { label: "Вес, кг", className: "w-[80px] text-right" },
         { label: "Длит., мин", className: "w-[80px] text-right" },
@@ -856,47 +809,8 @@ export function BookingsLogPageSkeleton() {
   );
 }
 
-export function AutorenewPageSkeleton() {
-  return (
-    <TablePage
-      title="Отмены автопродления"
-      toolbar={{ controls: ["w-48"] }}
-      headers={[
-        { label: "Клиент", className: "min-w-[220px]" },
-        "Контакты",
-        "Абонемент",
-        { label: "Действует до", className: "w-[140px]" },
-        { label: "Причина отмены", className: "w-[180px]" },
-        { label: "Отменено", className: "w-[160px]" },
-      ]}
-    />
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Клуб: номенклатура и справочники
-
-export function MembershipsPageSkeleton() {
-  return (
-    <TablePage
-      title="Номенклатуры"
-      actions={[{ label: "Добавить абонемент" }]}
-      toolbar={{}}
-      headers={[
-        { label: "Обложка", className: "w-[80px]" },
-        "Название",
-        "Описание",
-        "Преимущества",
-        "Посещения",
-        "Срок",
-        "Автопродление",
-        "Рассрочка",
-        "Цена",
-        "Статус",
-      ]}
-    />
-  );
-}
 
 export function PackagesPageSkeleton() {
   return (
@@ -940,18 +854,14 @@ export function PromocodesPageSkeleton() {
 }
 
 export function WorkoutsPageSkeleton() {
-  const packages = useSkeletonFormat() === "packages";
   return (
     <TablePage
       title="Тренировки"
       actions={[{ label: "Добавить тренировку" }]}
       toolbar={{}}
       headers={[
-        packages
-          ? { label: "Цвет", className: "w-[80px]" }
-          : { label: "Иконка", className: "w-[100px]" },
+        { label: "Цвет", className: "w-[80px]" },
         "Название",
-        ...(packages ? [] : [{ label: "Тип", className: "w-[160px]" }]),
         "Описание",
         { label: "Вместимость", className: "w-[120px]" },
         { label: "MET", className: "w-[90px]" },
@@ -1429,6 +1339,47 @@ export function Import1cPageSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
+// Экспорт (абонементы клиентов в Excel)
+
+export function ExportPageSkeleton() {
+  // Карточка клубов, «База для прозвона», «Почты и телефоны», «Абонементы клиентов».
+  const block = (lines: number, buttons: number) => (
+    <div className="space-y-4 rounded-lg border bg-background p-6">
+      <div className="space-y-2">
+        <Skeleton className="h-5 w-1/3" />
+        {Array.from({ length: lines }, (_, i) => (
+          <Skeleton key={i} className={i === lines - 1 ? "h-4 w-2/3" : "h-4 w-full"} />
+        ))}
+      </div>
+      <div className="flex gap-3">
+        {Array.from({ length: buttons }, (_, i) => (
+          <Skeleton key={i} className="h-9 w-44 rounded-full" />
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <ShellSkeleton title="Экспорт">
+      <div className="max-w-4xl space-y-8">
+        <div className="space-y-4 rounded-lg border bg-background p-6">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-16" />
+            <div className="flex gap-6">
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-5 w-24" />
+            </div>
+          </div>
+          <Skeleton className="h-10 w-full" />
+        </div>
+        {block(6, 1)}
+        {block(3, 2)}
+        {block(3, 1)}
+      </div>
+    </ShellSkeleton>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Сотрудники
 
 export function TrainersPageSkeleton() {
@@ -1464,9 +1415,12 @@ export function PayRatesPageSkeleton() {
           pagination
           headers={[
             "Сотрудник",
+            "Формат оплаты",
             "Смена администратора",
             "Групповая тренировка",
             "Персональная тренировка",
+            "Процент с продаж",
+            "Прогрессивная ставка",
           ]}
         />
       </div>
@@ -1602,6 +1556,7 @@ export function PayrollPageSkeleton() {
       <div className="space-y-3">
         <StaffTabsSkeleton active="/payroll" />
         <div className="table-toolbar flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 sm:px-3">
+          <TabsSkeleton labels={["Классическая", "Прогрессивная"]} active={0} />
           <PeriodStepperSkeleton />
           <TabsSkeleton
             labels={periods.map((p) => periodLabel(month, p))}
@@ -1628,7 +1583,7 @@ export function PayrollPageSkeleton() {
             "Роль",
             { label: "Оклад", className: "text-right" },
             { label: "Продажи", className: "text-right" },
-            { label: "Бонус 5%", className: "text-right" },
+            { label: "Бонус", className: "text-right" },
             { label: "Корректир.", className: "text-right" },
             { label: "Итого", className: "text-right" },
             "Статус",
@@ -1794,14 +1749,7 @@ export function StudiosPageSkeleton() {
       wrap={false}
       pagination={false}
       rows={2}
-      headers={[
-        "Название",
-        { label: "Логотип", className: "w-[180px]" },
-        "Тип",
-        "Цвет",
-        // Без адресов клиентских приложений колонки нет (studios.tsx).
-        ...(CLUBS_HIDDEN ? [] : ["Приложение клиентов"]),
-      ]}
+      headers={["Название", { label: "Логотип", className: "w-[180px]" }, "Цвет"]}
     />
   );
 }

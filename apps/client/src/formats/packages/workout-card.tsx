@@ -1,11 +1,13 @@
 import {
   AltArrowRight,
+  UserRounded,
   CheckCircle,
   CloseCircle,
+  LockKeyholeMinimalistic,
   TransferHorizontal,
   UsersGroupRounded,
 } from "@solar-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { useLocalize, useT } from "@/i18n";
@@ -19,13 +21,15 @@ import {
   entryColor,
   entryTrainers,
   fmtTime,
-  isDiagnostic,
+  entryName,
+  isOtherActivity,
   replacedTrainer,
   spotsLabel,
   spotsLeft,
   trainerInitials,
   trainerPhoto,
   type PackEntry,
+  bookedLabel,
 } from "./entries";
 import { startsIn, startsInParts } from "./starts-in";
 
@@ -74,13 +78,19 @@ function BookedLabel({ startsAt }: { startsAt: string }) {
  * запись — зелёная подпись «Вы записаны» с галочкой на месте строки
  * «Свободно N мест» (решение владельца 2026-10-13: места видны в окне
  * тренировки), а не розовая заливка; тренер на замене — жёлтая пометка
- * «Замена».
+ * «Замена». «Закрытая запись» студии (2026-11-11) — карточка не нажимается,
+ * стрелки и свободных мест нет, вместо них «Запись пока закрыта»; своя запись
+ * (сделанная до закрытия) открывается как обычно — чтобы её можно было отменить.
  */
 export function PackWorkoutCard({
   entry,
   isBooked,
   isWaitlisted = false,
   studioName = null,
+  showBooked = false,
+  hideTrainerId = null,
+  bookingClosed = false,
+  footer = null,
   onOpen,
 }: {
   entry: PackEntry;
@@ -88,19 +98,35 @@ export function PackWorkoutCard({
   isWaitlisted?: boolean;
   /** Студия занятия — у записи в другую студию сети (главная). */
   studioName?: string | null;
+  /** «Моё расписание» тренера (2026-11-05): сколько записано вместо свободных мест. */
+  showBooked?: boolean;
+  /**
+   * Не показывать этого тренера — «Моё расписание»: и так ясно, что тренировка
+   * его (решение владельца 2026-11-05). На замене остаётся пометка «Замена».
+   */
+  hideTrainerId?: string | null;
+  /** «Закрытая запись» студии занятия — карточка не нажимается. */
+  bookingClosed?: boolean;
+  /** Под карточкой, отдельно от нажатия: «Заполнить» диагностики у тренера (2026-11-27). */
+  footer?: ReactNode;
   onOpen: () => void;
 }) {
   const t = useT();
   const loc = useLocalize();
   const color = entryColor(entry);
-  const trainers = entryTrainers(entry).map(loc);
+  const trainers = entryTrainers(entry)
+    .filter((tr) => tr.id !== hideTrainerId)
+    .map(loc);
+  const meSubstitute = !!hideTrainerId && !!replacedTrainer(entry, hideTrainerId);
   const minutes = durationMinutes(entry);
   const left = spotsLeft(entry);
   const spots = spotsLabel(entry, t);
+  const closed = bookingClosed && !isBooked && !isWaitlisted;
+  const Row = closed ? "div" : "button";
 
   return (
     <Card
-      className={`relative w-full overflow-hidden rounded-lg transition-colors ${
+      className={`relative w-full overflow-hidden rounded-lg transition ${
         isWaitlisted ? "border-blue-400 bg-blue-50 dark:bg-blue-950/40" : ""
       }`}
     >
@@ -108,10 +134,11 @@ export function PackWorkoutCard({
         className={`absolute bottom-0 left-0 top-0 w-1.5 ${color ? "" : "bg-muted-foreground/40"}`}
         style={color ? { backgroundColor: color } : undefined}
       />
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full items-center gap-3 p-3 pl-4 text-left transition-opacity active:opacity-80"
+      <Row
+        {...(closed ? {} : { type: "button" as const, onClick: onOpen })}
+        className={`flex w-full items-center gap-3 p-3 pl-4 text-left ${
+          closed ? "" : "transition active:opacity-80"
+        }`}
       >
         <div className="flex w-12 shrink-0 flex-col items-center justify-center">
           <div className="text-center text-base font-black leading-tight tabular-nums">
@@ -125,18 +152,29 @@ export function PackWorkoutCard({
         </div>
         <div className="ml-1 min-w-0 flex-1">
           <div className="break-words font-semibold leading-snug">
-            {isDiagnostic(entry) ? t("Диагностика") : (loc(entry.workout)?.name ?? t("Тренировка"))}
+            {entryName(entry, loc(entry.workout)?.name, t)}
           </div>
           {studioName && (
             <div className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
               {studioName}
             </div>
           )}
-          {isWaitlisted && (
-            <div className="mt-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-              {t("В листе ожидания")}
+          {meSubstitute && (
+            <div className="mt-1.5">
+              <SubstitutionChip />
             </div>
           )}
+          {isWaitlisted &&
+            (left !== 0 && !bookingClosed ? (
+              // Место освободилось (2026-11-17): записаться — в окне тренировки.
+              <div className="mt-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                {t("Место освободилось — успейте записаться")}
+              </div>
+            ) : (
+              <div className="mt-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                {t("В листе ожидания")}
+              </div>
+            ))}
           {trainers.length > 0 && (
             <div className="mt-1.5 flex flex-col gap-1">
               {trainers.map((tr) => (
@@ -160,8 +198,26 @@ export function PackWorkoutCard({
           {isBooked ? (
             // Галочка — у первой строки («Вы записаны»), а не посередине двух.
             <div className="mt-1.5 flex items-start gap-1 text-xs font-semibold leading-tight text-emerald-600 dark:text-emerald-400">
-              <CheckCircle className="h-3.5 w-3.5 shrink-0" weight="Bold" />
+              <CheckCircle className="pop-in h-3.5 w-3.5 shrink-0" weight="Bold" />
               <BookedLabel startsAt={entry.starts_at} />
+            </div>
+          ) : closed ? (
+            <div className="mt-1.5 flex items-center gap-1 text-xs font-medium leading-none text-muted-foreground">
+              <LockKeyholeMinimalistic className="h-3.5 w-3.5 shrink-0" weight="BoldDuotone" />
+              <span>{t("Запись пока закрыта")}</span>
+            </div>
+          ) : showBooked && entry.clients ? (
+            // Персональная и диагностика у тренера — кто придёт (2026-11-16).
+            <div className="mt-1.5 flex items-start gap-1 text-xs font-medium leading-tight text-muted-foreground">
+              <UserRounded className="h-3.5 w-3.5 shrink-0" weight="BoldDuotone" />
+              <span>
+                {entry.clients.length > 0 ? entry.clients.join(", ") : t("Клиент не указан")}
+              </span>
+            </div>
+          ) : showBooked && isOtherActivity(entry) ? null : showBooked ? (
+            <div className="mt-1.5 flex items-center gap-1 text-xs font-medium leading-none text-muted-foreground">
+              <UsersGroupRounded className="h-3.5 w-3.5 shrink-0" weight="BoldDuotone" />
+              <span>{bookedLabel(entry, t)}</span>
             </div>
           ) : (
             spots && (
@@ -180,8 +236,9 @@ export function PackWorkoutCard({
             )
           )}
         </div>
-        <AltArrowRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-      </button>
+        {!closed && <AltArrowRight className="h-5 w-5 shrink-0 text-muted-foreground" />}
+      </Row>
+      {footer && <div className="border-t border-border/60 px-3 py-2.5 pl-4">{footer}</div>}
     </Card>
   );
 }

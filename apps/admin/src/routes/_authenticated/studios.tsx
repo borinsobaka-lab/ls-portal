@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Loader2, LogIn, Pencil, Plus, Trash2 } from "lucide-react";
+import { Loader2, LogIn, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -24,14 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ColorInput } from "@/components/ui/color-input";
-import { FormField, InfoNote } from "@/components/ui/form-field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,
@@ -48,30 +41,22 @@ import { hasRight } from "@/lib/admin-access";
 import { supabase } from "@/integrations/supabase/client";
 import { squareImage, useStorageUrl } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import {
-  DEFAULT_BRAND_COLOR,
-  STUDIO_FORMATS,
-  STUDIO_FORMAT_APP_URL,
-  STUDIO_FORMAT_LABEL,
-  isBrandColor,
-  type StudioFormat,
-} from "@/lib/studio-formats";
+import { DEFAULT_BRAND_COLOR, isBrandColor } from "@/lib/studio-formats";
 import { StudiosPageSkeleton } from "@/components/page-skeletons";
 import { DeleteStudioForm } from "@/components/studio-delete-form";
+import { normalizeMapUrl } from "@/lib/map-links";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
-  format:
-    "От типа зависят абонементы, тренировки и расписание клуба, а клиенты пользуются приложением этого типа.",
   color: "Цвет иконки активного пункта меню и акцентов админки, пока открыт этот клуб.",
   logo: "Показывается в шапке бокового меню. Без логотипа там будет название клуба.",
   address: "Клиенты видят его в приложении под названием клуба — на главной и в выборе клуба.",
   photo:
     "Маленькая картинка слева от названия клуба в приложении клиентов, когда они выбирают студию («Сменить студию» на главной).",
+  bookingClosed:
+    "Расписание и тренировки клуба в приложении видны, но записаться нельзя: тренировки не нажимаются, свободные места не показываются, вместо них — «Запись пока закрыта». Администратор записывает клиентов из админки как обычно. Например, пока клуб готовится к открытию.",
+  maps: "Ссылка из карт: откройте клуб в Google Картах или Яндекс Картах → «Поделиться» → «Скопировать ссылку». В приложении клиентов в выборе студии — кнопка «Показать на карте». Пусто — кнопки нет.",
 };
-
-/** Колонка и подписи «Приложение клиентов» — только когда адрес задан (VITE_*_APP_URL). */
-const SHOW_APPS = STUDIO_FORMATS.some((f) => !!STUDIO_FORMAT_APP_URL[f]);
 
 export const Route = createFileRoute("/_authenticated/studios")({
   head: () => ({ meta: [{ title: "Клубы — LadyFitPro" }] }),
@@ -80,8 +65,9 @@ export const Route = createFileRoute("/_authenticated/studios")({
 });
 
 /**
- * Студии сети. Каждая студия — в переключателе в шапке; у студии формат
- * (STUDIO_FORMATS.md), логотип в меню и основной цвет админки.
+ * Студии сети. Каждая студия — в переключателе в шапке; у студии логотип в
+ * меню и основной цвет админки. Все клубы — с пакетами тренировок
+ * (подписочного формата больше нет — решение владельца 2026-11-17).
  * Создаёт студию владелец любой студии (RPC create_studio — он же становится
  * владельцем новой), правит и удаляет — владелец этой студии (RPC
  * delete_studio, db/migrations/2026-10-10_studio_delete.sql).
@@ -96,9 +82,7 @@ function StudiosPage() {
   const access = useAdminAccess();
   const sort = useTableSort<Studio>({
     name: (s) => s.name,
-    format: (s) => STUDIO_FORMAT_LABEL[s.format],
     color: (s) => s.brand_color,
-    app: (s) => STUDIO_FORMAT_APP_URL[s.format],
   });
 
   // Создать клуб — право «Создаёт клубы» (раньше — любой владелец клуба).
@@ -130,24 +114,17 @@ function StudiosPage() {
               <TableHead className="w-[180px]" tip={TIPS.logo}>
                 Логотип
               </TableHead>
-              <TableHead tip={TIPS.format} {...sort.head("format")}>
-                Тип
-              </TableHead>
               <TableHead tip={TIPS.color} {...sort.head("color")}>
                 Цвет
               </TableHead>
-              {SHOW_APPS && <TableHead {...sort.head("app")}>Приложение клиентов</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableSkeletonRows columns={SHOW_APPS ? 5 : 4} rows={2} />
+              <TableSkeletonRows columns={3} rows={2} />
             ) : studios.length === 0 ? (
               <TableRow>
-                <TableCell
-                  colSpan={SHOW_APPS ? 5 : 4}
-                  className="py-8 text-center text-sm text-muted-foreground"
-                >
+                <TableCell colSpan={3} className="py-8 text-center text-sm text-muted-foreground">
                   Нет клубов, где вы сотрудник.
                 </TableCell>
               </TableRow>
@@ -195,11 +172,15 @@ function StudiosPage() {
                             Открыт
                           </Badge>
                         )}
+                        {s.booking_closed && (
+                          <Badge variant="outline" className="ml-2">
+                            Запись закрыта
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell>
                         <LogoPreview value={s.logo_url} name={s.name} compact />
                       </TableCell>
-                      <TableCell>{STUDIO_FORMAT_LABEL[s.format]}</TableCell>
                       <TableCell>
                         <span className="inline-flex items-center gap-2 font-mono text-xs uppercase">
                           <span
@@ -209,19 +190,6 @@ function StudiosPage() {
                           {s.brand_color}
                         </span>
                       </TableCell>
-                      {SHOW_APPS && (
-                        <TableCell>
-                          <a
-                            href={STUDIO_FORMAT_APP_URL[s.format]}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-sm text-link underline-offset-4 hover:text-link-hover hover:underline"
-                          >
-                            {STUDIO_FORMAT_APP_URL[s.format].replace(/^https?:\/\//, "")}
-                            <ExternalLink className="size-3.5" />
-                          </a>
-                        </TableCell>
-                      )}
                     </TableRow>
                   </RowContextMenu>
                 );
@@ -308,11 +276,13 @@ function StudioForm({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
-  const [format, setFormat] = useState<StudioFormat>(item?.format ?? "subscription");
   const [color, setColor] = useState(item?.brand_color ?? DEFAULT_BRAND_COLOR);
   const [logo, setLogo] = useState<string | null>(item?.logo_url ?? null);
   const [address, setAddress] = useState(item?.address ?? "");
   const [photo, setPhoto] = useState<string | null>(item?.photo_url ?? null);
+  const [googleMaps, setGoogleMaps] = useState(item?.google_maps_url ?? "");
+  const [yandexMaps, setYandexMaps] = useState(item?.yandex_maps_url ?? "");
+  const [bookingClosed, setBookingClosed] = useState(item?.booking_closed ?? false);
   const tr = useContentTranslations(item?.translations);
   const [saving, setSaving] = useState(false);
 
@@ -326,6 +296,17 @@ function StudioForm({
       toast.error("Цвет — в формате #RRGGBB, например #F763FC");
       return;
     }
+    const google = normalizeMapUrl(googleMaps);
+    const yandex = normalizeMapUrl(yandexMaps);
+    if ("error" in google) {
+      toast.error(`Google Карты: ${google.error}`);
+      return;
+    }
+    if ("error" in yandex) {
+      toast.error(`Яндекс Карты: ${yandex.error}`);
+      return;
+    }
+    const maps = { google_maps_url: google.url, yandex_maps_url: yandex.url };
     setSaving(true);
     try {
       const brandColor = color.toLowerCase();
@@ -343,27 +324,41 @@ function StudioForm({
             logo_url: logo,
             address: addressValue,
             photo_url: photo,
+            ...maps,
+            booking_closed: bookingClosed,
             translations,
           })
           .eq("id", item.id));
       } else {
         const created = await supabase.rpc("create_studio", {
           _name: name.trim(),
-          _format: format,
+          _format: "packages",
           _brand_color: brandColor,
           _logo_url: logo,
         });
         error = created.error;
-        // create_studio адрес, картинку и переводы не принимает — дописываем:
-        // создатель уже владелец новой студии и может её править.
+        // create_studio адрес, картинку, карты, «Закрытую запись» и переводы
+        // не принимает — дописываем: создатель уже владелец новой студии и
+        // может её править.
         if (
           !error &&
-          (addressValue || photo || Object.keys(translations).length > 0) &&
+          (addressValue ||
+            photo ||
+            maps.google_maps_url ||
+            maps.yandex_maps_url ||
+            bookingClosed ||
+            Object.keys(translations).length > 0) &&
           created.data
         ) {
           ({ error } = await supabase
             .from("studios")
-            .update({ address: addressValue, photo_url: photo, translations })
+            .update({
+              address: addressValue,
+              photo_url: photo,
+              ...maps,
+              booking_closed: bookingClosed,
+              translations,
+            })
             .eq("id", created.data as string));
         }
       }
@@ -380,8 +375,6 @@ function StudioForm({
       setSaving(false);
     }
   };
-
-  const appHost = (f: StudioFormat) => STUDIO_FORMAT_APP_URL[f].replace(/^https?:\/\//, "");
 
   return (
     <>
@@ -411,34 +404,34 @@ function StudioForm({
               <Input {...tr.input("address", address, setAddress, "Тбилиси, ул. Палиашвили, 40")} />
             </FormField>
 
-            {item ? (
-              <InfoNote>
-                Тип:{" "}
-                <span className="font-medium text-foreground">{STUDIO_FORMAT_LABEL[format]}</span>.
-                Тип задаётся при создании и не меняется.
-                {SHOW_APPS && ` Приложение клиентов — ${appHost(format)}.`}
-              </InfoNote>
-            ) : (
-              <FormField
-                label="Тип клуба"
-                required
-                tip={TIPS.format}
-                hint={`${SHOW_APPS ? `Приложение клиентов — ${appHost(format)}. ` : ""}После создания тип не меняется.`}
-              >
-                <Select value={format} onValueChange={(v) => setFormat(v as StudioFormat)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STUDIO_FORMATS.map((f) => (
-                      <SelectItem key={f} value={f}>
-                        {STUDIO_FORMAT_LABEL[f]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label="Google Карты" optional tip={TIPS.maps}>
+                <Input
+                  type="url"
+                  inputMode="url"
+                  value={googleMaps}
+                  onChange={(e) => setGoogleMaps(e.target.value)}
+                  placeholder="https://maps.app.goo.gl/…"
+                />
               </FormField>
-            )}
+              <FormField label="Яндекс Карты" optional tip={TIPS.maps}>
+                <Input
+                  type="url"
+                  inputMode="url"
+                  value={yandexMaps}
+                  onChange={(e) => setYandexMaps(e.target.value)}
+                  placeholder="https://yandex.ru/maps/-/…"
+                />
+              </FormField>
+            </div>
+
+            <SwitchRow
+              title="Закрытая запись"
+              hint="Расписание в приложении видно, записаться нельзя."
+              tip={TIPS.bookingClosed}
+              checked={bookingClosed}
+              onCheckedChange={setBookingClosed}
+            />
 
             <FormField
               label="Основной цвет"

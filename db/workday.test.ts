@@ -186,6 +186,15 @@ describe.skipIf(!url)("рабочий день (база)", () => {
       const [{ id: item2 }] = await tx`
         insert into workday_items (section_id, title, sort_order) values (${sec}, 'Включить музыку', 2) returning id`;
       await tx`select workday_reorder('item', ${[item2, item]}::uuid[])`;
+      // Промежуток «с — до» и показ описания сразу (2026-11-03).
+      await tx`update workday_items set start_time = '09:00', due_time = '10:00',
+                 details = 'См. **регламент**', details_expanded = true where id = ${item}`;
+      expect(
+        await failure(tx, () => tx`update workday_items set start_time = '11:00' where id = ${item}`),
+      ).toContain("workday_items_time_range_check");
+      expect(
+        await failure(tx, () => tx`update workday_items set start_time = '08:00' where id = ${item2}`),
+      ).toContain("workday_items_time_range_check");
       const order = await tx`select id from workday_items where section_id = ${sec} order by sort_order`;
       expect(order.map((r) => r.id)).toEqual([item2, item]);
       await tx`insert into workday_checks (item_id) values (${item})`;
@@ -203,6 +212,14 @@ describe.skipIf(!url)("рабочий день (база)", () => {
          where ws.studio_id = ${s2} order by i.sort_order`;
       expect(items.map((r) => r.title)).toEqual(["Включить музыку", "Включить свет"]);
       expect(items.every((r) => r.studio_id === s2)).toBe(true);
+      const [copiedItem] = await tx`
+        select start_time, due_time, details_expanded from workday_items
+         where studio_id = ${s2} and title = 'Включить свет'`;
+      expect([copiedItem.start_time, copiedItem.due_time, copiedItem.details_expanded]).toEqual([
+        "09:00:00",
+        "10:00:00",
+        true,
+      ]);
       await asServer(tx);
 
       // Администратор клуба копировать в свой клуб не может.
@@ -241,5 +258,32 @@ describe.skipIf(!url)("рабочий день (база)", () => {
         select details from workday_items
          where studio_id = ${vake} and title like 'Написать утренний отчет%'`;
       expect(report.details).toContain("Ваке 25.07");
+    }));
+
+  test("кто сегодня на смене: только сегодня, только своему клубу", () =>
+    scenario(async (tx) => {
+      const s = await studio(tx);
+      const s2 = await studio(tx, "Другой");
+      const admin = await staff(tx, s, "admin");
+      const outsider = await staff(tx, s2, "admin");
+      const [{ id: anna }] = await tx`
+        insert into trainers (full_name, role, photo_url) values ('Анна', 'admin', 'a.jpg') returning id`;
+      const [{ id: olga }] = await tx`
+        insert into trainers (full_name, role) values ('Ольга', 'admin') returning id`;
+      await tx`insert into admin_shifts (studio_id, trainer_id, shift_date) values
+        (${s}, ${anna}, workday_today()),
+        (${s}, ${olga}, workday_today() + 1),
+        (${s2}, ${olga}, workday_today())`;
+
+      // Смены «Графика» администратор без раздела «Сотрудники» напрямую не
+      // читает — только имя и фото сегодняшней смены своего клуба.
+      await as(tx, admin);
+      const rows = await tx`select * from workday_admins_today(${s})`;
+      expect(rows.map((r) => [r.full_name, r.photo_url])).toEqual([["Анна", "a.jpg"]]);
+      await asServer(tx);
+
+      await as(tx, outsider);
+      expect(await failure(tx, () => tx`select * from workday_admins_today(${s})`)).toContain("workday_forbidden");
+      await asServer(tx);
     }));
 });

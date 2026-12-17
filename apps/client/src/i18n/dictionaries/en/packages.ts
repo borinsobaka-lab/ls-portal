@@ -45,13 +45,21 @@ const dict: Dictionary = {
   "В ближайшие дни в расписании пусто.": "The schedule is empty for the coming days.",
   "Сменить студию": "Switch studio",
   "Выберите студию": "Choose a studio",
+  Выбрать: "Select",
+  Выбрана: "Selected",
+  "Google Карты": "Google Maps",
+  "Яндекс Карты": "Yandex Maps",
+  "Показать в Google Картах": "Show in Google Maps",
+  "Показать в Яндекс Картах": "Show in Yandex Maps",
   "Новости, услуги, расписание и абонементы покажем для выбранной студии.":
     "News, services, the schedule and memberships will be shown for the selected studio.",
-  "Ваша студия — здесь можно записываться": "Your studio — you can book here",
+  "На карте": "Map",
+  "Покажем расписание и абонементы выбранной студии.":
+    "We'll show the schedule and memberships of the selected studio.",
   "Не удалось загрузить карточку тренера. Попробуйте ещё раз.":
     "Couldn't load the trainer's profile. Please try again.",
   "Рассказ о тренере скоро появится.": "The trainer's bio is coming soon.",
-  "Пока нет отзывов": "No reviews yet",
+  "Пока нет оценок": "No ratings yet",
   "Рейтинг {value} из 5, {reviews}": "Rated {value} out of 5, {reviews}",
   "Поблагодарить тренера": "Thank your trainer",
   "Оставить чаевые": "Leave a tip",
@@ -68,7 +76,9 @@ const dict: Dictionary = {
   Сохранить: "Save",
   Отправить: "Submit",
   Изменить: "Edit",
-  "{n} отзыв|{n} отзыва|{n} отзывов": "{n} review|{n} reviews",
+  "{n} оценка|{n} оценки|{n} оценок": "{n} rating|{n} ratings",
+  "{n} отзыв клиента|{n} отзыва клиентов|{n} отзывов клиентов":
+    "{n} client review|{n} client reviews",
   Тренеры: "Trainers",
   Студия: "Studio",
   "Не удалось загрузить сотрудников. Обновите страницу.":
@@ -107,6 +117,8 @@ const dict: Dictionary = {
   "Можно оплатить частями — до {n} платежей": "Pay in up to {n} installments",
   "Что входит:": "What's included:",
   "В подарок": "Bonus gift",
+  "{amount} ₾ за занятие": "{amount} ₾ per class",
+  "выгода {amount} ₾": "save {amount} ₾",
   "Для вас — выгоднее": "Better price for you",
   "Здесь указана полная стоимость. Вы уже наш клиент, поэтому продление обойдётся дешевле — подробности у администратора.":
     "This is the full price. As our client, you'll pay less to renew — ask the front desk for details.",
@@ -173,6 +185,37 @@ const dict: Dictionary = {
     "The trainer prepares personal recommendations: what intensity to train at, what to pay attention to and how to recover.",
   "По результатам вы получаете свою персональную диагностическую карту — страничку с целями, замерами и планом тренировок.":
     "Afterwards you get your personal diagnostic card — a page with your goals, measurements and training plan.",
+  // Комментарии клиентов о тренере (formats/packages/trainer-comments.tsx).
+  "Отзывы клиентов": "Client reviews",
+  "Не удалось загрузить отзывы. Попробуйте ещё раз.": "Couldn't load reviews. Please try again.",
+  "Отзывов пока нет — ваш может быть первым.": "No reviews yet — yours could be the first.",
+  Анонимно: "Anonymously",
+  "Спасибо! Комментарий появится в карточке после проверки.":
+    "Thank you! Your comment will appear on the profile once it's been reviewed.",
+  "Предыдущий комментарий об этом тренере ещё на модерации.":
+    "Your previous comment about this trainer is still being reviewed.",
+  "Не удалось отправить комментарий. Попробуйте ещё раз.":
+    "Couldn't send your comment. Please try again.",
+  "Ваш комментарий на модерации": "Your comment is being reviewed",
+  "Он появится в карточке тренера, как только его проверят.":
+    "It will appear on the trainer's profile once it's been reviewed.",
+  "Оставить комментарий": "Leave a comment",
+  "Напишите комментарий": "Write a comment",
+  "Ваш комментарий": "Your comment",
+  "Что вам понравилось в тренировках, что хотелось бы изменить":
+    "What you liked about the classes, what you'd like to change",
+  Подпись: "Signature",
+  "От своего имени": "With my name",
+  "Комментарий опубликуется без имени: его не будет ни в карточке тренера, ни у студии.":
+    "Your comment will be published without your name: neither the trainer's profile nor the studio will show it.",
+  "Под комментарием будет ваше имя и первая буква фамилии.":
+    "Your first name and last-name initial will be shown under the comment.",
+  "Перед публикацией комментарий проверит студия.":
+    "The studio will review the comment before publishing it.",
+  "Отзывы клиентов ({n})": "Client reviews ({n})",
+  "О тренере": "About the trainer",
+  "Об администраторе": "About the administrator",
+  "О массажисте": "About the massage therapist",
 };
 
 export default dict;

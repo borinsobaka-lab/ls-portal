@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { FloatingLabelInput } from "@/components/ui/floating-input";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { Refresh } from "@solar-icons/react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -16,6 +17,14 @@ import packagesLogo from "@/assets/packages-logo.svg";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { PrivacyConsent } from "@/components/privacy-consent";
 import { recordPrivacyConsent } from "@/lib/privacy-consent";
+import { isValidPhone } from "@/lib/phone";
+import {
+  PHONE_CODE_LENGTH,
+  requestPhoneCode,
+  verifyPhoneCode,
+  type PhoneLoginError,
+} from "@/lib/phone-login";
+import { cn } from "@/lib/utils";
 import { fetchSignInClosed } from "@/lib/app-install";
 import { PRIVACY_POLICY_INFO } from "@/lib/legal";
 import { getTranslator, useT, type Translator } from "@/i18n";
@@ -32,6 +41,46 @@ function notAMember(t: Translator) {
   return IS_PACKAGES
     ? t("Эта почта не найдена среди клиентов студии. Обратитесь к администратору студии.")
     : t("Эта почта не найдена среди членов клуба. Обратитесь к администратору клуба.");
+}
+
+function phoneNotAMember(t: Translator) {
+  return IS_PACKAGES
+    ? t("Этот номер не найден среди клиентов студии. Обратитесь к администратору студии.")
+    : t("Этот номер не найден среди членов клуба. Обратитесь к администратору клуба.");
+}
+
+/** Ошибка входа по телефону (коды — сервер админки, /api/phone-login). */
+function phoneErrorText(error: PhoneLoginError, t: Translator): string {
+  switch (error) {
+    case "invalid_phone":
+      return t("Проверьте номер телефона.");
+    case "not_a_club_member":
+      return phoneNotAMember(t);
+    case "ambiguous_phone":
+      return IS_PACKAGES
+        ? t(
+            "Этот номер указан у нескольких клиентов. Войдите по почте или обратитесь к администратору студии.",
+          )
+        : t(
+            "Этот номер указан у нескольких клиентов. Войдите по почте или обратитесь к администратору клуба.",
+          );
+    case "staff_use_email":
+      return t("У сотрудников вход только по почте. Войдите по почте.");
+    case "sign_in_closed":
+      return t("Вход в приложение пока закрыт.");
+    case "too_many_requests":
+      return t("Слишком часто. Подождите минуту и попробуйте ещё раз.");
+    case "blocked":
+      return t("Не удалось отправить SMS на этот номер. Войдите по почте.");
+    case "invalid_code":
+      return t("Неверный код. Проверьте и попробуйте ещё раз.");
+    case "expired_code":
+      return t("Код устарел. Запросите новый.");
+    case "network":
+      return t("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.");
+    default:
+      return t("Не удалось войти по номеру. Попробуйте позже или войдите по почте.");
+  }
 }
 
 /** Почта не найдена среди клиентов (учётную запись не создали / код не шлют). */
@@ -69,13 +118,17 @@ function humanizeAuthError(message: string, t: Translator): string {
 }
 
 // Длина кода из письма. Supabase не даёт настраивать Email OTP Length —
-// всегда 6 цифр, поэтому значение зашито здесь одной константой.
+// всегда 6 цифр, поэтому значение зашито здесь одной константой. Код из SMS
+// (вход по телефону) — PHONE_CODE_LENGTH, 4 цифры.
 const OTP_LENGTH = 6;
 // Пауза между отправками кода. Supabase со своей стороны тоже ограничивает
 // частоту, но без своей паузы пользователь жмёт кнопку и получает сухую
 // ошибку — здесь кнопка просто заблокирована с обратным отсчётом.
 const RESEND_COOLDOWN_SEC = 60;
-const emptyOtp = () => Array<string>(OTP_LENGTH).fill("");
+const emptyOtp = (n = OTP_LENGTH) => Array<string>(n).fill("");
+
+/** Способ входа (решение владельца 2026-11-07): по умолчанию почта, второй — телефон. */
+type SignInMethod = "email" | "phone";
 
 export const Route = createFileRoute("/auth")({
   head: ({ match }) => {
@@ -90,8 +143,15 @@ function AuthPage() {
   const { requestOtp, verifyOtp, session, loading } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState<"form" | "otp">("form");
+  const [method, setMethod] = useState<SignInMethod>("email");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState(emptyOtp);
+  const [phone, setPhone] = useState("");
+  const isPhone = method === "phone";
+  // Длина кода: письмо — 6 цифр, SMS — 4.
+  const codeLength = isPhone ? PHONE_CODE_LENGTH : OTP_LENGTH;
+  // Куда ушёл код: почта или номер (с пометкой способа — пауза у каждого своя).
+  const target = isPhone ? `phone:${phone.trim()}` : `email:${email.trim()}`;
+  const [otp, setOtp] = useState(() => emptyOtp());
   const [busy, setBusy] = useState(false);
   const [otpFocused, setOtpFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,8 +209,8 @@ function AuthPage() {
     e.preventDefault();
     setError(null);
     setNotMember(false);
-    if (!email.trim()) {
-      setError(t("Укажите email"));
+    if (isPhone ? !isValidPhone(phone) : !email.trim()) {
+      setError(isPhone ? t("Укажите номер телефона полностью") : t("Укажите email"));
       return;
     }
     if (PRIVACY_POLICY_INFO && !consent) {
@@ -158,7 +218,7 @@ function AuthPage() {
       setError(t("Чтобы продолжить, примите политику конфиденциальности"));
       return;
     }
-    if (cooldown > 0 && sentTo === email.trim()) {
+    if (cooldown > 0 && sentTo === target) {
       // Код на этот адрес уже отправлен и пауза не истекла — возвращаем к
       // вводу кода вместо повторной отправки.
       setStep("otp");
@@ -166,15 +226,25 @@ function AuthPage() {
       return;
     }
     setBusy(true);
-    const { error: sendError } = await requestOtp(email.trim());
-    setBusy(false);
-    if (sendError) {
-      setError(humanizeAuthError(sendError, t));
-      setNotMember(isNotAMemberError(sendError));
-      return;
+    if (isPhone) {
+      const { error: phoneError } = await requestPhoneCode(phone);
+      setBusy(false);
+      if (phoneError) {
+        setError(phoneErrorText(phoneError, t));
+        setNotMember(phoneError === "not_a_club_member" || phoneError === "ambiguous_phone");
+        return;
+      }
+    } else {
+      const { error: sendError } = await requestOtp(email.trim());
+      setBusy(false);
+      if (sendError) {
+        setError(humanizeAuthError(sendError, t));
+        setNotMember(isNotAMemberError(sendError));
+        return;
+      }
     }
-    setSentTo(email.trim());
-    setOtp(emptyOtp());
+    setSentTo(target);
+    setOtp(emptyOtp(codeLength));
     setStep("otp");
     setCooldown(RESEND_COOLDOWN_SEC);
     setTimeout(() => otpRefs.current[0]?.focus(), 50);
@@ -184,20 +254,29 @@ function AuthPage() {
     if (busy || cooldown > 0) return;
     setError(null);
     setBusy(true);
-    const { error: sendError } = await requestOtp(email.trim());
-    setBusy(false);
-    if (sendError) {
-      setError(humanizeAuthError(sendError, t));
-      return;
+    if (isPhone) {
+      const { error: phoneError } = await requestPhoneCode(phone);
+      setBusy(false);
+      if (phoneError) {
+        setError(phoneErrorText(phoneError, t));
+        return;
+      }
+    } else {
+      const { error: sendError } = await requestOtp(email.trim());
+      setBusy(false);
+      if (sendError) {
+        setError(humanizeAuthError(sendError, t));
+        return;
+      }
     }
-    setOtp(emptyOtp());
+    setOtp(emptyOtp(codeLength));
     setCooldown(RESEND_COOLDOWN_SEC);
     otpRefs.current[0]?.focus();
   };
 
   const submitOtp = async () => {
     if (otp.some((d) => d === "")) {
-      setError(t("Введите {n}-значный код", { n: OTP_LENGTH }));
+      setError(t("Введите {n}-значный код", { n: codeLength }));
       return;
     }
     setError(null);
@@ -205,10 +284,16 @@ function AuthPage() {
     // Успешная проверка создаёт сессию — редирект сработает через useEffect выше.
     // Салют на главной ставим заранее: сессия появляется ещё до ответа verifyOtp.
     queueHomeConfetti();
-    const { error: verifyError } = await verifyOtp(email.trim(), otp.join(""));
+    const verifyError = isPhone
+      ? await verifyPhoneCode(phone, otp.join("")).then((r) =>
+          r.error ? phoneErrorText(r.error, t) : null,
+        )
+      : await verifyOtp(email.trim(), otp.join("")).then((r) =>
+          r.error ? humanizeAuthError(r.error, t) : null,
+        );
     if (verifyError) {
       cancelHomeConfetti();
-      setError(humanizeAuthError(verifyError, t));
+      setError(verifyError);
     } else if (PRIVACY_POLICY_INFO && consent) {
       recordPrivacyConsent();
     }
@@ -229,28 +314,141 @@ function AuthPage() {
       next[i] = d;
       return next;
     });
-    if (d && i < OTP_LENGTH - 1) otpRefs.current[i + 1]?.focus();
+    if (d && i < codeLength - 1) otpRefs.current[i + 1]?.focus();
   };
 
   const fillOtpFrom = (start: number, digits: string) => {
     setOtp((prev) => {
       const next = [...prev];
-      for (let k = 0; k < digits.length && start + k < OTP_LENGTH; k++) {
+      for (let k = 0; k < digits.length && start + k < codeLength; k++) {
         next[start + k] = digits[k];
       }
       return next;
     });
-    const last = Math.min(start + digits.length, OTP_LENGTH) - 1;
+    const last = Math.min(start + digits.length, codeLength) - 1;
     otpRefs.current[last]?.focus();
   };
 
-  const subtitle = signInClosed
-    ? null
-    : step === "otp"
-      ? t("Введите код, отправленный на {email}", { email })
-      : IS_PACKAGES
-        ? t("Войдите по почте, которую вы указали в студии")
-        : t("Войдите по почте, которую вы указали в клубе");
+  // Вставка кода целиком: в письме код бывает скопирован с пробелами или
+  // вместе с текстом («Ваш код: 123 456») — берём только цифры. maxLength у
+  // поля обрезал бы такую вставку до onChange, поэтому разбор — здесь.
+  const pasteOtp = (start: number, text: string) => {
+    const digits = text.replace(/\D/g, "").slice(0, codeLength);
+    if (!digits) return false;
+    if (digits.length === codeLength) {
+      setOtp(digits.split(""));
+      otpRefs.current[IS_PACKAGES ? 0 : codeLength - 1]?.focus();
+    } else {
+      fillOtpFrom(IS_PACKAGES ? otp.join("").length : start, digits);
+    }
+    return true;
+  };
+
+  // Кнопка «Вставить код»: на iPhone долгое нажатие на ячейки кода не всегда
+  // открывает меню «Вставить», а кнопка читает буфер обмена сама (iOS
+  // показывает системное «Вставить» — одно нажатие).
+  const [canReadClipboard, setCanReadClipboard] = useState(false);
+  useEffect(() => {
+    setCanReadClipboard(typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
+  }, []);
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!pasteOtp(0, text)) {
+        setError(
+          isPhone
+            ? t("В буфере обмена нет кода. Скопируйте код из SMS.")
+            : t("В буфере обмена нет кода. Скопируйте код из письма."),
+        );
+      } else {
+        setError(null);
+      }
+    } catch {
+      // Отказ в доступе к буферу — молча: остаётся ввести код вручную.
+    }
+  };
+
+  // «Получить код» активна, когда введена почта (или полный номер) и, у
+  // Lady Stretch, отмечено согласие с политикой (решение владельца 2026-11-07).
+  const canRequestCode =
+    (isPhone ? isValidPhone(phone) : /^\S+@\S+\.\S+$/.test(email.trim())) &&
+    (!PRIVACY_POLICY_INFO || consent);
+
+  const subtitle = signInClosed ? null : step === "otp" ? (
+    isPhone ? (
+      t("Введите код из SMS, отправленного на {phone}", { phone })
+    ) : (
+      t("Введите код, отправленный на {email}", { email })
+    )
+  ) : (
+    // Обе подписи — в одной ячейке сетки: высота — по более длинной, и при
+    // переключении «Почта / Телефон» экран не скачет (решение владельца
+    // 2026-11-07); видимая проявляется, вторая гаснет.
+    <span className="grid">
+      {(["email", "phone"] as const).map((m) => (
+        <span
+          key={m}
+          aria-hidden={method !== m}
+          className={cn(
+            "col-start-1 row-start-1 transition-opacity duration-200 motion-reduce:transition-none",
+            method === m ? "opacity-100" : "opacity-0",
+          )}
+        >
+          {m === "phone"
+            ? IS_PACKAGES
+              ? t("Войдите по номеру, который вы указали в студии")
+              : t("Войдите по номеру, который вы указали в клубе")
+            : IS_PACKAGES
+              ? t("Войдите по почте, которую вы указали в студии")
+              : t("Войдите по почте, которую вы указали в клубе")}
+        </span>
+      ))}
+    </span>
+  );
+
+  // Почта / Телефон — над полем (решение владельца 2026-11-07: по умолчанию
+  // почта). Смена способа стирает ошибку; введённое в каждом поле остаётся.
+  // Белая плашка выбранного таба переезжает к нажатому (решение владельца
+  // 2026-11-07): она одна под обоими табами и сдвигается на свою ширину.
+  const methodSwitch = (
+    <div
+      role="tablist"
+      aria-label={t("Способ входа")}
+      className="relative grid grid-cols-2 rounded-full bg-field p-1"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-background shadow-sm",
+          "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          isPhone && "translate-x-full",
+        )}
+      />
+      {(["email", "phone"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="tab"
+          aria-selected={method === m}
+          onClick={() => {
+            setMethod(m);
+            setError(null);
+            setNotMember(false);
+          }}
+          className={cn(
+            "relative z-10 h-10 rounded-full text-sm font-medium transition duration-300",
+            method === m ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {m === "email" ? t("Почта") : t("Телефон")}
+        </button>
+      ))}
+    </div>
+  );
+
+  const phoneField = (
+    <PhoneInput value={phone} onChange={setPhone} id="phone" aria-label={t("Номер телефона")} />
+  );
 
   const emailInput = (
     <FloatingLabelInput
@@ -281,26 +479,34 @@ function AuthPage() {
         }}
         value={otpValue}
         onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH);
-          setOtp(Array.from({ length: OTP_LENGTH }, (_, i) => digits[i] ?? ""));
+          const digits = e.target.value.replace(/\D/g, "").slice(0, codeLength);
+          setOtp(Array.from({ length: codeLength }, (_, i) => digits[i] ?? ""));
+        }}
+        onPaste={(e) => {
+          if (pasteOtp(0, e.clipboardData.getData("text"))) e.preventDefault();
         }}
         onFocus={() => setOtpFocused(true)}
         onBlur={() => setOtpFocused(false)}
+        name="one-time-code"
         inputMode="numeric"
         autoComplete="one-time-code"
-        maxLength={OTP_LENGTH}
-        aria-label={t("Код из письма")}
-        className="absolute inset-0 z-10 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent opacity-0 outline-none"
+        aria-label={isPhone ? t("Код из SMS") : t("Код из письма")}
+        // Поле невидимо, но НЕ opacity-0: iOS Safari не показывает у
+        // полностью прозрачного поля ни меню «Вставить», ни подсказку кода
+        // над клавиатурой («Из Почты»). Прозрачны только текст, фон и курсор
+        // (так же делает библиотека input-otp).
+        style={{ WebkitTextFillColor: "transparent" }}
+        className="absolute inset-0 z-10 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent outline-none selection:bg-transparent"
       />
       {otp.map((d, i) => {
         const current =
           otpFocused &&
-          (i === otpValue.length || (otpValue.length === OTP_LENGTH && i === OTP_LENGTH - 1));
+          (i === otpValue.length || (otpValue.length === codeLength && i === codeLength - 1));
         return (
           <div
             key={i}
             aria-hidden="true"
-            className={`flex h-14 w-11 items-center justify-center rounded-xl text-xl font-bold transition-colors ${
+            className={`flex h-14 w-11 items-center justify-center rounded-xl text-xl font-bold transition ${
               current ? "bg-field-focus" : "bg-field"
             }`}
           >
@@ -319,26 +525,24 @@ function AuthPage() {
           ref={(el) => {
             otpRefs.current[i] = el;
           }}
+          name={i === 0 ? "one-time-code" : undefined}
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
           // Первая ячейка принимает автоподстановку кода целиком
           // (one-time-code): maxLength=1 обрезал бы её до одной цифры
           // ещё до onChange. Разбор по ячейкам делает setOtpDigit.
-          maxLength={i === 0 ? OTP_LENGTH : 1}
+          maxLength={i === 0 ? codeLength : 1}
           value={d}
           onChange={(e) => setOtpDigit(i, e.target.value)}
           onPaste={(e) => {
-            const pasted = e.clipboardData.getData("text").replace(/\D/g, "");
-            if (!pasted) return;
-            e.preventDefault();
-            fillOtpFrom(i, pasted);
+            if (pasteOtp(i, e.clipboardData.getData("text"))) e.preventDefault();
           }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !otp[i] && i > 0) {
               otpRefs.current[i - 1]?.focus();
             }
           }}
-          className="h-14 w-11 rounded-xl bg-field text-center text-xl font-bold outline-none transition-colors focus:bg-field-focus"
+          className="h-14 w-11 rounded-xl bg-field text-center text-xl font-bold outline-none transition focus:bg-field-focus"
         />
       ))}
     </div>
@@ -346,6 +550,16 @@ function AuthPage() {
 
   const otpLinks = (
     <>
+      {canReadClipboard && (
+        <button
+          type="button"
+          onClick={pasteFromClipboard}
+          disabled={busy}
+          className="w-full text-center text-sm font-medium text-foreground disabled:opacity-50"
+        >
+          {t("Вставить код из буфера")}
+        </button>
+      )}
       <button
         type="button"
         onClick={resendCode}
@@ -367,7 +581,7 @@ function AuthPage() {
         }}
         className="w-full text-center text-sm text-muted-foreground"
       >
-        {t("Изменить почту")}
+        {isPhone ? t("Изменить номер") : t("Изменить почту")}
       </button>
     </>
   );
@@ -402,7 +616,12 @@ function AuthPage() {
         }
         footer={
           signInClosed ? null : step === "form" ? (
-            <Button type="submit" form="auth-email-form" disabled={busy} className="w-full">
+            <Button
+              type="submit"
+              form="auth-email-form"
+              disabled={busy || !canRequestCode}
+              className="w-full"
+            >
               {busy ? spinner : t("Получить код")}
             </Button>
           ) : (
@@ -421,22 +640,27 @@ function AuthPage() {
           <form id="auth-email-form" onSubmit={requestCode} className="space-y-3 px-4 pt-6 pb-2">
             {/* name/id и autocomplete=email — телефон предлагает свою почту;
                 без автозаглавной и автозамены — iOS иначе портит адрес. */}
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t("Введите ваш email")}
-              aria-label={t("Email")}
-              autoComplete="email"
-              inputMode="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              required
-            />
+            {methodSwitch}
+            {isPhone ? (
+              phoneField
+            ) : (
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t("Введите ваш email")}
+                aria-label={t("Email")}
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="go"
+                required
+              />
+            )}
             <PrivacyConsent
               checked={consent}
               onCheckedChange={(v) => {
@@ -449,7 +673,7 @@ function AuthPage() {
               invalid={consentMissing}
             />
             {errorText}
-            {/* Почта не найдена — сразу способы связаться со студией. */}
+            {/* Почта или номер не найдены — сразу способы связаться со студией. */}
             {error && notMember && <StudioContactButtons />}
           </form>
         ) : (
@@ -497,11 +721,12 @@ function AuthPage() {
           </p>
         ) : step === "form" ? (
           <form onSubmit={requestCode} className="space-y-3 max-w-sm w-full mx-auto">
-            {emailInput}
+            {methodSwitch}
+            {isPhone ? phoneField : emailInput}
 
             {error && <p className="text-sm text-destructive text-center">{error}</p>}
 
-            <Button type="submit" disabled={busy} className="mt-2 w-full">
+            <Button type="submit" disabled={busy || !canRequestCode} className="mt-2 w-full">
               {busy ? (
                 <Refresh className="h-5 w-5 animate-spin" weight="BoldDuotone" />
               ) : (

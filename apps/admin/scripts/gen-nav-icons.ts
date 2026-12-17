@@ -86,6 +86,7 @@ const ICONS: Record<string, string> = {
   TagPrice: "money",
   Target: "ui",
   TicketSale: "money",
+  DownloadMinimalistic: "arrows-action",
   UploadMinimalistic: "arrows-action",
   UserSpeakRounded: "users",
   UserId: "users",

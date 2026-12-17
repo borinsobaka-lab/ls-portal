@@ -9,8 +9,8 @@ const dict: Dictionary = {
     "Lady Stretch — a place where you can be yourself.",
   "Мы создаём пространства, в которых хочется двигаться, отдыхать от повседневных забот и находить время для себя.":
     "We create spaces where you want to move, take a break from everyday worries and find time for yourself.",
-  "Всё началось с одной небольшой студии в Тбилиси. Сегодня Lady Stretch — это уже две студии и сообщество девушек, которых объединяет любовь к движению и заботе о себе.":
-    "It all started with one small studio in Tbilisi. Today Lady Stretch is two studios and a community of women united by a love of movement and self-care.",
+  "Всё началось с одной небольшой студии в Тбилиси. Сегодня Lady Stretch — это уже три студии и сообщество девушек, которых объединяет любовь к движению и заботе о себе.":
+    "It all started with one small studio in Tbilisi. Today Lady Stretch is three studios and a community of women united by a love of movement and self-care.",
   "Октябрь 2023": "October 2023",
   "С этого всё началось": "Where it all began",
   "В октябре 2023 года мы открыли первую студию Lady Stretch в районе Ваке.":
@@ -38,6 +38,12 @@ const dict: Dictionary = {
   "Так массаж стал ещё одной частью Lady Stretch, дополнив наши тренировки возможностью расслабиться, отдохнуть и восстановить силы.":
     "That's how massage became another part of Lady Stretch, adding to our workouts a chance to relax, rest and recharge.",
   "Наш массажный кабинет": "Our massage room",
+  "Ноябрь 2026": "November 2026",
+  "Нас стало ещё больше": "Even more of us",
+  "В ноябре 2026 года к нам присоединилась студия Elastic в Ваке.":
+    "In November 2026, the Elastic studio in Vake joined us.",
+  "Теперь у Lady Stretch три студии — ещё больше тренировок, тренеров и девушек, которые выбирают движение и заботу о себе.":
+    "Lady Stretch now has three studios — even more classes, trainers and women who choose movement and self-care.",
   Сегодня: "Today",
   "Больше, чем тренировки": "More than workouts",
   "За это время вокруг Lady Stretch сформировалось настоящее сообщество.":

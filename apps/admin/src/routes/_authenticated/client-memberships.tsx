@@ -13,13 +13,13 @@ import {
   Smartphone,
   Trash2,
   UserArrowLeftRight,
+  UserPen,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { RequireStudio } from "@/components/require-studio";
-import { RequireFormat } from "@/components/require-format";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { useStudios } from "@/hooks/use-studios";
 import { catalogStudiosQuery, useNetworkStudioIds } from "@/hooks/use-catalog-studios";
@@ -29,7 +29,15 @@ import { orderBy } from "@/lib/table-sort";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCrmLinks } from "@/hooks/use-crm-links";
 import { isAdminRole } from "@/lib/staff-directory";
-import { STUDIO_STAFF_COLS, type StudioStaffRow } from "@/lib/studio-staff";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import { hasRight } from "@/lib/admin-access";
+import {
+  SELLER_TIP,
+  STUDIO_STAFF_COLS,
+  useStudioStaff,
+  type StudioStaffRow,
+} from "@/lib/studio-staff";
+import { SellerSelect } from "@/components/seller-select";
 import { MEMBERSHIP_STATUS_DOT, MEMBERSHIP_STATUS_LABEL } from "@/lib/membership-status";
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
@@ -100,20 +108,22 @@ import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-to
 import { TableSkeletonRows } from "@/components/skeletons";
 import { ClientNameLink } from "@/components/client-name-link";
 import { ClientCombobox, type ClientOption } from "@/components/client-combobox";
-import { CommentCell } from "@/components/comment-cell";
-import { commentSaver } from "@/lib/comment-saver";
+import { CommentsButton } from "@/components/client-comments";
+import { useCommentStats } from "@/lib/client-comments";
 import { RowContextMenu } from "@/components/row-context-menu";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ClientMembershipsPageSkeleton } from "@/components/page-skeletons";
 import { MembershipStatusBadge } from "@/components/membership-status-badge";
+import { ClubStatusBadge } from "@/components/club-status-badge";
+import type { ClubStatus } from "@/lib/client-status";
 import { SaleDialog } from "@/components/sale-dialog";
+import { balanceKindOf, membershipBalance } from "@/lib/membership-balance";
 import { SaleKindDot, SaleKindPickerDialog } from "@/components/sale-kind-picker";
 import { RefundDialog, type RefundSale } from "@/components/refund-dialog";
 
-// «Абонементы» пакетной студии (STUDIO_FORMATS.md): проданные клиентам
-// абонементы, одна строка — одна продажа. С 2026-10-13 это и раздел продаж
-// пакетного клуба («Продаж» у него нет): кнопка «Продажа», возврат и удаление
-// — здесь. С 2026-10-20 раздел общий для всех пакетных клубов сети (как база
+// «Абонементы» (STUDIO_FORMATS.md): проданные клиентам абонементы, одна
+// строка — одна продажа. С 2026-10-13 это и раздел продаж клуба: кнопка
+// «Продажа», возврат и удаление — здесь. С 2026-10-20 раздел общий для всех клубов сети (как база
 // клиентов): фильтр «Клуб» и колонка «Клуб продажи»; продажа по-прежнему
 // клуба, где её внесли (касса, зарплаты, дашборд — по нему). Платежи и
 // комментарии любой строки правит сотрудник любого клуба сети (решение
@@ -141,7 +151,7 @@ const TIPS = {
   addedVia:
     "Как абонемент попал в базу: внесён в админке, перенесён из 1С или куплен клиентом в приложении. Ставит база.",
   comments:
-    "«При продаже» — комментарий из формы продажи, здесь его не меняют. Ниже — ваш комментарий к абонементу: договорённости с клиентом об оплате, напоминания. Нажмите, чтобы изменить.",
+    "Все комментарии клиента — о нём и о его абонементах, текущих и прошлых: сколько, когда последний и кто оставил. Нажмите — лента и новый комментарий (по умолчанию — к этому абонементу).",
   note: "Договорённости с клиентом об оплате, напоминания — видно всем администраторам клуба.",
   payment:
     "Платежи по порядку: сумма и дата. Зелёный — внесён (дата, когда заплатили, справа — иконка способа оплаты), серый — сколько и до какого числа клиент должен внести, синий — внести сегодня или в ближайшие 2 дня, красный — просрочен. Нажмите на платёж, чтобы отметить оплату (когда и как внесён). «Редактировать платежи» — разбить невнесённый остаток на другие платежи и даты или исправить сумму внесённого.",
@@ -164,6 +174,7 @@ const TIPS = {
     "Остаток баланса от и до (включительно): групповых тренировок, у пакета персональных — персональных. Одну границу можно оставить пустой.",
   transferClient:
     "Клиент, которому переходит абонемент. Если его ещё нет в базе — «Новый клиент» под полем.",
+  seller: SELLER_TIP,
 };
 
 /**
@@ -248,6 +259,8 @@ type Row = {
   id: string;
   client_id: string;
   admin_name: string | null;
+  /** Администратор, который продал (справочник «Сотрудники»): его зарплата. */
+  seller_id: string | null;
   trainer_name: string | null;
   studio_id: string;
   sold_at: string;
@@ -283,7 +296,7 @@ type Row = {
   } | null;
   membership_status: string | null;
   visits_left: number | null;
-  /** Остаток персональных (пакетный формат). */
+  /** Остаток персональных. */
   personal_left: number | null;
   /** Остаток диагностик тела (2026-10-15_zz_diagnostics_client_requests.sql). */
   diagnostics_left: number | null;
@@ -304,7 +317,7 @@ type Row = {
 };
 
 const COLUMNS =
-  "id, studio_id, client_id, admin_name, trainer_name, sold_at, total_amount, paid_amount, " +
+  "id, studio_id, client_id, admin_name, seller_id, trainer_name, sold_at, total_amount, paid_amount, " +
   "sale_kind, source, promo_code, comment, membership_note, clients, memberships, " +
   "membership_status, visits_left, personal_left, ends_at, payments, payment_state, " +
   "membership_started_at, starts_on_first_visit, diagnostics_left, added_via, " +
@@ -326,7 +339,6 @@ const SORT_COLUMNS = {
   soldBy: ["admin_name", "trainer_name"],
   studio: "studio_name",
   addedVia: "added_via",
-  comments: ["comment", "membership_note"],
   payment: "next_due_date",
 };
 
@@ -344,16 +356,8 @@ const TRANSFERABLE_STATES = new Set(["active", "awaiting", "frozen", "pending"])
 export const Route = createFileRoute("/_authenticated/client-memberships")({
   head: () => ({ meta: [{ title: "Абонементы — LadyFitPro" }] }),
   pendingComponent: ClientMembershipsPageSkeleton,
-  component: ClientMembershipsRoute,
+  component: ClientMembershipsPage,
 });
-
-function ClientMembershipsRoute() {
-  return (
-    <RequireFormat format="packages" title="Абонементы" other={{ subscription: "/sales" }}>
-      <ClientMembershipsPage />
-    </RequireFormat>
-  );
-}
 
 /** Дней от сегодня до даты (по календарю, без часовых поясов). */
 function daysUntil(iso: string) {
@@ -400,8 +404,21 @@ function ClientMembershipsPage() {
   const [status, setStatus] = useState<StatusFilter | typeof ALL>(ALL);
   const [club, setClub] = useState<string>(ALL);
   const [transferRow, setTransferRow] = useState<Row | null>(null);
+  const [sellerRow, setSellerRow] = useState<Row | null>(null);
+  // Удалить абонемент — только суперадминистратор (решение владельца
+  // 2026-11-05; в базе — db/migrations/2026-12-17_zzzzz_club_09_packages_sale_delete_superadmin.sql).
+  const canDelete = hasRight(useAdminAccess(), "portal.admin");
+  // Развёрнутые на телефоне карточки: свёрнутая показывает только главное.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpanded = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
-  // Клубы раздела — вся сеть пакетных клубов (как база клиентов). Платежи и
+  // Клубы раздела — вся сеть клубов (как база клиентов). Платежи и
   // комментарии правит любой клуб сети, меню строки (возврат, удаление,
   // «Переоформить») — только клуб продажи (RLS: «sales studio rw»;
   // db/migrations/2026-10-20_zz_packages_network_payments.sql).
@@ -409,8 +426,8 @@ function ClientMembershipsPage() {
   const { data: allStudios } = useQuery(catalogStudiosQuery);
   const networkStudios = (allStudios ?? []).filter((s) => networkIds?.includes(s.id));
   const { data: myStudios } = useStudios();
-  const myPackagesIds = (myStudios ?? []).filter((s) => s.format === "packages").map((s) => s.id);
-  const canEdit = (r: Row) => myPackagesIds.includes(r.studio_id);
+  const myStudioIds = (myStudios ?? []).map((s) => s.id);
+  const canEdit = (r: Row) => myStudioIds.includes(r.studio_id);
 
   // Продавцы — администраторы клубов раздела (выбранного клуба) из
   // «Сотрудников», как в форме продажи.
@@ -432,10 +449,10 @@ function ClientMembershipsPage() {
 
   // Досчитать очередь продлений: у кого срок текущего абонемента вышел без
   // записей, продление становится действующим (packages_settle_studio). Один
-  // раз при открытии раздела (и по «Обновить») по каждому своему пакетному
+  // раз при открытии раздела (и по «Обновить») по каждому своему
   // клубу (досчитывать можно только свои), а не на каждую страницу и фильтр;
   // список его не ждёт — после досчёта перечитывается.
-  const settleKey = myPackagesIds.join(",");
+  const settleKey = myStudioIds.join(",");
   useQuery({
     queryKey: ["packages_settle_studio", settleKey],
     queryFn: async () => {
@@ -489,14 +506,18 @@ function ClientMembershipsPage() {
       if (seller === NO_SELLER) q = q.is("seller_id", null);
       else if (seller !== ALL) q = q.eq("seller_id", seller);
       if (status !== ALL) q = q.eq("membership_state", status);
+      // Истёкшие — без пробных: закончившееся пробное продлевать нечего
+      // (решение владельца 2026-11-03).
+      if (status === "expired") q = q.or("memberships->>kind.is.null,memberships->>kind.neq.trial");
       // Без сортировки по колонке: ждут платежа и просроченные — по
       // ближайшему платежу (сверху те, с кем разбираться первыми), по сроку
       // окончания — сначала те, у кого он кончается раньше, остальное — новые
-      // продажи сверху.
+      // продажи сверху. Истёкшие — сверху те, что истекли последними.
       const byDue = payFrom || state === "overdue" || state === "soon" || state === "pending";
       return orderBy(q, sort.sort, SORT_COLUMNS, (o) => {
         let d = byDue ? o.order("next_due_date", { ascending: true }) : o;
-        if (endsFrom) d = d.order("ends_at", { ascending: true });
+        if (status === "expired") d = d.order("ends_at", { ascending: false, nullsFirst: false });
+        else if (endsFrom) d = d.order("ends_at", { ascending: true });
         return d
           .order("sold_at", { ascending: false })
           .order("created_at", { ascending: false })
@@ -564,7 +585,6 @@ function ClientMembershipsPage() {
       total_amount: Number(r.total_amount),
       paidAmount: Number(r.paid_amount ?? 0),
       membershipName: r.memberships?.name ?? null,
-      packages: true,
     });
     setRefundOpen(true);
   };
@@ -596,6 +616,17 @@ function ClientMembershipsPage() {
     ])
       queryClient.invalidateQueries({ queryKey: [key] });
   };
+  // Продавец — в «Абонементах», фильтре «Кто продал» и зарплатах.
+  const onSellerChanged = () => {
+    setSellerRow(null);
+    for (const key of [
+      "client_packages_list",
+      "sales_list",
+      "payroll_lines",
+      "payroll_sale_payments",
+    ])
+      queryClient.invalidateQueries({ queryKey: [key] });
+  };
   const onTransferred = () => {
     setTransferRow(null);
     for (const key of [
@@ -611,6 +642,22 @@ function ClientMembershipsPage() {
     "id",
     table.rows.map((r) => r.client_id),
   );
+  // Статус клуба (ЧК / БЧК / ПЧК) клиентов страницы — из clients_with_status,
+  // как в «Клиентах», одним запросом.
+  const pageClientIds = [...new Set(table.rows.map((r) => r.client_id))].sort();
+  const { data: clubStatusOf } = useQuery({
+    queryKey: ["clients_with_status", "club_status", pageClientIds.join(",")],
+    queryFn: async () => {
+      const rows = await unwrap<{ id: string; club_status: ClubStatus | null }[]>(
+        supabase.from("clients_with_status").select("id, club_status").in("id", pageClientIds),
+      );
+      return Object.fromEntries(rows.map((r) => [r.id, r.club_status]));
+    },
+    enabled: pageClientIds.length > 0,
+    meta: { errorMessage: "Не удалось загрузить статусы клиентов" },
+  });
+  // Комментарии клиентов страницы — о клиенте и всех его абонементах сразу.
+  const comments = useCommentStats(table.rows.map((r) => r.client_id));
 
   const columns = COLUMN_COUNT;
   const filtered =
@@ -787,9 +834,7 @@ function ClientMembershipsPage() {
                   <TableHead tip={TIPS.payment} {...sort.head("payment")}>
                     Платежи
                   </TableHead>
-                  <TableHead tip={TIPS.comments} {...sort.head("comments")}>
-                    Комментарии
-                  </TableHead>
+                  <TableHead tip={TIPS.comments}>Комментарии</TableHead>
                   <TableHead tip={TIPS.balance} {...sort.head("balance")}>
                     Баланс
                   </TableHead>
@@ -822,163 +867,220 @@ function ClientMembershipsPage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  table.rows.map((r) => (
-                    <RowContextMenu
-                      key={r.id}
-                      actions={
-                        canEdit(r)
-                          ? [
-                              {
-                                label: "Переоформить",
-                                icon: UserArrowLeftRight,
-                                onSelect: () => openTransfer(r),
-                              },
-                              {
-                                label: "Оформить возврат",
-                                icon: Receipt,
-                                onSelect: () => openRefund(r),
-                              },
-                              {
-                                label: "Удалить",
-                                icon: Trash2,
-                                destructive: true,
-                                onSelect: () => handleDelete(r),
-                              },
-                            ]
-                          : []
-                      }
-                    >
-                      <TableRow className={cn(PAYMENT_STATES[r.payment_state].mobile)}>
-                        <TableCell className="relative font-medium">
-                          {PAYMENT_STATES[r.payment_state].stripe && (
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "absolute inset-y-0 left-0 w-1 max-md:hidden",
-                                PAYMENT_STATES[r.payment_state].stripe,
-                              )}
-                            />
-                          )}
-                          <span className="sr-only">{PAYMENT_STATES[r.payment_state].label}. </span>
-                          {r.clients ? (
-                            <ClientNameLink clientId={r.client_id} crmLink={crmLinkOf(r.client_id)}>
-                              {clientName(r.clients)}
-                            </ClientNameLink>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                          {r.clients?.phone && (
-                            <div className="text-xs font-normal text-muted-foreground">
-                              {formatPhone(r.clients.phone)}
-                            </div>
-                          )}
-                          {r.clients?.email && (
-                            <div className="text-xs font-normal text-muted-foreground">
-                              {r.clients.email}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="min-w-[130px]">
-                          <div>{r.memberships?.name ?? "—"}</div>
-                          {r.memberships?.kind !== "package" && r.memberships?.kind && (
-                            <div className="text-xs text-muted-foreground">
-                              {r.memberships.kind === "trial"
-                                ? "Пробное"
-                                : r.memberships.kind === "single"
-                                  ? "Разовое"
-                                  : "Персональные"}
-                            </div>
-                          )}
-                          {r.sale_kind && (
-                            <div className="flex items-center gap-1.5 whitespace-nowrap text-xs">
-                              <SaleKindDot kind={r.sale_kind} />
-                              {SALE_KIND_LABEL[r.sale_kind]}
-                            </div>
-                          )}
-                          <div className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                            С {formatDate(r.sold_at)}
-                          </div>
-                          <div className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                            До{" "}
-                            {r.ends_at
-                              ? formatDate(r.ends_at)
-                              : r.starts_on_first_visit
-                                ? "— с 1-го посещения"
-                                : "—"}
-                          </div>
-                          {r.transferred_at && (
-                            <div className="text-xs text-muted-foreground tabular-nums">
-                              Переоформлен {formatDate(r.transferred_at.slice(0, 10))}
-                              {r.transferred_from_name && ` с ${r.transferred_from_name}`}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <div className="flex flex-col items-start gap-1">
-                            {r.membership_status ? (
-                              <MembershipStatusBadge
-                                m={{
-                                  status: r.membership_status,
-                                  ends_at: r.ends_at,
-                                  starts_on_first_visit: r.starts_on_first_visit,
-                                  started_at: r.membership_started_at,
-                                }}
+                  table.rows.map((r) => {
+                    // На телефоне свёрнутая карточка — без второстепенного
+                    // (решение владельца 2026-11-05): «Подробнее» раскрывает.
+                    const open = expanded.has(r.id);
+                    const extra = open ? undefined : "max-md:hidden!";
+                    return (
+                      <RowContextMenu
+                        key={r.id}
+                        actions={
+                          canEdit(r)
+                            ? [
+                                {
+                                  label: "Переоформить",
+                                  icon: UserArrowLeftRight,
+                                  onSelect: () => openTransfer(r),
+                                },
+                                {
+                                  label: "Поменять администратора",
+                                  icon: UserPen,
+                                  onSelect: () => setSellerRow(r),
+                                },
+                                {
+                                  label: "Оформить возврат",
+                                  icon: Receipt,
+                                  onSelect: () => openRefund(r),
+                                },
+                                ...(canDelete
+                                  ? [
+                                      {
+                                        label: "Удалить",
+                                        icon: Trash2,
+                                        destructive: true,
+                                        onSelect: () => handleDelete(r),
+                                      },
+                                    ]
+                                  : []),
+                              ]
+                            : []
+                        }
+                      >
+                        <TableRow className={cn(PAYMENT_STATES[r.payment_state].mobile)}>
+                          <TableCell className="relative font-medium">
+                            {PAYMENT_STATES[r.payment_state].stripe && (
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  "absolute inset-y-0 left-0 w-1 max-md:hidden",
+                                  PAYMENT_STATES[r.payment_state].stripe,
+                                )}
                               />
+                            )}
+                            <span className="sr-only">
+                              {PAYMENT_STATES[r.payment_state].label}.{" "}
+                            </span>
+                            {r.clients ? (
+                              <span className="inline-flex flex-wrap items-center gap-1.5">
+                                <ClientNameLink
+                                  clientId={r.client_id}
+                                  crmLink={crmLinkOf(r.client_id)}
+                                >
+                                  {clientName(r.clients)}
+                                </ClientNameLink>
+                                {clubStatusOf?.[r.client_id] && (
+                                  <ClubStatusBadge
+                                    status={clubStatusOf[r.client_id]!}
+                                    size="sm"
+                                    className="shrink-0"
+                                  />
+                                )}
+                              </span>
                             ) : (
                               <span className="text-muted-foreground">—</span>
                             )}
-                            <div className="text-xs tabular-nums">
-                              <DaysLeft
-                                status={r.membership_status}
-                                endsAt={r.ends_at}
-                                notStarted={r.starts_on_first_visit && !r.membership_started_at}
-                              />
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <PaymentsCell row={r} onSaved={reload} />
-                        </TableCell>
-                        <TableCell>
-                          <div className="max-w-[200px] space-y-1">
-                            {r.comment?.trim() && (
-                              <div className="text-xs">
-                                <div className="text-muted-foreground">При продаже</div>
-                                <CommentCell
-                                  text={r.comment}
-                                  onSave={commentSaver("sales", r.id)}
-                                  onSaved={reload}
-                                />
+                            {r.clients?.phone && (
+                              <div className="text-xs font-normal text-muted-foreground">
+                                {formatPhone(r.clients.phone)}
                               </div>
                             )}
-                            {/* Комментарий раздела (sales.membership_note): договорённости
-                                об оплате, напоминания — правится прямо в строке. */}
-                            <CommentCell
-                              text={r.membership_note}
-                              onSave={commentSaver("sales", r.id, "membership_note")}
-                              onSaved={reload}
+                            {r.clients?.email && (
+                              <div
+                                className={cn("text-xs font-normal text-muted-foreground", extra)}
+                              >
+                                {r.clients.email}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="min-w-[130px]">
+                            <div>{r.memberships?.name ?? "—"}</div>
+                            {/* У переноса тип номенклатуры и продажи один — «Перенос» ниже. */}
+                            {r.memberships?.kind !== "package" &&
+                              r.memberships?.kind !== "carryover" &&
+                              r.memberships?.kind && (
+                                <div className={cn("text-xs text-muted-foreground", extra)}>
+                                  {r.memberships.kind === "trial"
+                                    ? "Пробное"
+                                    : r.memberships.kind === "single"
+                                      ? "Разовое"
+                                      : "Персональные"}
+                                </div>
+                              )}
+                            {/* На телефоне тип продажи и «До» — одной строкой. */}
+                            <div className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3">
+                              {r.sale_kind && (
+                                <div className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+                                  <SaleKindDot kind={r.sale_kind} />
+                                  {SALE_KIND_LABEL[r.sale_kind]}
+                                </div>
+                              )}
+                              <div
+                                className={cn(
+                                  "whitespace-nowrap text-xs text-muted-foreground tabular-nums",
+                                  extra,
+                                )}
+                              >
+                                С {formatDate(r.sold_at)}
+                              </div>
+                              <div className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                                До{" "}
+                                {r.ends_at
+                                  ? formatDate(r.ends_at)
+                                  : r.starts_on_first_visit
+                                    ? "— с 1-го посещения"
+                                    : "—"}
+                              </div>
+                            </div>
+                            {r.transferred_at && (
+                              <div
+                                className={cn("text-xs text-muted-foreground tabular-nums", extra)}
+                              >
+                                Переоформлен {formatDate(r.transferred_at.slice(0, 10))}
+                                {r.transferred_from_name && ` с ${r.transferred_from_name}`}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {/* На телефоне статус и «осталось дней» — в строку. */}
+                            <div className="flex flex-col items-start gap-1 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-x-2">
+                              {r.membership_status ? (
+                                <MembershipStatusBadge
+                                  m={{
+                                    status: r.membership_status,
+                                    ends_at: r.ends_at,
+                                    starts_on_first_visit: r.starts_on_first_visit,
+                                    started_at: r.membership_started_at,
+                                  }}
+                                />
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                              <div className="text-xs tabular-nums">
+                                <DaysLeft
+                                  status={r.membership_status}
+                                  endsAt={r.ends_at}
+                                  notStarted={r.starts_on_first_visit && !r.membership_started_at}
+                                />
+                              </div>
+                              {/* Свёрнутая карточка на телефоне: баланс — здесь же. */}
+                              {!open && (
+                                <div className="text-xs tabular-nums md:hidden">
+                                  <BalanceInline row={r} />
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <PaymentsCell row={r} onSaved={reload} compact={!open} />
+                          </TableCell>
+                          <TableCell>
+                            <CommentsButton
+                              clientId={r.client_id}
+                              clientName={r.clients ? clientName(r.clients) : undefined}
+                              saleId={r.id}
+                              stats={comments.byClient.get(r.client_id)}
+                              loading={comments.isLoading}
                             />
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap tabular-nums">
-                          <Balance row={r} />
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right">
-                          <Amount row={r} refunded={refundedBySale?.[r.id] ?? 0} />
-                        </TableCell>
-                        <TableCell>
-                          <div>{r.admin_name ?? "—"}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {r.trainer_name ? `Тренер: ${r.trainer_name}` : "Без тренера"}
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">{r.studio_name}</TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {SALE_ADDED_VIA_LABEL[r.added_via ?? "admin"]}
-                        </TableCell>
-                      </TableRow>
-                    </RowContextMenu>
-                  ))
+                          </TableCell>
+                          <TableCell className={cn("whitespace-nowrap tabular-nums", extra)}>
+                            <Balance row={r} />
+                          </TableCell>
+                          <TableCell className={cn("whitespace-nowrap text-right", extra)}>
+                            <Amount row={r} refunded={refundedBySale?.[r.id] ?? 0} />
+                          </TableCell>
+                          <TableCell className={extra}>
+                            <div>{r.admin_name ?? "—"}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {r.trainer_name ? `Тренер: ${r.trainer_name}` : "Без тренера"}
+                            </div>
+                          </TableCell>
+                          <TableCell className={cn("whitespace-nowrap", extra)}>
+                            {r.studio_name}
+                          </TableCell>
+                          <TableCell className={cn("whitespace-nowrap", extra)}>
+                            {SALE_ADDED_VIA_LABEL[r.added_via ?? "admin"]}
+                          </TableCell>
+                          {/* Только на телефоне: свернуть / развернуть карточку. */}
+                          <TableCell className="md:hidden">
+                            {/* Кнопка в обводке на всю ширину — заметна и под палец. */}
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              className="mt-1 w-full"
+                              aria-expanded={open}
+                              onClick={() => toggleExpanded(r.id)}
+                            >
+                              {open ? "Свернуть" : "Подробнее"}
+                              <ChevronDown
+                                className={cn("transition-transform", open && "rotate-180")}
+                              />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      </RowContextMenu>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
@@ -1013,6 +1115,17 @@ function ClientMembershipsPage() {
           )}
         </DialogContent>
       </Dialog>
+      <Dialog open={!!sellerRow} onOpenChange={(o) => !o && setSellerRow(null)}>
+        <DialogContent className="max-w-lg">
+          {sellerRow && (
+            <SellerChangeForm
+              row={sellerRow}
+              onClose={() => setSellerRow(null)}
+              onSaved={onSellerChanged}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       {confirmDialog}
     </AdminShell>
   );
@@ -1039,6 +1152,7 @@ function StripeLegend() {
  */
 function Balance({ row }: { row: Row }) {
   const m = row.memberships;
+  if (m?.kind === "carryover") return <CarryoverBalance row={row} />;
   const isPersonal = m?.kind === "personal";
   const personalTotal = m?.personal_count ?? 0;
   const diagnosticsTotal = m?.diagnostics_count ?? 0;
@@ -1058,6 +1172,50 @@ function Balance({ row }: { row: Row }) {
       {diagnosticsTotal > 0 && line(row.diagnostics_left, diagnosticsTotal, "диагн.")}
     </>
   );
+}
+
+/**
+ * Баланс абонемента переноса: в номенклатуре количества нет — только
+ * остатки (lib/membership-balance.ts).
+ */
+function carryoverParts(row: Row) {
+  const unit: Record<string, string> = {
+    Групповые: "трен.",
+    Персональные: "перс.",
+    Диагностики: "диагн.",
+  };
+  return membershipBalance({ ...row, kind: "carryover" }).map(
+    (l) => `${l.left ?? "—"} ${unit[l.label] ?? ""}`,
+  );
+}
+
+function CarryoverBalance({ row }: { row: Row }) {
+  return (
+    <>
+      {carryoverParts(row).map((p) => (
+        <div key={p}>{p}</div>
+      ))}
+    </>
+  );
+}
+
+/** Баланс одной строкой — для свёрнутой карточки на телефоне: «5/8 трен. · 2/4 перс.». */
+function BalanceInline({ row }: { row: Row }) {
+  const m = row.memberships;
+  if (m?.kind === "carryover") {
+    return <span className="text-muted-foreground">{carryoverParts(row).join(" · ")}</span>;
+  }
+  const isPersonal = m?.kind === "personal";
+  const personalTotal = m?.personal_count ?? 0;
+  const diagnosticsTotal = m?.diagnostics_count ?? 0;
+  const part = (left: number | null, total: number | null, unit: string) =>
+    `${left ?? "—"}${left != null && total ? `/${total}` : ""} ${unit}`;
+  const parts = [
+    !isPersonal && part(row.visits_left, m?.visits_count ?? null, "трен."),
+    (isPersonal || personalTotal > 0) && part(row.personal_left, personalTotal || null, "перс."),
+    diagnosticsTotal > 0 && part(row.diagnostics_left, diagnosticsTotal, "диагн."),
+  ].filter(Boolean);
+  return <span className="text-muted-foreground">{parts.join(" · ")}</span>;
 }
 
 /** Стоимость продажи, сколько внесено, промокод и возвраты. */
@@ -1145,7 +1303,7 @@ function TransferForm({
   const sameClient = targetId === row.client_id;
   // Пакет персональных и пакет тренировок — разные балансы: живой абонемент
   // у клиента один на вид (client_memberships_one_live_per_balance).
-  const balanceKind = row.memberships?.kind === "personal" ? "personal" : "group";
+  const balanceKind = balanceKindOf(row.memberships?.kind, row.visits_left, row.personal_left);
   const isLive = row.membership_status === "active" || row.membership_status === "frozen";
 
   const { data: current, isFetching: checking } = useQuery({
@@ -1273,6 +1431,109 @@ function TransferForm({
 }
 
 // ---------------------------------------------------------------------------
+// Поменять администратора (sales.seller_id)
+// ---------------------------------------------------------------------------
+
+/**
+ * «Поменять администратора» (решение владельца 2026-11-01): кто продал
+ * абонемент — sales.seller_id и снимок имени admin_name. Нужно прежде всего
+ * для перенесённых из 1С (продавца у них нет): доплаты по ним идут в бонус
+ * выбранному администратору (payroll_sale_payment_rows). Меню строки — только
+ * клубу продажи; база это же проверяет (RLS «sales studio rw»,
+ * sales_network_update_guard). Список — администраторы клуба продажи, как в
+ * форме продажи.
+ */
+function SellerChangeForm({
+  row,
+  onClose,
+  onSaved,
+}: {
+  row: Row;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { data: staff = [], isLoading } = useStudioStaff(row.studio_id);
+  const admins = staff.filter((a) => isAdminRole(a.role));
+  const [sellerId, setSellerId] = useState(row.seller_id ?? "");
+  const [saving, setSaving] = useState(false);
+  const unchanged = !!row.seller_id && sellerId === row.seller_id;
+
+  const handleSave = async () => {
+    if (saving) return;
+    const admin = admins.find((a) => a.id === sellerId);
+    if (!admin) {
+      toast.error("Выберите администратора, который продал абонемент");
+      return;
+    }
+    if (unchanged) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data, error } = await supabase
+        .from("sales")
+        .update({ seller_id: admin.id, admin_name: admin.full_name })
+        .eq("id", row.id)
+        .select("id");
+      if (error) {
+        toast.error("Не удалось поменять администратора: " + error.message);
+        return;
+      }
+      if (!data?.length) {
+        toast.error("Поменять администратора может только сотрудник клуба продажи");
+        return;
+      }
+      toast.success(`Администратор абонемента — ${admin.full_name}`);
+      onSaved();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Поменять администратора</DialogTitle>
+        <DialogDescription>
+          {row.memberships?.name ?? "Абонемент"} ·{" "}
+          {row.clients ? clientName(row.clients) : "клиент"} · клуб «{row.studio_name}» · сейчас:{" "}
+          {row.admin_name ?? "не указан"}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogForm onSubmit={handleSave}>
+        <DialogBody>
+          <div className="space-y-4">
+            <FormField label="Кто продал абонемент" tip={TIPS.seller} required>
+              <SellerSelect
+                admins={admins}
+                loading={isLoading}
+                value={sellerId}
+                onChange={setSellerId}
+              />
+            </FormField>
+            <InfoNote>
+              Бонус со всех платежей по этому абонементу будет считаться выбранному администратору —
+              и с будущих доплат, и с уже внесённых. Если зарплата за прошлый период уже выплачена,
+              сумма в «Зарплатах» за него тоже изменится.
+            </InfoNote>
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Отмена
+          </Button>
+          <Button type="submit" disabled={saving || isLoading || !sellerId}>
+            {saving && <Loader2 className="animate-spin" />}
+            Сохранить
+          </Button>
+        </DialogFooter>
+      </DialogForm>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Платёж рассрочки (sale_installments)
 // ---------------------------------------------------------------------------
 
@@ -1291,7 +1552,16 @@ const PAYMENT_METHOD_ICON: Record<PaymentMethod, typeof Banknote> = {
  * Платежи продажи одной колонкой: плашки по два в ряд (внесённый — зелёная,
  * просроченный — красная), под ними — «Редактировать платежи».
  */
-function PaymentsCell({ row, onSaved }: { row: Row; onSaved: () => void }) {
+/** compact — свёрнутая карточка на телефоне: без «Редактировать платежи». */
+function PaymentsCell({
+  row,
+  onSaved,
+  compact = false,
+}: {
+  row: Row;
+  onSaved: () => void;
+  compact?: boolean;
+}) {
   const [editOpen, setEditOpen] = useState(false);
   const [marked, setMarked] = useState(false);
   const payments = row.payments ?? [];
@@ -1325,7 +1595,10 @@ function PaymentsCell({ row, onSaved }: { row: Row; onSaved: () => void }) {
           variant="link"
           size="inline"
           // Серым, как «Комментарий» в соседней колонке, — не спорит с платежами.
-          className="text-xs text-muted-foreground underline hover:text-foreground"
+          className={cn(
+            "text-xs text-muted-foreground underline hover:text-foreground",
+            compact && "max-md:hidden",
+          )}
           onClick={() => setEditOpen(true)}
         >
           Редактировать платежи

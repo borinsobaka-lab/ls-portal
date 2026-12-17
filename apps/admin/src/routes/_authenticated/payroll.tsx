@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Info, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Copy, Info, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
+import { ClientNameLink } from "@/components/client-name-link";
 import { StaffTabs } from "@/components/staff-tabs";
 import { useConfirm } from "@/components/confirm-dialog";
 import { EmployeePhoto, TrainerRoleBadge } from "@/components/employee-photo";
@@ -47,22 +48,25 @@ import { formatDate, todayISO } from "@/lib/format";
 import {
   ADJUSTMENT_KINDS,
   formatPay,
-  BONUS_RATE,
+  percentLabel,
   EMPTY_SUMMARY,
+  PAY_FORMATS,
   addMonths,
   defaultPeriod,
-  monthBounds,
   monthLabel,
   payDate,
   payoutPeriods,
+  payrollBounds,
   periodLabel,
   periodRange,
   periodTitle,
   plural,
+  rangeLabel,
   studioAbbrs,
   summarize,
   workSummary,
   type MonthKey,
+  type PayFormat,
   type PayrollAdjustment,
   type PayrollLine,
   type PayrollPayout,
@@ -76,6 +80,9 @@ import {
   bankOf,
   formatIban,
   isAdminRole,
+  payFormatOf,
+  salesRateOf,
+  usePayRates,
   usePayrollAdjustments,
   usePayrollScope,
   type Employee,
@@ -85,7 +92,17 @@ import { cn } from "@/lib/utils";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { PeriodStepper } from "@/components/period-stepper";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PayrollPageSkeleton } from "@/components/page-skeletons";
+import { PayrollLessons } from "@/components/payroll-lessons";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/payroll")({
   head: () => ({ meta: [{ title: "Зарплаты — LadyFitPro" }] }),
@@ -100,19 +117,26 @@ export const Route = createFileRoute("/_authenticated/payroll")({
  * персональные и прочие занятия («Расписание») по «Зарплатным ставкам»;
  * продажи (внёс в «Продажи» или был тренером при продаже) и бонус 5 %;
  * корректировки; итог. Строки считает RPC payroll_lines, суммы за период —
- * lib/payroll.ts. Выплата отмечается за половину месяца (payroll_payouts):
- * аванс 1–19 — 20-го, основная 20–конец — 1-го следующего месяца.
+ * lib/payroll.ts. Выплата отмечается за период (payroll_payouts).
+ *
+ * Две вкладки по формату оплаты сотрудника (решение владельца 2026-11-24,
+ * формат — в «Ставках»): «Классическая» — аванс 1–19 (выплата 20-го) и
+ * основная 20–конец (1-го следующего месяца); «Прогрессивная» — тренеры с
+ * оплатой групповых по числу пришедших: 26–10 (выплата 11-го) и 11–25
+ * (выплата 26-го) — и администраторы со своим процентом с продаж (2026-11-26).
+ * На вкладке — только сотрудники этого формата.
  */
 
 const TIPS = {
-  base: "Смены администратора и проведённые занятия по «Зарплатным ставкам»: групповые, персональные, прочие активности (по ставке занятия). Будущие смены и занятия не считаются.",
+  base: "Смены администратора и проведённые занятия по «Зарплатным ставкам»: групповые (у тренера на прогрессивной ставке — по числу пришедших, по его суммам из «Ставок»), персональные, прочие активности (по ставке занятия). Будущие смены и занятия не считаются.",
   sales:
-    "Деньги по абонементам, поступившие за период: первые платежи и доплаты по рассрочкам, в том числе по абонементам, проданным раньше. Администратору — по продажам, где он выбран администратором, тренеру — где он тренер при продаже. Пакеты персональных тренировок не считаются.",
-  bonus: "5 % от поступивших платежей.",
+    "Деньги по абонементам, поступившие за период: первые платежи и доплаты по рассрочкам, в том числе по абонементам, проданным раньше. Администратору — по продажам, где он выбран администратором, тренеру — где он тренер при продаже. Пробные и разовые посещения не считаются; пакет персональных — администратору всегда, кроме пакета на 1 тренировку, тренеру — только первая покупка клиентом. Список платежей — в карточке сотрудника.",
+  bonus:
+    "Процент от поступивших платежей: 5 %, если в «Ставках» сотруднику не задан свой. Тренеру на прогрессивной ставке, у которого в «Ставках» задан бонус за абонемент после пробного, — фиксированная сумма за каждого клиента, купившего абонемент после пробного у этого тренера (5 % тренеру при продаже ему не идут).",
   adjustments: "Вычеты и надбавки из «Графика администраторов» с датой в этом периоде.",
-  total: "Оклад + бонус 5 % + корректировки.",
+  total: "Оклад + бонус + корректировки.",
   status:
-    "Нажмите, чтобы отметить выплату. В режиме «Весь месяц» выплаты отмечаются в карточке сотрудника — по половинам месяца.",
+    "Нажмите, чтобы отметить выплату. В режиме «Весь месяц» / «Оба периода» выплаты отмечаются в карточке сотрудника — по каждому периоду.",
 };
 
 const ALL = "all";
@@ -145,7 +169,8 @@ function PayrollPage() {
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   const today = todayISO();
-  const initial = defaultPeriod(today);
+  const [format, setFormat] = useState<PayFormat>("classic");
+  const initial = defaultPeriod(today, format);
   const [month, setMonth] = useState<MonthKey>(initial.month);
   const [period, setPeriod] = useState<PeriodKey>(initial.period);
   const [search, setSearch] = useState("");
@@ -153,11 +178,27 @@ function PayrollPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(ALL);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { studios, employees, loading: scopeLoading } = usePayrollScope();
-  const { from, to } = monthBounds(month);
+  const { studios, employees: scopeEmployees, loading: scopeLoading } = usePayrollScope();
+  const { data: rates = [], isLoading: ratesLoading } = usePayRates();
+  const ratesById = new Map(rates.map((r) => [r.trainer_id, r]));
+  const formatOf = (e: Employee) => payFormatOf(e, ratesById.get(e.id));
+  // На вкладке — только сотрудники этого формата оплаты.
+  const employees = scopeEmployees.filter((e) => formatOf(e) === format);
+  const countOf = (f: PayFormat) => scopeEmployees.filter((e) => formatOf(e) === f).length;
+  const { from, to } = payrollBounds(month, format);
+
+  /** Другая вкладка — свои периоды: открываем её ближайшую выплату. */
+  const switchFormat = (next: PayFormat) => {
+    const d = defaultPeriod(today, next);
+    setFormat(next);
+    setMonth(d.month);
+    setPeriod(d.period);
+    setSelectedId(null);
+    setStatusFilter(ALL);
+  };
 
   const { data: lines = [], isLoading: linesLoading } = useQuery({
-    queryKey: ["payroll_lines", month],
+    queryKey: ["payroll_lines", from, to],
     queryFn: async () =>
       (await unwrap<PayrollLine[]>(supabase.rpc("payroll_lines", { _from: from, _to: to }))).map(
         (l) => ({ ...l, amount: Number(l.amount) || 0 }),
@@ -165,9 +206,12 @@ function PayrollPage() {
     enabled: studios.length > 0,
     meta: { errorMessage: "Не удалось посчитать зарплаты" },
   });
-  const { data: adjustments = [], isLoading: adjustmentsLoading } = usePayrollAdjustments(month);
+  const { data: adjustments = [], isLoading: adjustmentsLoading } = usePayrollAdjustments(month, {
+    from,
+    to,
+  });
   const { data: payouts = [], isLoading: payoutsLoading } = useQuery({
-    queryKey: ["payroll_payouts", month],
+    queryKey: ["payroll_payouts", from, to],
     queryFn: () =>
       unwrap<PayrollPayout[]>(
         supabase
@@ -179,11 +223,13 @@ function PayrollPage() {
     meta: { errorMessage: "Не удалось загрузить выплаты" },
   });
 
-  const range = periodRange(month, period);
-  const summaries = summarize(lines, adjustments, range);
-  const halves = payoutPeriods(month, period);
-  const halfSummaries = halves.map((h) => summarize(lines, adjustments, h));
-  const summaryOf = (id: string) => summaries.get(id) ?? EMPTY_SUMMARY;
+  const range = periodRange(month, period, format);
+  const rateOf = (id: string) => salesRateOf(ratesById.get(id));
+  const summaries = summarize(lines, adjustments, range, rateOf);
+  const halves = payoutPeriods(month, period, format);
+  const halfSummaries = halves.map((h) => summarize(lines, adjustments, h, rateOf));
+  const summaryOf = (id: string) =>
+    summaries.get(id) ?? { ...EMPTY_SUMMARY, bonusRate: rateOf(id) };
   const payoutOf = (id: string, half: { from: string; to: string }) =>
     payouts.find(
       (p) => p.trainer_id === id && p.period_start === half.from && p.period_end === half.to,
@@ -272,9 +318,10 @@ function PayrollPage() {
   };
 
   const selected = employees.find((e) => e.id === selectedId) ?? null;
-  const payOn = payDate(month, period);
+  const payOn = payDate(month, period, format);
   // Статусы и итоги без выплат и корректировок были бы неправдой — ждём всё.
-  const loading = scopeLoading || linesLoading || adjustmentsLoading || payoutsLoading;
+  const loading =
+    scopeLoading || ratesLoading || linesLoading || adjustmentsLoading || payoutsLoading;
   const columns = 8;
 
   return (
@@ -282,6 +329,18 @@ function PayrollPage() {
       <div className="space-y-3">
         <StaffTabs />
         <TableToolbar>
+          <Tabs value={format} onValueChange={(v) => switchFormat(v as PayFormat)}>
+            <TabsList aria-label="Формат оплаты">
+              {(Object.keys(PAY_FORMATS) as PayFormat[]).map((f) => (
+                <TabsTrigger key={f} value={f} title={PAY_FORMATS[f].tip}>
+                  {PAY_FORMATS[f].label}
+                  {!scopeLoading && !ratesLoading && (
+                    <span className="ml-1.5 text-xs tabular-nums opacity-70">{countOf(f)}</span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <PeriodStepper
             unit="month"
             label={monthLabel(month)}
@@ -299,7 +358,7 @@ function PayrollPage() {
             onChange={setPeriod}
             options={(["advance", "main", "month"] as PeriodKey[]).map((p) => ({
               value: p,
-              label: periodLabel(month, p),
+              label: periodLabel(month, p, format),
             }))}
             className="toolbar-full max-sm:grid max-sm:w-full max-sm:auto-cols-fr max-sm:grid-flow-col"
           />
@@ -329,9 +388,13 @@ function PayrollPage() {
 
         <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
           <Info className="size-3.5 shrink-0" />
-          {payOn
-            ? `${period === "advance" ? "Аванс" : "Основная часть"} выплачивается ${formatDate(payOn)} — за ${periodTitle(month, period)}.`
-            : "Аванс за 1–19 выплачивается 20-го, основная часть за 20–конец месяца — 1-го числа следующего месяца."}
+          {format === "progressive"
+            ? payOn
+              ? `Прогрессивная ставка: выплата ${formatDate(payOn)} — за ${periodTitle(month, period, format)}.`
+              : "Прогрессивная ставка: с 26-го по 10-е выплачивается 11-го, с 11-го по 25-е — 26-го."
+            : payOn
+              ? `${period === "advance" ? "Аванс" : "Основная часть"} выплачивается ${formatDate(payOn)} — за ${periodTitle(month, period)}.`
+              : "Аванс за 1–19 выплачивается 20-го, основная часть за 20–конец месяца — 1-го числа следующего месяца."}
         </p>
 
         {!scopeLoading && studios.length === 0 ? (
@@ -395,7 +458,7 @@ function PayrollPage() {
                       Продажи
                     </TableHead>
                     <TableHead className="text-right" tip={TIPS.bonus} {...sort.head("bonus")}>
-                      Бонус {BONUS_RATE * 100}%
+                      Бонус
                     </TableHead>
                     <TableHead
                       className="text-right"
@@ -423,7 +486,9 @@ function PayrollPage() {
                       >
                         {filtered
                           ? "Ничего не найдено."
-                          : "Нет сотрудников ваших клубов — добавьте их в разделе «Сотрудники»."}
+                          : format === "progressive"
+                            ? "На прогрессивной ставке пока никого нет — формат оплаты тренера выбирается во вкладке «Ставки»."
+                            : "Нет сотрудников ваших клубов — добавьте их в разделе «Сотрудники»."}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -509,40 +574,71 @@ function PayrollPage() {
         )}
       </div>
 
-      <Sheet open={!!selected} onOpenChange={(o) => !o && setSelectedId(null)}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-          {selected && (
-            <EmployeePayroll
-              key={selected.id}
-              employee={selected}
-              month={month}
-              period={period}
-              summary={summaryOf(selected.id)}
-              lines={lines.filter(
-                (l) =>
-                  l.trainer_id === selected.id &&
-                  l.work_date >= range.from &&
-                  l.work_date <= range.to,
-              )}
-              adjustments={adjustments.filter(
-                (a) =>
-                  a.trainer_id === selected.id &&
-                  a.adjusted_on >= range.from &&
-                  a.adjusted_on <= range.to,
-              )}
-              halves={halves.map((h, i) => ({
-                ...h,
-                total: halfSummaries[i].get(selected.id)?.total ?? 0,
-                payout: payoutOf(selected.id, h),
-              }))}
-              onMarkPaid={(h, amount) => markPaid(selected, h, amount)}
-              onUnmark={(h) => unmarkPaid(selected, h)}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
+      <SelectedShell
+        wide={format === "progressive" && selected?.role === "trainer"}
+        open={!!selected}
+        onClose={() => setSelectedId(null)}
+      >
+        {selected && (
+          <EmployeePayroll
+            key={selected.id}
+            employee={selected}
+            month={month}
+            period={period}
+            format={format}
+            summary={summaryOf(selected.id)}
+            lines={lines.filter(
+              (l) =>
+                l.trainer_id === selected.id &&
+                l.work_date >= range.from &&
+                l.work_date <= range.to,
+            )}
+            adjustments={adjustments.filter(
+              (a) =>
+                a.trainer_id === selected.id &&
+                a.adjusted_on >= range.from &&
+                a.adjusted_on <= range.to,
+            )}
+            halves={halves.map((h, i) => ({
+              ...h,
+              total: halfSummaries[i].get(selected.id)?.total ?? 0,
+              payout: payoutOf(selected.id, h),
+            }))}
+            onMarkPaid={(h, amount) => markPaid(selected, h, amount)}
+            onUnmark={(h) => unmarkPaid(selected, h)}
+          />
+        )}
+      </SelectedShell>
       {confirmDialog}
     </AdminShell>
+  );
+}
+
+/**
+ * Карточка сотрудника: классическая ставка — шторка справа; прогрессивная —
+ * широкое окно по центру (на телефоне — шторка снизу, как все окна).
+ */
+function SelectedShell({
+  wide,
+  open,
+  onClose,
+  children,
+}: {
+  wide: boolean;
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (wide)
+    return (
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="sm:max-w-5xl">{children}</DialogContent>
+      </Dialog>
+    );
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">{children}</SheetContent>
+    </Sheet>
   );
 }
 
@@ -567,7 +663,7 @@ function StatusButton({
       onClick={onClick}
       title={
         disabled
-          ? "Выплаты отмечаются по половинам месяца — в карточке сотрудника"
+          ? "Выплаты отмечаются по периодам — в карточке сотрудника"
           : status === "paid"
             ? "Отменить отметку о выплате"
             : "Отметить как выплачено"
@@ -675,6 +771,7 @@ function EmployeePayroll({
   employee,
   month,
   period,
+  format,
   summary,
   lines,
   adjustments,
@@ -685,6 +782,7 @@ function EmployeePayroll({
   employee: Employee;
   month: MonthKey;
   period: PeriodKey;
+  format: PayFormat;
   summary: PayrollSummary;
   lines: PayrollLine[];
   adjustments: PayrollAdjustment[];
@@ -693,6 +791,9 @@ function EmployeePayroll({
   onUnmark: (half: Half) => Promise<void>;
 }) {
   const [pending, setPending] = useState<string | null>(null);
+  // Подробное окно с занятиями — тренеру; администратору со своим процентом —
+  // обычная шторка (занятий у него нет).
+  const wide = format === "progressive" && employee.role === "trainer";
   const shifts = lines.filter((l) => l.kind === "shift");
   const lessons = lines.filter(
     (l) => l.kind === "group" || l.kind === "personal" || l.kind === "other",
@@ -703,8 +804,6 @@ function EmployeePayroll({
   const lessonDays = [...new Set(lessons.map((l) => l.work_date))].sort();
   const lessonStudios = [...new Set(lessons.map((l) => l.studio_name))];
   const abbrs = studioAbbrs(lessonStudios);
-  const payOn = payDate(month, period);
-
   const run = async (key: string, action: () => Promise<void>) => {
     setPending(key);
     try {
@@ -714,228 +813,270 @@ function EmployeePayroll({
     }
   };
 
-  return (
-    <>
-      <SheetHeader className="shrink-0 border-b px-6 py-4 pr-12">
-        <div className="flex items-center gap-3">
-          <EmployeePhoto value={employee.photo_url} name={employee.full_name} className="size-12" />
-          <div className="min-w-0 space-y-1">
-            <SheetTitle className="truncate">{employee.full_name}</SheetTitle>
-            <SheetDescription className="sr-only">
-              Зарплата за {periodTitle(month, period)}
-            </SheetDescription>
-            <TrainerRoleBadge role={employee.role} />
-          </div>
-        </div>
-      </SheetHeader>
-
-      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
-        <div className="rounded-md border px-3 py-2 text-sm">
-          <div>Период: {periodTitle(month, period)}</div>
-          {payOn && (
-            <div className="text-xs text-muted-foreground">Выплата {formatDate(payOn)}</div>
-          )}
-        </div>
-
-        <BankLine employee={employee} wrap />
-
-        {shifts.length > 0 && (
-          <section>
-            <h3 className="mb-2 text-sm font-semibold">Выходы администратора</h3>
-            <ul className="divide-y rounded-md border">
-              {shifts.map((l) => (
-                <li
-                  key={`${l.work_date}|${l.studio_id}`}
-                  className="grid grid-cols-[72px_1fr_auto] items-center gap-2 px-3 py-1.5 text-sm"
-                >
-                  <span>{dayLabel(l.work_date)}</span>
-                  <span className="truncate text-muted-foreground">{l.studio_name}</span>
-                  <span className="tabular-nums">{formatPay(l.amount)}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-2 flex justify-between px-3 text-sm font-semibold">
-              <span>
-                {shifts.length} {plural(shifts.length, ["смена", "смены", "смен"])}
+  const shiftsBlock = shifts.length > 0 && (
+    <section>
+      <h3 className="mb-1.5 text-sm font-semibold">Выходы администратора</h3>
+      <ul className="divide-y rounded-md border">
+        {shifts.map((l) => (
+          <li
+            key={`${l.work_date}|${l.studio_id}`}
+            className="grid grid-cols-[72px_1fr_auto] items-center gap-2 px-3 py-1.5 text-sm"
+          >
+            <span>{dayLabel(l.work_date)}</span>
+            <span className="truncate text-muted-foreground">{l.studio_name}</span>
+            <span className="tabular-nums">{formatPay(l.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1.5 flex justify-between px-3 text-sm font-semibold">
+        <span>
+          {shifts.length} {plural(shifts.length, ["смена", "смены", "смен"])}
+        </span>
+        <span className="tabular-nums">{formatPay(shiftsTotal)}</span>
+      </div>
+    </section>
+  );
+  const lessonsBlock = lessons.length > 0 && (
+    <section>
+      <h3 className="mb-1.5 text-sm font-semibold">Тренировки</h3>
+      <ul className="divide-y rounded-md border">
+        {lessonDays.map((day) => {
+          const items = lessons.filter((l) => l.work_date === day);
+          return (
+            <li
+              key={day}
+              className="grid grid-cols-[72px_1fr_auto] items-center gap-2 px-3 py-1.5 text-sm"
+            >
+              <span>{dayLabel(day)}</span>
+              <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {items.map((l) => (
+                  <span key={`${l.studio_id}|${l.kind}|${l.title ?? ""}`} title={l.studio_name}>
+                    {lessonChip(l, abbrs.get(l.studio_name) ?? "")}
+                  </span>
+                ))}
               </span>
-              <span className="tabular-nums">{formatPay(shiftsTotal)}</span>
-            </div>
-          </section>
-        )}
-
-        {lessons.length > 0 && (
-          <section>
-            <h3 className="mb-2 text-sm font-semibold">Тренировки</h3>
-            <ul className="divide-y rounded-md border">
-              {lessonDays.map((day) => {
-                const items = lessons.filter((l) => l.work_date === day);
+              <span className="tabular-nums">
+                {formatPay(items.reduce((sum, l) => sum + l.amount, 0))}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-1.5 flex items-baseline justify-between gap-3 px-3 text-sm">
+        <span className="font-semibold">
+          {lessonDays.length} {plural(lessonDays.length, ["день", "дня", "дней"])}
+        </span>
+        <span className="flex items-baseline gap-2">
+          <span className="text-xs text-muted-foreground">
+            {[
+              summary.groups && `групп. ${summary.groups}`,
+              summary.personals && `перс. ${summary.personals}`,
+              summary.others && `проч. ${summary.others}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span className="font-semibold tabular-nums">{formatPay(lessonsTotal)}</span>
+        </span>
+      </div>
+    </section>
+  );
+  const emptyNote = shifts.length === 0 && lessons.length === 0 && (
+    <InfoNote variant="empty">За период нет смен и проведённых занятий.</InfoNote>
+  );
+  const summaryBlock = (
+    <section className="space-y-2 rounded-lg border px-3 py-2.5">
+      <SalePayments
+        employeeId={employee.id}
+        range={periodRange(month, period, format)}
+        summary={summary}
+      />
+      <div className="flex justify-between text-sm">
+        <span className="text-muted-foreground">Бонус {percentLabel(summary.bonusRate)}</span>
+        <span className="tabular-nums">{formatPay(summary.bonus - summary.trialBonus)}</span>
+      </div>
+      {summary.trialSales > 0 && (
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">
+            Абонементы после пробного: {summary.trialSales}
+          </span>
+          <span className="tabular-nums">{formatPay(summary.trialBonus)}</span>
+        </div>
+      )}
+      <div className="border-t pt-2">
+        {adjustments.length === 0 ? (
+          <div className="flex justify-between text-sm text-muted-foreground">
+            <span>Корректировки</span>
+            <span>—</span>
+          </div>
+        ) : (
+          <>
+            <div className="text-sm text-muted-foreground">Корректировки</div>
+            <ul className="mt-1 space-y-1">
+              {adjustments.map((a) => {
+                const sign = ADJUSTMENT_KINDS[a.kind].sign;
                 return (
-                  <li
-                    key={day}
-                    className="grid grid-cols-[72px_1fr_auto] items-center gap-2 px-3 py-1.5 text-sm"
-                  >
-                    <span>{dayLabel(day)}</span>
-                    <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                      {items.map((l) => (
-                        <span
-                          key={`${l.studio_id}|${l.kind}|${l.title ?? ""}`}
-                          title={l.studio_name}
-                        >
-                          {lessonChip(l, abbrs.get(l.studio_name) ?? "")}
-                        </span>
-                      ))}
+                  <li key={a.id} className="flex items-start justify-between gap-3 text-sm">
+                    <span className="min-w-0">
+                      {a.reason}{" "}
+                      <span className="text-xs text-muted-foreground">
+                        {dayLabel(a.adjusted_on)}
+                      </span>
                     </span>
-                    <span className="tabular-nums">
-                      {formatPay(items.reduce((sum, l) => sum + l.amount, 0))}
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        sign < 0 ? "text-rose-600" : "text-emerald-700",
+                      )}
+                    >
+                      {signedMoney(sign * Number(a.amount))}
                     </span>
                   </li>
                 );
               })}
             </ul>
-            <div className="mt-2 flex justify-between px-3 text-sm font-semibold">
-              <span>
-                {lessonDays.length} {plural(lessonDays.length, ["день", "дня", "дней"])}
-              </span>
-              <span className="tabular-nums">{formatPay(lessonsTotal)}</span>
-            </div>
-            <p className="mt-1 px-3 text-xs text-muted-foreground">
-              {[
-                summary.groups && `групповых ${summary.groups}`,
-                summary.personals && `персональных ${summary.personals}`,
-                summary.others && `прочих ${summary.others}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            {lessonStudios.length > 1 && (
-              <p className="px-3 text-xs text-muted-foreground">
-                {lessonStudios.map((n) => `${abbrs.get(n)} — ${n}`).join(", ")}
-              </p>
-            )}
-          </section>
+          </>
         )}
-
-        {shifts.length === 0 && lessons.length === 0 && (
-          <InfoNote variant="empty">За период нет смен и проведённых занятий.</InfoNote>
-        )}
-
-        <section className="space-y-3 rounded-lg border p-4">
-          <div>
-            <div className="text-sm text-muted-foreground">Поступило по абонементам</div>
-            <div className="mt-1 flex items-baseline justify-between rounded-md border px-3 py-2">
-              <span className="font-semibold tabular-nums">{formatPay(summary.sales)}</span>
-              <span className="text-xs text-muted-foreground">
-                {summary.salesCount} {plural(summary.salesCount, ["платёж", "платежа", "платежей"])}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Первые платежи и доплаты по рассрочкам за период.
-            </p>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Бонус {BONUS_RATE * 100}%</span>
-            <span className="tabular-nums">{formatPay(summary.bonus)}</span>
-          </div>
-          <div className="border-t pt-3">
-            <div className="text-sm text-muted-foreground">Корректировки</div>
-            {adjustments.length === 0 ? (
-              <div className="mt-1 text-sm text-muted-foreground">—</div>
-            ) : (
-              <ul className="mt-1 space-y-1">
-                {adjustments.map((a) => {
-                  const sign = ADJUSTMENT_KINDS[a.kind].sign;
-                  return (
-                    <li key={a.id} className="flex items-start justify-between gap-3 text-sm">
-                      <span className="min-w-0">
-                        {a.reason}{" "}
-                        <span className="text-xs text-muted-foreground">
-                          {dayLabel(a.adjusted_on)}
-                        </span>
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 tabular-nums",
-                          sign < 0 ? "text-rose-600" : "text-emerald-700",
-                        )}
-                      >
-                        {signedMoney(sign * Number(a.amount))}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-          <div className="flex items-baseline justify-between border-t pt-3">
-            <span className="font-semibold">Итого к выплате</span>
-            <span className="text-lg font-semibold tabular-nums">{formatPay(summary.total)}</span>
-          </div>
-        </section>
       </div>
-
-      <div className="shrink-0 space-y-3 border-t px-6 py-4">
-        {halves.map((h) => {
-          const key = `${h.from}|${h.to}`;
-          const label =
-            halves.length > 1
-              ? `${h.from.endsWith("-01") ? "Аванс" : "Основная"} ${Number(h.from.slice(8))}–${Number(h.to.slice(8))}`
-              : null;
-          return (
-            <div key={key} className="space-y-1.5">
-              {label && (
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{label}</span>
-                  <span className="tabular-nums">{formatPay(h.total)}</span>
-                </div>
-              )}
-              {h.payout ? (
-                <>
+      <div className="flex items-baseline justify-between border-t pt-2">
+        <span className="font-semibold">Итого к выплате</span>
+        <span className="text-lg font-semibold tabular-nums">{formatPay(summary.total)}</span>
+      </div>
+    </section>
+  );
+  const payoutsBlock = (
+    <div
+      className={cn(
+        wide ? "gap-3" : "shrink-0 gap-3 border-t px-5 py-3",
+        halves.length > 1 ? "grid grid-cols-2" : "flex flex-col",
+      )}
+    >
+      {halves.map((h) => {
+        const key = `${h.from}|${h.to}`;
+        const label =
+          halves.length > 1
+            ? format === "progressive"
+              ? rangeLabel(h)
+              : `${h.from.endsWith("-01") ? "Аванс" : "Основная"} ${Number(h.from.slice(8))}–${Number(h.to.slice(8))}`
+            : null;
+        return (
+          <div key={key} className="space-y-1.5">
+            {label && (
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{label}</span>
+                <span className="tabular-nums">{formatPay(h.total)}</span>
+              </div>
+            )}
+            {h.payout ? (
+              <>
+                {/* «Выплачено» и «Отменить отметку» — рядом, в одну строку. */}
+                <div className="flex items-center gap-2">
                   <div
                     className={cn(
-                      "flex h-12 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold [&_svg]:size-4",
+                      "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold [&_svg]:size-4",
                       STATUS_TONE_CLASS.positive,
                     )}
                   >
                     <Check />
                     Выплачено
                   </div>
-                  <div className="text-center text-xs text-muted-foreground">
-                    {formatDate(h.payout.paid_at)}
-                    {h.payout.paid_by_name && ` — ${h.payout.paid_by_name}`} ·{" "}
-                    {formatPay(Number(h.payout.amount))}
-                  </div>
-                  {!sameAmount(Number(h.payout.amount), h.total) && (
-                    <InfoNote variant="warning">
-                      После выплаты сумма изменилась: сейчас {formatPay(h.total)}. Доплатите разницу
-                      или отмените отметку и отметьте заново.
-                    </InfoNote>
-                  )}
                   <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full"
+                    variant="outline"
+                    className="flex-1"
                     disabled={pending === key}
                     onClick={() => run(key, () => onUnmark(h))}
                   >
-                    Отменить отметку
+                    {halves.length > 1 ? "Отменить" : "Отменить отметку"}
                   </Button>
-                </>
-              ) : (
-                <Button
-                  variant="success"
-                  size="lg"
-                  className="w-full"
-                  disabled={pending === key || h.total <= 0}
-                  onClick={() => run(key, () => onMarkPaid(h, h.total))}
-                >
-                  {pending === key ? <Loader2 className="animate-spin" /> : <Check />}
-                  Отметить как выплачено
-                </Button>
-              )}
+                </div>
+                <div className="text-center text-xs text-muted-foreground">
+                  {formatDate(h.payout.paid_at)}
+                  {h.payout.paid_by_name && ` — ${h.payout.paid_by_name}`} ·{" "}
+                  {formatPay(Number(h.payout.amount))}
+                </div>
+                {!sameAmount(Number(h.payout.amount), h.total) && (
+                  <InfoNote variant="warning">
+                    После выплаты сумма изменилась: сейчас {formatPay(h.total)}. Доплатите разницу
+                    или отмените отметку и отметьте заново.
+                  </InfoNote>
+                )}
+              </>
+            ) : (
+              <Button
+                variant="success"
+                className="w-full"
+                disabled={pending === key || h.total <= 0}
+                onClick={() => run(key, () => onMarkPaid(h, h.total))}
+              >
+                {pending === key ? <Loader2 className="animate-spin" /> : <Check />}
+                Отметить как выплачено
+              </Button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // Прогрессивная ставка — широкое окно: слева занятия по одному (день, люди,
+  // сумма, по нажатию — кто был), справа итог и выплата — для сверки с тренером.
+  if (wide)
+    return (
+      <>
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <EmployeePhoto
+              value={employee.photo_url}
+              name={employee.full_name}
+              className="size-10"
+            />
+            <div className="min-w-0">
+              <DialogTitle className="truncate">{employee.full_name}</DialogTitle>
+              <DialogDescription>
+                Прогрессивная ставка · {periodTitle(month, period, format)}
+              </DialogDescription>
             </div>
-          );
-        })}
+          </div>
+        </DialogHeader>
+        <DialogBody>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+            <PayrollLessons trainerId={employee.id} range={periodRange(month, period, format)} />
+            <div className="space-y-4 lg:sticky lg:top-0 lg:self-start">
+              {shiftsBlock}
+              {summaryBlock}
+              {payoutsBlock}
+            </div>
+          </div>
+        </DialogBody>
+      </>
+    );
+
+  return (
+    <>
+      {/* Шапка — имя и период выплаты; роль, дата выплаты и реквизиты — в таблице
+          (решение владельца 2026-11-01: карточка не влезала по высоте). */}
+      <SheetHeader className="shrink-0 border-b px-5 py-3 pr-12">
+        <div className="flex items-center gap-2.5">
+          <EmployeePhoto value={employee.photo_url} name={employee.full_name} className="size-8" />
+          <div className="min-w-0">
+            <SheetTitle className="truncate text-base leading-tight">
+              {employee.full_name}
+            </SheetTitle>
+            <SheetDescription className="text-xs">
+              {periodTitle(month, period, format)}
+            </SheetDescription>
+          </div>
+        </div>
+      </SheetHeader>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-3">
+        {shiftsBlock}
+        {lessonsBlock}
+        {emptyNote}
+        {summaryBlock}
       </div>
+
+      {payoutsBlock}
     </>
   );
 }
@@ -945,4 +1086,155 @@ function lessonChip(l: PayrollLine, abbr: string) {
   if (l.kind === "group") return `${abbr}:${l.units}`;
   if (l.kind === "personal") return `${abbr} перс.:${l.units}`;
   return `${l.title ?? "Прочее"}${l.units > 1 ? ` ×${l.units}` : ""}`;
+}
+
+// --- Платежи бонуса ---------------------------------------------------------------
+
+/** Строка RPC payroll_sale_payments — платёж, из которого считается бонус. */
+type SalePayment = {
+  paid_on: string;
+  sale_id: string;
+  installment_id: string | null;
+  sold_at: string;
+  studio_id: string;
+  studio_name: string;
+  client_id: string | null;
+  client_name: string;
+  membership_name: string;
+  sale_kind: string | null;
+  amount: number;
+  as_seller: boolean;
+  as_trainer: boolean;
+  installment_no: number | null;
+  installments_total: number | null;
+  refunded: boolean;
+};
+
+/** Как поступил платёж: «Оплата сразу», «Платёж 2 из 3». */
+function paymentLabel(p: SalePayment) {
+  if (!p.installment_id || !p.installments_total || p.installments_total <= 1)
+    return "Оплата сразу";
+  return `Платёж ${p.installment_no} из ${p.installments_total}`;
+}
+
+/**
+ * «Поступило по абонементам» в карточке сотрудника: сумма и число платежей,
+ * по нажатию — список платежей, из которых считается бонус (RPC
+ * payroll_sale_payments, те же правила, что у payroll_lines).
+ */
+function SalePayments({
+  employeeId,
+  range,
+  summary,
+}: {
+  employeeId: string;
+  range: { from: string; to: string };
+  summary: PayrollSummary;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasPayments = summary.salesCount > 0;
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["payroll_sale_payments", employeeId, range.from, range.to],
+    queryFn: async () =>
+      (
+        await unwrap<SalePayment[]>(
+          supabase.rpc("payroll_sale_payments", {
+            _trainer_id: employeeId,
+            _from: range.from,
+            _to: range.to,
+          }),
+        )
+      ).map((p) => ({ ...p, amount: Number(p.amount) || 0 })),
+    enabled: open && hasPayments,
+    meta: { errorMessage: "Не удалось загрузить платежи" },
+  });
+
+  return (
+    <div>
+      {/* Одна строка: подпись и число платежей слева, сумма справа; по нажатию — список. */}
+      <button
+        type="button"
+        disabled={!hasPayments}
+        aria-expanded={open}
+        title={TIPS.sales}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          "-mx-1 flex w-[calc(100%+0.5rem)] items-center justify-between gap-2 rounded-md px-1 py-1 text-left text-sm",
+          hasPayments &&
+            "cursor-pointer hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        )}
+      >
+        <span className="min-w-0 text-muted-foreground">
+          Поступило по абонементам
+          <span className="text-xs">
+            {" "}
+            · {summary.salesCount} {plural(summary.salesCount, ["платёж", "платежа", "платежей"])}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          <span className="font-semibold tabular-nums">{formatPay(summary.sales)}</span>
+          {hasPayments && (
+            <ChevronDown
+              className={cn(
+                "size-4 text-muted-foreground transition-transform",
+                open && "rotate-180",
+              )}
+            />
+          )}
+        </span>
+      </button>
+
+      {open && hasPayments && (
+        <div className="mt-1.5">
+          {isLoading ? (
+            <div className="space-y-2 rounded-md border p-3">
+              {Array.from({ length: Math.min(summary.salesCount, 4) }, (_, i) => (
+                <Skeleton key={i} className="h-9 w-full" />
+              ))}
+            </div>
+          ) : (
+            <ul className="divide-y rounded-md border">
+              {data.map((p) => (
+                <li
+                  key={`${p.sale_id}|${p.installment_id ?? "sale"}`}
+                  className="grid grid-cols-[56px_1fr_auto] gap-2 px-3 py-2 text-sm"
+                >
+                  <span className="text-muted-foreground">{dayLabel(p.paid_on)}</span>
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">
+                      {p.client_id ? (
+                        <ClientNameLink clientId={p.client_id} crmLink={null}>
+                          {p.client_name}
+                        </ClientNameLink>
+                      ) : (
+                        p.client_name
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {p.membership_name} · {paymentLabel(p)}
+                      {p.sold_at !== p.paid_on && ` · продан ${formatDate(p.sold_at)}`}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                      <span className="truncate">{p.studio_name}</span>
+                      {p.as_trainer && !p.as_seller && (
+                        <StatusChip tone="neutral" size="sm">
+                          Тренер при продаже
+                        </StatusChip>
+                      )}
+                      {p.refunded && (
+                        <StatusChip tone="warning" size="sm">
+                          Был возврат
+                        </StatusChip>
+                      )}
+                    </div>
+                  </div>
+                  <span className="tabular-nums">{formatPay(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

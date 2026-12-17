@@ -4,7 +4,8 @@
  * (открытия, разделы, проверки), сводка карточки client_app_overview (кто
  * видит, приложение формата клуба, уведомления и действия), уборка при
  * удалении последней карточки, «последний раз в приложении» и цель в
- * «Клиентах» (db/migrations/2026-10-18_zzzzzzz_clients_goal_app_seen.sql).
+ * «Клиентах» (db/migrations/2026-10-18_zzzzzzz_clients_goal_app_seen.sql),
+ * язык клиентов для «Экспорта» (db/migrations/2026-12-17_zzzzz_club_39_client_languages.sql).
  *
  * Нужна база с полной схемой — как для db/packages.test.ts:
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
@@ -391,6 +392,42 @@ describe.skipIf(!url)("устройства и активность прилож
       await as(tx, stranger);
       expect((await tx`select 1 from clients_with_status where id = ${c.client}`).length).toBe(0);
       expect((await tx`select 1 from member_profiles where user_id = ${c.user}`).length).toBe(0);
+      await asServer(tx);
+    });
+  });
+
+  test("язык клиентов для выгрузок: последнее устройство, язык входа, только сеть", async () => {
+    await scenario(async (tx) => {
+      const pack = await studio(tx, "packages");
+      const admin = await staff(tx, pack);
+      const stranger = await staff(tx, await studio(tx, "subscription"));
+      const c = await client(tx, pack);
+      const quiet = await client(tx, pack);
+      const noApp = await client(tx, pack, { app: false });
+      await tx`update auth.users set raw_user_meta_data = '{"locale": "ka"}' where id = ${quiet.user}`;
+
+      await ping(tx, c.user!, {
+        device: "old-phone",
+        info: { ...DEVICE, locale: "en", device_language: "en-US" },
+      });
+      await idle(tx, c.user!, 60);
+      await ping(tx, c.user!, { device: "new-phone" });
+      // Устройство подписочного приложения — не того формата.
+      await ping(tx, c.user!, {
+        device: "sub-phone",
+        format: "subscription",
+        info: { ...DEVICE, locale: "ka" },
+      });
+
+      await as(tx, admin);
+      const [{ v }] = await tx`select client_languages(${[pack]}::uuid[]) as v`;
+      expect(v[c.client]).toEqual({ app: "ru", device: "ru-RU", signup: null });
+      expect(v[quiet.client]).toEqual({ app: null, device: null, signup: "ka" });
+      expect(v[noApp.client]).toBeUndefined();
+
+      await as(tx, stranger);
+      const [{ v: none }] = await tx`select client_languages(${[pack]}::uuid[]) as v`;
+      expect(none).toEqual({});
       await asServer(tx);
     });
   });
