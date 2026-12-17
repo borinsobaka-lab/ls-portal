@@ -4234,20 +4234,30 @@ export function TasksPlanPageSkeleton() {
         <ToolbarSkeleton search={false}>
           <Skeleton className="toolbar-full mr-auto h-4 w-96 max-w-full" />
           <Skeleton className="h-10 w-40 rounded-full" />
-          <Skeleton className="h-10 w-28 rounded-full" />
         </ToolbarSkeleton>
-        <div className="flex gap-3 overflow-hidden">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="w-72 shrink-0 space-y-2 rounded-lg border bg-background p-2">
-              <Skeleton className="h-5 w-28" />
-              {Array.from({ length: 3 - (i % 2) }, (_, j) => (
-                <Skeleton key={j} className="h-20 w-full" />
-              ))}
-            </div>
-          ))}
-        </div>
+        <BoardColumnsSkeleton columns={5} />
       </div>
     </ShellSkeleton>
+  );
+}
+
+/** Колонки канбан-доски задач (`components/tasks/board-kit.tsx`) и «Добавить этап». */
+export function BoardColumnsSkeleton({ columns = 5 }: { columns?: number }) {
+  return (
+    <div className="flex gap-3 overflow-hidden">
+      {Array.from({ length: columns }, (_, i) => (
+        <div
+          key={i}
+          className="w-72 shrink-0 space-y-2 self-start rounded-xl border bg-muted/40 p-2"
+        >
+          <Skeleton className="m-1 h-5 w-32" />
+          {Array.from({ length: 3 - (i % 2) }, (_, j) => (
+            <Skeleton key={j} className="h-16 w-full" />
+          ))}
+        </div>
+      ))}
+      <Skeleton className="h-11 w-72 shrink-0 rounded-xl" />
+    </div>
   );
 }
 
@@ -4359,9 +4369,7 @@ export function ProjectPageSkeleton() {
       <div className="space-y-4">
         <Skeleton className="h-6 w-80" />
         <Skeleton className="h-9 w-72 rounded-full" />
-        <TableCardSkeleton
-          headers={["№", "Задача", "Срок", "Исполнитель", "Постановщик", "Статус"]}
-        />
+        <BoardColumnsSkeleton />
       </div>
     </ShellSkeleton>
   );

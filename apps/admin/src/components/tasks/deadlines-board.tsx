@@ -9,14 +9,15 @@
  */
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ListChecks, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
+import { BoardTaskCard, type CardMenu } from "@/components/tasks/board-kit";
 import { TaskCard } from "@/components/tasks/task-card";
 import { BoardLimitNote } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import { DeadlineText, PersonLine, UrgentMark } from "@/components/tasks/task-bits";
+import { PersonLine } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -48,7 +48,6 @@ import {
   useWorkCalendar,
 } from "@/lib/tasks/data";
 import {
-  assigneeOf,
   cleanFilters,
   parseTaskFilters,
   rememberedTaskFilters,
@@ -352,6 +351,7 @@ const Column = memo(function Column({
   );
 });
 
+/** Карточка «Сроков» — общая карточка досок; «Перенести срок» — правой кнопкой и долгим нажатием. */
 const Card = memo(function Card({
   task,
   tz,
@@ -365,75 +365,40 @@ const Card = memo(function Card({
   onOpen: (n: number) => void;
   onMove: (t: TaskRow, to: ColumnKey) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const perms = taskPerms(task);
+  const startDrag = useStableCallback((t: TaskRow) => {
+    dragRef.current = t;
+  });
+  const endDrag = useStableCallback(() => {
+    dragRef.current = null;
+  });
+  const menuFor = useStableCallback(
+    (t: TaskRow): CardMenu => ({
+      heading: perms.deadline ? "Перенести срок" : undefined,
+      items: [
+        { label: "Открыть задачу", run: () => onOpen(t.number) },
+        ...(perms.deadline
+          ? [
+              "-" as const,
+              ...COLUMNS.filter((c) => c.key !== "overdue" && c.key !== "later").map((c) => ({
+                label: c.title,
+                run: () => onMove(t, c.key),
+              })),
+            ]
+          : []),
+      ],
+    }),
+  );
   return (
-    <div
+    <BoardTaskCard
+      task={task}
+      tz={tz}
       draggable={!!perms.deadline}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(task.number));
-        dragRef.current = task;
-      }}
-      onDragEnd={() => {
-        dragRef.current = null;
-      }}
-      className={cn(
-        // Карточки за краем экрана браузер не раскладывает и не рисует (в колонке их сотни).
-        "group rounded-md border bg-background p-2.5 text-sm shadow-xs [contain-intrinsic-size:auto_5.5rem] [content-visibility:auto]",
-        perms.deadline && "cursor-grab active:cursor-grabbing",
-      )}
-    >
-      <button type="button" onClick={() => onOpen(task.number)} className="block w-full text-left">
-        <span className="flex items-start gap-1.5">
-          {task.unseen && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-chat-accent" />}
-          <span className="min-w-0 font-medium break-words">{task.title}</span>
-        </span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span>#{task.number}</span>
-          <DeadlineText task={task} tz={tz} />
-          {task.check_total > 0 && (
-            <span className="inline-flex items-center gap-0.5">
-              <ListChecks className="size-3.5" />
-              {task.check_done}/{task.check_total}
-            </span>
-          )}
-        </span>
-      </button>
-      <div className="mt-2 flex items-center gap-2">
-        <PersonLine id={assigneeOf(task)} size="xs" className="min-w-0 flex-1 text-xs" />
-        {task.urgent && <UrgentMark />}
-        {perms.deadline && (
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label="Перенести срок"
-                title="Перенести срок"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <CalendarClock className="size-4" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent mobileSheet align="end" className="w-52 p-1">
-              {COLUMNS.filter((c) => c.key !== "overdue" && c.key !== "later").map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  className="block w-full rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted"
-                  onClick={() => {
-                    setOpen(false);
-                    onMove(task, c.key);
-                  }}
-                >
-                  {c.title}
-                </button>
-              ))}
-            </PopoverContent>
-          </Popover>
-        )}
-      </div>
-    </div>
+      onOpen={onOpen}
+      onDragStart={startDrag}
+      onDragEnd={endDrag}
+      menuFor={menuFor}
+    />
   );
 });
 

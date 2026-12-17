@@ -6,14 +6,14 @@ import { PORTAL_NAME } from "@/lib/brand";
 
 type Search = { tab?: ProjectTab; view?: "list" | "board"; task?: number };
 
-/** Проект: задачи списком и канбаном, участники, настройки; `?task=` — карточка. */
+/** Проект: задачи канбаном (по умолчанию) и списком (`?view=list`), участники, настройки; `?task=` — карточка. */
 export const Route = createFileRoute("/_authenticated/tasks/projects/$projectId")({
   head: () => ({ meta: [{ title: `Проект — ${PORTAL_NAME}` }] }),
   validateSearch: (raw: Record<string, unknown>): Search => {
     const tab = ["tasks", "members", "settings"].includes(String(raw.tab))
       ? (raw.tab as ProjectTab)
       : undefined;
-    const view = raw.view === "board" ? "board" : undefined;
+    const view = raw.view === "list" ? "list" : undefined;
     const n = Number(raw.task);
     return {
       ...(tab && tab !== "tasks" ? { tab } : {}),
@@ -35,13 +35,13 @@ function ProjectRoute() {
       key={projectId}
       projectId={projectId}
       tab={tab ?? "tasks"}
-      view={view ?? "list"}
+      view={view ?? "board"}
       task={task}
       onSearch={(s) =>
         void navigate({
           search: {
             ...(s.tab && s.tab !== "tasks" ? { tab: s.tab } : {}),
-            ...(s.view === "board" ? { view: "board" as const } : {}),
+            ...(s.view === "list" ? { view: "list" as const } : {}),
             ...(s.task ? { task: s.task } : {}),
           },
         })

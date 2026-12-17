@@ -557,7 +557,7 @@ export function titleFromMessage(text: string): string {
 
 type PlanItem = { column_id: string | null; sort_order: number; task: { id: string } };
 
-/** Карточки колонки сверху вниз (null — «Не разобрано»). */
+/** Карточки колонки сверху вниз (null — «Входящие»). */
 export function planColumnCards<T extends PlanItem>(cards: T[], column: string | null): T[] {
   return cards
     .map((c, i) => ({ c, i }))

@@ -31753,7 +31753,12 @@ begin
                     where i.task_id = t.id and i.done_at is not null),
     'files_count', (select count(*) from public.task_files f where f.task_id = t.id),
     'comments_count', (select count(*) from public.task_comments c
-                        where c.task_id = t.id and c.deleted_at is null)
+                        where c.task_id = t.id and c.deleted_at is null),
+    'comments_new', (select count(*) from public.task_comments c
+                      where c.task_id = t.id and c.deleted_at is null
+                        and c.author_id is distinct from p_uid
+                        and (s.seen_at is null or c.created_at > s.seen_at)),
+    'has_description', btrim(t.description_text) <> ''
   );
   if t.batch_id is not null then
     v := v || jsonb_build_object('batch', (
@@ -32162,23 +32167,42 @@ begin
   if not exists (select 1 from public.task_plan_columns where user_id = v_uid)
      and not exists (select 1 from public.task_plan_items where user_id = v_uid) then
     insert into public.task_plan_columns (user_id, title, sort_order)
-    values (v_uid, 'Сегодня', 0), (v_uid, 'На этой неделе', 1), (v_uid, 'Потом', 2);
+    values (v_uid, 'В планах нужно сделать', 0), (v_uid, 'Запланировано', 1),
+           (v_uid, 'В процессе', 2);
   end if;
   return jsonb_build_object(
     'columns', coalesce((
       select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title) order by c.sort_order, c.created_at)
         from public.task_plan_columns c where c.user_id = v_uid), '[]'::jsonb),
     'cards', coalesce((
-      select jsonb_agg(jsonb_build_object(
-               'column_id', i.column_id, 'sort_order', coalesce(i.sort_order, 0),
-               'added', coalesce(i.added, false), 'task', public.task_json(t, v_uid))
-             order by coalesce(i.sort_order, 2147483647), t.deadline nulls last, t.created_at)
-        from public.tasks t
-        left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
-       where t.status not in ('done', 'cancelled')
-         and (exists (select 1 from public.task_members m
-                       where m.task_id = t.id and m.user_id = v_uid and m.role in ('assignee', 'coassignee'))
-              or (coalesce(i.added, false) and cardinality(public.task_roles(t.id, v_uid)) > 0))), '[]'::jsonb));
+      select jsonb_agg(x.card order by x.ord)
+        from (
+          select row_number() over (order by coalesce(i.sort_order, 2147483647),
+                                             t.deadline nulls last, t.created_at) as ord,
+                 jsonb_build_object(
+                   'column_id', i.column_id, 'sort_order', coalesce(i.sort_order, 0),
+                   'added', coalesce(i.added, false), 'task', public.task_json(t, v_uid)) as card
+            from public.tasks t
+            left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
+           where t.status not in ('done', 'cancelled')
+             and (exists (select 1 from public.task_members m
+                           where m.task_id = t.id and m.user_id = v_uid and m.role in ('assignee', 'coassignee'))
+                  or (coalesce(i.added, false) and cardinality(public.task_roles(t.id, v_uid)) > 0))
+          union all
+          select 1000000 + row_number() over (order by d.completed_at desc nulls last, d.created_at desc),
+                 jsonb_build_object('column_id', null, 'sort_order', 0, 'added', d.added,
+                                    'task', public.task_json(d.tr, v_uid))
+            from (
+              select t as tr, t.completed_at, t.created_at, coalesce(i.added, false) as added
+                from public.tasks t
+                left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
+               where t.status = 'done'
+                 and (exists (select 1 from public.task_members m
+                               where m.task_id = t.id and m.user_id = v_uid and m.role in ('assignee', 'coassignee'))
+                      or (coalesce(i.added, false) and cardinality(public.task_roles(t.id, v_uid)) > 0))
+               order by t.completed_at desc nulls last, t.created_at desc
+               limit 300) d
+        ) x), '[]'::jsonb));
 end;
 $function$;
 
@@ -32337,7 +32361,7 @@ begin
                                           order by case m.role when 'owner' then 0 when 'moderator' then 1 else 2 end,
                                                    m.added_at)
                            from public.task_project_members m where m.project_id = p_project), '[]'),
-    'stages', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title)
+    'stages', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'sort_mode', s.sort_mode)
                                          order by s.sort_order, s.created_at)
                           from public.task_stages s where s.project_id = p_project), '[]'));
 end;
@@ -32528,7 +32552,7 @@ begin
      where u <> v_uid and public.is_portal_user(u)
      limit 1000
     on conflict do nothing;
-    foreach s in array array['Новые', 'В работе', 'Готово'] loop
+    foreach s in array array['Входящие', 'В планах нужно сделать', 'Запланировано', 'В процессе', 'Готово'] loop
       i := i + 1;
       insert into public.task_stages (project_id, title, sort_order) values (v_id, s, i);
     end loop;
@@ -33371,14 +33395,26 @@ begin
   if not public.task_project_manages(v_project, public.chat_require_portal()) then
     raise exception 'project_forbidden' using errcode = '42501';
   end if;
-  select id into v_first from public.task_stages where project_id = v_project and id <> p_id
-   order by sort_order, created_at limit 1;
-  if v_first is null then
-    raise exception 'last_stage' using errcode = '22023';
+  if p_id in (public.task_stage_edge(v_project, false), public.task_stage_edge(v_project, true)) then
+    raise exception 'stage_fixed' using errcode = '22023';
   end if;
+  v_first := public.task_stage_edge(v_project, false);
   update public.tasks set stage_id = v_first where stage_id = p_id;
   delete from public.task_stages where id = p_id;
 end;
+$function$;
+
+-- task_stage_edge(p_project uuid, p_last boolean) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.task_stage_edge(p_project uuid, p_last boolean)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select id from public.task_stages where project_id = p_project
+   order by case when p_last then -sort_order else sort_order end,
+            case when p_last then extract(epoch from created_at) * -1 else extract(epoch from created_at) end
+   limit 1
 $function$;
 
 -- task_stage_save(p_project uuid, p_id uuid, p_title text) — выдана: authenticated
@@ -33390,6 +33426,8 @@ CREATE OR REPLACE FUNCTION public.task_stage_save(p_project uuid, p_id uuid, p_t
 AS $function$
 declare
   v_id uuid := p_id;
+  v_last uuid;
+  v_order integer;
 begin
   if not public.task_project_manages(p_project, public.chat_require_portal()) then
     raise exception 'project_forbidden' using errcode = '42501';
@@ -33401,14 +33439,44 @@ begin
     if (select count(*) from public.task_stages where project_id = p_project) >= 20 then
       raise exception 'too_many_stages' using errcode = '22023';
     end if;
+    -- Новый этап — перед «Готово».
+    v_last := public.task_stage_edge(p_project, true);
+    select sort_order into v_order from public.task_stages where id = v_last;
     insert into public.task_stages (project_id, title, sort_order)
-    values (p_project, btrim(p_title),
-            coalesce((select max(sort_order) + 1 from public.task_stages where project_id = p_project), 1))
+    values (p_project, btrim(p_title), coalesce(v_order, 1))
     returning id into v_id;
+    update public.task_stages set sort_order = coalesce(v_order, 1) + 1 where id = v_last;
   else
+    if v_id in (public.task_stage_edge(p_project, false), public.task_stage_edge(p_project, true)) then
+      raise exception 'stage_fixed' using errcode = '22023';
+    end if;
     update public.task_stages set title = btrim(p_title) where id = v_id and project_id = p_project;
   end if;
   return v_id;
+end;
+$function$;
+
+-- task_stage_sort(p_id uuid, p_mode text) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.task_stage_sort(p_id uuid, p_mode text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_project uuid;
+begin
+  if p_mode is null or p_mode not in ('deadline', 'created') then
+    raise exception 'stage_sort_invalid' using errcode = '22023';
+  end if;
+  select project_id into v_project from public.task_stages where id = p_id;
+  if v_project is null then
+    raise exception 'project_not_found' using errcode = '42501';
+  end if;
+  if not public.task_project_manages(v_project, public.chat_require_portal()) then
+    raise exception 'project_forbidden' using errcode = '42501';
+  end if;
+  update public.task_stages set sort_mode = p_mode where id = p_id;
 end;
 $function$;
 
@@ -33419,13 +33487,21 @@ CREATE OR REPLACE FUNCTION public.task_stages_reorder(p_project uuid, p_ids uuid
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_first uuid;
+  v_last uuid;
 begin
   if not public.task_project_manages(p_project, public.chat_require_portal()) then
     raise exception 'project_forbidden' using errcode = '42501';
   end if;
+  v_first := public.task_stage_edge(p_project, false);
+  v_last := public.task_stage_edge(p_project, true);
   update public.task_stages s set sort_order = o.n
     from unnest(p_ids) with ordinality as o(id, n)
    where s.id = o.id and s.project_id = p_project;
+  -- «Входящие» и «Готово» остаются по краям.
+  update public.task_stages set sort_order = -1000000 where id = v_first;
+  update public.task_stages set sort_order = 1000000 where id = v_last and v_last <> v_first;
 end;
 $function$;
 
@@ -34162,6 +34238,21 @@ begin
       or url = '/tasks/' || old.number
       or url like '/tasks/' || old.number || '?%';
   return null;
+end;
+$function$;
+
+-- tasks_done_stage_bu() — выдана: —
+CREATE OR REPLACE FUNCTION public.tasks_done_stage_bu()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.status = 'done' and old.status is distinct from 'done' and new.project_id is not null then
+    new.stage_id := coalesce(public.task_stage_edge(new.project_id, true), new.stage_id);
+  end if;
+  return new;
 end;
 $function$;
 

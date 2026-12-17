@@ -40,6 +40,10 @@ export type TaskRow = {
   files_count: number;
   /** Комментариев (без удалённых). */
   comments_count?: number;
+  /** Чужих комментариев после того, как я последний раз открыл задачу. */
+  comments_new?: number;
+  /** Есть описание — значок на карточке доски. */
+  has_description?: boolean;
   batch?: { total: number; done: number; cancelled: number; overdue: number };
   /** Подзадача: родительская задача. */
   parent_id: string | null;
@@ -197,7 +201,7 @@ export type Project = ProjectBrief & {
 
 export type ProjectFull = Project & {
   members: { user_id: string; role: ProjectRole; source: "manual" | "unit" }[];
-  stages: { id: string; title: string }[];
+  stages: { id: string; title: string; sort_mode?: "deadline" | "created" }[];
 };
 
 /** Поля задачи, которую ставит регулярная. */
@@ -245,7 +249,7 @@ export type SavedFilter = { id: string; name: string; params: TaskFilters; sort_
 /** «Мой план» — личная доска (task_plan_get). */
 export type PlanColumn = { id: string; title: string };
 export type PlanCard = {
-  /** null — «Не разобрано». */
+  /** null — «Входящие» (у завершённой — всегда null: она в «Готово»). */
   column_id: string | null;
   sort_order: number;
   /** Добавлена в план вручную (не по роли исполнителя / соисполнителя). */

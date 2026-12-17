@@ -1,0 +1,48 @@
+/**
+ * Перетаскивание карточек на досках портала (канбан проекта, «Мой план»,
+ * «Сроки», «Доработки»): под курсором — наклонённая копия карточки с тенью,
+ * на месте — бледный «след» (решение владельца 2026-12-17, как в его
+ * таск-трекере). Доски тащат карточки HTML5 drag-and-drop: картинку под
+ * курсором браузер снимает с элемента, переданного в setDragImage, —
+ * поэтому кладём за край экрана обёртку с наклонённой копией, снимок берётся
+ * сразу, обёртка убирается в следующем кадре.
+ */
+import type { DragEvent } from "react";
+
+/** Угол наклона карточки в руке. */
+export const BOARD_TILT_DEG = 4;
+const PAD = 18;
+
+export function startBoardDrag(e: DragEvent<HTMLElement>, el: HTMLElement = e.currentTarget) {
+  const dt = e.dataTransfer;
+  if (!dt) return;
+  dt.effectAllowed = "move";
+  if (typeof dt.setDragImage === "function" && typeof document !== "undefined") {
+    const r = el.getBoundingClientRect();
+    const wrap = document.createElement("div");
+    wrap.setAttribute("aria-hidden", "true");
+    wrap.style.cssText = `position:fixed;top:-10000px;left:-10000px;padding:${PAD}px;pointer-events:none;`;
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("id");
+    clone.style.width = `${r.width}px`;
+    clone.style.height = `${r.height}px`;
+    clone.style.margin = "0";
+    clone.style.opacity = "1";
+    clone.style.contentVisibility = "visible";
+    clone.style.transform = `rotate(${BOARD_TILT_DEG}deg)`;
+    clone.style.boxShadow = "0 14px 30px -8px rgb(0 0 0 / 0.28), 0 4px 10px -4px rgb(0 0 0 / 0.12)";
+    wrap.appendChild(clone);
+    document.body.appendChild(wrap);
+    dt.setDragImage(wrap, e.clientX - r.left + PAD, e.clientY - r.top + PAD);
+    requestAnimationFrame(() => wrap.remove());
+  }
+  // След на месте карточки — после снимка, иначе копия в руке тоже была бы бледной.
+  requestAnimationFrame(() => el.setAttribute("data-board-dragging", ""));
+}
+
+export function endBoardDrag(e: DragEvent<HTMLElement>, el: HTMLElement = e.currentTarget) {
+  el.removeAttribute("data-board-dragging");
+}
+
+/** Классы карточки: бледный след, пока её тащат. */
+export const BOARD_DRAG_SOURCE_CLASS = "data-[board-dragging]:opacity-40";

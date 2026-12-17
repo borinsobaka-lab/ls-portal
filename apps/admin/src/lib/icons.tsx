@@ -21,6 +21,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   AlertCircle as AlertCircleArt,
   Alert02Icon as AlertTriangleArt,
+  AlignLeft as AlignLeftArt,
   Apple as AppleArt,
   Archive as ArchiveArt,
   ArchiveRestore as ArchiveRestoreArt,
@@ -76,7 +77,6 @@ import {
   Columns2 as Columns2Art,
   Columns3 as Columns3Art,
   Copy as CopyArt,
-  CopyCheck as CopyCheckArt,
   CornerLeftUp as CornerLeftUpArt,
   CreditCard as CreditCardArt,
   Database as DatabaseArt,
@@ -230,6 +230,7 @@ function icon(art: IconSvgElement, displayName: string) {
 
 export const AlertCircle = icon(AlertCircleArt, "AlertCircle");
 export const AlertTriangle = icon(AlertTriangleArt, "AlertTriangle");
+export const AlignLeft = icon(AlignLeftArt, "AlignLeft");
 export const Apple = icon(AppleArt, "Apple");
 export const Archive = icon(ArchiveArt, "Archive");
 export const ArchiveRestore = icon(ArchiveRestoreArt, "ArchiveRestore");
@@ -285,7 +286,6 @@ export const Code = icon(CodeArt, "Code");
 export const Columns2 = icon(Columns2Art, "Columns2");
 export const Columns3 = icon(Columns3Art, "Columns3");
 export const Copy = icon(CopyArt, "Copy");
-export const CopyCheck = icon(CopyCheckArt, "CopyCheck");
 export const CornerLeftUp = icon(CornerLeftUpArt, "CornerLeftUp");
 export const CreditCard = icon(CreditCardArt, "CreditCard");
 export const Database = icon(DatabaseArt, "Database");

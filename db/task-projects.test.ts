@@ -140,7 +140,13 @@ describe.skipIf(!url)("проекты, шаблоны, регулярные за
       const pr = await project(tx, { title: "Казань", kind: "city", members: [b] });
       const info = await projectGet(tx, pr);
       expect(info.my_role).toBe("owner");
-      expect(info.stages.map((s) => s.title)).toEqual(["Новые", "В работе", "Готово"]);
+      expect(info.stages.map((s) => s.title)).toEqual([
+        "Входящие",
+        "В планах нужно сделать",
+        "Запланировано",
+        "В процессе",
+        "Готово",
+      ]);
       const chat = (await tx`select * from chat_list()`).find((x: { id: string }) => x.id === info.chat_id);
       expect(chat.kind).toBe("project");
       const r = await create(tx, { title: "Афиша на декабрь", assignees: [c], project_id: pr });

@@ -1,0 +1,465 @@
+/**
+ * Общие части канбан-досок задач (решения владельца 2026-12-17, по образцу его
+ * таск-трекера): колонка-этап — название, число задач в этапе и «⋯» с
+ * действиями (переименовать, сдвинуть влево / вправо, сортировать по сроку /
+ * по дате создания, удалить); справа от этапов — плашка «Добавить этап»;
+ * карточка — название, внизу слева срок (просроченный — красным) и значки
+ * (описание, комментарии — красным, если есть новые, чек-лист, срочно),
+ * внизу справа — аватарка исполнителя. Наведение карточку не меняет, нажатие
+ * открывает задачу; в руке карточка наклоняется (`lib/board-drag.ts`).
+ * Пользуются канбан проекта (`project-page.tsx`), «Мой план»
+ * (`plan-board.tsx`), «Сроки» (`deadlines-board.tsx`).
+ */
+import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  AlignLeft,
+  CalendarDays,
+  Check,
+  ListChecks,
+  MessageSquare,
+  MoreHorizontal,
+  Plus,
+} from "lucide-react";
+
+import { StaffAvatar } from "@/components/employee-photo";
+import { Input } from "@/components/ui/input";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
+import { BOARD_DRAG_SOURCE_CLASS, endBoardDrag, startBoardDrag } from "@/lib/board-drag";
+import { usePeople } from "@/lib/chats/people";
+import { assigneeOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
+import type { ColumnAction } from "@/lib/tasks/board";
+import type { TaskRow } from "@/lib/tasks/types";
+import { cn } from "@/lib/utils";
+
+// ---- Колонка ---------------------------------------------------------------------
+
+export function BoardColumn({
+  title,
+  count,
+  over,
+  actions,
+  renaming,
+  onRename,
+  onCancelRename,
+  isPending,
+  compact,
+  empty,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  children,
+}: {
+  title: string;
+  count: number;
+  /** Над колонкой несут карточку. */
+  over?: boolean;
+  /** Пункты «⋯»; пусто — меню нет. */
+  actions?: (ColumnAction | "-")[];
+  renaming?: boolean;
+  onRename?: (title: string) => void;
+  onCancelRename?: () => void;
+  isPending?: boolean;
+  compact?: boolean;
+  /** Подсказка пустой колонки. */
+  empty?: string;
+  onDragOver?: (e: DragEvent<HTMLElement>) => void;
+  onDragLeave?: (e: DragEvent<HTMLElement>) => void;
+  onDrop?: (e: DragEvent<HTMLElement>) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={title}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={cn(
+        "flex w-72 shrink-0 flex-col self-start rounded-xl border bg-muted/40 transition-colors",
+        over && "border-chat-accent bg-chat-accent-soft",
+      )}
+    >
+      <header className="flex min-h-11 items-center gap-2 py-1.5 pr-1.5 pl-3">
+        {renaming && onRename ? (
+          <RenameInput value={title} onSave={onRename} onCancel={() => onCancelRename?.()} />
+        ) : (
+          <h3 className="min-w-0 truncate text-sm font-semibold" title={title}>
+            {title}
+          </h3>
+        )}
+        {!renaming && (
+          <span
+            className="shrink-0 text-sm text-muted-foreground tabular-nums"
+            aria-label={`Задач: ${count}`}
+          >
+            {count}
+          </span>
+        )}
+        {!renaming && actions && actions.length > 0 && (
+          <ColumnMenu label={`Действия с этапом «${title}»`} actions={actions} />
+        )}
+      </header>
+      <div className={cn("flex flex-col gap-2 px-2 pb-2", compact ? "min-h-10" : "min-h-24")}>
+        {isPending ? (
+          Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-16 w-full" />)
+        ) : count === 0 && empty ? (
+          <p className="px-1 py-3 text-center text-xs text-muted-foreground">{empty}</p>
+        ) : (
+          children
+        )}
+      </div>
+    </section>
+  );
+}
+
+function RenameInput({
+  value,
+  onSave,
+  onCancel,
+}: {
+  value: string;
+  onSave: (title: string) => void;
+  onCancel: () => void;
+}) {
+  const [v, setV] = useState(value);
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const t = v.trim();
+    if (save && t && t !== value) onSave(t);
+    else onCancel();
+  };
+  return (
+    <Input
+      autoFocus
+      aria-label="Название этапа"
+      maxLength={60}
+      value={v}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false);
+        }
+      }}
+      className="h-8 min-w-0 flex-1"
+    />
+  );
+}
+
+function ColumnMenu({ label, actions }: { label: string; actions: (ColumnAction | "-")[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          title="Действия с этапом"
+          className="ml-auto shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <MoreHorizontal className="size-4" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent mobileSheet align="end" className="w-64 p-1">
+        <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
+          Действия с этапом
+        </p>
+        {actions.map((it, i) =>
+          it === "-" ? (
+            <div key={`sep-${i}`} role="separator" className="my-1 h-px bg-border" />
+          ) : (
+            <button
+              key={it.label}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                it.run();
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted",
+                it.danger && "text-destructive",
+              )}
+            >
+              {it.icon ? (
+                <it.icon className="size-4 shrink-0" />
+              ) : (
+                <span className="size-4 shrink-0" />
+              )}
+              <span className="min-w-0 flex-1">{it.label}</span>
+              {it.checked && <Check className="size-4 shrink-0 text-muted-foreground" />}
+            </button>
+          ),
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// ---- «Добавить этап» -------------------------------------------------------------
+
+export function AddStageTile({
+  onAdd,
+  disabled,
+}: {
+  onAdd: (title: string) => Promise<unknown> | void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) ref.current?.focus();
+  }, [open]);
+  if (!open)
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        title={disabled ? "Этапов уже максимум" : undefined}
+        onClick={() => setOpen(true)}
+        className="flex h-11 w-72 shrink-0 items-center gap-2 self-start rounded-xl border border-dashed bg-muted/20 px-3 text-sm font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+      >
+        <Plus className="size-4" /> Добавить этап
+      </button>
+    );
+  const submit = async () => {
+    const t = v.trim();
+    if (!t) return;
+    await onAdd(t);
+    setV("");
+    ref.current?.focus();
+  };
+  return (
+    <form
+      className="flex w-72 shrink-0 flex-col gap-2 self-start rounded-xl border bg-muted/40 p-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <Input
+        ref={ref}
+        aria-label="Название этапа"
+        placeholder="Название этапа"
+        maxLength={60}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setOpen(false);
+            setV("");
+          }
+        }}
+      />
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          className="rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+          disabled={!v.trim()}
+        >
+          Добавить
+        </button>
+        <button
+          type="button"
+          className="rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted"
+          onClick={() => {
+            setOpen(false);
+            setV("");
+          }}
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---- Карточка --------------------------------------------------------------------
+
+export const BoardTaskCard = memo(function BoardTaskCard({
+  task: t,
+  tz,
+  draggable,
+  dropBefore,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+  onDragOverCard,
+  menuFor,
+}: {
+  task: TaskRow;
+  tz: string;
+  draggable: boolean;
+  /** Линия «встанет сюда» над карточкой (доски с порядком внутри колонки). */
+  dropBefore?: boolean;
+  onOpen: (n: number) => void;
+  onDragStart?: (t: TaskRow) => void;
+  onDragEnd?: () => void;
+  onDragOverCard?: (t: TaskRow) => void;
+  /**
+   * Меню карточки по правой кнопке и долгому нажатию (на телефоне карточку не
+   * перетащить — «Переместить в этап» отсюда). Зовётся при открытии меню.
+   */
+  menuFor?: (t: TaskRow) => CardMenu;
+}) {
+  const { name, person } = usePeople();
+  const who = assigneeOf(t);
+  const done = t.status === "done";
+  const late = !done && isOverdue(t);
+  const comments = t.comments_count ?? 0;
+  const fresh = t.comments_new ?? 0;
+  const card = (
+    <div
+      role="button"
+      tabIndex={0}
+      draggable={draggable}
+      aria-label={`#${t.number} ${t.title}`}
+      onClick={() => onOpen(t.number)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen(t.number);
+        }
+      }}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", String(t.number));
+        startBoardDrag(e);
+        onDragStart?.(t);
+      }}
+      onDragEnd={(e) => {
+        endBoardDrag(e);
+        onDragEnd?.();
+      }}
+      onDragOver={
+        onDragOverCard
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onDragOverCard(t);
+            }
+          : undefined
+      }
+      className={cn(
+        // Карточки за краем экрана браузер не раскладывает и не рисует (в колонке их сотни).
+        "relative cursor-pointer rounded-lg border bg-background p-3 text-sm shadow-xs outline-none select-none [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-ring",
+        BOARD_DRAG_SOURCE_CLASS,
+        dropBefore &&
+          "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded before:bg-chat-accent",
+      )}
+    >
+      <p
+        className={cn(
+          "leading-snug font-medium break-words",
+          done && "text-muted-foreground line-through",
+        )}
+      >
+        {t.title}
+      </p>
+      <div className="mt-2.5 flex min-h-6 items-center gap-2.5 text-xs text-muted-foreground">
+        {t.deadline && (
+          <span
+            className={cn(
+              "inline-flex min-w-0 items-center gap-1",
+              late && "rounded bg-destructive/10 px-1 py-0.5 font-medium text-destructive",
+            )}
+            title={late ? "Срок прошёл" : "Срок"}
+          >
+            <CalendarDays className="size-3.5 shrink-0" />
+            <span className="truncate">{formatDeadline(t.deadline, tz)}</span>
+          </span>
+        )}
+        {t.has_description && (
+          <span title="Есть описание" aria-label="Есть описание" className="inline-flex">
+            <AlignLeft className="size-3.5" />
+          </span>
+        )}
+        {comments > 0 && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-0.5",
+              fresh > 0 && "font-semibold text-destructive",
+            )}
+            title={fresh > 0 ? `Новых комментариев: ${fresh}` : `Комментариев: ${comments}`}
+          >
+            <MessageSquare className="size-3.5" />
+            {comments}
+          </span>
+        )}
+        {t.check_total > 0 && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-0.5",
+              t.check_done === t.check_total && "text-emerald-600 dark:text-emerald-400",
+            )}
+            title={`Чек-лист: ${t.check_done} из ${t.check_total}`}
+          >
+            <ListChecks className="size-3.5" />
+            {t.check_done}/{t.check_total}
+          </span>
+        )}
+        {t.urgent && !done && (
+          <span title="Срочно" aria-label="Срочно" className="inline-flex text-destructive">
+            <AlertTriangle className="size-3.5" />
+          </span>
+        )}
+        {who && (
+          <span className="ml-auto shrink-0" title={`Исполнитель: ${name(who)}`}>
+            <StaffAvatar
+              value={person(who)?.avatar_url ?? null}
+              name={name(who)}
+              className="size-6 text-xs"
+            />
+          </span>
+        )}
+      </div>
+    </div>
+  );
+  if (!menuFor) return card;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
+      <CardMenuContent menu={() => menuFor(t)} />
+    </ContextMenu>
+  );
+});
+
+export type CardMenu = { heading?: string; items: (ColumnAction | "-")[] };
+
+function CardMenuContent({ menu }: { menu: () => CardMenu }) {
+  const m = menu();
+  return (
+    <ContextMenuContent className="w-60">
+      {m.heading && <ContextMenuLabel>{m.heading}</ContextMenuLabel>}
+      {m.items.map((it, i) =>
+        it === "-" ? (
+          <ContextMenuSeparator key={i} />
+        ) : (
+          <ContextMenuItem
+            key={it.label}
+            onSelect={it.run}
+            className={cn(it.danger && "text-destructive")}
+          >
+            {it.icon ? <it.icon className="size-4" /> : null}
+            {it.label}
+          </ContextMenuItem>
+        ),
+      )}
+    </ContextMenuContent>
+  );
+}

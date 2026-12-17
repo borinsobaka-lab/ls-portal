@@ -40,6 +40,7 @@ import {
   type DevReport,
   type DevStatus,
 } from "@/lib/dev/board";
+import { endBoardDrag, startBoardDrag } from "@/lib/board-drag";
 import { cn } from "@/lib/utils";
 
 export const DEV_BOARD_KEY = ["portal_bug_reports", "dev-board"] as const;
@@ -164,10 +165,11 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
                     dragging={dragId === r.id}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", r.id);
-                      e.dataTransfer.effectAllowed = "move";
+                      startBoardDrag(e);
                       setDragId(r.id);
                     }}
-                    onDragEnd={() => {
+                    onDragEnd={(e) => {
+                      endBoardDrag(e);
                       setDragId(null);
                       setOver(null);
                     }}
@@ -212,8 +214,8 @@ function DevCard({
   report: DevReport;
   draggable: boolean;
   dragging: boolean;
-  onDragStart: (e: DragEvent) => void;
-  onDragEnd: () => void;
+  onDragStart: (e: DragEvent<HTMLElement>) => void;
+  onDragEnd: (e: DragEvent<HTMLElement>) => void;
   onOpen: () => void;
 }) {
   const files = r.attachments?.length ?? 0;
@@ -227,7 +229,7 @@ function DevCard({
       className={cn(
         "w-full rounded-md border border-black/5 bg-background p-2.5 text-left shadow-sm dark:border-white/10 dark:bg-card transition-shadow outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring",
         draggable && "cursor-grab active:cursor-grabbing",
-        dragging && "opacity-50",
+        dragging && "opacity-40",
       )}
     >
       <span className="line-clamp-3 text-sm break-words whitespace-pre-wrap">{r.message}</span>

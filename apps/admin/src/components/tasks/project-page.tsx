@@ -1,38 +1,36 @@
 /**
- * Проект (TASKS_CHATS_PLAN.md, 4.10): «Задачи» — списком или канбаном по
- * стадиям проекта (перетаскивание меняет стадию, статус — нет), с поиском,
- * фильтрами, группировкой списка и дорожками канбана по исполнителям, «Участники»
- * (роли, из подразделения, добавить, выйти), «Настройки» (владелец и
- * модераторы: проект, стадии, архив, удаление). Чат проекта — в «Чатах» →
- * «Проекты».
+ * Проект (TASKS_CHATS_PLAN.md, 4.10): «Задачи» — канбаном по этапам (по
+ * умолчанию; решение владельца 2026-12-17) или списком, с поиском, фильтрами,
+ * группировкой списка и дорожками канбана по исполнителям. Этапы правят на
+ * самой доске (`board-kit.tsx`: «⋯» этапа, «Добавить этап»): первый —
+ * «Входящие», последний — «Готово» (перенос туда завершает задачу,
+ * завершённые копятся там). «Участники» (роли, из подразделения, добавить,
+ * выйти), «Настройки» (владелец и модераторы: проект, архив, удаление). Чат
+ * проекта — в «Чатах» → «Проекты».
  */
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowDown,
-  ArrowUp,
-  CheckCircle2,
-  ChevronDown,
-  MessageSquare,
-  Plus,
-  Trash2,
-  UserMinus,
-} from "lucide-react";
+import { MessageSquare, Plus, UserMinus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
+import {
+  AddStageTile,
+  BoardColumn,
+  BoardTaskCard,
+  type CardMenu,
+} from "@/components/tasks/board-kit";
+import { DONE_TITLE, INBOX_TITLE, sortBoardTasks, stageActions } from "@/lib/tasks/board";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { ProjectSettingsForm } from "@/components/tasks/project-form";
-import { PeopleField, PersonLine, UrgentMark, DeadlineText } from "@/components/tasks/task-bits";
+import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { BulkBar } from "@/components/tasks/task-bulk";
 import { BoardLimitNote, TaskSheet, TaskTable } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -43,15 +41,14 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CountBadge, StatusChip } from "@/components/ui/status-chip";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fieldTriggerClass } from "@/components/ui/field-styles";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { usePeople } from "@/lib/chats/people";
 import {
   invalidateTasks,
   projectQuery,
+  setTaskStatus,
   taskAction,
   taskErrorText,
   useTaskClock,
@@ -59,7 +56,6 @@ import {
   useTaskList,
 } from "@/lib/tasks/data";
 import {
-  assigneeOf,
   cleanFilters,
   parseTaskFilters,
   rememberedTaskFilters,
@@ -73,7 +69,6 @@ import {
 import { useTaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
-import { cn } from "@/lib/utils";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";
 
 export type ProjectTab = "tasks" | "members" | "settings";
@@ -205,8 +200,8 @@ export function ProjectPage({
                 value={view}
                 onChange={(v) => onSearch({ tab: "tasks", view: v, task })}
                 options={[
-                  { value: "list", label: "Список" },
                   { value: "board", label: "Канбан" },
+                  { value: "list", label: "Список" },
                 ]}
               />
             )}
@@ -251,7 +246,6 @@ export function ProjectPage({
           {project.can_manage && (
             <TabsContent value="settings" className="mt-3 space-y-6">
               <ProjectSettingsForm key={project.id} project={project} />
-              <StagesEditor project={project} />
               <DangerZone project={project} />
             </TabsContent>
           )}
@@ -269,8 +263,11 @@ export function ProjectPage({
   );
 }
 
-/** Сколько дней завершённая задача остаётся на канбане проекта. */
-const BOARD_DONE_DAYS = 14;
+/**
+ * Завершённые задачи копятся в «Готово» и с доски не пропадают (решение
+ * владельца 2026-12-17): канбан грузит завершённые за 10 лет — то есть все.
+ */
+const BOARD_DONE_DAYS = 3650;
 
 function ProjectTasks({
   project,
@@ -286,7 +283,6 @@ function ProjectTasks({
   onSearch: (s: { tab?: ProjectTab; view?: "list" | "board"; task?: number }) => void;
 }) {
   const { tz } = useTaskClock();
-  // Канбан: открытые и завершённые за последние две недели — в своей стадии.
   const { data, isPending } = useTaskList(
     view === "list"
       ? { ...filters, project: project.id }
@@ -353,37 +349,110 @@ function Board({
 }) {
   const qc = useQueryClient();
   const { name } = usePeople();
+  const { confirm, confirmDialog } = useConfirm();
   const dragRef = useRef<TaskRow | null>(null);
-  const first = project.stages[0]?.id;
-  const move = (t: TaskRow, stage: string) => {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const stages = project.stages;
+  const first = stages[0]?.id;
+  const last = stages[stages.length - 1]?.id;
+  const manage = project.can_manage && !project.archived_at;
+  const fail = (e: unknown) => toast.error(taskErrorText(e));
+
+  const move = async (t: TaskRow, stage: string) => {
     if ((t.stage_id ?? first) === stage) return;
-    if (!taskPerms(t).worker && !project.can_manage) {
-      toast.info("Стадию меняют исполнители задачи и ведущие проекта");
+    const perms = taskPerms(t);
+    if (!perms.worker && !project.can_manage) {
+      toast.info("Этап меняют исполнители задачи и ведущие проекта");
       return;
     }
-    void taskAction(qc, "task_set_stage", { p_task: t.id, p_stage: stage }).catch((e) =>
-      toast.error(taskErrorText(e)),
-    );
+    try {
+      // В «Готово» — задача завершается (у кого есть «Завершить»; с проверкой — «На проверку»).
+      if (
+        stage === last &&
+        t.status !== "done" &&
+        perms.actions.some((a) => a.action === "complete")
+      )
+        await setTaskStatus(qc, t, "complete");
+      await taskAction(qc, "task_set_stage", { p_task: t.id, p_stage: stage });
+    } catch (e) {
+      fail(e);
+    }
   };
+  const call = (fn: string, args: Record<string, unknown>) => taskAction(qc, fn, args).catch(fail);
+  const shift = (i: number, dir: -1 | 1) => {
+    const ids = stages.map((s) => s.id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    void call("task_stages_reorder", { p_project: project.id, p_ids: ids });
+  };
+  const remove = async (s: Stage) => {
+    const n = rows.filter((t) => (t.stage_id ?? first) === s.id).length;
+    const ok = await confirm({
+      title: `Удалить этап «${s.title}»?`,
+      description: n
+        ? `Его задачи (${n}) перейдут во «${INBOX_TITLE}». Сами задачи не удалятся.`
+        : "Задач в этапе нет.",
+      confirmLabel: "Удалить этап",
+    });
+    if (ok) void call("task_stage_delete", { p_id: s.id });
+  };
+  const actionsOf = (s: Stage, i: number) =>
+    manage
+      ? stageActions({
+          index: i,
+          total: stages.length,
+          sort: s.sort_mode ?? "deadline",
+          onRename: () => setRenaming(s.id),
+          onShift: (dir) => shift(i, dir),
+          onSort: (mode) => void call("task_stage_sort", { p_id: s.id, p_mode: mode }),
+          onDelete: () => void remove(s),
+        })
+      : undefined;
+
   // Постоянные ссылки: колонки и карточки (React.memo) не перерисовываются зря.
-  const onMove = useStableCallback(move);
+  const onMove = useStableCallback((t: TaskRow, stage: string) => void move(t, stage));
   const open = useStableCallback(onOpen);
-  const lane = (laneRows: TaskRow[]) => (
+  const menuFor = useStableCallback((t: TaskRow): CardMenu => {
+    const here = t.stage_id ?? first;
+    const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onOpen(t.number) }];
+    if (t.status !== "done") {
+      const to = stages.filter((s) => s.id !== here);
+      if (to.length) items.push("-");
+      for (const s of to) items.push({ label: s.title, run: () => void move(t, s.id) });
+    }
+    return { heading: t.status === "done" ? undefined : "Переместить в этап", items };
+  });
+  const lane = (laneRows: TaskRow[], withAdd: boolean) => (
     <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-      {project.stages.map((s) => (
+      {stages.map((s, i) => (
         <StageColumn
           key={s.id}
           stage={s}
-          stages={project.stages}
+          first={first}
           rows={laneRows}
           compact={lanes}
           isPending={isPending}
           tz={tz}
           dragRef={dragRef}
+          actions={actionsOf(s, i)}
+          renaming={renaming === s.id}
+          onRename={(title) => {
+            setRenaming(null);
+            void call("task_stage_save", { p_project: project.id, p_id: s.id, p_title: title });
+          }}
+          onCancelRename={() => setRenaming(null)}
           onOpen={open}
           onMove={onMove}
+          menuFor={menuFor}
         />
       ))}
+      {withAdd && manage && (
+        <AddStageTile
+          disabled={stages.length >= 20}
+          onAdd={(title) =>
+            call("task_stage_save", { p_project: project.id, p_id: null, p_title: title })
+          }
+        />
+      )}
     </div>
   );
   // «Сейчас» — до минуты: дорожки не пересчитываются на каждую отрисовку.
@@ -395,26 +464,27 @@ function Board({
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        Стадия — этап работы в проекте; статус задачи она не меняет. Завершить задачу — кнопкой
-        «Завершить» в её карточке: завершённая остаётся в своей стадии ещё {BOARD_DONE_DAYS} дней.
+        Новые задачи — во «{INBOX_TITLE}». Перенесите задачу в «{DONE_TITLE}» — она завершится;
+        завершённые копятся там.
       </p>
       {!lanes || isPending ? (
-        lane(rows)
+        lane(rows, true)
       ) : groups.length === 0 ? (
         <p className="rounded-lg border bg-background py-12 text-center text-muted-foreground">
           {filtered ? "Под фильтр ничего не подошло." : "В проекте пока нет задач."}
         </p>
       ) : (
-        groups.map((g) => (
+        groups.map((g, gi) => (
           <section key={g.key} className="space-y-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               {g.userId ? <PersonLine id={g.userId} size="xs" /> : g.title}
               <CountBadge count={g.rows.length} tone="quiet" />
             </h3>
-            {lane(g.rows)}
+            {lane(g.rows, gi === 0)}
           </section>
         ))
       )}
+      {confirmDialog}
     </div>
   );
 }
@@ -423,40 +493,70 @@ type Stage = ProjectFull["stages"][number];
 /** Карточка, которую сейчас тащат: в ref — перетаскивание не перерисовывает доску. */
 type DragRef = RefObject<TaskRow | null>;
 
-/** Колонка стадии. Подсветка при перетаскивании — своё состояние колонки. */
+/** Колонка этапа. Подсветка при перетаскивании — своё состояние колонки. */
 const StageColumn = memo(function StageColumn({
   stage,
-  stages,
+  first,
   rows,
   compact,
   isPending,
   tz,
   dragRef,
+  actions,
+  renaming,
+  onRename,
+  onCancelRename,
   onOpen,
   onMove,
+  menuFor,
 }: {
   stage: Stage;
-  stages: Stage[];
-  /** Задачи доски или дорожки; задача без стадии — в первой. */
+  /** Первый этап: задача без этапа — в нём. */
+  first: string | undefined;
   rows: TaskRow[];
   compact: boolean;
   isPending: boolean;
   tz: string;
   dragRef: DragRef;
+  actions: ReturnType<typeof stageActions> | undefined;
+  renaming: boolean;
+  onRename: (title: string) => void;
+  onCancelRename: () => void;
   onOpen: (n: number) => void;
   onMove: (t: TaskRow, stage: string) => void;
+  menuFor: (t: TaskRow) => CardMenu;
 }) {
   const [over, setOver] = useDropHighlight();
-  const first = stages[0]?.id;
+  const mode = stage.sort_mode ?? "deadline";
   const list = useMemo(
-    () => rows.filter((t) => (t.stage_id ?? first) === stage.id),
-    [rows, first, stage.id],
+    () =>
+      sortBoardTasks(
+        rows.filter((t) => (t.stage_id ?? first) === stage.id),
+        mode,
+      ),
+    [rows, first, stage.id, mode],
   );
+  const startDrag = useStableCallback((t: TaskRow) => {
+    dragRef.current = t;
+  });
+  const endDrag = useStableCallback(() => {
+    dragRef.current = null;
+  });
   return (
-    <div
+    <BoardColumn
+      title={stage.title}
+      count={list.length}
+      over={over}
+      actions={actions}
+      renaming={renaming}
+      onRename={onRename}
+      onCancelRename={onCancelRename}
+      isPending={isPending}
+      compact={compact}
       onDragOver={(e) => {
         if (!dragRef.current) return;
         e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
@@ -467,154 +567,23 @@ const StageColumn = memo(function StageColumn({
         dragRef.current = null;
         if (t) onMove(t, stage.id);
       }}
-      className={cn(
-        "flex w-64 shrink-0 flex-col rounded-lg border bg-background",
-        over && "border-chat-accent bg-chat-accent-soft",
-      )}
     >
-      <div className="flex items-center gap-2 px-3 py-2">
-        <span className="text-sm font-semibold">{stage.title}</span>
-        {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
-      </div>
-      <div className={cn("flex flex-col gap-2 px-2 pb-2", compact ? "min-h-10" : "min-h-24")}>
-        {isPending
-          ? Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-20 w-full" />)
-          : list.map((t) => (
-              <StageCard
-                key={t.id}
-                task={t}
-                stages={stages}
-                tz={tz}
-                dragRef={dragRef}
-                onOpen={onOpen}
-                onMove={onMove}
-              />
-            ))}
-      </div>
-    </div>
-  );
-});
-
-const StageCard = memo(function StageCard({
-  task: t,
-  stages,
-  tz,
-  dragRef,
-  onOpen,
-  onMove,
-}: {
-  task: TaskRow;
-  stages: Stage[];
-  tz: string;
-  dragRef: DragRef;
-  onOpen: (n: number) => void;
-  onMove: (t: TaskRow, stage: string) => void;
-}) {
-  return (
-    <div
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(t.number));
-        dragRef.current = t;
-      }}
-      onDragEnd={() => {
-        dragRef.current = null;
-      }}
-      // Карточки за краем экрана браузер не раскладывает и не рисует (в колонке их сотни).
-      className="cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs [contain-intrinsic-size:auto_5.5rem] [content-visibility:auto] active:cursor-grabbing"
-    >
-      <button type="button" onClick={() => onOpen(t.number)} className="block w-full text-left">
-        <span
-          className={cn(
-            "font-medium break-words",
-            t.status === "done" && "text-muted-foreground line-through",
-          )}
-        >
-          {t.title}
-        </span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          <span>#{t.number}</span>
-          {t.status === "done" ? (
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-3.5" /> Завершена
-            </span>
-          ) : (
-            <DeadlineText task={t} tz={tz} />
-          )}
-        </span>
-      </button>
-      <div className="mt-2 flex items-center gap-2">
-        <PersonLine id={assigneeOf(t)} size="xs" className="min-w-0 flex-1 text-xs" />
-        {t.urgent && <UrgentMark />}
-        <StageSelect
-          value={t.stage_id ?? stages[0]?.id}
-          stages={stages}
-          onChange={(v) => onMove(t, v)}
+      {list.map((t) => (
+        <BoardTaskCard
+          key={t.id}
+          task={t}
+          tz={tz}
+          // Завершённая живёт в «Готово»: вернуть её — «Вернуть в работу» в карточке.
+          draggable={t.status !== "done"}
+          onOpen={onOpen}
+          onDragStart={startDrag}
+          onDragEnd={endDrag}
+          menuFor={menuFor}
         />
-      </div>
-    </div>
+      ))}
+    </BoardColumn>
   );
 });
-
-const STAGE_TRIGGER = "h-7 w-auto gap-1 border-0 px-1.5 text-xs shadow-none";
-
-/**
- * Выбор стадии у карточки. Список Radix у каждой из сотен карточек дорог,
- * поэтому сначала — кнопка того же вида, а сам список появляется, когда к
- * ней подвели мышь, перешли с клавиатуры или нажали.
- */
-function StageSelect({
-  value,
-  stages,
-  onChange,
-}: {
-  value: string | undefined;
-  stages: Stage[];
-  onChange: (stage: string) => void;
-}) {
-  // closed — список подставлен заранее (мышь, клавиатура), open — сразу раскрыт (нажатие).
-  const [armed, setArmed] = useState<"closed" | "focus" | "open" | null>(null);
-  // Касание: фокус приходит раньше нажатия — подмена кнопки в этот миг съела бы нажатие.
-  const pressed = useRef(false);
-  if (!armed)
-    return (
-      <button
-        type="button"
-        role="combobox"
-        aria-label="Стадия"
-        aria-expanded={false}
-        data-field=""
-        data-state="closed"
-        className={cn(fieldTriggerClass, "[&>span]:line-clamp-1", STAGE_TRIGGER)}
-        onPointerEnter={(e) => e.pointerType === "mouse" && setArmed("closed")}
-        onPointerDown={() => {
-          pressed.current = true;
-        }}
-        onFocus={() => {
-          if (!pressed.current) setArmed("focus");
-        }}
-        onClick={() => setArmed("open")}
-      >
-        <span className="pointer-events-none">{stages.find((s) => s.id === value)?.title}</span>
-        <ChevronDown className="h-4 w-4 opacity-50" aria-hidden />
-      </button>
-    );
-  return (
-    <Select value={value} onValueChange={onChange} defaultOpen={armed === "open"}>
-      <SelectTrigger className={STAGE_TRIGGER} aria-label="Стадия" autoFocus={armed === "focus"}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {stages.map((st) => (
-          <SelectItem key={st.id} value={st.id}>
-            {st.title}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function ProjectMembers({ project }: { project: ProjectFull }) {
   const qc = useQueryClient();
@@ -709,94 +678,6 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
       </div>
       {confirmDialog}
     </div>
-  );
-}
-
-function StagesEditor({ project }: { project: ProjectFull }) {
-  const qc = useQueryClient();
-  const [title, setTitle] = useState("");
-  const call = (fn: string, args: Record<string, unknown>) =>
-    taskAction(qc, fn, args).catch((e) => toast.error(taskErrorText(e)));
-  const order = (from: number, to: number) => {
-    const ids = project.stages.map((s) => s.id);
-    const [x] = ids.splice(from, 1);
-    ids.splice(to, 0, x);
-    void call("task_stages_reorder", { p_project: project.id, p_ids: ids });
-  };
-  return (
-    <section className="max-w-xl space-y-3 rounded-lg border bg-background p-4 sm:p-6">
-      <div>
-        <h3 className="font-semibold">Стадии канбана</h3>
-        <p className="text-sm text-muted-foreground">
-          Колонки канбана проекта. Стадия не меняет статус задачи; новая задача — в первой стадии.
-        </p>
-      </div>
-      <ul className="space-y-1.5">
-        {project.stages.map((s, i) => (
-          <li key={s.id} className="flex items-center gap-1.5">
-            <Input
-              defaultValue={s.title}
-              maxLength={60}
-              aria-label={`Стадия ${i + 1}`}
-              onBlur={(e) => {
-                const v = e.target.value.trim();
-                if (v && v !== s.title)
-                  void call("task_stage_save", { p_project: project.id, p_id: s.id, p_title: v });
-              }}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Выше"
-              disabled={i === 0}
-              onClick={() => order(i, i - 1)}
-            >
-              <ArrowUp className="size-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Ниже"
-              disabled={i === project.stages.length - 1}
-              onClick={() => order(i, i + 1)}
-            >
-              <ArrowDown className="size-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Удалить стадию «${s.title}»`}
-              disabled={project.stages.length === 1}
-              onClick={() => void call("task_stage_delete", { p_id: s.id })}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          void call("task_stage_save", {
-            p_project: project.id,
-            p_id: null,
-            p_title: title.trim(),
-          }).then(() => setTitle(""));
-        }}
-      >
-        <Input
-          value={title}
-          maxLength={60}
-          placeholder="Новая стадия"
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <Button type="submit" variant="outline">
-          Добавить
-        </Button>
-      </form>
-    </section>
   );
 }
 

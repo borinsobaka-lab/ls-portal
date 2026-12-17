@@ -1,78 +1,72 @@
 /**
- * «Мой план» (TASKS_CHATS_PLAN.md, этап 2, бриф 1.32): личная канбан-доска
- * задач со своими колонками. На доске — открытые задачи, где я исполнитель
- * или соисполнитель, и задачи, которые я добавил сам («Добавить задачу» —
- * например, из «Поручил»). «Не разобрано» — новые и без места. Карточки
- * перетаскиваются между колонками и внутри колонки; на телефоне —
- * «Переместить» в меню карточки. Доска не меняет задачу: ни статус, ни срок.
- * Схема — db/migrations/2026-11-08_zzzzzzz_task_plan.sql.
+ * «Мой план» (TASKS_CHATS_PLAN.md, этап 2, бриф 1.32; доска — по правилам
+ * всех досок, решение владельца 2026-12-17): личная канбан-доска задач.
+ * Первый этап — «Входящие» (новые задачи, где я исполнитель или
+ * соисполнитель, и добавленные мной, пока я их никуда не перенёс), дальше —
+ * свои этапы (по умолчанию «В планах нужно сделать», «Запланировано»,
+ * «В процессе»: переименовать, сдвинуть, отсортировать, удалить, добавить),
+ * последний — «Готово»: туда переносом задача завершается, завершённые
+ * копятся там. Карточки перетаскиваются между этапами и внутри этапа; на
+ * телефоне — «Переместить в этап» долгим нажатием на карточку. Общие части
+ * досок — `board-kit.tsx`. Схема — db/migrations/2026-11-08_zzzzzzz_task_plan.sql,
+ * 2026-12-17_zzzzzzzzz_task_boards.sql.
  */
-import { memo, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ListChecks,
-  Loader2,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { TableToolbar } from "@/components/table-toolbar";
 import { useConfirm } from "@/components/confirm-dialog";
+import {
+  AddStageTile,
+  BoardColumn,
+  BoardTaskCard,
+  type CardMenu,
+} from "@/components/tasks/board-kit";
 import { TaskCard } from "@/components/tasks/task-card";
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import {
-  DeadlineText,
-  PersonLine,
-  ProjectTag,
-  TaskStatusChip,
-  UrgentMark,
-} from "@/components/tasks/task-bits";
-import { TaskTagChip } from "@/components/tasks/task-tags";
+import { DeadlineText } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { Skeleton } from "@/components/ui/skeleton";
-import { CountBadge } from "@/components/ui/status-chip";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useRememberedState } from "@/hooks/use-remembered-state";
+import {
+  DONE_TITLE,
+  INBOX_TITLE,
+  sortBoardTasks,
+  stageActions,
+  type StageSort,
+} from "@/lib/tasks/board";
 import {
   placePlanCards,
   planAction,
+  setTaskStatus,
   taskErrorText,
   useTaskClock,
   useTaskList,
   useTaskPlan,
 } from "@/lib/tasks/data";
-import { assigneeOf, planColumnCards, planMoveOrder } from "@/lib/tasks/logic";
+import { planColumnCards, planMoveOrder, taskPerms } from "@/lib/tasks/logic";
 import { useStableCallback } from "@/lib/tasks/stable";
-import type { PlanCard, PlanColumn } from "@/lib/tasks/types";
-import { cn } from "@/lib/utils";
+import type { PlanCard, TaskRow } from "@/lib/tasks/types";
 
-const UNSORTED = "unsorted";
-const keyOf = (id: string | null) => id ?? UNSORTED;
-const idOf = (key: string) => (key === UNSORTED ? null : key);
+const INBOX = "inbox";
+const DONE = "done";
+const MAX_COLUMNS = 10;
 
-type Drop = { column: string; before: string | null };
+type Lane = { key: string; title: string; column: string | null; cards: PlanCard[] };
+type Drop = { lane: string; before: string | null };
 
 export function PlanBoard({
   task,
@@ -87,61 +81,123 @@ export function PlanBoard({
   const { confirm, confirmDialog } = useConfirm();
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [naming, setNaming] = useState<PlanColumn | "new" | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
+  const [doneSort, setDoneSort] = useRememberedState<StageSort>(
+    "tasks-plan",
+    "doneSort",
+    "created",
+  );
   const columns = useMemo(() => data?.columns ?? [], [data]);
   const cards = useMemo(() => data?.cards ?? [], [data]);
-  const lanes = useMemo(
-    (): { key: string; title: string; column: PlanColumn | null }[] => [
-      { key: UNSORTED, title: "Не разобрано", column: null },
-      ...columns.map((c) => ({ key: c.id, title: c.title, column: c })),
-    ],
-    [columns],
-  );
+  /** Открытые задачи: у них место на доске; завершённые — в «Готово». */
+  const open = useMemo(() => cards.filter((c) => c.task.status !== "done"), [cards]);
+  const lanes = useMemo((): Lane[] => {
+    const done = cards.filter((c) => c.task.status === "done");
+    const byTask = new Map(done.map((c) => [c.task.id, c]));
+    return [
+      { key: INBOX, title: INBOX_TITLE, column: null, cards: planColumnCards(open, null) },
+      ...columns.map((c) => ({
+        key: c.id,
+        title: c.title,
+        column: c.id,
+        cards: planColumnCards(open, c.id),
+      })),
+      {
+        key: DONE,
+        title: DONE_TITLE,
+        column: null,
+        cards: sortBoardTasks(
+          done.map((c) => c.task),
+          doneSort,
+        ).map((t) => byTask.get(t.id)!),
+      },
+    ];
+  }, [cards, open, columns, doneSort]);
+  const laneOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of lanes) for (const c of l.cards) m.set(c.task.id, l.key);
+    return m;
+  }, [lanes]);
+  const added = useMemo(() => new Set(cards.filter((c) => c.added).map((c) => c.task.id)), [cards]);
 
-  const run = (p: Promise<unknown>) => void p.catch((e) => toast.error(taskErrorText(e)));
+  const fail = (e: unknown) => toast.error(taskErrorText(e));
+  const run = (p: Promise<unknown>) => void p.catch(fail);
 
-  const moveTo = (taskId: string, columnKey: string, before: string | null) => {
-    const column = idOf(columnKey);
-    run(placePlanCards(qc, column, planMoveOrder(cards, taskId, column, before)));
+  const moveTo = async (t: TaskRow, laneKey: string, before: string | null) => {
+    if (laneKey === DONE) {
+      if (t.status === "done") return;
+      if (!taskPerms(t).actions.some((a) => a.action === "complete")) {
+        toast.info("Завершить эту задачу может её исполнитель или постановщик");
+        return;
+      }
+      try {
+        await setTaskStatus(qc, t, "complete");
+      } catch (e) {
+        fail(e);
+      }
+      return;
+    }
+    const lane = lanes.find((l) => l.key === laneKey);
+    if (!lane) return;
+    run(placePlanCards(qc, lane.column, planMoveOrder(open, t.id, lane.column, before)));
   };
 
   // Постоянные ссылки: карточки (React.memo) не перерисовываются, пока над доской тащат другую.
   const openCard = useStableCallback((n: number) => onTask(n));
-  const startDrag = useStableCallback((id: string) => setDrag(id));
+  const startDrag = useStableCallback((t: TaskRow) => setDrag(t.id));
   const endDrag = useStableCallback(() => {
     setDrag(null);
     setDrop(null);
   });
-  const overCard = useStableCallback((column: string, id: string) => {
-    if (drag && (drop?.column !== column || drop.before !== id)) setDrop({ column, before: id });
+  const overCard = useStableCallback((t: TaskRow) => {
+    const lane = laneOf.get(t.id);
+    if (!drag || !lane || lane === DONE) return;
+    if (drop?.lane !== lane || drop.before !== t.id) setDrop({ lane, before: t.id });
   });
-  const moveCard = useStableCallback((id: string, to: string) => moveTo(id, to, null));
-  const removeCard = useStableCallback((id: string) =>
-    run(planAction(qc, "task_plan_remove", { p_task: id })),
-  );
+  const menuFor = useStableCallback((t: TaskRow): CardMenu => {
+    const here = laneOf.get(t.id);
+    const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onTask(t.number) }];
+    if (t.status !== "done") {
+      const to = lanes.filter((l) => l.key !== here);
+      if (to.length) items.push("-");
+      for (const l of to) items.push({ label: l.title, run: () => void moveTo(t, l.key, null) });
+    }
+    if (added.has(t.id))
+      items.push("-", {
+        label: "Убрать из плана",
+        icon: X,
+        run: () => run(planAction(qc, "task_plan_remove", { p_task: t.id })),
+      });
+    return { heading: t.status === "done" ? undefined : "Переместить в этап", items };
+  });
 
-  const shiftColumn = (c: PlanColumn, dir: -1 | 1) => {
+  const shiftColumn = (i: number, dir: -1 | 1) => {
     const ids = columns.map((x) => x.id);
-    const i = ids.indexOf(c.id);
     const j = i + dir;
     if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j], ids[i]];
     run(planAction(qc, "task_plan_columns_reorder", { p_ids: ids }));
   };
-
-  const removeColumn = async (c: PlanColumn) => {
-    const n = planColumnCards(cards, c.id).length;
-    if (
-      !(await confirm({
-        title: `Удалить колонку «${c.title}»?`,
-        description: n ? `Её задачи (${n}) перейдут в «Не разобрано».` : undefined,
-        confirmLabel: "Удалить",
-      }))
-    )
-      return;
-    run(planAction(qc, "task_plan_column_delete", { p_id: c.id }));
+  const removeColumn = async (lane: Lane) => {
+    const n = lane.cards.length;
+    const ok = await confirm({
+      title: `Удалить этап «${lane.title}»?`,
+      description: n
+        ? `Его задачи (${n}) вернутся во «${INBOX_TITLE}». Сами задачи не удалятся.`
+        : "Задач в этапе нет.",
+      confirmLabel: "Удалить этап",
+    });
+    if (ok) run(planAction(qc, "task_plan_column_delete", { p_id: lane.column }));
+  };
+  const sortLane = (lane: Lane, mode: StageSort) => {
+    if (lane.key === DONE) return setDoneSort(mode);
+    const ids = sortBoardTasks(
+      lane.cards.map((c) => c.task),
+      mode,
+    ).map((t) => t.id);
+    if (ids.length) run(placePlanCards(qc, lane.column, ids));
   };
 
   return (
@@ -156,107 +212,92 @@ export function PlanBoard({
       <div className="space-y-3">
         <TableToolbar>
           <p className="toolbar-full mr-auto px-1 text-sm text-muted-foreground">
-            Разложите свои задачи по колонкам, как удобно. Статус и срок задачи доска не меняет.
+            Новые задачи — во «{INBOX_TITLE}», разложите их по своим этапам. Перенесите в «
+            {DONE_TITLE}» — задача завершится.
           </p>
           <Button variant="outline" onClick={() => setAdding(true)}>
             <Search className="size-4" /> Добавить задачу
           </Button>
-          <Button
-            variant="outline"
-            disabled={columns.length >= 10}
-            onClick={() => setNaming("new")}
-          >
-            <Plus className="size-4" /> Колонка
-          </Button>
         </TableToolbar>
         <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
           {lanes.map((lane, li) => {
-            const list = planColumnCards(cards, lane.column?.id ?? null);
-            const over = drop?.column === lane.key;
+            const over = drop?.lane === lane.key;
+            const ci = li - 1;
             return (
-              <div
+              <BoardColumn
                 key={lane.key}
+                title={lane.title}
+                count={lane.cards.length}
+                over={over}
+                isPending={isPending}
+                empty={
+                  lane.key === INBOX
+                    ? "Новые задачи, где вы исполнитель или соисполнитель"
+                    : lane.key === DONE
+                      ? "Завершённые задачи"
+                      : "Перетащите сюда задачи"
+                }
+                actions={stageActions({
+                  index: li,
+                  total: lanes.length,
+                  sort: lane.key === DONE ? doneSort : undefined,
+                  onRename: () => setRenaming(lane.key),
+                  onShift: (dir) => shiftColumn(ci, dir),
+                  onSort: (mode) => sortLane(lane, mode),
+                  onDelete: () => void removeColumn(lane),
+                })}
+                renaming={renaming === lane.key}
+                onRename={(title) => {
+                  setRenaming(null);
+                  run(
+                    planAction(qc, "task_plan_column_save", { p_id: lane.column, p_title: title }),
+                  );
+                }}
+                onCancelRename={() => setRenaming(null)}
                 onDragOver={(e) => {
                   if (!drag) return;
                   e.preventDefault();
-                  if (!over || drop?.before !== null) setDrop({ column: lane.key, before: null });
+                  e.dataTransfer.dropEffect = "move";
+                  // Карточки ловят своё (вставить перед ними); сюда — пустое место: в конец.
+                  if (!over || drop?.before !== null) setDrop({ lane: lane.key, before: null });
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null);
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (drag && drop) moveTo(drag, drop.column, drop.before);
+                  const t = drag ? cards.find((c) => c.task.id === drag)?.task : undefined;
+                  if (t) void moveTo(t, lane.key, drop?.lane === lane.key ? drop.before : null);
                   setDrag(null);
                   setDrop(null);
                 }}
-                className={cn(
-                  "flex w-72 shrink-0 flex-col rounded-lg border bg-background transition-colors",
-                  over && "border-chat-accent bg-chat-accent-soft",
-                )}
               >
-                <div className="flex items-center gap-2 px-3 py-2">
-                  <span className="min-w-0 truncate text-sm font-semibold">{lane.title}</span>
-                  {list.length > 0 && <CountBadge count={list.length} tone="quiet" />}
-                  {lane.column && (
-                    <Menu
-                      label={`Колонка «${lane.title}»`}
-                      className="ml-auto"
-                      items={[
-                        { label: "Переименовать", icon: Pencil, run: () => setNaming(lane.column) },
-                        {
-                          label: "Левее",
-                          icon: ArrowLeft,
-                          disabled: li <= 1,
-                          run: () => shiftColumn(lane.column!, -1),
-                        },
-                        {
-                          label: "Правее",
-                          icon: ArrowRight,
-                          disabled: li >= lanes.length - 1,
-                          run: () => shiftColumn(lane.column!, 1),
-                        },
-                        {
-                          label: "Удалить колонку",
-                          icon: Trash2,
-                          danger: true,
-                          run: () => void removeColumn(lane.column!),
-                        },
-                      ]}
-                    />
-                  )}
-                </div>
-                <div className="flex min-h-24 flex-col gap-2 px-2 pb-2">
-                  {isPending ? (
-                    Array.from({ length: 2 }, (_, i) => (
-                      <Skeleton key={i} className="h-20 w-full" />
-                    ))
-                  ) : list.length === 0 ? (
-                    <p className="px-1 py-3 text-center text-xs text-muted-foreground">
-                      {lane.column
-                        ? "Перетащите сюда задачи"
-                        : "Новые задачи, где вы исполнитель или соисполнитель"}
-                    </p>
-                  ) : (
-                    list.map((c) => (
-                      <PlanCardView
-                        key={c.task.id}
-                        card={c}
-                        tz={tz}
-                        lane={lane.key}
-                        lanes={lanes}
-                        dropBefore={over && drop?.before === c.task.id}
-                        dragging={drag === c.task.id}
-                        onOpen={openCard}
-                        onDragStart={startDrag}
-                        onDragEnd={endDrag}
-                        onDragOverCard={overCard}
-                        onMove={moveCard}
-                        onRemove={removeCard}
-                      />
-                    ))
-                  )}
-                </div>
-              </div>
+                {lane.cards.map((c) => (
+                  <BoardTaskCard
+                    key={c.task.id}
+                    task={c.task}
+                    tz={tz}
+                    // Завершённая живёт в «Готово»: вернуть её — «Вернуть в работу» в карточке.
+                    draggable={c.task.status !== "done"}
+                    dropBefore={over && drop?.before === c.task.id && drag !== c.task.id}
+                    onOpen={openCard}
+                    onDragStart={startDrag}
+                    onDragEnd={endDrag}
+                    onDragOverCard={lane.key === DONE ? undefined : overCard}
+                    menuFor={menuFor}
+                  />
+                ))}
+              </BoardColumn>
             );
           })}
+          {!isPending && (
+            <AddStageTile
+              disabled={columns.length >= MAX_COLUMNS}
+              onAdd={(title) =>
+                planAction(qc, "task_plan_column_save", { p_id: null, p_title: title }).catch(fail)
+              }
+            />
+          )}
         </div>
       </div>
       <Sheet open={!!task} onOpenChange={(o) => !o && onTask(undefined)}>
@@ -271,7 +312,6 @@ export function PlanBoard({
         onClose={() => setCreating(false)}
         onCreated={() => undefined}
       />
-      <ColumnDialog value={naming} onClose={() => setNaming(null)} />
       <AddTaskDialog
         open={adding}
         inPlan={new Set(cards.map((c) => c.task.id))}
@@ -279,240 +319,6 @@ export function PlanBoard({
       />
       {confirmDialog}
     </AdminShell>
-  );
-}
-
-const PlanCardView = memo(function PlanCardView({
-  card,
-  tz,
-  lane,
-  lanes,
-  dropBefore,
-  dragging,
-  onOpen,
-  onDragStart,
-  onDragEnd,
-  onDragOverCard,
-  onMove,
-  onRemove,
-}: {
-  card: PlanCard;
-  tz: string;
-  /** Колонка, в которой карточка стоит на доске. */
-  lane: string;
-  lanes: { key: string; title: string }[];
-  dropBefore: boolean;
-  dragging: boolean;
-  onOpen: (n: number) => void;
-  onDragStart: (taskId: string) => void;
-  onDragEnd: () => void;
-  onDragOverCard: (lane: string, taskId: string) => void;
-  onMove: (taskId: string, to: string) => void;
-  onRemove: (taskId: string) => void;
-}) {
-  const t = card.task;
-  const here = keyOf(card.column_id);
-  const open = () => onOpen(t.number);
-  return (
-    <div
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(t.number));
-        onDragStart(t.id);
-      }}
-      onDragEnd={onDragEnd}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onDragOverCard(lane, t.id);
-      }}
-      className={cn(
-        "group relative cursor-grab rounded-md border bg-background p-2.5 text-sm shadow-xs active:cursor-grabbing",
-        dragging && "opacity-50",
-        dropBefore &&
-          "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded before:bg-chat-accent",
-      )}
-    >
-      <div className="flex items-start gap-1.5">
-        <button type="button" onClick={open} className="min-w-0 flex-1 text-left">
-          <span className="flex items-start gap-1.5">
-            {t.unseen && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-chat-accent" />}
-            <span className="min-w-0 font-medium break-words">{t.title}</span>
-          </span>
-        </button>
-        <Menu
-          label="Действия с карточкой"
-          className="-mt-0.5 -mr-1"
-          heading="Переместить"
-          items={[
-            ...lanes
-              .filter((l) => l.key !== here)
-              .map((l) => ({ label: l.title, run: () => onMove(t.id, l.key) })),
-            ...(card.added
-              ? [{ label: "Убрать из плана", icon: X, run: () => onRemove(t.id) }]
-              : []),
-          ]}
-        />
-      </div>
-      <button type="button" onClick={open} className="block w-full text-left">
-        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span>#{t.number}</span>
-          <DeadlineText task={t} tz={tz} />
-          {t.check_total > 0 && (
-            <span className="inline-flex items-center gap-0.5">
-              <ListChecks className="size-3.5" />
-              {t.check_done}/{t.check_total}
-            </span>
-          )}
-          {t.project && <ProjectTag project={t.project} className="max-w-32" />}
-          {t.tags.map((g) => (
-            <TaskTagChip key={g.id} tag={g} className="py-0" />
-          ))}
-        </span>
-      </button>
-      <div className="mt-2 flex items-center gap-2">
-        <PersonLine id={assigneeOf(t)} size="xs" className="min-w-0 flex-1 text-xs" />
-        {t.urgent && <UrgentMark />}
-        {t.status !== "new" && <TaskStatusChip status={t.status} />}
-      </div>
-    </div>
-  );
-});
-
-type MenuItem = {
-  label: string;
-  icon?: typeof Pencil;
-  disabled?: boolean;
-  danger?: boolean;
-  run: () => void;
-};
-
-/** Меню «⋯» колонки и карточки. */
-function Menu({
-  label,
-  heading,
-  items,
-  className,
-}: {
-  label: string;
-  heading?: string;
-  items: MenuItem[];
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          title={label}
-          className={cn(
-            "shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground",
-            className,
-          )}
-        >
-          <MoreHorizontal className="size-4" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent mobileSheet align="end" className="w-52 p-1">
-        {heading && (
-          <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{heading}</p>
-        )}
-        {items.map((it) => (
-          <button
-            key={it.label}
-            type="button"
-            disabled={it.disabled}
-            onClick={() => {
-              setOpen(false);
-              it.run();
-            }}
-            className={cn(
-              "flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
-              it.danger && "text-destructive",
-            )}
-          >
-            {it.icon && <it.icon className="size-4" />}
-            {it.label}
-          </button>
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function ColumnDialog({
-  value,
-  onClose,
-}: {
-  value: PlanColumn | "new" | null;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog open={!!value} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-sm">
-        {value && (
-          <ColumnForm key={value === "new" ? "new" : value.id} value={value} onClose={onClose} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ColumnForm({ value, onClose }: { value: PlanColumn | "new"; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [title, setTitle] = useState(value === "new" ? "" : value.title);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <DialogForm
-      onSubmit={async () => {
-        if (!title.trim()) {
-          setError("Назовите колонку");
-          return;
-        }
-        setBusy(true);
-        try {
-          await planAction(qc, "task_plan_column_save", {
-            p_id: value === "new" ? null : value.id,
-            p_title: title.trim(),
-          });
-          onClose();
-        } catch (e) {
-          toast.error(taskErrorText(e));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
-        <DialogTitle>{value === "new" ? "Новая колонка" : "Переименовать колонку"}</DialogTitle>
-        <DialogDescription>Например: «Сегодня», «Жду ответа», «Казань».</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <FormField label="Название" required error={error}>
-          <Input
-            autoFocus
-            maxLength={40}
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setError(null);
-            }}
-          />
-        </FormField>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Отмена
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2 className="size-4 animate-spin" />} Сохранить
-        </Button>
-      </DialogFooter>
-    </DialogForm>
   );
 }
 
@@ -576,7 +382,7 @@ function AddTaskList({ inPlan }: { inPlan: Set<string> }) {
                   variant="outline"
                   onClick={() =>
                     void planAction(qc, "task_plan_add", { p_task: t.id })
-                      .then(() => toast.success(`#${t.number} — в «Не разобрано»`))
+                      .then(() => toast.success(`#${t.number} — во «${INBOX_TITLE}»`))
                       .catch((e) => toast.error(taskErrorText(e)))
                   }
                 >

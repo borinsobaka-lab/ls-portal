@@ -1,7 +1,8 @@
 /**
  * Тесты «Мой план» (db/migrations/2026-11-08_zzzzzzz_task_plan.sql): стартовые
  * колонки, свои задачи на доске, раскладка и порядок, добавить чужую
- * видимую, удалить колонку — карточки в «Не разобрано», чужие колонки.
+ * видимую, удалить колонку — карточки во «Входящие», чужие колонки; завершённые
+ * остаются на доске (2026-12-17_zzzzzzzzz_task_boards.sql).
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
@@ -118,7 +119,11 @@ describe.skipIf(!url)("мой план (база)", () => {
 
   type Plan = {
     columns: { id: string; title: string }[];
-    cards: { column_id: string | null; added: boolean; task: { id: string; title: string } }[];
+    cards: {
+      column_id: string | null;
+      added: boolean;
+      task: { id: string; title: string; status: string };
+    }[];
   };
   const plan = async (tx: Tx) => {
     const [{ p }] = await tx`select task_plan_get() as p`;
@@ -138,7 +143,11 @@ describe.skipIf(!url)("мой план (база)", () => {
 
       await as(tx, b);
       let p = await plan(tx);
-      expect(p.columns.map((x) => x.title)).toEqual(["Сегодня", "На этой неделе", "Потом"]);
+      expect(p.columns.map((x) => x.title)).toEqual([
+        "В планах нужно сделать",
+        "Запланировано",
+        "В процессе",
+      ]);
       expect(col(p, null).sort()).toEqual(["Афиша", "Отчёт", "Помогаю"]);
       const today = p.columns[0].id;
       await tx`select task_plan_place(${today}, ${[t2.id, t1.id]}::uuid[])`;
@@ -149,14 +158,16 @@ describe.skipIf(!url)("мой план (база)", () => {
       expect(await failure(tx, () => tx`select task_plan_place(${today}, ${[t3.id]}::uuid[])`)).toContain(
         "task_not_found",
       );
-      // Завершённая уходит с доски.
+      // Завершённая не пропадает: портал рисует её в «Готово» (column_id = null, status done).
       await tx`select task_set_status(${t2.id}, 'complete')`;
-      expect(col(await plan(tx), today)).toEqual(["Отчёт"]);
+      p = await plan(tx);
+      expect(col(p, today)).toEqual(["Отчёт"]);
+      expect(p.cards.find((x) => x.task.id === t2.id)?.task).toMatchObject({ status: "done" });
       // Удалить колонку — карточки в «Не разобрано».
       await tx`select task_plan_column_delete(${today})`;
       p = await plan(tx);
       expect(p.columns).toHaveLength(2);
-      expect(col(p, null).sort()).toEqual(["Отчёт", "Помогаю"]);
+      expect(col(p, null).sort()).toEqual(["Афиша", "Отчёт", "Помогаю"]);
       // Колонки — до 10, свои.
       const [{ id: mine }] = await tx`select task_plan_column_save(null, 'Срочное') as id`;
       await as(tx, c);

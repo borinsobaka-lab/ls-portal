@@ -7557,8 +7557,10 @@ create table task_stages (
   title text not null,
   sort_order integer default 0 not null,
   created_at timestamp with time zone default now() not null,
+  sort_mode text default 'deadline'::text not null,
   constraint task_stages_pkey PRIMARY KEY (id),
   constraint task_stages_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
+  constraint task_stages_sort_mode_check CHECK (sort_mode = ANY (ARRAY['deadline'::text, 'created'::text])),
   constraint task_stages_title_check CHECK (char_length(btrim(title)) >= 1 AND char_length(btrim(title)) <= 60)
 );
 CREATE INDEX task_stages_project_idx ON public.task_stages USING btree (project_id, sort_order);
@@ -7671,6 +7673,7 @@ CREATE INDEX tasks_search_idx ON public.tasks USING gin (search);
 CREATE INDEX tasks_source_chat_idx ON public.tasks USING btree (source_chat_id) WHERE (source_chat_id IS NOT NULL);
 -- RLS: включена
 CREATE TRIGGER tasks_cleanup_ad AFTER DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_cleanup_ad();
+CREATE TRIGGER tasks_done_stage_bu BEFORE UPDATE OF status ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_done_stage_bu();
 CREATE TRIGGER tasks_project_move_guard_bu BEFORE UPDATE OF project_id ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_project_move_guard();
 CREATE TRIGGER tasks_search_biu BEFORE INSERT OR UPDATE OF title, description ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_search_biu();
 -- права anon: нет

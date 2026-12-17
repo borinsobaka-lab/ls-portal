@@ -16230,6 +16230,24 @@
     "definer": true
    }
   ],
+  "task_stage_edge": [
+   {
+    "args": [
+     {
+      "name": "p_project",
+      "required": true
+     },
+     {
+      "name": "p_last",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "task_stage_save": [
    {
     "args": [
@@ -16248,6 +16266,25 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_stage_sort": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_mode",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }
@@ -16500,6 +16537,13 @@
    }
   ],
   "tasks_cleanup_ad": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "tasks_done_stage_bu": [
    {
     "args": [],
     "roles": [],
@@ -21445,7 +21489,8 @@
     "project_id",
     "title",
     "sort_order",
-    "created_at"
+    "created_at",
+    "sort_mode"
    ]
   },
   "task_tag_links": {
