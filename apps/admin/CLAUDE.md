@@ -41,6 +41,8 @@ Tailwind 4 + shadcn/radix. Пакетный менеджер — bun.
   сетки, подписи повторов и напоминаний, форма события, адрес
   `lib/calendar/logic.test.ts`, Google Календарь (RRULE, EXDATE, план
   выгрузки, разбор событий Google) `lib/calendar/google.test.ts`;
+  описание с форматированием в окне задачи (TipTap ↔ BlockNote)
+  `lib/rich-text/blocknote.test.ts`;
   «Аналитика» — права `lib/analytics/access.test.ts`, ключи интеграций
   `lib/analytics/server/secrets.test.ts`, обработка 1С (чтение .xlsx,
   правила, своды) `lib/analytics/onec/onec.test.ts`, отчёты 1С (их

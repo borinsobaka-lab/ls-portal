@@ -1589,9 +1589,9 @@ body[data-sidebar-resizing] {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
 
-/* Текст с форматированием из Markdown: описание события календаря — в
-   редакторе (components/calendar/description-editor.tsx, TipTap) и в
-   карточке (event-description.tsx, react-markdown). */
+/* Текст с форматированием: описание события, календаря, проекта, задачи в
+   окне постановки — в редакторе (components/description-editor.tsx, TipTap)
+   и при показе (markdown-description.tsx, react-markdown). */
 .md-content > * + * {
   margin-top: 0.5rem;
 }

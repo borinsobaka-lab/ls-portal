@@ -1,11 +1,14 @@
 /**
- * Описание события в карточке: Markdown из редактора (`description-editor.tsx`).
+ * Описание с форматированием (событие, проект): Markdown из редактора
+ * (`description-editor.tsx`).
  * Старое описание — обычный текст: переводы строк сохраняются (pre-line).
  * Картинки не показываем (браузер сам загрузил бы чужой адрес), ссылки —
  * в новой вкладке без opener.
  */
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+
+import { cn } from "@/lib/utils";
 
 const DISALLOWED = ["img"];
 const COMPONENTS: Components = {
@@ -16,9 +19,9 @@ const COMPONENTS: Components = {
   ),
 };
 
-export function EventDescription({ text }: { text: string }) {
+export function MarkdownDescription({ text, className }: { text: string; className?: string }) {
   return (
-    <div className="md-content text-sm break-words [&_p]:whitespace-pre-line">
+    <div className={cn("md-content text-sm break-words [&_p]:whitespace-pre-line", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         disallowedElements={DISALLOWED}

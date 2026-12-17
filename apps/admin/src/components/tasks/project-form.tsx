@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { DescriptionField } from "@/components/description-field";
 import { PeopleField } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { companyStructureQuery, unitChildren } from "@/lib/company";
 import { invalidateTaskRefs, invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
 import { DEADLINE_RULE_LABEL, PROJECT_COLORS, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
@@ -155,11 +155,18 @@ function ProjectFields({
           ))}
         </div>
       </FormField>
-      <FormField label="Описание" optional>
-        <Textarea
-          rows={2}
+      <FormField
+        label="Описание"
+        optional
+        htmlFor="project-description"
+        error={v.description.length > 2000 ? "Не длиннее 2000 знаков с оформлением" : undefined}
+      >
+        <DescriptionField
+          id="project-description"
+          size="compact"
           value={v.description}
-          onChange={(e) => set({ description: e.target.value })}
+          onChange={(description) => set({ description })}
+          placeholder="Зачем проект, ссылки, договорённости"
         />
       </FormField>
       <FormField label="Кто видит" tip={TIPS.visibility} htmlFor={null}>
@@ -262,6 +269,7 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
           setTitleError("Назовите проект");
           return;
         }
+        if (v.description.length > 2000) return;
         setSaving(true);
         try {
           const id = await taskRpc<string>("task_project_save", { p_id: null, p: toPayload(v) });
@@ -321,6 +329,7 @@ export function ProjectSettingsForm({ project }: { project: Project }) {
           setTitleError("Назовите проект");
           return;
         }
+        if (v.description.length > 2000) return;
         setSaving(true);
         try {
           await taskRpc("task_project_save", { p_id: project.id, p: toPayload(v) });

@@ -4,11 +4,12 @@
  * событие) или «все» (время серии сдвигается на столько же). Проверки
  * прав — у базы (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql).
  */
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { DescriptionField } from "@/components/description-field";
 import { PeopleField } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,7 +83,6 @@ const TIPS = {
 };
 
 // Редактор описания (TipTap) — отдельным чанком, грузится с окном события.
-const DescriptionEditor = lazy(() => import("@/components/calendar/description-editor"));
 
 export function EventFormDialog({
   draft,
@@ -446,13 +446,11 @@ function EventFormBody({
         </FormField>
 
         <FormField label="Описание" optional htmlFor="cal-description">
-          <Suspense fallback={<div className="h-[9.5rem] rounded-md border bg-muted/30" />}>
-            <DescriptionEditor
-              id="cal-description"
-              value={f.description}
-              onChange={(description) => set({ description })}
-            />
-          </Suspense>
+          <DescriptionField
+            id="cal-description"
+            value={f.description}
+            onChange={(description) => set({ description })}
+          />
         </FormField>
 
         <FormField label="Напоминания" htmlFor={null} tip={TIPS.reminders}>

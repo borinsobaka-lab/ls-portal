@@ -12,6 +12,7 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
+import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { RecurrenceDialog } from "@/components/tasks/recurring-page";
 import { PeopleField, ProjectTag } from "@/components/tasks/task-bits";
@@ -39,10 +40,9 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
-import { Textarea } from "@/components/ui/textarea";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { hasRight } from "@/lib/admin-access";
-import { documentLines } from "@/lib/kb/document";
+import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import { projectsQuery, taskAction, taskErrorText, templatesQuery } from "@/lib/tasks/data";
 import { cleanLists, plural, type DraftList } from "@/lib/tasks/logic";
 import type { TaskTemplate, TemplateTask } from "@/lib/tasks/types";
@@ -212,13 +212,7 @@ function TemplateForm({
   const [watchers, setWatchers] = useState<string[]>(t.watchers ?? []);
   const doc = Array.isArray(t.description) && t.description.length ? t.description : null;
   const [descDoc, setDescDoc] = useState<unknown[] | null>(doc);
-  const [description, setDescription] = useState(
-    doc
-      ? documentLines(doc)
-          .map((l) => l.text)
-          .join("\n")
-      : "",
-  );
+  const [descEditor, setDescEditor] = useState(() => descriptionDraft(doc));
   const [lists, setLists] = useState<DraftList[]>(t.checklists ?? []);
   const [days, setDays] = useState(
     t.deadline_days === null || t.deadline_days === undefined ? "" : String(t.deadline_days),
@@ -255,14 +249,7 @@ function TemplateForm({
               project_id: scope === "project" ? project : null,
               task: {
                 title: title.trim(),
-                description:
-                  descDoc ??
-                  (description.trim()
-                    ? description.split("\n").map((line) => ({
-                        type: "paragraph",
-                        content: line ? [{ type: "text", text: line, styles: {} }] : [],
-                      }))
-                    : null),
+                description: descDoc ?? pmToBlocks(descEditor.doc),
                 assignees,
                 mode,
                 coassignees,
@@ -352,14 +339,24 @@ function TemplateForm({
             exclude={[...assignees, ...coassignees]}
           />
         </FormField>
-        <FormField label="Описание" optional>
-          <Textarea
-            rows={3}
-            value={description}
-            onChange={(e) => {
-              setDescription(e.target.value);
+        <FormField
+          label="Описание"
+          optional
+          htmlFor="template-description"
+          hint={
+            descEditor.lossy && descDoc
+              ? "В описании есть картинки или файлы: правка здесь их уберёт"
+              : undefined
+          }
+        >
+          <DescriptionField
+            id="template-description"
+            initialDoc={descEditor.doc}
+            onDocChange={(d) => {
+              setDescEditor({ doc: d, lossy: false });
               setDescDoc(null);
             }}
+            placeholder="Подробности, ссылки, что считать готовым"
           />
         </FormField>
         <FormField label="Чек-листы" htmlFor={null}>

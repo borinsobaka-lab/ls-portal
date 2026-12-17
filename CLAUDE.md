@@ -2031,6 +2031,12 @@ DEPLOY.md.
   `cal_events_range`, `cal_event_save`, `cal_event_occurrence_save`,
   `cal_events_cleanup_ad`, `cal_google_export_rows` — здесь. Тесты —
   `db/calendar.test.ts`.
+  Тот же редактор (без изменений базы) — у описаний задачи и шаблона в окне
+  постановки (хранится, как раньше, документ BlockNote: перевод TipTap ↔
+  BlockNote — `lib/rich-text/blocknote.ts` + тест; картинки и файлы — в
+  карточке задачи), проекта (Markdown, показ — `MarkdownDescription`) и
+  общего календаря (Markdown, до 500 знаков); поле —
+  `components/description-field.tsx`.
   **Темы в группах** (TASKS_CHATS_PLAN.md, этап 2, Д.5 — «как в Telegram»,
   2026-11-08): `db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql` —
   тема — отдельный чат `chat_chats.kind = 'topic'` с `parent_id` = группа
