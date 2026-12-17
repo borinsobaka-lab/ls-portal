@@ -111,9 +111,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       // interactive-widget: Chrome на Android при открытой клавиатуре ужимает
       // страницу, и шторка диалога с кнопками встаёт над клавиатурой, а не под ней.
+      // viewport-fit=cover: страница рисуется и под системной полосой навигации
+      // внизу (Android, «полоска» iPhone) — она в цвет подложки разделов, а не
+      // тёмная (решение владельца 2026-12-17). Всё прижатое к низу отступает
+      // на env(safe-area-inset-bottom): нижняя панель, поле чата, шторки.
       {
         name: "viewport",
-        content: "width=device-width, initial-scale=1, interactive-widget=resizes-content",
+        content:
+          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
       },
       { title: PORTAL_TITLE },
       { name: "description", content: `${PORTAL_TITLE}: база знаний и Академия.` },

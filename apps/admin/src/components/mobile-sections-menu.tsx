@@ -4,11 +4,12 @@
  * строками (иконка на плашке, название, счётчик, шеврон). Нажатие на раздел
  * раскрывает его подразделы прямо в списке — то же меню второго уровня, что
  * на компьютере справа от рейки (`renderMenu` из `AppSidebar`). Раздел, где
- * стоишь, раскрыт сразу. Открывают меню повторное нажатие на раздел в нижней
- * панели и кнопка меню в шапке (`MobileSidebar` в ui/sidebar.tsx).
+ * стоишь, раскрыт сразу. Открывают меню круглая кнопка «Меню» и повторное
+ * нажатие на раздел в нижней панели, кнопка меню в шапке (`MobileSidebar` в
+ * ui/sidebar.tsx). Внизу — «Выйти из аккаунта».
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, LogOut } from "lucide-react";
 
 import { PreviewDot } from "@/components/preview-mark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -30,7 +31,7 @@ export function MobileSectionsMenu({
   renderMenu: (key: RailSectionKey) => ReactNode;
 }) {
   const { main, admin } = useRailEntries();
-  const { name, src } = useAccountSignOut();
+  const { name, src, handleSignOut, confirmDialog } = useAccountSignOut();
   const [expanded, setExpanded] = useState<Set<RailSectionKey>>(() => new Set([currentKey]));
   // Перешли в другой раздел — раскрыт он, остальные свёрнуты.
   useEffect(() => setExpanded(new Set([currentKey])), [currentKey]);
@@ -80,10 +81,14 @@ export function MobileSectionsMenu({
                 <span
                   className={cn(
                     "relative isolate inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-white",
-                    current ? "bg-white/15 ring-1 ring-white/25" : "bg-white/[0.08]",
+                    current ? "bg-white/[0.12]" : "bg-white/[0.08]",
                   )}
                 >
-                  <section.icon active={current} className={cn("size-5", section.iconClass)} />
+                  {/* У открытого раздела — залитая иконка и разноцветное
+                      свечение за ней, как в рейке (rail-glow). */}
+                  <span className={cn("relative isolate inline-flex", current && "rail-glow")}>
+                    <section.icon active={current} className={cn("size-5", section.iconClass)} />
+                  </span>
                   {isPreviewSection(key) && (
                     <PreviewDot className="right-1 bottom-1 ring-sidebar" />
                   )}
@@ -112,6 +117,20 @@ export function MobileSectionsMenu({
           );
         })}
       </nav>
+
+      <div className="shrink-0 border-t border-white/10 px-2 pt-2">
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base font-medium text-white/85 outline-none select-none focus-visible:ring-2 focus-visible:ring-white/40 active:bg-white/10 [-webkit-tap-highlight-color:transparent]"
+        >
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.08]">
+            <LogOut aria-hidden className="size-5" />
+          </span>
+          Выйти из аккаунта
+        </button>
+      </div>
+      {confirmDialog}
     </div>
   );
 }
