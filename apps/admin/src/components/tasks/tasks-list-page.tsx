@@ -103,13 +103,8 @@ export function TasksListPage({
       }
     >
       <div className="space-y-3">
-        {filters.mine && (
-          <p className="text-sm text-muted-foreground">
-            Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
-            не вы.
-          </p>
-        )}
         <TableToolbar
+          sticky
           tabs={
             // «Подчинённые» — задачи людей, а не мои роли: вкладок ролей нет.
             filters.team ? undefined : (
@@ -174,6 +169,13 @@ export function TasksListPage({
             }}
           />
         </TableToolbar>
+        {/* Под плашкой: на телефоне она закреплена и должна стоять первой. */}
+        {filters.mine && (
+          <p className="text-sm text-muted-foreground">
+            Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
+            не вы.
+          </p>
+        )}
 
         {selected.length > 0 && <BulkBar tasks={selected} onClear={selection.clear} />}
         <TaskTable

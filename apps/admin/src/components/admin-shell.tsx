@@ -168,11 +168,16 @@ export function AdminShell({
         // больше одной). Заголовок страницы — для скринридера: название
         // статьи и так крупно над текстом.
         <header className="shrink-0 border-b bg-background text-foreground">
-          <div className={KB_HEADER_ROW}>
+          {/* На телефоне первая строка тёмная (.mobile-header), поиск — белый. */}
+          <div className={cn(KB_HEADER_ROW, "mobile-header")}>
             <MenuTrigger />
             <h1 className="sr-only">{title}</h1>
             {kbBaseId && (
-              <KbHeaderSearch key={kbBaseId} baseId={kbBaseId} className={KB_SEARCH_SLOT} />
+              <KbHeaderSearch
+                key={kbBaseId}
+                baseId={kbBaseId}
+                className={cn(KB_SEARCH_SLOT, "mobile-header-light")}
+              />
             )}
             <div className={KB_ACTIONS_SLOT}>
               {/* Значок темы — всегда солнце (решение владельца 2026-11-01:
@@ -213,10 +218,13 @@ export function AdminShell({
         клуба — в низ бокового меню (AppSidebar).
         Действия страницы в шапку больше не ставим — они плавают в правом
         нижнем углу (FloatingActions).
+        На телефоне (до md) шапка тёмная — .mobile-header в styles.css
+        (решение владельца 2026-12-17): вверху цвета строки состояния, книзу
+        градиентом светлее; фильтры раздела — белой плашкой под ней.
       */}
           <header
             className={cn(
-              "flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0",
+              "mobile-header flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0",
               !network && MAIN_HEADER_GRID,
               hideHeaderOnMobile && "max-md:hidden",
               fill && "md:hidden",

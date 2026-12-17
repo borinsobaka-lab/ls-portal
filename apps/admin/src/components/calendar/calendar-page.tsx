@@ -277,8 +277,9 @@ export function CalendarPage({
           (FLOATING_STACK_CLASS): шапка и отступ 4,25rem, строка кнопок с
           отступами 4,75rem. */}
       <div className="flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-9rem-var(--mobile-tabbar-h,0px)-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
-        {/* Период и вид — на белой плашке, как фильтры во всех разделах. */}
-        <TableToolbar>
+        {/* Период и вид — на белой плашке, как фильтры во всех разделах; на
+            телефоне закреплена под шапкой. */}
+        <TableToolbar sticky>
           <div className="toolbar-full flex min-w-0 flex-1 items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => api.current?.today()}>
               Сегодня

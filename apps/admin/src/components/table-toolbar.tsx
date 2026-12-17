@@ -20,17 +20,31 @@ import { cn } from "@/lib/utils";
 //    в «Абонементах» восемь фильтров занимали весь первый экран;
 //  - табы первого уровня (разделы, роли, вкладки страницы) — проп `tabs`:
 //    своя строка сверху плашки, фильтры — второй строкой под линией. Табы
-//    и сегменты-переключатели страницы прямо на канве не ставим.
-export function TableToolbar({ children, tabs }: { children?: ReactNode; tabs?: ReactNode }) {
+//    и сегменты-переключатели страницы прямо на канве не ставим;
+//  - `sticky` — на телефоне плашка во всю ширину прилипает под шапкой
+//    (решение владельца 2026-12-17, как поиск в чатах): стоит первой в
+//    странице, сразу под шапкой (.mobile-sticky-bar в styles.css).
+export function TableToolbar({
+  children,
+  tabs,
+  sticky = false,
+}: {
+  children?: ReactNode;
+  tabs?: ReactNode;
+  sticky?: boolean;
+}) {
   const items = Children.toArray(children);
+  const stickyClass = sticky ? "mobile-sticky-bar" : undefined;
   if (tabs === undefined || tabs === null || tabs === false) {
-    return <ToolbarRow items={items} className="rounded-lg border bg-background" />;
+    return (
+      <ToolbarRow items={items} className={cn("rounded-lg border bg-background", stickyClass)} />
+    );
   }
   // Табы первого уровня — своей строкой сверху, фильтры (второй уровень) —
   // под ними на той же плашке, через линию (решение владельца 2026-11-08:
   // табы прямо на канве сливались с подложкой раздела).
   return (
-    <div className="rounded-lg border bg-background">
+    <div className={cn("rounded-lg border bg-background", stickyClass)}>
       <div className="toolbar-tabs overflow-x-auto p-2 sm:px-3">{tabs}</div>
       {items.length > 0 && <ToolbarRow items={items} className="border-t" />}
     </div>
