@@ -663,6 +663,11 @@ input[type="number"]::-webkit-outer-spin-button {
     --mobile-tabbar-bg: #1a2027;
     background: linear-gradient(0deg, #1a2027 0%, #1a2027 35%, #283240 100%);
   }
+  /* Под панелью — тот же цвет: если каркас на долю пикселя ниже экрана,
+     между панелью и полосой навигации Android не видно белого фона body. */
+  body:has(nav[data-mobile-tabbar]:not(.hidden)) {
+    background-color: #1a2027;
+  }
 }
 /* Шапка раздела на телефоне — тёмная (решение владельца 2026-12-17): вверху
    цвета строки состояния (theme-color #1a2027 в __root.tsx), книзу —

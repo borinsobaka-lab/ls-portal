@@ -23,7 +23,9 @@ export function useKeyboardViewport() {
     const apply = () => {
       frame = 0;
       if (Math.abs(vv.scale - 1) > 0.01) return;
-      root.style.setProperty("--app-height", `${Math.round(vv.height)}px`);
+      // Вверх, а не round: высота дробная (780.57), и при округлении вниз под
+      // нижней панелью оставалась щель с белым фоном страницы (Android).
+      root.style.setProperty("--app-height", `${Math.ceil(vv.height)}px`);
       // Safari прокручивает документ, чтобы поле было над клавиатурой; каркас
       // уже по высоте видимой части — возвращаем страницу к началу.
       if (window.scrollY !== 0) window.scrollTo(0, 0);
