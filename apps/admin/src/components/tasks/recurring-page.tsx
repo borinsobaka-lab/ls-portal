@@ -1,6 +1,7 @@
 /**
- * «Регулярные» (TASKS_CHATS_PLAN.md, 4.9): мои регулярные задачи — шаблон и
- * расписание (каждый день, по рабочим дням, по дням недели, по числу
+ * «Регулярные» (TASKS_CHATS_PLAN.md, 4.9): мои регулярные задачи — поля
+ * задачи (название, исполнители, чек-листы, срок «через N рабочих дней»,
+ * проект; шаблонов с 2026-12-17 нет) и расписание (каждый день, по рабочим дням, по дням недели, по числу
  * месяца, через N дней после закрытия), время в моём поясе. Задачи не
  * копятся: пока прежняя открыта, следующая ждёт её закрытия или прежняя
  * закрывается как пропущенная. Создаёт сервер (task_tick).
@@ -13,7 +14,9 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
-import { TaskStatusChip } from "@/components/tasks/task-bits";
+import { DescriptionField } from "@/components/description-field";
+import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
+import { PeopleField, ProjectTag, TaskStatusChip } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -38,15 +41,16 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
   recurrencesQuery,
   taskAction,
   taskErrorText,
-  templatesQuery,
+  useMyProjects,
   useTaskClock,
 } from "@/lib/tasks/data";
-import { formatMoment, hhmm, recurrenceText } from "@/lib/tasks/logic";
-import type { Recurrence, RecurrenceRule } from "@/lib/tasks/types";
+import { cleanLists, formatMoment, hhmm, recurrenceText, type DraftList } from "@/lib/tasks/logic";
+import type { Recurrence, RecurrenceRule, RecurrenceTask } from "@/lib/tasks/types";
 
 const FREQS: { value: RecurrenceRule["freq"]; label: string }[] = [
   { value: "daily", label: "Каждый день" },
@@ -56,6 +60,8 @@ const FREQS: { value: RecurrenceRule["freq"]; label: string }[] = [
   { value: "after_close", label: "Через N дней после закрытия прежней" },
 ];
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+
+const NONE = "none";
 
 const TIPS = {
   mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
@@ -71,7 +77,6 @@ export function RecurringPage() {
     taskAction(qc, "task_recurrence_save", {
       p_id: r.id,
       p: {
-        template_id: r.template_id,
         rule: r.rule,
         at_time: hhmm(r.at_time),
         mode: r.mode,
@@ -93,8 +98,8 @@ export function RecurringPage() {
         <Skeleton className="h-40 w-full" />
       ) : data.length === 0 ? (
         <p className="rounded-lg border border-dashed bg-background px-4 py-10 text-center text-sm text-muted-foreground">
-          Регулярная задача — шаблон и расписание: «каждый понедельник в 10:00 — отчёт за неделю».
-          Сначала сделайте шаблон в «Шаблонах».
+          Регулярная задача ставится сама по расписанию: «каждый понедельник в 10:00 — отчёт за
+          неделю».
         </p>
       ) : (
         <div className="divide-y rounded-lg border bg-background">
@@ -106,9 +111,12 @@ export function RecurringPage() {
                 onCheckedChange={(v) => void save(r, { active: v })}
               />
               <div className="min-w-0 flex-1">
-                <div className="font-medium">{r.title}</div>
+                <div className="flex flex-wrap items-center gap-2 font-medium">
+                  {r.title}
+                  {r.project && <ProjectTag project={r.project} />}
+                </div>
                 <div className="text-sm text-muted-foreground">
-                  {recurrenceText(r.rule, r.at_time)} · шаблон «{r.template_name}»
+                  {recurrenceText(r.rule, r.at_time)}
                   {r.mode === "skip" ? " · незакрытая прежняя закрывается" : ""}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -173,7 +181,7 @@ export function RecurringPage() {
   );
 }
 
-export function RecurrenceDialog({
+function RecurrenceDialog({
   open,
   initial,
   onClose,
@@ -184,7 +192,7 @@ export function RecurrenceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-lg">
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl">
         {open && initial && (
           <RecurrenceForm key={initial.id ?? "new"} initial={initial} onClose={onClose} />
         )}
@@ -201,9 +209,27 @@ function RecurrenceForm({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const { data: templates = [] } = useQuery(templatesQuery);
+  const projects = useMyProjects();
+  const t: RecurrenceTask = initial.task ?? { title: "" };
+  const [title, setTitle] = useState(t.title ?? "");
+  const [project, setProject] = useState(t.project_id || NONE);
+  const [assignees, setAssignees] = useState<string[]>(t.assignees ?? []);
+  const [taskMode, setTaskMode] = useState<"shared" | "separate">(t.mode ?? "shared");
+  const [coassignees, setCoassignees] = useState<string[]>(t.coassignees ?? []);
+  const [watchers, setWatchers] = useState<string[]>(t.watchers ?? []);
+  // Описание с оформлением (картинки, списки) уходит как есть, пока текст не трогали.
+  const doc = Array.isArray(t.description) && t.description.length ? t.description : null;
+  const [descDoc, setDescDoc] = useState<unknown[] | null>(doc);
+  const [descEditor, setDescEditor] = useState(() => descriptionDraft(doc));
+  const [lists, setLists] = useState<DraftList[]>(t.checklists ?? []);
+  const [days, setDays] = useState(
+    t.deadline_days === null || t.deadline_days === undefined ? "" : String(t.deadline_days),
+  );
+  const [deadlineTime, setDeadlineTime] = useState(t.deadline_time ?? "");
+  const [urgent, setUrgent] = useState(!!t.urgent);
+  const [review, setReview] = useState(!!t.requires_review);
+  const [titleError, setTitleError] = useState<string | null>(null);
   const rule = initial.rule;
-  const [template, setTemplate] = useState(initial.template_id ?? templates[0]?.id ?? "");
   const [freq, setFreq] = useState<RecurrenceRule["freq"]>(rule?.freq ?? "weekly");
   const [weekdays, setWeekdays] = useState<number[]>(rule?.freq === "weekly" ? rule.weekdays : [1]);
   const [monthday, setMonthday] = useState(String(rule?.freq === "monthly" ? rule.monthday : 1));
@@ -232,14 +258,28 @@ function RecurrenceForm({
     <DialogForm
       onSubmit={async () => {
         const r = build();
-        if (!template) return void toast.info("Выберите шаблон");
+        if (!title.trim()) return void setTitleError("Что сделать");
         if (!r) return void toast.info("Проверьте расписание");
         setSaving(true);
         try {
+          const n = days.trim() === "" ? null : Math.max(0, Math.min(365, Number(days)));
           await taskAction(qc, "task_recurrence_save", {
             p_id: initial.id ?? null,
             p: {
-              template_id: template,
+              task: {
+                title: title.trim(),
+                project_id: project === NONE ? null : project,
+                description: descDoc ?? pmToBlocks(descEditor.doc),
+                assignees,
+                mode: taskMode,
+                coassignees,
+                watchers,
+                checklists: cleanLists(lists),
+                urgent,
+                requires_review: review,
+                deadline_days: n,
+                deadline_time: deadlineTime || null,
+              },
               rule: r,
               at_time: time,
               mode,
@@ -261,34 +301,118 @@ function RecurrenceForm({
       <DialogHeader className="border-b px-4 py-4 sm:px-6">
         <DialogTitle>{initial.id ? "Регулярная задача" : "Новая регулярная задача"}</DialogTitle>
         <DialogDescription>
-          Задачу ставите вы: по шаблону, по расписанию, в вашем часовом поясе.
+          Задачу ставите вы: сама, по расписанию, в вашем часовом поясе.
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <FormField label="Шаблон" required>
-          {templates.length ? (
-            <Select value={template} onValueChange={setTemplate}>
+        <FormField label="Что сделать" required error={titleError}>
+          <Input
+            autoFocus
+            value={title}
+            maxLength={300}
+            placeholder="Например: отчёт за неделю"
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setTitleError(null);
+            }}
+          />
+        </FormField>
+        {projects.length > 0 && (
+          <FormField label="Проект">
+            <Select value={project} onValueChange={setProject}>
               <SelectTrigger>
-                <SelectValue placeholder="Выберите шаблон" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {templates.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name}
+                <SelectItem value={NONE}>Без проекта</SelectItem>
+                {projects.map((pr) => (
+                  <SelectItem key={pr.id} value={pr.id}>
+                    {pr.title}
                   </SelectItem>
                 ))}
+                {project !== NONE && !projects.some((pr) => pr.id === project) && (
+                  <SelectItem value={project}>Проект недоступен</SelectItem>
+                )}
               </SelectContent>
             </Select>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Шаблонов нет — сначала создайте в{" "}
-              <Link to="/tasks/templates" className="underline" onClick={onClose}>
-                «Шаблонах»
-              </Link>
-              .
-            </p>
-          )}
+          </FormField>
+        )}
+        <FormField
+          label="Исполнитель"
+          hint={assignees.length ? undefined : "Не выбран — вы"}
+          htmlFor={null}
+        >
+          <PeopleField value={assignees} onChange={setAssignees} addLabel="Выбрать" />
         </FormField>
+        {assignees.length > 1 && (
+          <SegmentedControl
+            aria-label="Как поставить нескольким"
+            fullWidth
+            value={taskMode}
+            onChange={setTaskMode}
+            options={[
+              { value: "shared", label: "Одна общая задача" },
+              { value: "separate", label: "Отдельная каждому" },
+            ]}
+          />
+        )}
+        <FormField label="Соисполнители" htmlFor={null}>
+          <PeopleField value={coassignees} onChange={setCoassignees} exclude={assignees} />
+        </FormField>
+        <FormField label="Наблюдатели" htmlFor={null}>
+          <PeopleField
+            value={watchers}
+            onChange={setWatchers}
+            exclude={[...assignees, ...coassignees]}
+          />
+        </FormField>
+        <FormField
+          label="Описание"
+          optional
+          htmlFor="recurring-description"
+          hint={
+            descEditor.lossy && descDoc
+              ? "В описании есть картинки или файлы: правка здесь их уберёт"
+              : undefined
+          }
+        >
+          <DescriptionField
+            id="recurring-description"
+            initialDoc={descEditor.doc}
+            onDocChange={(d) => {
+              setDescEditor({ doc: d, lossy: false });
+              setDescDoc(null);
+            }}
+            placeholder="Подробности, ссылки, что считать готовым"
+          />
+        </FormField>
+        <FormField label="Чек-листы" htmlFor={null}>
+          <ChecklistsEditor lists={lists} onChange={setLists} />
+        </FormField>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FormField
+            label="Срок: через сколько рабочих дней"
+            hint="Считается со дня постановки. Пусто — без срока; 0 — в тот же день"
+          >
+            <Input
+              type="number"
+              min={0}
+              max={365}
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+            />
+          </FormField>
+          <FormField label="Ко времени" hint="Пусто — к концу рабочего дня">
+            <Input
+              type="time"
+              value={deadlineTime}
+              onChange={(e) => setDeadlineTime(e.target.value)}
+            />
+          </FormField>
+        </div>
+        <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
+        <SwitchRow title="Требует проверки" checked={review} onCheckedChange={setReview} />
+        <h3 className="border-t pt-4 text-sm font-semibold">Расписание</h3>
         <FormField label="Повторять">
           <Select value={freq} onValueChange={(v) => setFreq(v as RecurrenceRule["freq"])}>
             <SelectTrigger>
@@ -342,7 +466,7 @@ function RecurrenceForm({
             />
           </FormField>
         )}
-        <FormField label="Во сколько">
+        <FormField label="Во сколько ставить">
           <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </FormField>
         <FormField label="Если прежняя задача ещё открыта" tip={TIPS.mode} htmlFor={null}>
@@ -363,7 +487,7 @@ function RecurrenceForm({
         <Button variant="outline" onClick={onClose}>
           Отмена
         </Button>
-        <Button type="submit" disabled={saving || !templates.length}>
+        <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="size-4 animate-spin" />}
           Сохранить
         </Button>

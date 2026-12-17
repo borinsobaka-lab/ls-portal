@@ -339,20 +339,6 @@ describe("группировка списка", () => {
   });
 });
 
-describe("срок из шаблона", () => {
-  test("через N рабочих дней к концу дня", async () => {
-    const { templateDeadline, localDay: day } = await import("./logic");
-    const fri = new Date("2026-11-13T09:00:00Z");
-    const cal = new Map<string, DayKind>();
-    expect(day(templateDeadline(fri, MSK, "18:00", cal, 0)!, MSK)).toBe("2026-11-13");
-    expect(day(templateDeadline(fri, MSK, "18:00", cal, 1)!, MSK)).toBe("2026-11-16");
-    expect(templateDeadline(fri, MSK, "18:00", cal, 2, "10:00")!.toISOString()).toBe(
-      "2026-11-17T07:00:00.000Z",
-    );
-    expect(templateDeadline(fri, MSK, "18:00", cal, null)).toBeNull();
-  });
-});
-
 describe("этап 2: сообщение, порядок, история", () => {
   test("название из сообщения — первая непустая строка, до 300 знаков", async () => {
     const { titleFromMessage } = await import("./logic");

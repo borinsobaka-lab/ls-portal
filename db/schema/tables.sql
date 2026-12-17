@@ -7485,7 +7485,6 @@ create table task_projects (
 -- Таблица task_recurrences
 create table task_recurrences (
   id uuid default gen_random_uuid() not null,
-  template_id uuid not null,
   owner_id uuid not null,
   rule jsonb not null,
   at_time time without time zone default '09:00:00'::time without time zone not null,
@@ -7497,12 +7496,13 @@ create table task_recurrences (
   last_task_id uuid,
   last_error text,
   created_at timestamp with time zone default now() not null,
+  task jsonb default '{}'::jsonb not null,
   constraint task_recurrences_last_task_id_fkey FOREIGN KEY (last_task_id) REFERENCES tasks(id) ON DELETE SET NULL,
   constraint task_recurrences_mode_check CHECK (mode = ANY (ARRAY['wait'::text, 'skip'::text])),
   constraint task_recurrences_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE,
   constraint task_recurrences_pkey PRIMARY KEY (id),
   constraint task_recurrences_rule_check CHECK (jsonb_typeof(rule) = 'object'::text),
-  constraint task_recurrences_template_id_fkey FOREIGN KEY (template_id) REFERENCES task_templates(id) ON DELETE CASCADE
+  constraint task_recurrences_task_check CHECK (jsonb_typeof(task) = 'object'::text)
 );
 CREATE INDEX task_recurrences_due_idx ON public.task_recurrences USING btree (next_run_at) WHERE active;
 -- RLS: включена
@@ -7597,30 +7597,6 @@ create table task_tags (
   constraint task_tags_pkey PRIMARY KEY (id)
 );
 CREATE UNIQUE INDEX task_tags_name_uidx ON public.task_tags USING btree (lower(name));
--- RLS: включена
--- права anon: нет
--- права authenticated: нет
-
--- ======================================================================
--- Таблица task_templates
-create table task_templates (
-  id uuid default gen_random_uuid() not null,
-  owner_id uuid,
-  scope text default 'personal'::text not null,
-  project_id uuid,
-  name text not null,
-  task jsonb default '{}'::jsonb not null,
-  created_at timestamp with time zone default now() not null,
-  updated_at timestamp with time zone default now() not null,
-  constraint task_templates_name_check CHECK (char_length(btrim(name)) >= 1 AND char_length(btrim(name)) <= 120),
-  constraint task_templates_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE,
-  constraint task_templates_pkey PRIMARY KEY (id),
-  constraint task_templates_project_check CHECK ((scope = 'project'::text) = (project_id IS NOT NULL)),
-  constraint task_templates_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
-  constraint task_templates_scope_check CHECK (scope = ANY (ARRAY['personal'::text, 'project'::text, 'shared'::text])),
-  constraint task_templates_task_check CHECK (jsonb_typeof(task) = 'object'::text)
-);
-CREATE INDEX task_templates_owner_idx ON public.task_templates USING btree (owner_id);
 -- RLS: включена
 -- права anon: нет
 -- права authenticated: нет

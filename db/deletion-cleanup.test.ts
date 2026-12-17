@@ -325,9 +325,9 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await tx`select task_update(${task.id}, ${{
         description: [{ type: "image", props: { url: `kbfile:${img}` } }],
       }}::jsonb)`;
-      // Шаблон из задачи держит картинку описания.
-      await tx`select task_template_save(null, ${{
-        name: "Афиша",
+      // Регулярная задача держит картинку своего описания.
+      await tx`select task_recurrence_save(null, ${{
+        rule: { freq: "daily" },
         task: {
           title: "Афиша",
           description: [{ type: "image", props: { url: `kbfile:${tplImg}` } }],

@@ -759,28 +759,9 @@ export function cleanFilters(f: TaskFilters): TaskFilters {
   ) as TaskFilters;
 }
 
-// ---- Шаблоны ------------------------------------------------------------------------
+// ---- Чек-листы формы -----------------------------------------------------------------
 
-/**
- * Срок задачи из шаблона: через N рабочих дней от сегодня (0 — сегодня или
- * ближайший рабочий) к времени шаблона, иначе к концу рабочего дня — как
- * считает база для регулярных (work_add_days).
- */
-export function templateDeadline(
-  now: Date,
-  tz: string,
-  workdayEnd: string,
-  cal: WorkCalendar,
-  days: number | null | undefined,
-  time?: string | null,
-): Date | null {
-  if (days === null || days === undefined || Number.isNaN(days)) return null;
-  let day = nextWorkingDay(localDay(now, tz), cal);
-  for (let i = 0; i < days; i++) day = nextWorkingDay(addDays(day, 1), cal);
-  return zoned(day, hhmm(time || workdayEnd), tz);
-}
-
-/** Чек-лист в форме постановки и шаблона. */
+/** Чек-лист в форме постановки и регулярной задачи. */
 export type DraftList = { title: string; items: { text: string; assignee_id?: string | null }[] };
 
 /** Только заполненное — для записи. */
