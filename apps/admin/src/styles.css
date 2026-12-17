@@ -738,6 +738,27 @@ input[type="number"]::-webkit-outer-spin-button {
 .admin-main {
   padding-bottom: 5.5rem;
 }
+/* Каркас портала не пружинит (решение владельца 2026-12-17: на телефоне
+   при оттягивании ехали шапка, нижняя панель и фильтры — «как веб-страница»).
+   Документ под каркасом не прокручивается и не тянется; прокрутка и
+   «резинка» — только у рабочей области, до документа не доходят
+   (overscroll contain). Страница с закреплёнными фильтрами
+   (.mobile-sticky-bar) на телефоне не тянется совсем: иначе плашка уезжала
+   вниз вместе с содержимым. */
+html:has([data-app-shell]),
+html:has([data-app-shell]) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+[data-app-shell] main {
+  overscroll-behavior-y: contain;
+}
+@media (max-width: 767px) {
+  .admin-main:has(.mobile-sticky-bar) {
+    overscroll-behavior-y: none;
+  }
+}
 /* На телефоне действия и «Сообщить об ошибке» — в одну строку
    (FLOATING_STACK_CLASS): запас — на одну кнопку. */
 .admin-main:has(.fab-actions) {
