@@ -32,6 +32,7 @@ import {
   Strikethrough,
 } from "lucide-react";
 
+import { BLOCKNOTE_EXTENSIONS } from "@/components/description-embeds";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -69,6 +70,9 @@ export default function DescriptionEditor(props: Props) {
       Placeholder.configure({ placeholder }),
       // Перевод строки в старом описании (обычный текст) — перенос строки.
       Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
+      // Описание задачи — документ BlockNote: его картинки, файлы, упоминания,
+      // цвета и id блоков сохраняются как есть.
+      ...(docMode ? BLOCKNOTE_EXTENSIONS : []),
     ],
     ...(docMode
       ? { content: props.initialDoc ?? "" }

@@ -4,7 +4,9 @@
  */
 import { lazy, Suspense, type ComponentProps } from "react";
 
-const DescriptionEditor = lazy(() => import("@/components/description-editor"));
+import { loadDescriptionEditor } from "@/lib/rich-text/editor-chunk";
+
+const DescriptionEditor = lazy(loadDescriptionEditor);
 
 export function DescriptionField(props: ComponentProps<typeof DescriptionEditor>) {
   const h = props.size === "compact" ? "h-[7rem]" : "h-[9.5rem]";

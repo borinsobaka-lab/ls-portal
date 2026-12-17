@@ -102,7 +102,9 @@ import { cn } from "@/lib/utils";
 const NONE = "none";
 
 import { KbContent } from "@/components/kb/kb-content";
-import { preloadKbEditor } from "@/lib/kb/editor-chunk";
+import { DescriptionField } from "@/components/description-field";
+import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
+import { preloadDescriptionEditor } from "@/lib/rich-text/editor-chunk";
 
 const TIPS = {
   review: "Исполнитель не завершит сам — отправит на проверку, постановщик примет или вернёт.",
@@ -338,7 +340,15 @@ function TaskCardBody({
       return "error";
     }
   };
-  const { state: saveState, schedule, setBaseline } = useAutosave(save, 1500);
+  const { state: saveState, schedule, setBaseline, flush } = useAutosave(save, 1500);
+  const openDesc = () => {
+    setBaseline(task.description ?? []);
+    setEditDesc(true);
+  };
+  const closeDesc = () => {
+    void flush();
+    setEditDesc(false);
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -417,27 +427,22 @@ function TaskCardBody({
             )}
           </div>
           {editDesc ? (
+            // Тот же редактор, что в окне постановки и у события календаря
+            // (решение владельца 2026-12-17); хранится документ BlockNote.
             <div
-              className="rounded-lg border border-ring bg-background py-3 ring-[3px] ring-ring/30"
+              className="space-y-2"
               onKeyDown={(e) => {
-                if (e.key === "Escape" && !e.defaultPrevented) setEditDesc(false);
+                if (e.key === "Escape" && !e.defaultPrevented) closeDesc();
               }}
             >
-              <KbContent
-                nodeId={task.id}
-                filesFolder={`tasks/${task.id}`}
-                initial={task.description}
-                editable
-                onReady={setBaseline}
-                onChange={schedule}
-                loading={
-                  <div className="flex h-16 items-center px-6 text-sm text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" />
-                  </div>
-                }
+              <DescriptionField
+                id="task-card-description"
+                initialDoc={descriptionDraft(task.description)}
+                onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
+                placeholder="Подробности, ссылки, что считать готовым"
               />
-              <div className="flex justify-end px-3 pt-2">
-                <Button size="sm" onClick={() => setEditDesc(false)}>
+              <div className="flex justify-end">
+                <Button size="sm" onClick={closeDesc}>
                   Готово
                 </Button>
               </div>
@@ -451,17 +456,17 @@ function TaskCardBody({
               title="Изменить описание"
               className={cn(TASK_FIELD, "cursor-text")}
               // Редактор — отдельный кусок: грузим его заранее, по наведению.
-              onPointerEnter={preloadKbEditor}
-              onFocus={preloadKbEditor}
+              onPointerEnter={preloadDescriptionEditor}
+              onFocus={preloadDescriptionEditor}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("a, button, input, video, audio")) return;
-                setEditDesc(true);
+                openDesc();
               }}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget) return;
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  setEditDesc(true);
+                  openDesc();
                 }
               }}
             >
