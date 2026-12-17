@@ -1,12 +1,13 @@
 /**
  * Меню раздела «Календарь». Две разные сущности — и выглядят по-разному:
  * - «Разделы» — переходы, обычные пункты меню (иконка, подсветка выбранного):
- *   «Все события», «Ждут ответа», «Интеграция» (Google Календарь);
+ *   «Все события», «Ждут ответа»;
  * - «Показывать на сетке» — фильтры: строки с флажком (мельче, без иконок
  *   разделов): мои и общие календари (флажок цвета календаря, «⋯» —
  *   настройки), «Новый календарь» — тихой ссылкой, календари Google
  *   (подключён и включена загрузка) и слои (сроки задач, дни рождения,
  *   отсутствия).
+ * - «Интеграции» — последним блоком: «Интеграция» (Google Календарь).
  * Что показано — у человека в браузере (`useCalendarPrefs`). Окна открывает
  * страница по адресу: `?settings=<id|new>`, `?invites=1`.
  */
@@ -172,13 +173,6 @@ export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
             </Link>
           </SidebarNavButton>
         </SidebarMenuItem>
-        <SidebarMenuItem>
-          <SidebarNavButton active={onIntegration}>
-            <Link to={integrationUrl} onClick={onNavigate} className={SIDEBAR_NAV_LINK_CLASS}>
-              <SidebarNavContent icon={Refresh} active={onIntegration} title="Интеграция" />
-            </Link>
-          </SidebarNavButton>
-        </SidebarMenuItem>
       </SidebarNavGroup>
 
       <SidebarNavGroup id="cal-mine" label="Мои календари">
@@ -224,6 +218,16 @@ export function CalendarMenu({ onNavigate }: { onNavigate?: () => void }) {
             />
           </SidebarMenuItem>
         ))}
+      </SidebarNavGroup>
+
+      <SidebarNavGroup id="cal-integrations" label="Интеграции">
+        <SidebarMenuItem>
+          <SidebarNavButton active={onIntegration}>
+            <Link to={integrationUrl} onClick={onNavigate} className={SIDEBAR_NAV_LINK_CLASS}>
+              <SidebarNavContent icon={Refresh} active={onIntegration} title="Интеграция" />
+            </Link>
+          </SidebarNavButton>
+        </SidebarMenuItem>
       </SidebarNavGroup>
     </SidebarContent>
   );
