@@ -129,7 +129,7 @@ function CompanyPeoplePage() {
   return (
     <AdminShell title="Сотрудники">
       <div className="space-y-3">
-        <TableToolbar>
+        <TableToolbar sticky>
           <ToolbarSearch
             value={search}
             onChange={setSearch}

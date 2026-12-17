@@ -4091,7 +4091,7 @@ export function CompanyPeoplePageSkeleton() {
   return (
     <ShellSkeleton title="Сотрудники">
       <div className="space-y-3">
-        <ToolbarSkeleton controls={["w-48", "w-48", "w-48", "w-24"]} />
+        <ToolbarSkeleton sticky controls={["w-48", "w-48", "w-48", "w-24"]} />
         <TableCardSkeleton
           pagination
           headers={["Сотрудник", "Подразделение", "Клубы и города", "Контакты", "Статус"]}
@@ -4182,7 +4182,11 @@ export function NotificationsPageSkeleton() {
   return (
     <ShellSkeleton title="Уведомления">
       <div className="mx-auto max-w-3xl space-y-4">
-        <ToolbarSkeleton search={false} tabs={<TabsSkeleton labels={["Все", "Непрочитанные"]} />} />
+        <ToolbarSkeleton
+          sticky
+          search={false}
+          tabs={<TabsSkeleton labels={["Все", "Непрочитанные"]} />}
+        />
         <div className="divide-y rounded-xl border bg-background p-1.5">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="flex items-start gap-3 px-3 py-3">
@@ -4265,6 +4269,7 @@ export function TasksPageSkeleton() {
     <ShellSkeleton title="Задачи" actions={["w-36"]}>
       <div className="space-y-3">
         <ToolbarSkeleton
+          sticky
           controls={["w-44", "w-40", "w-48", "w-36", "w-28"]}
           tabs={
             <TabsSkeleton labels={["Делаю", "Помогаю", "Поручил", "Наблюдаю", "Все"]} active={4} />
@@ -4308,7 +4313,7 @@ export function CalendarPageSkeleton() {
   return (
     <ShellSkeleton title="Календарь" actions={["w-44"]}>
       <div className="flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col gap-3 max-md:h-[calc(100dvh-14rem)]">
-        <ToolbarSkeleton search={false}>
+        <ToolbarSkeleton sticky search={false}>
           <div className="toolbar-full flex flex-1 items-center gap-2">
             <Skeleton className="h-9 w-24 rounded-full" />
             <Skeleton className="h-9 w-20 rounded-full" />

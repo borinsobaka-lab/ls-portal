@@ -48,6 +48,7 @@ function NotificationsPage() {
     <AdminShell title="Уведомления">
       <div className="mx-auto max-w-3xl space-y-4">
         <TableToolbar
+          sticky
           tabs={
             <div className="flex flex-wrap items-center gap-2">
               <SegmentedControl
@@ -64,13 +65,25 @@ function NotificationsPage() {
               />
               <div className="ml-auto flex items-center gap-2">
                 {unread > 0 && (
-                  <Button variant="outline" onClick={() => void markRead()}>
-                    <CheckCheck /> Прочитать все
+                  <Button
+                    variant="outline"
+                    className="max-sm:w-10 max-sm:px-0"
+                    title="Прочитать все"
+                    onClick={() => void markRead()}
+                  >
+                    <CheckCheck />
+                    <span className="max-sm:sr-only">Прочитать все</span>
                   </Button>
                 )}
-                <Button variant="outline" asChild>
+                <Button
+                  variant="outline"
+                  className="max-sm:w-10 max-sm:px-0"
+                  title="Настройки"
+                  asChild
+                >
                   <Link to={NOTIFICATIONS_SETTINGS_URL}>
-                    <Settings /> Настройки
+                    <Settings />
+                    <span className="max-sm:sr-only">Настройки</span>
                   </Link>
                 </Button>
               </div>

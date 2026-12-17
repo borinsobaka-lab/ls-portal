@@ -654,6 +654,72 @@ input[type="number"]::-webkit-outer-spin-button {
     --mobile-tabbar-h: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
   }
 }
+/* Шапка раздела на телефоне — тёмная (решение владельца 2026-12-17): вверху
+   цвета строки состояния (theme-color #1a2027 в __root.tsx), книзу —
+   градиентом на тон светлее. Токены внутри — тёмные: кнопки меню,
+   «Обновить», тема базы знаний берут их сами. Поле поиска базы знаний и его
+   список — светлые (.mobile-header-light), кроме тёмной темы базы.
+   Класс — у шапки AdminShell и её болванки ShellSkeleton. */
+@media (max-width: 767px) {
+  .mobile-header {
+    color-scheme: dark;
+    --background: #1a2027;
+    --foreground: #ffffff;
+    --muted: rgb(255 255 255 / 0.1);
+    --muted-foreground: #aab3be;
+    --accent: rgb(255 255 255 / 0.12);
+    --accent-foreground: #ffffff;
+    --border: rgb(255 255 255 / 0.16);
+    --input: rgb(255 255 255 / 0.2);
+    --field: rgb(255 255 255 / 0.08);
+    --ring: #8d99a6;
+    background: linear-gradient(180deg, #1a2027 0%, #283240 100%);
+    color: var(--foreground);
+    border-bottom-color: transparent;
+  }
+  html:not(.kb-dark) .mobile-header .mobile-header-light {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.129 0.042 264.695);
+    --muted: oklch(0.968 0.007 247.896);
+    --muted-foreground: oklch(0.5 0.046 257.417);
+    --accent: oklch(0.968 0.007 247.896);
+    --accent-foreground: oklch(0.208 0.042 265.755);
+    --border: oklch(0.929 0.013 255.508);
+    --input: oklch(0.929 0.013 255.508);
+    --field: color-mix(in oklab, var(--muted) 40%, white);
+    --ring: oklch(0.446 0.043 257.281);
+    color: var(--foreground);
+  }
+  /* Поле на тёмной шапке — белое, без серой подложки. */
+  html:not(.kb-dark) .mobile-header .mobile-header-light input {
+    background-color: #ffffff;
+    border-color: transparent;
+  }
+
+  /* Фильтры раздела закреплены под шапкой, как поиск в чатах (решение
+     владельца 2026-12-17: «Задачи», «Календарь», «Компания»,
+     «Уведомления»): плашка во всю ширину, прилипает к верху рабочей
+     области. Отступы — поля .admin-main (p-3, с sm — p-4). Проп `sticky` у
+     TableToolbar. */
+  .mobile-sticky-bar {
+    position: sticky;
+    top: calc(-1 * var(--main-pad, 0.75rem));
+    z-index: 20;
+    margin-top: calc(-1 * var(--main-pad, 0.75rem));
+    margin-inline: calc(-1 * var(--main-pad, 0.75rem));
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  .admin-main {
+    --main-pad: 0.75rem;
+  }
+}
+@media (min-width: 640px) and (max-width: 767px) {
+  .admin-main {
+    --main-pad: 1rem;
+  }
+}
 .admin-main {
   padding-bottom: 5.5rem;
 }
