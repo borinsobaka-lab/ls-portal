@@ -14683,703 +14683,6 @@ AS $function$
    where coalesce(v.p, '') <> ''
 $function$;
 
--- chat_bridge_admin_overview() — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_admin_overview()
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  if not coalesce(public.access_has_right(auth.uid(), 'portal.admin'), false) then
-    raise exception 'forbidden' using errcode = '42501';
-  end if;
-  return jsonb_build_object(
-    'bots', (select jsonb_agg(jsonb_build_object(
-               'messenger', b.messenger, 'enabled', b.enabled,
-               'has_token', b.token_cipher is not null,
-               'gateway_url', b.gateway_url, 'has_gateway_secret', b.gateway_secret_cipher is not null,
-               'username', b.bot_username, 'name', b.bot_name,
-               'last_ok_at', b.last_ok_at, 'last_error', b.last_error, 'last_error_at', b.last_error_at,
-               'updated_at', b.updated_at) order by b.messenger desc)
-               from public.chat_bridge_bots b),
-    'accounts', coalesce((select jsonb_agg(jsonb_build_object(
-               'id', a.id, 'messenger', a.messenger, 'user_id', a.user_id,
-               'name', public.chat_display_name(a.user_id),
-               'username', a.username, 'display_name', a.display_name, 'linked_via', a.linked_via,
-               'linked_at', a.linked_at, 'last_seen_at', a.last_seen_at,
-               'blocked', a.blocked_at is not null) order by a.linked_at desc)
-               from public.chat_bridge_accounts a), '[]'::jsonb),
-    'chats', (select count(*) from public.chat_chats c
-               where c.kind = 'group' and coalesce((c.settings->>'bridge')::boolean, false)),
-    'outbox_pending', (select count(*) from public.chat_bridge_outbox where status = 'pending'),
-    'outbox_failed', (select count(*) from public.chat_bridge_outbox
-                       where status = 'failed' and created_at > now() - interval '7 days'),
-    'inbox_failed', (select count(*) from public.chat_bridge_inbox
-                      where status = 'failed' and created_at > now() - interval '7 days'));
-end;
-$function$;
-
--- chat_bridge_admin_unlink(p_account uuid) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_admin_unlink(p_account uuid)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  if not coalesce(public.access_has_right(auth.uid(), 'portal.admin'), false) then
-    raise exception 'forbidden' using errcode = '42501';
-  end if;
-  delete from public.chat_bridge_accounts where id = p_account;
-end;
-$function$;
-
--- chat_bridge_chat_on(p_chat uuid) — выдана: —
-CREATE OR REPLACE FUNCTION public.chat_bridge_chat_on(p_chat uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select coalesce((
-    select case when c.kind = 'topic' then coalesce((p.settings->>'bridge')::boolean, false)
-                else c.kind = 'group' and coalesce((c.settings->>'bridge')::boolean, false) end
-      from public.chat_chats c
-      left join public.chat_chats p on p.id = c.parent_id
-     where c.id = p_chat), false)
-$function$;
-
--- chat_bridge_chat_title(p_chat uuid) — выдана: —
-CREATE OR REPLACE FUNCTION public.chat_bridge_chat_title(p_chat uuid)
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select case when c.kind = 'topic' then coalesce(p.title, 'Группа') || ' › ' || coalesce(c.title, 'Тема')
-              else coalesce(c.title, 'Чат') end
-    from public.chat_chats c
-    left join public.chat_chats p on p.id = c.parent_id
-   where c.id = p_chat
-$function$;
-
--- chat_bridge_chats(p_account uuid) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_chats(p_account uuid)
- RETURNS TABLE(chat_id uuid, title text, last_message_at timestamp with time zone, is_current boolean)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select c.id, public.chat_bridge_chat_title(c.id), c.last_message_at, c.id = a.current_chat_id
-    from public.chat_bridge_accounts a
-    join public.chat_members cm on cm.user_id = a.user_id
-    join public.chat_chats c on c.id = cm.chat_id
-   where a.id = p_account
-     and c.kind in ('group', 'topic')
-     and public.chat_bridge_chat_on(c.id)
-     and not coalesce((c.settings->>'closed')::boolean, false)
-   order by c.last_message_at desc nulls last, c.created_at desc
-   limit 30
-$function$;
-
--- chat_bridge_claim(p_limit integer) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_claim(p_limit integer DEFAULT 20)
- RETURNS SETOF jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  o public.chat_bridge_outbox;
-begin
-  for o in
-    select * from public.chat_bridge_outbox
-     where status = 'pending' and next_at <= now() and (lease_until is null or lease_until < now())
-     order by id
-     limit greatest(1, least(coalesce(p_limit, 20), 100))
-     for update skip locked
-  loop
-    update public.chat_bridge_outbox
-       set lease_until = now() + interval '2 minutes', attempts = attempts + 1
-     where id = o.id
-    returning * into o;
-    return next public.chat_bridge_outbox_json(o);
-  end loop;
-end;
-$function$;
-
--- chat_bridge_delete_in(p_account uuid, p_ext_message text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_delete_in(p_account uuid, p_ext_message text)
- RETURNS boolean
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  a public.chat_bridge_accounts;
-  v_id uuid;
-  v_prev text := current_setting('request.jwt.claim.sub', true);
-begin
-  select * into a from public.chat_bridge_accounts where id = p_account;
-  select mm.message_id into v_id
-    from public.chat_bridge_message_map mm
-   where mm.account_id = p_account and mm.external_message_id = p_ext_message and mm.direction = 'in';
-  if a.id is null or v_id is null then
-    return false;
-  end if;
-  perform set_config('request.jwt.claim.sub', a.user_id::text, true);
-  begin
-    perform public.chat_delete_message(v_id);
-  exception when others then
-    perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-    return false;
-  end;
-  perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-  return true;
-end;
-$function$;
-
--- chat_bridge_edit_in(p_account uuid, p_ext_message text, p_text text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_edit_in(p_account uuid, p_ext_message text, p_text text)
- RETURNS boolean
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  a public.chat_bridge_accounts;
-  v_id uuid;
-  v_prev text := current_setting('request.jwt.claim.sub', true);
-  v_text text := btrim(coalesce(p_text, ''));
-begin
-  select * into a from public.chat_bridge_accounts where id = p_account;
-  select mm.message_id into v_id
-    from public.chat_bridge_message_map mm
-   where mm.account_id = p_account and mm.external_message_id = p_ext_message and mm.direction = 'in';
-  if a.id is null or v_id is null then
-    return false;
-  end if;
-  perform set_config('request.jwt.claim.sub', a.user_id::text, true);
-  begin
-    perform public.chat_edit(v_id, public.chat_bridge_text_doc(v_text), v_text);
-  exception when others then
-    perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-    return false;
-  end;
-  perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-  return true;
-end;
-$function$;
-
--- chat_bridge_finish(p_id bigint, p_ok boolean, p_error text, p_refs jsonb, p_permanent boolean) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_finish(p_id bigint, p_ok boolean, p_error text DEFAULT NULL::text, p_refs jsonb DEFAULT '[]'::jsonb, p_permanent boolean DEFAULT false)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  o public.chat_bridge_outbox;
-begin
-  select * into o from public.chat_bridge_outbox where id = p_id for update;
-  if not found then
-    return;
-  end if;
-  if p_ok then
-    update public.chat_bridge_outbox
-       set status = 'done', done_at = now(), lease_until = null, error = null
-     where id = p_id;
-    if o.message_id is not null and jsonb_typeof(p_refs) = 'array' then
-      insert into public.chat_bridge_message_map (account_id, external_message_id, message_id,
-                                                  direction, part, ext_kind)
-      select o.account_id, r->>'ext_id', o.message_id, 'out',
-             coalesce((r->>'part')::int, 0),
-             case when r->>'kind' in ('text', 'caption', 'media') then r->>'kind' else 'text' end
-        from jsonb_array_elements(p_refs) r
-       where coalesce(r->>'ext_id', '') <> ''
-      on conflict (account_id, external_message_id) do nothing;
-    end if;
-    return;
-  end if;
-  if p_error = 'blocked' then
-    update public.chat_bridge_accounts set blocked_at = now() where id = o.account_id;
-  end if;
-  update public.chat_bridge_outbox
-     set status = case when p_permanent or o.attempts >= 6 then 'failed' else 'pending' end,
-         error = left(p_error, 500),
-         lease_until = null,
-         next_at = now() + least(interval '30 minutes', interval '20 seconds' * power(2, o.attempts))
-   where id = p_id;
-end;
-$function$;
-
--- chat_bridge_housekeeping() — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_housekeeping()
- RETURNS void
- LANGUAGE sql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  delete from public.chat_bridge_inbox
-   where (status = 'done' and created_at < now() - interval '7 days')
-      or created_at < now() - interval '30 days';
-  delete from public.chat_bridge_outbox
-   where (status = 'done' and created_at < now() - interval '90 days')
-      or (status = 'failed' and created_at < now() - interval '30 days');
-  delete from public.chat_bridge_message_map where created_at < now() - interval '365 days';
-  delete from public.chat_bridge_dialogs where expires_at < now();
-  delete from public.chat_bridge_link_tokens where expires_at < now();
-$function$;
-
--- chat_bridge_inbox_add(p_messenger text, p_key text, p_payload jsonb) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_inbox_add(p_messenger text, p_key text, p_payload jsonb)
- RETURNS boolean
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  insert into public.chat_bridge_inbox (messenger, update_key, payload)
-  values (p_messenger, left(p_key, 200), p_payload)
-  on conflict (messenger, update_key) do nothing;
-  return found;
-end;
-$function$;
-
--- chat_bridge_inbox_claim(p_limit integer) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_inbox_claim(p_limit integer DEFAULT 20)
- RETURNS SETOF chat_bridge_inbox
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  r public.chat_bridge_inbox;
-begin
-  for r in
-    select * from public.chat_bridge_inbox
-     where status = 'pending' and next_at <= now() and (lease_until is null or lease_until < now())
-     order by id
-     limit greatest(1, least(coalesce(p_limit, 20), 100))
-     for update skip locked
-  loop
-    update public.chat_bridge_inbox
-       set lease_until = now() + interval '3 minutes', attempts = attempts + 1
-     where id = r.id
-    returning * into r;
-    return next r;
-  end loop;
-end;
-$function$;
-
--- chat_bridge_inbox_finish(p_id bigint, p_ok boolean, p_error text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_inbox_finish(p_id bigint, p_ok boolean, p_error text DEFAULT NULL::text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  update public.chat_bridge_inbox
-     set status = case when p_ok then 'done' when attempts >= 3 then 'failed' else 'pending' end,
-         error = case when p_ok then null else left(p_error, 500) end,
-         lease_until = null,
-         next_at = now() + interval '30 seconds' * attempts
-   where id = p_id;
-end;
-$function$;
-
--- chat_bridge_link_account(p_messenger text, p_user uuid, p_ext_user text, p_ext_chat text, p_username text, p_name text, p_via text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_link_account(p_messenger text, p_user uuid, p_ext_user text, p_ext_chat text, p_username text, p_name text, p_via text)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_id uuid;
-begin
-  if not public.is_portal_user(p_user) then
-    raise exception 'chat_bridge_no_access' using errcode = '42501';
-  end if;
-  delete from public.chat_bridge_accounts
-   where messenger = p_messenger and (external_user_id = p_ext_user or user_id = p_user);
-  delete from public.chat_bridge_dialogs where messenger = p_messenger and external_user_id = p_ext_user;
-  insert into public.chat_bridge_accounts (messenger, external_user_id, external_chat_id, user_id,
-                                           username, display_name, linked_via, last_seen_at)
-  values (p_messenger, p_ext_user, p_ext_chat, p_user, left(nullif(p_username, ''), 100),
-          left(nullif(p_name, ''), 200), p_via, now())
-  returning id into v_id;
-  return v_id;
-end;
-$function$;
-
--- chat_bridge_link_consume(p_messenger text, p_token text, p_ext_user text, p_ext_chat text, p_username text, p_name text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_link_consume(p_messenger text, p_token text, p_ext_user text, p_ext_chat text, p_username text, p_name text)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  t public.chat_bridge_link_tokens;
-begin
-  delete from public.chat_bridge_link_tokens
-   where token_hash = encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex')
-     and messenger = p_messenger
-  returning * into t;
-  if not found or t.expires_at < now() then
-    return null;
-  end if;
-  perform public.chat_bridge_link_account(p_messenger, t.user_id, p_ext_user, p_ext_chat,
-                                          p_username, p_name, 'link');
-  return t.user_id;
-end;
-$function$;
-
--- chat_bridge_link_start(p_messenger text) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_link_start(p_messenger text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-  b public.chat_bridge_bots;
-  v_token text := 'l' || replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
-begin
-  select * into b from public.chat_bridge_bots where messenger = p_messenger;
-  if not found or not b.enabled or b.bot_username is null then
-    raise exception 'chat_bridge_off' using errcode = '22023';
-  end if;
-  delete from public.chat_bridge_link_tokens
-   where (user_id = v_uid and messenger = p_messenger) or expires_at < now();
-  insert into public.chat_bridge_link_tokens (token_hash, user_id, messenger, expires_at)
-  values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_uid, p_messenger,
-          now() + interval '30 minutes');
-  return jsonb_build_object('token', v_token, 'username', b.bot_username);
-end;
-$function$;
-
--- chat_bridge_members(p_chat uuid) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_members(p_chat uuid)
- RETURNS TABLE(user_id uuid, messenger text)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-begin
-  if public.chat_role(p_chat, v_uid) is null then
-    raise exception 'chat_forbidden' using errcode = '42501';
-  end if;
-  return query
-    select a.user_id, a.messenger
-      from public.chat_members cm
-      join public.chat_bridge_accounts a on a.user_id = cm.user_id
-      join public.chat_bridge_bots b on b.messenger = a.messenger and b.enabled
-     where cm.chat_id = p_chat and a.blocked_at is null
-     order by a.messenger desc;
-end;
-$function$;
-
--- chat_bridge_notice(p_user uuid, p_text text) — выдана: —
-CREATE OR REPLACE FUNCTION public.chat_bridge_notice(p_user uuid, p_text text)
- RETURNS void
- LANGUAGE sql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  insert into public.chat_bridge_outbox (account_id, action, payload)
-  select a.id, 'notice', jsonb_build_object('text', p_text)
-    from public.chat_bridge_accounts a
-    join public.chat_bridge_bots b on b.messenger = a.messenger and b.enabled
-   where a.user_id = p_user and a.blocked_at is null
-$function$;
-
--- chat_bridge_outbox_json(o chat_bridge_outbox) — выдана: —
-CREATE OR REPLACE FUNCTION public.chat_bridge_outbox_json(o chat_bridge_outbox)
- RETURNS jsonb
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select jsonb_build_object(
-    'id', o.id,
-    'action', o.action,
-    'payload', o.payload,
-    'attempts', o.attempts,
-    'account', jsonb_build_object('id', a.id, 'messenger', a.messenger,
-                                  'chat', a.external_chat_id, 'user_id', a.user_id),
-    'message', (select jsonb_build_object(
-        'id', m.id, 'chat_id', m.chat_id, 'seq', m.seq,
-        'chat_title', public.chat_bridge_chat_title(m.chat_id),
-        'author', public.chat_display_name(m.author_id),
-        'text', m.body_text,
-        'attachments', m.attachments,
-        'deleted', m.deleted_at is not null,
-        'forward', m.forward is not null,
-        'reply', case when m.reply_to_seq is null then null else (
-          select jsonb_build_object(
-            'author', public.chat_display_name(r.author_id),
-            'text', case when r.deleted_at is null
-                         then public.chat_preview_text(r.body_text, r.attachments) else '' end,
-            'ext_id', (select mm.external_message_id from public.chat_bridge_message_map mm
-                        where mm.message_id = r.id and mm.account_id = a.id
-                        order by mm.part limit 1))
-            from public.chat_messages r
-           where r.chat_id = m.chat_id and r.seq = m.reply_to_seq) end,
-        'poll', (select jsonb_build_object(
-            'question', p.question, 'multiple', p.multiple, 'closed', p.closed_at is not null,
-            'options', (select jsonb_agg(jsonb_build_object(
-                          'text', e->>'text',
-                          'count', (select count(*) from public.chat_poll_votes v
-                                     where v.message_id = m.id and v.option_id = e->>'id')) order by n)
-                          from jsonb_array_elements(p.options) with ordinality as x(e, n)))
-            from public.chat_polls p where p.message_id = m.id))
-        from public.chat_messages m where m.id = o.message_id),
-    'refs', coalesce((select jsonb_agg(jsonb_build_object('ext_id', mm.external_message_id,
-                                                          'part', mm.part, 'kind', mm.ext_kind)
-                                       order by mm.part)
-                        from public.chat_bridge_message_map mm
-                       where mm.message_id = o.message_id and mm.account_id = a.id
-                         and mm.direction = 'out'), '[]'::jsonb))
-    from public.chat_bridge_accounts a
-   where a.id = o.account_id
-$function$;
-
--- chat_bridge_poll_lease(p_messenger text, p_owner text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_poll_lease(p_messenger text, p_owner text)
- RETURNS bigint
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_offset bigint;
-begin
-  update public.chat_bridge_bots
-     set lease_owner = p_owner, lease_until = now() + interval '90 seconds'
-   where messenger = p_messenger and enabled and token_cipher is not null
-     and (lease_until is null or lease_until < now() or lease_owner = p_owner)
-  returning coalesce(poll_offset, 0) into v_offset;
-  return v_offset;
-end;
-$function$;
-
--- chat_bridge_post(p_account uuid, p_chat uuid, p_text text, p_attachments jsonb, p_reply_ext text, p_ext_message text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_post(p_account uuid, p_chat uuid, p_text text, p_attachments jsonb, p_reply_ext text, p_ext_message text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  a public.chat_bridge_accounts;
-  v_prev text := current_setting('request.jwt.claim.sub', true);
-  v_reply bigint;
-  v_msg jsonb;
-  v_text text := btrim(coalesce(p_text, ''));
-begin
-  select * into a from public.chat_bridge_accounts where id = p_account;
-  if not found or not public.is_portal_user(a.user_id) then
-    raise exception 'chat_bridge_no_access' using errcode = '42501';
-  end if;
-  if not public.chat_bridge_chat_on(p_chat) or public.chat_role(p_chat, a.user_id) is null then
-    raise exception 'chat_forbidden' using errcode = '42501';
-  end if;
-  if p_reply_ext is not null then
-    select m.seq into v_reply
-      from public.chat_bridge_message_map mm
-      join public.chat_messages m on m.id = mm.message_id
-     where mm.account_id = a.id and mm.external_message_id = p_reply_ext and m.chat_id = p_chat
-     limit 1;
-  end if;
-  perform set_config('request.jwt.claim.sub', a.user_id::text, true);
-  perform set_config('chat.bridge_via', a.messenger, true);
-  begin
-    v_msg := public.chat_send(p_chat, public.chat_bridge_text_doc(v_text), v_text, v_reply,
-                              coalesce(p_attachments, '[]'::jsonb),
-                              md5(a.messenger || ':' || a.external_chat_id || ':' || p_ext_message)::uuid);
-  exception when others then
-    perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-    perform set_config('chat.bridge_via', '', true);
-    raise;
-  end;
-  perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-  perform set_config('chat.bridge_via', '', true);
-  insert into public.chat_bridge_message_map (account_id, external_message_id, message_id, direction)
-  values (a.id, p_ext_message, (v_msg->>'id')::uuid, 'in')
-  on conflict (account_id, external_message_id) do nothing;
-  update public.chat_bridge_accounts
-     set current_chat_id = p_chat, last_seen_at = now(), pending = null, blocked_at = null
-   where id = a.id;
-  return v_msg;
-end;
-$function$;
-
--- chat_bridge_reply_chat(p_account uuid, p_ext_message text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_reply_chat(p_account uuid, p_ext_message text)
- RETURNS uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select m.chat_id
-    from public.chat_bridge_message_map mm
-    join public.chat_messages m on m.id = mm.message_id
-   where mm.account_id = p_account and mm.external_message_id = p_ext_message
-   limit 1
-$function$;
-
--- chat_bridge_set(p_chat uuid, p_on boolean) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_set(p_chat uuid, p_on boolean)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-  v_role text := public.chat_role(p_chat, v_uid);
-  c public.chat_chats;
-  v_was boolean;
-begin
-  select * into c from public.chat_chats where id = p_chat for update;
-  if v_role is null then
-    raise exception 'chat_forbidden' using errcode = '42501';
-  end if;
-  if c.kind <> 'group' or v_role = 'member' then
-    raise exception 'chat_admin_only' using errcode = '42501';
-  end if;
-  v_was := coalesce((c.settings->>'bridge')::boolean, false);
-  if v_was = coalesce(p_on, false) then
-    return;
-  end if;
-  update public.chat_chats
-     set settings = case when p_on then settings || '{"bridge": true}'::jsonb else settings - 'bridge' end,
-         updated_at = now()
-   where id = p_chat;
-  perform public.chat_system_message(p_chat, v_uid,
-    jsonb_build_object('type', case when p_on then 'bridge_on' else 'bridge_off' end));
-  if p_on then
-    perform public.chat_bridge_notice(cm.user_id,
-      'Чат «' || coalesce(c.title, 'Группа') || '» подключён: сообщения из него будут приходить сюда, а ваши ответы — уходить в него.')
-      from public.chat_members cm
-     where cm.chat_id = p_chat and cm.user_id <> v_uid;
-  end if;
-  perform public.chat_broadcast(p_chat, jsonb_build_object('type', 'chat'));
-end;
-$function$;
-
--- chat_bridge_status() — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_status()
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-begin
-  return jsonb_build_object(
-    'bots', coalesce((
-      select jsonb_agg(jsonb_build_object('messenger', b.messenger, 'username', b.bot_username,
-                                          'name', b.bot_name) order by b.messenger desc)
-        from public.chat_bridge_bots b
-       where b.enabled and b.bot_username is not null), '[]'::jsonb),
-    'accounts', coalesce((
-      select jsonb_agg(jsonb_build_object('messenger', a.messenger, 'username', a.username,
-                                          'display_name', a.display_name, 'linked_at', a.linked_at,
-                                          'blocked', a.blocked_at is not null) order by a.messenger desc)
-        from public.chat_bridge_accounts a
-       where a.user_id = v_uid), '[]'::jsonb));
-end;
-$function$;
-
--- chat_bridge_text_doc(p_text text) — выдана: —
-CREATE OR REPLACE FUNCTION public.chat_bridge_text_doc(p_text text)
- RETURNS jsonb
- LANGUAGE sql
- IMMUTABLE
-AS $function$
-  select jsonb_build_object('type', 'doc', 'content', coalesce((
-    select jsonb_agg(case when l = '' then jsonb_build_object('type', 'paragraph')
-                          else jsonb_build_object('type', 'paragraph', 'content',
-                                 jsonb_build_array(jsonb_build_object('type', 'text', 'text', l))) end
-                     order by n)
-      from regexp_split_to_table(coalesce(p_text, ''), E'\n') with ordinality as t(l, n)), '[]'::jsonb))
-$function$;
-
--- chat_bridge_unlink(p_messenger text) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_bridge_unlink(p_messenger text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-begin
-  delete from public.chat_bridge_accounts where user_id = v_uid and messenger = p_messenger;
-end;
-$function$;
-
--- chat_bridge_vote(p_account uuid, p_outbox bigint, p_index integer) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.chat_bridge_vote(p_account uuid, p_outbox bigint, p_index integer)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  a public.chat_bridge_accounts;
-  o public.chat_bridge_outbox;
-  p public.chat_polls;
-  v_opt text;
-  v_text text;
-  v_mine text[];
-  v_prev text := current_setting('request.jwt.claim.sub', true);
-  v_on boolean;
-begin
-  select * into a from public.chat_bridge_accounts where id = p_account;
-  select * into o from public.chat_bridge_outbox where id = p_outbox and account_id = p_account;
-  if a.id is null or o.id is null or o.message_id is null then
-    raise exception 'chat_forbidden' using errcode = '42501';
-  end if;
-  select * into p from public.chat_polls where message_id = o.message_id;
-  if not found then
-    raise exception 'chat_poll_invalid' using errcode = '22023';
-  end if;
-  select e->>'id', e->>'text' into v_opt, v_text
-    from jsonb_array_elements(p.options) with ordinality as x(e, n)
-   where n = p_index;
-  if v_opt is null then
-    raise exception 'chat_poll_invalid' using errcode = '22023';
-  end if;
-  select coalesce(array_agg(option_id), '{}') into v_mine
-    from public.chat_poll_votes where message_id = o.message_id and user_id = a.user_id;
-  v_on := not (v_opt = any (v_mine));
-  if p.multiple then
-    v_mine := case when v_on then v_mine || v_opt else array_remove(v_mine, v_opt) end;
-  else
-    v_mine := case when v_on then array[v_opt] else '{}'::text[] end;
-  end if;
-  perform set_config('request.jwt.claim.sub', a.user_id::text, true);
-  begin
-    perform public.chat_poll_vote(o.message_id, v_mine);
-  exception when others then
-    perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-    raise;
-  end;
-  perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
-  return jsonb_build_object('option', v_text, 'on', v_on);
-end;
-$function$;
-
 -- chat_broadcast(p_chat uuid, p_event jsonb, p_only uuid[]) — выдана: —
 CREATE OR REPLACE FUNCTION public.chat_broadcast(p_chat uuid, p_event jsonb, p_only uuid[] DEFAULT NULL::uuid[])
  RETURNS void
@@ -16809,25 +16112,6 @@ begin
 end;
 $function$;
 
--- chat_members_bridge_ai() — выдана: anon, authenticated, service_role
-CREATE OR REPLACE FUNCTION public.chat_members_bridge_ai()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  c public.chat_chats;
-begin
-  select * into c from public.chat_chats where id = new.chat_id;
-  if c.kind = 'group' and coalesce((c.settings->>'bridge')::boolean, false) then
-    perform public.chat_bridge_notice(new.user_id,
-      'Вас добавили в чат «' || coalesce(c.title, 'Группа') || '». Сообщения из него будут приходить сюда.');
-  end if;
-  return new;
-end;
-$function$;
-
 -- chat_members_list(p_chat uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.chat_members_list(p_chat uuid)
  RETURNS TABLE(user_id uuid, role text, joined_at timestamp with time zone, last_read_seq bigint, source text)
@@ -16894,7 +16178,6 @@ AS $function$
     'mentions', to_jsonb(m.mentions),
     'mention_all', m.mention_all,
     'forward', m.forward,
-    'via', m.via,
     'reply', case when m.reply_to_seq is null then null else (
       select jsonb_build_object(
         'seq', r.seq,
@@ -16965,56 +16248,6 @@ begin
           and coalesce((c.settings->>'channel')::boolean, false)) then
     new.ack_required := true;
   end if;
-  return new;
-end;
-$function$;
-
--- chat_messages_bridge_aiu() — выдана: anon, authenticated, service_role
-CREATE OR REPLACE FUNCTION public.chat_messages_bridge_aiu()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-begin
-  if new.kind <> 'text' or not public.chat_bridge_chat_on(new.chat_id) then
-    return new;
-  end if;
-  if tg_op = 'INSERT' then
-    insert into public.chat_bridge_outbox (account_id, message_id, action)
-    select a.id, new.id, 'send'
-      from public.chat_members cm
-      join public.chat_bridge_accounts a on a.user_id = cm.user_id
-      join public.chat_bridge_bots b on b.messenger = a.messenger and b.enabled
-     where cm.chat_id = new.chat_id
-       and cm.user_id is distinct from new.author_id
-       and cm.notify <> 'none'
-       and a.blocked_at is null
-       and public.is_portal_user(a.user_id);
-  elsif new.deleted_at is not null and old.deleted_at is null then
-    insert into public.chat_bridge_outbox (account_id, message_id, action)
-    select distinct mm.account_id, new.id, 'delete'
-      from public.chat_bridge_message_map mm
-     where mm.message_id = new.id and mm.direction = 'out';
-  elsif new.deleted_at is null and new.body_text is distinct from old.body_text then
-    insert into public.chat_bridge_outbox (account_id, message_id, action)
-    select distinct mm.account_id, new.id, 'edit'
-      from public.chat_bridge_message_map mm
-     where mm.message_id = new.id and mm.direction = 'out';
-  end if;
-  return new;
-end;
-$function$;
-
--- chat_messages_bridge_bi() — выдана: anon, authenticated, service_role
-CREATE OR REPLACE FUNCTION public.chat_messages_bridge_bi()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-declare
-  v text := nullif(current_setting('chat.bridge_via', true), '');
-begin
-  new.via := case when v in ('telegram', 'max') then v end;
   return new;
 end;
 $function$;
@@ -22777,6 +22010,353 @@ begin
 end;
 $function$;
 
+-- messenger_admin_overview() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.messenger_admin_overview()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not coalesce(public.access_has_right(auth.uid(), 'portal.admin'), false) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'bots', (select jsonb_agg(jsonb_build_object(
+               'messenger', b.messenger, 'enabled', b.enabled,
+               'has_token', b.token_cipher is not null,
+               'gateway_url', b.gateway_url, 'has_gateway_secret', b.gateway_secret_cipher is not null,
+               'username', b.bot_username, 'name', b.bot_name,
+               'last_ok_at', b.last_ok_at, 'last_error', b.last_error, 'last_error_at', b.last_error_at,
+               'updated_at', b.updated_at) order by b.messenger desc)
+               from public.messenger_bots b),
+    'accounts', coalesce((select jsonb_agg(jsonb_build_object(
+               'id', a.id, 'messenger', a.messenger, 'user_id', a.user_id,
+               'name', public.chat_display_name(a.user_id),
+               'username', a.username, 'display_name', a.display_name, 'linked_via', a.linked_via,
+               'linked_at', a.linked_at, 'last_seen_at', a.last_seen_at,
+               'blocked', a.blocked_at is not null) order by a.linked_at desc)
+               from public.messenger_accounts a), '[]'::jsonb),
+    'sent_7d', (select count(*) from public.messenger_deliveries
+                 where status = 'sent' and created_at > now() - interval '7 days'),
+    'pending', (select count(*) from public.messenger_deliveries where status = 'pending'),
+    'failed_7d', (select count(*) from public.messenger_deliveries
+                   where status = 'failed' and created_at > now() - interval '7 days'));
+end;
+$function$;
+
+-- messenger_admin_unlink(p_account uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.messenger_admin_unlink(p_account uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not coalesce(public.access_has_right(auth.uid(), 'portal.admin'), false) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  delete from public.messenger_accounts where id = p_account;
+end;
+$function$;
+
+-- messenger_claim(p_limit integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_claim(p_limit integer DEFAULT 50)
+ RETURNS TABLE(id bigint, messenger text, chat text, kind text, title text, body text, url text, silent boolean, attempts integer)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+declare
+  r record;
+begin
+  for r in
+    select d.id as did
+      from public.messenger_deliveries d
+     where d.status = 'pending' and d.next_at <= now()
+       and (d.lease_until is null or d.lease_until < now())
+     order by d.next_at, d.id
+     limit greatest(1, least(coalesce(p_limit, 50), 200))
+     for update of d skip locked
+  loop
+    update public.messenger_deliveries d
+       set lease_until = now() + interval '3 minutes', attempts = d.attempts + 1
+     where d.id = r.did;
+    return query
+      select d.id, a.messenger, a.external_chat_id, d.kind, d.title, d.body, d.url, d.silent, d.attempts
+        from public.messenger_deliveries d
+        join public.messenger_accounts a on a.id = d.account_id
+       where d.id = r.did;
+  end loop;
+end;
+$function$;
+
+-- messenger_finish(p_id bigint, p_ok boolean, p_error text, p_blocked boolean, p_retry_after integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_finish(p_id bigint, p_ok boolean, p_error text DEFAULT NULL::text, p_blocked boolean DEFAULT false, p_retry_after integer DEFAULT NULL::integer)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_account uuid;
+begin
+  update public.messenger_deliveries d
+     set status = case when p_ok then 'sent'
+                       when coalesce(p_blocked, false) or d.attempts >= 5 then 'failed'
+                       else 'pending' end,
+         sent_at = case when p_ok then now() end,
+         error = case when p_ok then null else left(p_error, 500) end,
+         lease_until = null,
+         next_at = now() + make_interval(secs => coalesce(p_retry_after, 30 * d.attempts))
+   where d.id = p_id
+  returning d.account_id into v_account;
+  if coalesce(p_blocked, false) and v_account is not null then
+    update public.messenger_accounts set blocked_at = now() where id = v_account;
+  end if;
+end;
+$function$;
+
+-- messenger_housekeeping() — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_housekeeping()
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  update public.messenger_deliveries
+     set status = 'failed', error = coalesce(error, 'Не отправлено за сутки'), lease_until = null
+   where status = 'pending' and created_at < now() - interval '1 day';
+  delete from public.messenger_deliveries
+   where (status = 'sent' and created_at < now() - interval '7 days')
+      or created_at < now() - interval '30 days';
+  delete from public.messenger_inbox
+   where (status = 'done' and created_at < now() - interval '7 days')
+      or created_at < now() - interval '30 days';
+  delete from public.messenger_dialogs where expires_at < now();
+  delete from public.messenger_link_tokens where expires_at < now();
+$function$;
+
+-- messenger_inbox_add(p_messenger text, p_key text, p_payload jsonb) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_inbox_add(p_messenger text, p_key text, p_payload jsonb)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  insert into public.messenger_inbox (messenger, update_key, payload)
+  values (p_messenger, left(p_key, 200), p_payload)
+  on conflict (messenger, update_key) do nothing;
+  return found;
+end;
+$function$;
+
+-- messenger_inbox_claim(p_limit integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_inbox_claim(p_limit integer DEFAULT 20)
+ RETURNS SETOF messenger_inbox
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r public.messenger_inbox;
+begin
+  for r in
+    select * from public.messenger_inbox
+     where status = 'pending' and next_at <= now() and (lease_until is null or lease_until < now())
+     order by id
+     limit greatest(1, least(coalesce(p_limit, 20), 100))
+     for update skip locked
+  loop
+    update public.messenger_inbox
+       set lease_until = now() + interval '3 minutes', attempts = attempts + 1
+     where id = r.id
+    returning * into r;
+    return next r;
+  end loop;
+end;
+$function$;
+
+-- messenger_inbox_finish(p_id bigint, p_ok boolean, p_error text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_inbox_finish(p_id bigint, p_ok boolean, p_error text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.messenger_inbox
+     set status = case when p_ok then 'done' when attempts >= 3 then 'failed' else 'pending' end,
+         error = case when p_ok then null else left(p_error, 500) end,
+         lease_until = null,
+         next_at = now() + interval '30 seconds' * attempts
+   where id = p_id;
+end;
+$function$;
+
+-- messenger_link_account(p_messenger text, p_user uuid, p_ext_user text, p_ext_chat text, p_username text, p_name text, p_via text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_link_account(p_messenger text, p_user uuid, p_ext_user text, p_ext_chat text, p_username text, p_name text, p_via text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_id uuid;
+begin
+  if not public.is_portal_user(p_user) then
+    raise exception 'messenger_no_access' using errcode = '42501';
+  end if;
+  delete from public.messenger_accounts
+   where messenger = p_messenger and (external_user_id = p_ext_user or user_id = p_user);
+  delete from public.messenger_dialogs where messenger = p_messenger and external_user_id = p_ext_user;
+  insert into public.messenger_accounts (messenger, external_user_id, external_chat_id, user_id,
+                                         username, display_name, linked_via, last_seen_at)
+  values (p_messenger, p_ext_user, p_ext_chat, p_user, left(nullif(p_username, ''), 100),
+          left(nullif(p_name, ''), 200), p_via, now())
+  returning id into v_id;
+  return v_id;
+end;
+$function$;
+
+-- messenger_link_consume(p_messenger text, p_token text, p_ext_user text, p_ext_chat text, p_username text, p_name text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_link_consume(p_messenger text, p_token text, p_ext_user text, p_ext_chat text, p_username text, p_name text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.messenger_link_tokens;
+begin
+  delete from public.messenger_link_tokens
+   where token_hash = encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex')
+     and messenger = p_messenger
+  returning * into t;
+  if not found or t.expires_at < now() then
+    return null;
+  end if;
+  perform public.messenger_link_account(p_messenger, t.user_id, p_ext_user, p_ext_chat,
+                                        p_username, p_name, 'link');
+  return t.user_id;
+end;
+$function$;
+
+-- messenger_link_start(p_messenger text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.messenger_link_start(p_messenger text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  b public.messenger_bots;
+  v_token text := 'l' || replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+begin
+  select * into b from public.messenger_bots where messenger = p_messenger;
+  if not found or not b.enabled or b.bot_username is null then
+    raise exception 'messenger_off' using errcode = '22023';
+  end if;
+  delete from public.messenger_link_tokens
+   where (user_id = v_uid and messenger = p_messenger) or expires_at < now();
+  insert into public.messenger_link_tokens (token_hash, user_id, messenger, expires_at)
+  values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_uid, p_messenger,
+          now() + interval '30 minutes');
+  return jsonb_build_object('token', v_token, 'username', b.bot_username);
+end;
+$function$;
+
+-- messenger_poll_lease(p_messenger text, p_owner text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.messenger_poll_lease(p_messenger text, p_owner text)
+ RETURNS bigint
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_offset bigint;
+begin
+  update public.messenger_bots
+     set lease_owner = p_owner, lease_until = now() + interval '90 seconds'
+   where messenger = p_messenger and enabled and token_cipher is not null
+     and (lease_until is null or lease_until < now() or lease_owner = p_owner)
+  returning coalesce(poll_offset, 0) into v_offset;
+  return v_offset;
+end;
+$function$;
+
+-- messenger_status() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.messenger_status()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  return jsonb_build_object(
+    'bots', coalesce((
+      select jsonb_agg(jsonb_build_object('messenger', b.messenger, 'username', b.bot_username,
+                                          'name', b.bot_name) order by b.messenger desc)
+        from public.messenger_bots b
+       where b.enabled and b.token_cipher is not null and b.bot_username is not null), '[]'::jsonb),
+    'accounts', coalesce((
+      select jsonb_agg(jsonb_build_object('messenger', a.messenger, 'username', a.username,
+                                          'display_name', a.display_name, 'linked_at', a.linked_at,
+                                          'blocked', a.blocked_at is not null) order by a.messenger desc)
+        from public.messenger_accounts a
+        join public.messenger_bots b on b.messenger = a.messenger and b.enabled
+       where a.user_id = v_uid), '[]'::jsonb));
+end;
+$function$;
+
+-- messenger_test() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.messenger_test()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_count integer;
+begin
+  if exists (select 1 from public.messenger_deliveries
+              where user_id = v_uid and kind = 'test' and created_at > now() - interval '1 minute') then
+    raise exception 'notif_test_rate_limit' using errcode = '54000';
+  end if;
+  insert into public.messenger_deliveries (account_id, user_id, kind, title, body, url)
+  select a.id, v_uid, 'test', 'Проверка уведомлений',
+         'Если вы это видите — уведомления портала приходят сюда.', '/notifications/settings'
+    from public.messenger_accounts a
+    join public.messenger_bots b on b.messenger = a.messenger
+   where a.user_id = v_uid and b.enabled and b.token_cipher is not null;
+  get diagnostics v_count = row_count;
+  if v_count = 0 then
+    raise exception 'messenger_not_linked' using errcode = '22023';
+  end if;
+  return v_count;
+end;
+$function$;
+
+-- messenger_unlink(p_messenger text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.messenger_unlink(p_messenger text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  delete from public.messenger_accounts where user_id = v_uid and messenger = p_messenger;
+end;
+$function$;
+
 -- my_nps_survey() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.my_nps_survey()
  RETURNS jsonb
@@ -23070,6 +22650,21 @@ begin
 end;
 $function$;
 
+-- notif_messenger_allowed(p_user uuid, p_kind text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.notif_messenger_allowed(p_user uuid, p_kind text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce((
+    select (s.prefs -> p_kind ->> 'messenger')::boolean
+      from public.portal_user_settings s
+     where s.user_id = p_user
+       and jsonb_typeof(s.prefs -> p_kind -> 'messenger') = 'boolean'
+  ), true)
+$function$;
+
 -- notif_push_allowed(p_user uuid, p_kind text) — выдана: —
 CREATE OR REPLACE FUNCTION public.notif_push_allowed(p_user uuid, p_kind text)
  RETURNS boolean
@@ -23111,6 +22706,42 @@ begin
 end;
 $function$;
 
+-- notif_quiet_now(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.notif_quiet_now(p_user uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  s public.portal_user_settings;
+  v_local timestamp;
+  v_t time;
+begin
+  select * into s from public.portal_user_settings where user_id = p_user;
+  if not found then
+    return false;
+  end if;
+  if s.dnd_until is not null and s.dnd_until > now() then
+    return true;
+  end if;
+  if not s.quiet_enabled then
+    return false;
+  end if;
+  v_local := now() at time zone (case when public.portal_tz_valid(s.timezone) then s.timezone else 'Europe/Moscow' end);
+  if s.quiet_weekends and extract(isodow from v_local) in (6, 7) then
+    return true;
+  end if;
+  v_t := v_local::time;
+  if s.quiet_from = s.quiet_to then
+    return false;
+  elsif s.quiet_from < s.quiet_to then
+    return v_t >= s.quiet_from and v_t < s.quiet_to;
+  end if;
+  return v_t >= s.quiet_from or v_t < s.quiet_to;
+end;
+$function$;
+
 -- notif_send(p_user uuid, p_kind text, p_title text, p_body text, p_url text, p_actor uuid, p_group_key text, p_force_push boolean) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.notif_send(p_user uuid, p_kind text, p_title text, p_body text DEFAULT NULL::text, p_url text DEFAULT NULL::text, p_actor uuid DEFAULT NULL::uuid, p_group_key text DEFAULT NULL::text, p_force_push boolean DEFAULT false)
  RETURNS uuid
@@ -23138,10 +22769,12 @@ declare
   v_allowed boolean;
   v_push boolean;
   v_email text;
+  v_messenger boolean := false;
   v_grouped boolean := false;
   v_count integer := 1;
   v_event jsonb;
   v_actor text;
+  v_full_body text;
 begin
   if p_user is null or (p_actor is not null and p_actor = p_user) then
     return null;
@@ -23159,6 +22792,13 @@ begin
   if not p_force_push and not v_watching and public.notif_email_allowed(p_user, p_kind) then
     v_email := public.notif_email_address(p_user);
   end if;
+  -- Мессенджер — как почта: не тому, кто смотрит на портал.
+  if not p_force_push and not v_watching and public.notif_messenger_allowed(p_user, p_kind) then
+    v_messenger := exists (
+      select 1 from public.messenger_accounts a
+        join public.messenger_bots b on b.messenger = a.messenger
+       where a.user_id = p_user and a.blocked_at is null and b.enabled and b.token_cipher is not null);
+  end if;
 
   -- Открытому порталу: всплывающее уведомление и счётчик.
   select jsonb_build_object(
@@ -23170,7 +22810,7 @@ begin
     into v_event
     from (select 1) one left join public.profiles pr on pr.id = p_actor;
 
-  if not p_feed and not v_push and v_email is null then
+  if not p_feed and not v_push and v_email is null and not v_messenger then
     perform public.notif_broadcast(p_user, v_event);
     return null;
   end if;
@@ -23205,17 +22845,26 @@ begin
      where s.user_id = p_user;
   end if;
 
+  -- В письме и мессенджере — и кто: если имени автора нет ни в заголовке, ни в тексте.
+  v_actor := v_event->>'actor_name';
+  v_full_body := case when v_actor is not null
+                           and position(v_actor in v_title || ' ' || coalesce(v_body, '')) = 0
+                      then coalesce(v_body || E'\n', '') || v_actor
+                      else v_body end;
+
   -- Одно письмо на непрочитанную пачку: продолжение пачки — без письма.
   if v_email is not null and not v_grouped then
-    -- В письме — и кто: если имени автора нет ни в заголовке, ни в тексте.
-    v_actor := v_event->>'actor_name';
     insert into public.portal_email_deliveries (notif_id, user_id, email, kind, title, body, url)
-    values (v_id, p_user, v_email, p_kind, v_title,
-            case when v_actor is not null
-                      and position(v_actor in v_title || ' ' || coalesce(v_body, '')) = 0
-                 then coalesce(v_body || E'\n', '') || v_actor
-                 else v_body end,
-            v_url);
+    values (v_id, p_user, v_email, p_kind, v_title, v_full_body, v_url);
+  end if;
+
+  -- В мессенджер — каждое событие (как пуш); в тишину — без звука.
+  if v_messenger then
+    insert into public.messenger_deliveries (notif_id, account_id, user_id, kind, title, body, url, silent)
+    select v_id, a.id, p_user, p_kind, v_title, v_full_body, v_url, public.notif_quiet_now(p_user)
+      from public.messenger_accounts a
+      join public.messenger_bots b on b.messenger = a.messenger
+     where a.user_id = p_user and a.blocked_at is null and b.enabled and b.token_cipher is not null;
   end if;
   return v_id;
 end;
@@ -25611,7 +25260,8 @@ begin
         select k,
                jsonb_strip_nulls(jsonb_build_object(
                  'push', case when jsonb_typeof(v->'push') = 'boolean' then v->'push' end,
-                 'email', case when jsonb_typeof(v->'email') = 'boolean' then v->'email' end
+                 'email', case when jsonb_typeof(v->'email') = 'boolean' then v->'email' end,
+                 'messenger', case when jsonb_typeof(v->'messenger') = 'boolean' then v->'messenger' end
                )) as o
           from jsonb_each(p->'prefs') as e(k, v)
          where char_length(k) <= 60

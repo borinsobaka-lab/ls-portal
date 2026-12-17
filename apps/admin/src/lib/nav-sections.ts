@@ -930,7 +930,7 @@ export const ACCESS_ITEMS: NavItem[] = [
 ];
 /** Свой сбор ошибок и замеров скорости (lib/telemetry/). */
 export const PORTAL_SPEED_URL = "/portal-speed";
-/** Боты Telegram и MAX для чатов (lib/chats/bridge/). */
+/** Боты Telegram и MAX — копии уведомлений (lib/messengers/). */
 export const MESSENGERS_URL = "/messengers";
 export const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
 // Пункты клубов («Клубы», «Импорт из 1С») пока скрыты — lib/launch.ts: клубы

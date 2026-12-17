@@ -7,40 +7,45 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getSupabaseAdmin, hasSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { encryptSecret, secretsReady } from "@/lib/analytics/server/secrets.server";
 import { type BotRow, loadBots, maxFromRow, telegramFromRow } from "./api.server";
+import { resetMessengerBots } from "./worker.server";
 
 /**
  * «Управление» → «Портал» → «Мессенджеры» (суперадминистратор): токены ботов
  * Telegram и MAX шифрует сервер (ANALYTICS_SECRETS_KEY), проверяет бота
  * (getMe / GET /me) и включает приём: Telegram — опрос getUpdates (вебхук
- * снимается), MAX — подписка вебхука на `<ADMIN_APP_URL>/api/chat-bridge/max`
+ * снимается), MAX — подписка вебхука на `<ADMIN_APP_URL>/api/messenger-bot/max`
  * со случайным секретом (в базе — только его SHA-256). Права проверяет база
- * от имени человека (`chat_bridge_admin_overview` — только `portal.admin`).
+ * от имени человека (`messenger_admin_overview` — только `portal.admin`).
  */
 
-export type BridgeServerConfig = { ready: boolean; problems: string[]; webhookUrl: string | null };
+export type MessengerServerConfig = {
+  ready: boolean;
+  problems: string[];
+  webhookUrl: string | null;
+};
 
 const webhookUrl = () => {
   const base = (process.env.ADMIN_APP_URL ?? "").replace(/\/+$/, "");
-  return base.startsWith("https://") ? `${base}/api/chat-bridge/max` : null;
+  return base.startsWith("https://") ? `${base}/api/messenger-bot/max` : null;
 };
 
 async function requireAdmin(supabase: {
   rpc: (fn: string) => PromiseLike<{ error: { message: string } | null }>;
 }) {
-  const { error } = await supabase.rpc("chat_bridge_admin_overview");
+  const { error } = await supabase.rpc("messenger_admin_overview");
   if (error) throw new Error("forbidden");
 }
 
-export const getChatBridgeConfig = createServerFn({ method: "GET" })
+export const getMessengerBotsConfig = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<BridgeServerConfig> => {
+  .handler(async ({ context }): Promise<MessengerServerConfig> => {
     await requireAdmin(context.supabase);
     const problems: string[] = [];
     if (!hasSupabaseAdmin()) problems.push("Не задан APP_SUPABASE_SERVICE_KEY.");
     if (!secretsReady())
       problems.push("Не задан ANALYTICS_SECRETS_KEY — токены ботов не зашифровать.");
     if (!webhookUrl())
-      problems.push("ADMIN_APP_URL не задан или не https — MAX не сможет присылать сообщения.");
+      problems.push("ADMIN_APP_URL не задан или не https — MAX не сможет принимать вход в бота.");
     return { ready: problems.length === 0, problems, webhookUrl: webhookUrl() };
   });
 
@@ -59,15 +64,15 @@ const saveInput = z
   })
   .strict();
 
-export const saveChatBridgeBot = createServerFn({ method: "POST" })
+export const saveMessengerBot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => saveInput.parse(data))
   .handler(async ({ context, data }): Promise<{ username: string | null; name: string | null }> => {
     await requireAdmin(context.supabase);
-    if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("chat_bridge_server_not_ready");
+    if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("messenger_server_not_ready");
     const admin = getSupabaseAdmin();
     const current = (await loadBots()).find((b) => b.messenger === data.messenger);
-    if (!current) throw new Error("chat_bridge_off");
+    if (!current) throw new Error("messenger_off");
 
     const row: BotRow = { ...current };
     const patch: Record<string, unknown> = {
@@ -90,7 +95,7 @@ export const saveChatBridgeBot = createServerFn({ method: "POST" })
         patch.gateway_secret_cipher = row.gateway_secret_cipher;
       }
     }
-    if (data.enabled && !row.token_cipher) throw new Error("chat_bridge_no_token");
+    if (data.enabled && !row.token_cipher) throw new Error("messenger_no_token");
 
     if (row.token_cipher) {
       try {
@@ -121,15 +126,16 @@ export const saveChatBridgeBot = createServerFn({ method: "POST" })
         patch.last_ok_at = new Date().toISOString();
         patch.last_error = null;
       } catch (e) {
-        throw new Error(`chat_bridge_check_failed: ${(e as Error).message}`);
+        throw new Error(`messenger_check_failed: ${(e as Error).message}`);
       }
     }
     patch.enabled = data.enabled;
     const { error } = await admin
-      .from("chat_bridge_bots")
+      .from("messenger_bots")
       .update(patch)
       .eq("messenger", data.messenger);
     if (error) throw new Error(error.message);
+    resetMessengerBots();
     return {
       username: (patch.bot_username as string | undefined) ?? current.bot_username,
       name: (patch.bot_name as string | undefined) ?? current.bot_name,
@@ -137,7 +143,7 @@ export const saveChatBridgeBot = createServerFn({ method: "POST" })
   });
 
 /** «Проверить»: бот отвечает? */
-export const checkChatBridgeBot = createServerFn({ method: "POST" })
+export const checkMessengerBot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) =>
     z
@@ -151,7 +157,7 @@ export const checkChatBridgeBot = createServerFn({ method: "POST" })
       data,
     }): Promise<{ ok: boolean; error: string | null; username: string | null }> => {
       await requireAdmin(context.supabase);
-      if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("chat_bridge_server_not_ready");
+      if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("messenger_server_not_ready");
       const row = (await loadBots()).find((b) => b.messenger === data.messenger);
       if (!row?.token_cipher) return { ok: false, error: "Токен не задан", username: null };
       const admin = getSupabaseAdmin();
@@ -166,7 +172,7 @@ export const checkChatBridgeBot = createServerFn({ method: "POST" })
             note = "Вебхук MAX не подписан — нажмите «Сохранить» ещё раз.";
         }
         await admin
-          .from("chat_bridge_bots")
+          .from("messenger_bots")
           .update({
             bot_username: me.username,
             bot_name: me.name,
@@ -179,7 +185,7 @@ export const checkChatBridgeBot = createServerFn({ method: "POST" })
       } catch (e) {
         const message = (e as Error).message;
         await admin
-          .from("chat_bridge_bots")
+          .from("messenger_bots")
           .update({ last_error: message.slice(0, 500), last_error_at: new Date().toISOString() })
           .eq("messenger", data.messenger);
         return { ok: false, error: message, username: null };

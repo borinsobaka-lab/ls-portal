@@ -21,7 +21,6 @@ import {
 import { toast } from "sonner";
 
 import { FileCard } from "@/components/chats/attachments";
-import { BridgeSettings, MemberMessengers } from "@/components/chats/chat-bridge";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { ChatPhotoSettings } from "@/components/chats/chat-photo";
 import { ChatSourcesBlock } from "@/components/chats/chat-sources";
@@ -52,7 +51,6 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { Textarea } from "@/components/ui/textarea";
 import { chatTitle, dayLabel, isImage } from "@/lib/chats/content";
 import { chatErrorText, chatMembersQuery, chatRpc, setTopicsEnabled } from "@/lib/chats/data";
-import { useBridgeMembers } from "@/lib/chats/bridge/data";
 import { useChatTileUrl } from "@/lib/chats/files";
 import { usePeople } from "@/lib/chats/people";
 import type { ChatAttachment, ChatNotify, ChatRow } from "@/lib/chats/types";
@@ -91,7 +89,6 @@ export function ChatInfo({
   const title = chatTitle(chat, name);
   const members = useQuery({ ...chatMembersQuery(chat.id), enabled: open });
   const isAdmin = chat.my_role !== "member";
-  const bridgeMembers = useBridgeMembers(chat);
   const isGroup = chat.kind === "group";
   const channel = !!chat.settings?.channel;
   const noun = channel ? "канал" : "группу";
@@ -280,7 +277,6 @@ export function ChatInfo({
                         </span>
                       </span>
                     </PersonButton>
-                    <MemberMessengers list={bridgeMembers.get(m.user_id)} />
                     {ROLE_LABEL[m.role] && (
                       <StatusChip tone="strong" size="sm">
                         {ROLE_LABEL[m.role]}
@@ -469,7 +465,6 @@ function GroupSettings({ chat, onSaved }: { chat: ChatRow; onSaved: () => Promis
           </FormField>
         ))}
       {!chat.settings?.channel && <TopicsSettings chat={chat} onSaved={onSaved} />}
-      <BridgeSettings chat={chat} onSaved={onSaved} />
     </div>
   );
 }

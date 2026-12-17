@@ -23,22 +23,22 @@ import {
 } from "@/components/ui/table";
 import { PORTAL_NAME } from "@/lib/brand";
 import {
-  checkChatBridgeBot,
-  getChatBridgeConfig,
-  saveChatBridgeBot,
-} from "@/lib/chats/bridge/bridge.functions";
+  checkMessengerBot,
+  getMessengerBotsConfig,
+  saveMessengerBot,
+} from "@/lib/messengers/bots.functions";
 import {
-  type BridgeAdminBot,
-  bridgeAdminQuery,
-  bridgeAdminUnlink,
-  bridgeErrorText,
-} from "@/lib/chats/bridge/data";
-import { MESSENGER_LABEL, type Messenger, botLink } from "@/lib/chats/bridge/logic";
+  type MessengerAdminBot,
+  messengerAdminQuery,
+  messengerAdminUnlink,
+  messengerErrorText,
+} from "@/lib/messengers/data";
+import { MESSENGER_LABEL, type Messenger, botLink } from "@/lib/messengers/logic";
 import { formatDateTime } from "@/lib/format";
 
 /**
  * «Управление» → «Портал» → «Мессенджеры» (суперадминистратор, решение
- * владельца 2026-12-17): боты Telegram и MAX для чатов портала. Токен
+ * владельца 2026-12-17): боты Telegram и MAX — копии уведомлений портала. Токен
  * шифрует сервер, страница видит только «задан / не задан».
  */
 export const Route = createFileRoute("/_authenticated/messengers")({
@@ -62,10 +62,10 @@ const TIPS = {
 };
 
 function MessengersPage() {
-  const overview = useQuery(bridgeAdminQuery);
+  const overview = useQuery(messengerAdminQuery);
   const config = useQuery({
-    queryKey: ["chat-bridge", "config"],
-    queryFn: () => getChatBridgeConfig(),
+    queryKey: ["messengers", "config"],
+    queryFn: () => getMessengerBotsConfig(),
     staleTime: 60_000,
   });
   const qc = useQueryClient();
@@ -78,10 +78,10 @@ function MessengersPage() {
     if (!(await confirm({ title: `Отключить мессенджер у ${name}?`, confirmLabel: "Отключить" })))
       return;
     try {
-      await bridgeAdminUnlink(id);
-      await qc.invalidateQueries({ queryKey: ["chat-bridge"] });
+      await messengerAdminUnlink(id);
+      await qc.invalidateQueries({ queryKey: ["messengers"] });
     } catch (e) {
-      toast.error(bridgeErrorText(e));
+      toast.error(messengerErrorText(e));
     }
   };
 
@@ -91,9 +91,9 @@ function MessengersPage() {
         <InfoNote>
           Один бот на мессенджер. Сотрудник или собственник входит в бота (кнопкой «Подключить» в
           своих настройках уведомлений, почтой портала с кодом из письма или логином и паролем
-          Platrum). В группе чатов владелец или админ включает «Бот Telegram и MAX» в настройках
-          группы — сообщения группы приходят вошедшим в бота с подписью, кто и где написал, их
-          ответы появляются в группе с пометкой «через Telegram» / «через MAX».
+          Platrum). После этого бот присылает ему копии уведомлений портала — как письма на почту:
+          что именно, человек выбирает в колонке «Мессенджер» своих настроек. Ответить через бота
+          нельзя — бот ведёт в портал.
         </InfoNote>
         {config.data && !config.data.ready && (
           <InfoNote variant="warning">
@@ -108,17 +108,12 @@ function MessengersPage() {
           ))}
         </div>
         <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
-          <span>Групп с ботом: {data.chats}</span>
+          <span>Отправлено за 7 дней: {data.sent_7d}</span>
           <span>·</span>
-          <span>В очереди отправки: {data.outbox_pending}</span>
-          {data.outbox_failed > 0 && (
+          <span>В очереди: {data.pending}</span>
+          {data.failed_7d > 0 && (
             <StatusChip tone="negative" size="sm">
-              Не отправлено за 7 дней: {data.outbox_failed}
-            </StatusChip>
-          )}
-          {data.inbox_failed > 0 && (
-            <StatusChip tone="negative" size="sm">
-              Не разобрано входящих за 7 дней: {data.inbox_failed}
+              Не отправлено за 7 дней: {data.failed_7d}
             </StatusChip>
           )}
         </div>
@@ -126,7 +121,7 @@ function MessengersPage() {
           <CardHeader>
             <CardTitle className="text-lg">Кто вошёл в ботов</CardTitle>
             <CardDescription>
-              Отключить — бот перестанет присылать человеку сообщения, пока он не войдёт снова.
+              Отключить — бот перестанет присылать человеку уведомления, пока он не войдёт снова.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -184,7 +179,7 @@ function MessengersPage() {
   );
 }
 
-function BotCard({ bot, webhookUrl }: { bot: BridgeAdminBot; webhookUrl: string | null }) {
+function BotCard({ bot, webhookUrl }: { bot: MessengerAdminBot; webhookUrl: string | null }) {
   const qc = useQueryClient();
   const m: Messenger = bot.messenger;
   const [token, setToken] = useState("");
@@ -202,7 +197,7 @@ function BotCard({ bot, webhookUrl }: { bot: BridgeAdminBot; webhookUrl: string 
   const save = async () => {
     setBusy("save");
     try {
-      const r = await saveChatBridgeBot({
+      const r = await saveMessengerBot({
         data: {
           messenger: m,
           enabled,
@@ -214,9 +209,9 @@ function BotCard({ bot, webhookUrl }: { bot: BridgeAdminBot; webhookUrl: string 
       setToken("");
       setGatewaySecret("");
       toast.success(r.username ? `Сохранено: бот @${r.username}` : "Сохранено");
-      await qc.invalidateQueries({ queryKey: ["chat-bridge"] });
+      await qc.invalidateQueries({ queryKey: ["messengers"] });
     } catch (e) {
-      toast.error(bridgeErrorText(e));
+      toast.error(messengerErrorText(e));
     } finally {
       setBusy(null);
     }
@@ -225,12 +220,12 @@ function BotCard({ bot, webhookUrl }: { bot: BridgeAdminBot; webhookUrl: string 
   const check = async () => {
     setBusy("check");
     try {
-      const r = await checkChatBridgeBot({ data: { messenger: m } });
+      const r = await checkMessengerBot({ data: { messenger: m } });
       if (r.ok) toast.success(`Бот @${r.username} отвечает`);
       else toast.error(r.error ?? "Бот не ответил");
-      await qc.invalidateQueries({ queryKey: ["chat-bridge"] });
+      await qc.invalidateQueries({ queryKey: ["messengers"] });
     } catch (e) {
-      toast.error(bridgeErrorText(e));
+      toast.error(messengerErrorText(e));
     } finally {
       setBusy(null);
     }

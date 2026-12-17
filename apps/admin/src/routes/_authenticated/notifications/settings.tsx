@@ -7,7 +7,7 @@ import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
-import { MessengerAccounts } from "@/components/chats/chat-bridge";
+import { MessengerAccounts } from "@/components/notifications/messengers";
 import { NotificationSettingsPageSkeleton } from "@/components/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,7 +25,7 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
 import { PORTAL_NAME } from "@/lib/brand";
-import { bridgeStatusQuery } from "@/lib/chats/bridge/data";
+import { messengerStatusQuery } from "@/lib/messengers/data";
 import { unwrap } from "@/lib/query";
 import {
   dndActive,
@@ -41,6 +41,7 @@ import { playNotifChime, unlockCallAudio } from "@/lib/chats/calls";
 import {
   emailEnabled,
   emailKindsCount,
+  channelEnabled,
   NOTIF_KINDS,
   pushEnabled,
   withChannel,
@@ -127,15 +128,15 @@ function Section({
 
 // ---- Мессенджеры: бот Telegram и MAX ----------------------------------------
 
-/** Сообщения чатов портала в Telegram и MAX (виден, когда боты настроены). */
+/** Копии уведомлений в Telegram и MAX (виден, когда боты настроены). */
 function MessengersCard() {
-  const status = useQuery(bridgeStatusQuery);
+  const status = useQuery(messengerStatusQuery);
   if (!status.data || (status.data.bots.length === 0 && status.data.accounts.length === 0))
     return null;
   return (
     <Section
       title="Мессенджеры"
-      description="Получать сообщения чатов портала в Telegram или MAX и отвечать оттуда"
+      description="Получать копии уведомлений портала в Telegram или MAX — как на почту"
     >
       <MessengerAccounts />
     </Section>
@@ -421,10 +422,12 @@ function KindsCard({ settings, update }: { settings: PortalSettings; update: Upd
   const set = (key: string, channel: NotifChannel, on: boolean) =>
     void update({ prefs: withChannel(settings.prefs, key, channel, on) });
   const noEmail = !settings.email;
+  // Колонка «Мессенджер» — только у того, кто подключил Telegram или MAX.
+  const messenger = (useQuery(messengerStatusQuery).data?.accounts.length ?? 0) > 0;
   return (
     <Section
       title="Что и куда присылать"
-      description="В «Уведомления» на портале приходит всё, кроме обычных сообщений чатов — они в самих чатах. Здесь — о чём сообщать сразу. «Пуш» — уведомление на телефон и компьютер, а если портал открыт перед вами — всплывающее в углу экрана. «Почта» — письмо. Можно одно, оба или ничего."
+      description={`В «Уведомления» на портале приходит всё, кроме обычных сообщений чатов — они в самих чатах. Здесь — о чём сообщать сразу. «Пуш» — уведомление на телефон и компьютер, а если портал открыт перед вами — всплывающее в углу экрана. «Почта» — письмо.${messenger ? " «Мессенджер» — сообщение от бота в Telegram или MAX." : ""} Можно включить любые или ничего.`}
     >
       <EmailNote settings={settings} />
       {groups.map((group) => (
@@ -433,6 +436,11 @@ function KindsCard({ settings, update }: { settings: PortalSettings; update: Upd
             <h3 className="flex-1 text-sm font-semibold text-muted-foreground">{group}</h3>
             <span className="w-14 text-center text-xs text-muted-foreground">Пуш</span>
             <span className="w-14 text-center text-xs text-muted-foreground">Почта</span>
+            {messenger && (
+              <span className="w-14 text-center text-xs text-muted-foreground">
+                Мессен&shy;джер
+              </span>
+            )}
           </div>
           {kinds
             .filter((k) => k.group === group)
@@ -457,6 +465,15 @@ function KindsCard({ settings, update }: { settings: PortalSettings; update: Upd
                     onCheckedChange={(v) => set(k.key, "email", v)}
                   />
                 </span>
+                {messenger && (
+                  <span className="flex w-14 justify-center">
+                    <Switch
+                      aria-label={`${k.label}: мессенджер`}
+                      checked={channelEnabled(settings.prefs, k.key, "messenger")}
+                      onCheckedChange={(v) => set(k.key, "messenger", v)}
+                    />
+                  </span>
+                )}
               </div>
             ))}
         </div>

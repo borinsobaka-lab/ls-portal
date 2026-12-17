@@ -41,7 +41,7 @@ shadcn/radix, пакетный менеджер — bun.
   `telegram-gateway/worker.js` — Cloudflare Worker, шлюз Telegram для
   «Контроля бюджетов» «Аналитики» (DEPLOY.md);
   `telegram-bot-proxy/worker.js` — Cloudflare Worker, прокси Bot API
-  Telegram для бота чатов (DEPLOY.md, шаг 22); `fitbase-session/` —
+  Telegram для бота уведомлений (DEPLOY.md, шаг 22); `fitbase-session/` —
   помощник входа FitBase на компьютере владельца (Python + Playwright:
   сессия FitBase для сборщика оснований «Аналитики», README там же).
 
@@ -2116,34 +2116,35 @@ DEPLOY.md.
   непрочитанные во всех чатах со звуком, темы — с тишиной группы, до 100 на
   чат); актуальное определение — здесь. Тесты — `db/chats.test.ts`,
   `db/chat-topics.test.ts`.
-  **Чаты ↔ Telegram и MAX** (решение владельца 2026-12-17: часть
-  собственников клубов останется в мессенджерах):
-  `db/migrations/2026-12-17_zzz_chat_bridge.sql` — по одному боту на
-  мессенджер `chat_bridge_bots` (токен и секрет шлюза — шифртекстом сервера,
-  ключ ANALYTICS_SECRETS_KEY; у MAX — SHA-256 секрета webhook; `poll_offset`
-  и аренда опроса Telegram); вход человека портала в бота
-  `chat_bridge_accounts` (аккаунт мессенджера ↔ человек, по одному на
-  мессенджер) — ссылкой из настроек уведомлений (`chat_bridge_link_tokens`,
-  30 минут), почтой и 6-значным кодом из письма или логином и паролем
-  Platrum (шаги — `chat_bridge_dialogs`). В группе владелец или админ
-  включает бота — `chat_chats.settings.bridge` (RPC `chat_bridge_set`,
-  системная строка `bridge_on` / `bridge_off`; темы — вместе с группой).
-  Новое, изменённое и удалённое сообщение группы встаёт в очередь
-  `chat_bridge_outbox` (триггер `chat_messages_bridge_aiu`) — каждому
-  участнику, вошедшему в бота, личным сообщением с подписью «кто · где»;
-  ответ боту — сообщение группы от имени человека через ту же `chat_send`
-  (`request.jwt.claim.sub`, отметка `chat_messages.via` — `telegram` /
-  `max`, ставит `chat_messages_bridge_bi` по `chat.bridge_via`; актуальное
-  определение `chat_message_json` (+`via`) — здесь). Связь сообщений —
-  `chat_bridge_message_map` (ответ свайпом — в нужный чат и с цитатой),
-  входящие события — `chat_bridge_inbox` (повтор не задваивает). Браузеру —
-  `chat_bridge_status`, `_link_start`, `_unlink`, `_set`, `_members`,
-  суперадминистратору (`portal.admin`) — `chat_bridge_admin_overview`,
-  `_admin_unlink`; серверу (service_role) — `chat_bridge_link_account`,
-  `_link_consume`, `_chats`, `_reply_chat`, `_post`, `_edit_in`,
-  `_delete_in`, `_vote`, `_claim`, `_finish`, `_inbox_add` / `_claim` /
-  `_finish`, `_poll_lease`, `_housekeeping`. Таблицы закрыты браузеру.
-  Тесты — `db/chat-bridge.test.ts`.
+  **Уведомления в Telegram и MAX** (решение владельца 2026-12-17: часть
+  собственников клубов не будет сидеть в портале; мост чатов портала 2.45 —
+  группы с ботом и ответы из мессенджера — владелец признал неудобным и
+  убрал): `db/migrations/2026-12-17_zzzz_messenger_notifications.sql` —
+  бот — ещё один канал уведомлений, как почта. По одному боту на мессенджер
+  `messenger_bots` (токен и секрет шлюза — шифртекстом сервера, ключ
+  ANALYTICS_SECRETS_KEY; у MAX — SHA-256 секрета webhook; `poll_offset` и
+  аренда опроса Telegram); вход человека портала в бота
+  `messenger_accounts` (аккаунт мессенджера ↔ человек, по одному на
+  мессенджер; `blocked_at` — человек остановил бота) — ссылкой из настроек
+  уведомлений (`messenger_link_tokens`, 30 минут), почтой и 6-значным кодом
+  из письма или логином и паролем Platrum (шаги — `messenger_dialogs`).
+  Копии — очередь `messenger_deliveries`, ставит `notif_send_ex`
+  (актуальное определение — здесь): у вида канал `messenger` в `prefs`
+  (по умолчанию включён — `notif_messenger_allowed`), человек не смотрит на
+  портал, бот включён; каждое событие, и продолжение пачки; в «Не
+  беспокоить» и тихие часы — без звука (`notif_quiet_now`); «кто» —
+  строкой в тексте, как в письме. Ответить через бота нельзя — кнопка
+  «Открыть в портале». Мост убран (`chat_bridge_outbox`,
+  `chat_bridge_message_map`, `chat_messages.via`, `settings.bridge`,
+  функции `chat_bridge_*`; актуальное `chat_message_json` — здесь; старые
+  системные строки `bridge_on` / `bridge_off` остались), таблицы входа
+  переименованы с сохранением данных. Браузеру — `messenger_status`,
+  `_link_start`, `_unlink`, `_test`, `portal_settings_save` (+ `messenger`,
+  актуальное определение — здесь), суперадминистратору (`portal.admin`) —
+  `messenger_admin_overview`, `_admin_unlink`; серверу (service_role) —
+  `messenger_link_account`, `_link_consume`, `_claim`, `_finish`,
+  `_inbox_add` / `_claim` / `_finish`, `_poll_lease`, `_housekeeping`.
+  Таблицы закрыты браузеру. Тесты — `db/messenger-notifications.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

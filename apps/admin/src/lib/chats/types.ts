@@ -30,6 +30,7 @@ export type ChatSystem = {
     | "project_created"
     | "task_created"
     | "channel_created"
+    // Были у групп с ботом (портал 2.45, мост чатов убран) — строки остались.
     | "bridge_on"
     | "bridge_off";
   title?: string;
@@ -78,8 +79,6 @@ export type ChatSettings = {
   closed?: boolean;
   /** Группа и канал: картинка — путь в `chat-files` (`<чат>/photo-<uuid>.webp`). */
   photo?: string;
-  /** Группа: подключён бот Telegram и MAX (сообщения идут и в мессенджеры). */
-  bridge?: boolean;
 };
 
 export type ChatRow = {
@@ -156,8 +155,6 @@ export type ChatMessage = {
   ack?: { count: number; total: number; mine: boolean } | null;
   /** Опрос (сообщение «Опрос: …»). */
   poll?: ChatPoll | null;
-  /** Пришло из мессенджера через бота (db/migrations/2026-12-17_zzz_chat_bridge.sql). */
-  via?: "telegram" | "max" | null;
 };
 
 export type ChatPoll = {

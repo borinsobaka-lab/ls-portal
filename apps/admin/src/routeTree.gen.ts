@@ -67,7 +67,7 @@ import { Route as AuthenticatedCalendarIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedAnalyticsIndexRouteImport } from './routes/_authenticated/analytics/index'
 import { Route as AuthenticatedAccessIndexRouteImport } from './routes/_authenticated/access/index'
 import { Route as AuthenticatedAcademyIndexRouteImport } from './routes/_authenticated/academy/index'
-import { Route as ApiChatBridgeMaxRouteImport } from './routes/api/chat-bridge/max'
+import { Route as ApiMessengerBotMaxRouteImport } from './routes/api/messenger-bot/max'
 import { Route as ApiAnalyticsOpenapiDotjsonRouteImport } from './routes/api/analytics/openapi[.]json'
 import { Route as AuthenticatedTasksTemplatesRouteImport } from './routes/_authenticated/tasks/templates'
 import { Route as AuthenticatedTasksTeamRouteImport } from './routes/_authenticated/tasks/team'
@@ -478,9 +478,9 @@ const AuthenticatedAcademyIndexRoute =
     path: '/academy/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const ApiChatBridgeMaxRoute = ApiChatBridgeMaxRouteImport.update({
-  id: '/api/chat-bridge/max',
-  path: '/api/chat-bridge/max',
+const ApiMessengerBotMaxRoute = ApiMessengerBotMaxRouteImport.update({
+  id: '/api/messenger-bot/max',
+  path: '/api/messenger-bot/max',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAnalyticsOpenapiDotjsonRoute =
@@ -1166,7 +1166,7 @@ export interface FileRoutesByFullPath {
   '/tasks/team': typeof AuthenticatedTasksTeamRoute
   '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
-  '/api/chat-bridge/max': typeof ApiChatBridgeMaxRoute
+  '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
   '/academy/': typeof AuthenticatedAcademyIndexRoute
   '/access/': typeof AuthenticatedAccessIndexRoute
   '/analytics/': typeof AuthenticatedAnalyticsIndexRoute
@@ -1329,7 +1329,7 @@ export interface FileRoutesByTo {
   '/tasks/team': typeof AuthenticatedTasksTeamRoute
   '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
-  '/api/chat-bridge/max': typeof ApiChatBridgeMaxRoute
+  '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
   '/academy': typeof AuthenticatedAcademyIndexRoute
   '/access': typeof AuthenticatedAccessIndexRoute
   '/analytics': typeof AuthenticatedAnalyticsIndexRoute
@@ -1494,7 +1494,7 @@ export interface FileRoutesById {
   '/_authenticated/tasks/team': typeof AuthenticatedTasksTeamRoute
   '/_authenticated/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
-  '/api/chat-bridge/max': typeof ApiChatBridgeMaxRoute
+  '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
   '/_authenticated/academy/': typeof AuthenticatedAcademyIndexRoute
   '/_authenticated/access/': typeof AuthenticatedAccessIndexRoute
   '/_authenticated/analytics/': typeof AuthenticatedAnalyticsIndexRoute
@@ -1659,7 +1659,7 @@ export interface FileRouteTypes {
     | '/tasks/team'
     | '/tasks/templates'
     | '/api/analytics/openapi.json'
-    | '/api/chat-bridge/max'
+    | '/api/messenger-bot/max'
     | '/academy/'
     | '/access/'
     | '/analytics/'
@@ -1822,7 +1822,7 @@ export interface FileRouteTypes {
     | '/tasks/team'
     | '/tasks/templates'
     | '/api/analytics/openapi.json'
-    | '/api/chat-bridge/max'
+    | '/api/messenger-bot/max'
     | '/academy'
     | '/access'
     | '/analytics'
@@ -1986,7 +1986,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tasks/team'
     | '/_authenticated/tasks/templates'
     | '/api/analytics/openapi.json'
-    | '/api/chat-bridge/max'
+    | '/api/messenger-bot/max'
     | '/_authenticated/academy/'
     | '/_authenticated/access/'
     | '/_authenticated/analytics/'
@@ -2093,7 +2093,7 @@ export interface RootRouteChildren {
   QuizSlugRoute: typeof QuizSlugRoute
   QuizIndexRoute: typeof QuizIndexRoute
   ApiAnalyticsOpenapiDotjsonRoute: typeof ApiAnalyticsOpenapiDotjsonRoute
-  ApiChatBridgeMaxRoute: typeof ApiChatBridgeMaxRoute
+  ApiMessengerBotMaxRoute: typeof ApiMessengerBotMaxRoute
   ApiAnalyticsFitbaseSessionRoute: typeof ApiAnalyticsFitbaseSessionRoute
   ApiAnalyticsQuizLeadsRoute: typeof ApiAnalyticsQuizLeadsRoute
   ApiAnalyticsV1SplatRoute: typeof ApiAnalyticsV1SplatRoute
@@ -2509,11 +2509,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAcademyIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/api/chat-bridge/max': {
-      id: '/api/chat-bridge/max'
-      path: '/api/chat-bridge/max'
-      fullPath: '/api/chat-bridge/max'
-      preLoaderRoute: typeof ApiChatBridgeMaxRouteImport
+    '/api/messenger-bot/max': {
+      id: '/api/messenger-bot/max'
+      path: '/api/messenger-bot/max'
+      fullPath: '/api/messenger-bot/max'
+      preLoaderRoute: typeof ApiMessengerBotMaxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/analytics/openapi.json': {
@@ -3595,7 +3595,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuizSlugRoute: QuizSlugRoute,
   QuizIndexRoute: QuizIndexRoute,
   ApiAnalyticsOpenapiDotjsonRoute: ApiAnalyticsOpenapiDotjsonRoute,
-  ApiChatBridgeMaxRoute: ApiChatBridgeMaxRoute,
+  ApiMessengerBotMaxRoute: ApiMessengerBotMaxRoute,
   ApiAnalyticsFitbaseSessionRoute: ApiAnalyticsFitbaseSessionRoute,
   ApiAnalyticsQuizLeadsRoute: ApiAnalyticsQuizLeadsRoute,
   ApiAnalyticsV1SplatRoute: ApiAnalyticsV1SplatRoute,

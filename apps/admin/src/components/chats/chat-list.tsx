@@ -19,7 +19,6 @@ import {
   Plus,
   Users,
   Megaphone,
-  Send,
   Building2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -493,12 +492,6 @@ const ChatListRow = memo(function ChatListRow({
                 ) : (
                   <Users className="size-3.5 shrink-0 text-muted-foreground" />
                 ))}
-              {chat.settings?.bridge && (
-                <Send
-                  className="size-3.5 shrink-0 text-sky-500"
-                  aria-label="С ботом Telegram и MAX"
-                />
-              )}
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate",

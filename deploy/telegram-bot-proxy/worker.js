@@ -1,5 +1,5 @@
 /**
- * Шлюз Bot API Telegram для чатов портала (бот Telegram и MAX, DEPLOY.md,
+ * Шлюз Bot API Telegram для бота уведомлений портала (Telegram и MAX, DEPLOY.md,
  * шаг 22) — Cloudflare Worker. С сервера в России api.telegram.org бывает
  * недоступен; портал шлёт запросы сюда, Worker — в Telegram.
  *

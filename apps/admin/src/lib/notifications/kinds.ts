@@ -186,18 +186,21 @@ export const NOTIF_KINDS: NotifKind[] = [
 export const NOTIF_KIND_BY_KEY = new Map(NOTIF_KINDS.map((k) => [k.key, k]));
 
 /** Канал доставки уведомления помимо ленты портала. */
-export type NotifChannel = "push" | "email";
+export type NotifChannel = "push" | "email" | "messenger";
 
 /**
  * Настройки видов — только отличия от умолчаний (их хранит база,
  * portal_user_settings.prefs): пуш по умолчанию — `defaultPush` вида, почта
  * по умолчанию выключена у всех видов (решение владельца 2026-11-08: не
- * засорять почту тем, кто её не читает; notif_email_allowed в базе).
+ * засорять почту тем, кто её не читает; notif_email_allowed в базе),
+ * мессенджер (Telegram, MAX) — включён у всех: человек сам подключил бота
+ * (решение владельца 2026-12-17; notif_messenger_allowed в базе).
  */
-export type NotifPrefs = Record<string, { push?: boolean; email?: boolean }>;
+export type NotifPrefs = Record<string, { push?: boolean; email?: boolean; messenger?: boolean }>;
 
 function channelDefault(key: string, channel: NotifChannel): boolean {
   if (channel === "email") return false;
+  if (channel === "messenger") return true;
   return NOTIF_KIND_BY_KEY.get(key)?.defaultPush ?? true;
 }
 

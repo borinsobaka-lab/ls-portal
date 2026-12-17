@@ -2,7 +2,7 @@ import { startAccessSync } from "./lib/access/sync.server";
 import { kickAnalyticsJob, startAnalyticsJobs } from "./lib/analytics/server/jobs.server";
 import { kickOnecWorker, startOnecWorker } from "./lib/analytics/server/onec.server";
 import { runGoogleSync, startCalendarGoogleSync } from "./lib/calendar/google-sync.server";
-import { startChatBridge } from "./lib/chats/bridge/worker.server";
+import { startMessengerBot } from "./lib/messengers/worker.server";
 import { startChatCallSweep } from "./lib/chats/calls-sweep.server";
 import { startChatScheduledWorker } from "./lib/chats/scheduled.server";
 import { errorResponse } from "./lib/error-page";
@@ -33,7 +33,7 @@ startCalendarGoogleSync();
 startChatCallSweep();
 startChatScheduledWorker();
 // Чаты ↔ Telegram и MAX: приём событий ботов и отправка сообщений чатов.
-startChatBridge();
+startMessengerBot();
 // Корзина базы знаний: истёкшее — навсегда, файлы удалённого — из бакета.
 startKbTrashPurge();
 // Файлы удалённого (чаты, задачи, проекты, аватарки, клубы, «Аналитика»)
