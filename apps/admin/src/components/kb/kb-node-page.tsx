@@ -104,6 +104,7 @@ import { formatUpdatedAgo } from "@/lib/kb/analytics";
 import { nodesWithTag, tagArticleCounts } from "@/lib/kb/tags";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { KB_PLAQUE } from "@/lib/backdrop";
 import { KbContent } from "@/components/kb/kb-content";
 import { preloadKbEditor, preloadKbEditorWhenIdle } from "@/lib/kb/editor-chunk";
 import type { KbArticleLink } from "@/components/kb/kb-document";
@@ -411,7 +412,9 @@ function TaggedArticles({
     : [];
   return (
     <section>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div
+        className={cn("mb-2 flex flex-wrap items-center gap-2 md:py-2 md:pr-2 md:pl-4", KB_PLAQUE)}
+      >
         <h3 className="min-w-0 text-base font-semibold">
           {tag ? (
             <>
@@ -676,9 +679,12 @@ function FolderView({
         ) : null
       }
     >
-      {/* Раздел на белом (решение владельца 2026-10-25): шапка без карточки — вровень со списком. */}
+      {/* Телефон — на белом, шапка без карточки, вровень со списком (решение
+          владельца 2026-10-25); с md — белой плашкой на градиенте (2026-12-17). */}
       <div className="mx-auto max-w-3xl">
-        <header className="flex items-start gap-4 pt-2 pb-5 sm:pb-6">
+        <header
+          className={cn("flex items-start gap-4 pt-2 pb-5 sm:pb-6 md:mb-3 md:p-5", KB_PLAQUE)}
+        >
           <span
             className={cn(
               "flex size-11 shrink-0 items-center justify-center rounded-lg",
@@ -1284,12 +1290,14 @@ function ArticleView({
                 onPublish={() => void publish(autosave.flush)}
               />
             )}
-            {/* Текст — прямо на белом, без карточки; отступы прежние: слева от
-                текста — место под ручку блока редактора (-mx-[54px] ниже). */}
+            {/* Текст — на телефоне прямо на белом, с md — на белой плашке
+                поверх градиента (решение владельца 2026-12-17); отступы
+                прежние: слева от текста — место под ручку блока редактора
+                (-mx-[54px] ниже). */}
             <KbProtectedArea
               enabled={protectOn && !editing}
               canCopy={canEdit}
-              className="px-5 py-5 sm:px-10 sm:py-8"
+              className={cn("px-5 py-5 sm:px-10 sm:py-8", KB_PLAQUE)}
             >
               {/* На телефоне (решение владельца 2026-11-02): крошки, название и
                   автор — во всю ширину, кнопки статьи — справа в строке статуса;
@@ -1720,9 +1728,11 @@ function EditBar({
   onPublish: () => void;
 }) {
   return (
-    // Белая подложка (раздел на белом) закрывает отступ рабочей области над
-    // прилипшей плашкой — иначе в этой полосе был виден прокручиваемый текст.
-    <div className="sticky -top-3 z-30 -mt-3 bg-background pt-3 pb-3 sm:-top-4 sm:-mt-4 sm:pt-4 lg:-top-6 lg:-mt-6 lg:pt-6">
+    // Телефон: белая подложка (раздел на белом) закрывает отступ рабочей
+    // области над прилипшей плашкой — иначе в этой полосе был виден
+    // прокручиваемый текст. С md фон — градиент, подложки нет: плашка
+    // прилипает вплотную к верху рабочей области (top = минус её отступ).
+    <div className="sticky -top-3 z-30 -mt-3 bg-background pt-3 pb-3 sm:-top-4 sm:-mt-4 sm:pt-4 md:mt-0 md:bg-transparent md:pt-0 lg:-top-6">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 shadow-sm sm:px-3">
         <div className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">
           <span className="font-medium">Редактирование</span>
@@ -1895,7 +1905,7 @@ function Toc({ headings }: { headings: KbHeading[] }) {
     <aside ref={ref} className="hidden w-56 shrink-0 xl:block">
       <nav
         aria-label="Оглавление"
-        className="sidebar-scroll sticky top-0 max-h-[calc(100dvh-6rem)] overflow-y-auto pt-9"
+        className="sidebar-scroll sticky top-0 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-lg border bg-background p-4"
       >
         <p className="mb-2 text-sm font-medium text-muted-foreground">Содержание</p>
         <ul className="space-y-1 border-l">

@@ -322,10 +322,12 @@ export function AdminShell({
         <main
           className={cn(
             "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
-            kb && !isKbToolPath(pathname) && "bg-background text-foreground",
-            // С md — мягкий градиент сверху (как на входе), кроме базы знаний:
-            // там белый фон, чтобы не мешать чтению (решение владельца 2026-12-17).
-            !kb && WORKSPACE_BACKDROP,
+            // С md — мягкий градиент сверху на канве, как на входе (решение
+            // владельца 2026-12-17), и в базе знаний: там текст, шапка раздела
+            // и оглавление — на белых плашках (KB_PLAQUE). На телефоне главная
+            // базы, папки и статьи — по-прежнему на белом.
+            kb && !isKbToolPath(pathname) && "text-foreground max-md:bg-background",
+            WORKSPACE_BACKDROP,
           )}
         >
           {children}

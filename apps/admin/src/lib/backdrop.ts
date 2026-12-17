@@ -10,3 +10,10 @@ export const WORKSPACE_BACKDROP = "md:soft-backdrop md:[--backdrop-base:var(--ca
 
 /** Лента чата и пустой экран чатов: градиент уходит в фон ленты. */
 export const CHAT_BACKDROP = "md:soft-backdrop md:[--backdrop-base:var(--chat-bg)]";
+
+/**
+ * Белая плашка базы знаний с md: на градиенте рабочей области текст, шапка
+ * раздела и оглавление лежат на ней (решение владельца 2026-12-17). На
+ * телефоне база знаний — на белом, плашка не нужна.
+ */
+export const KB_PLAQUE = "md:rounded-lg md:border md:bg-background";
