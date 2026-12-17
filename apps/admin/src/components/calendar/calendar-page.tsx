@@ -63,6 +63,7 @@ export type CalendarSearch = {
 
 const VIEWS: { value: CalView; label: string; short: string }[] = [
   { value: "timeGridDay", label: "День", short: "День" },
+  { value: "timeGrid3Day", label: "3 дня", short: "3 дн." },
   { value: "timeGridWeek", label: "Неделя", short: "Нед." },
   { value: "dayGridMonth", label: "Месяц", short: "Мес." },
   { value: "listWeek", label: "Список", short: "Список" },
