@@ -746,22 +746,32 @@ input[type="number"]::-webkit-outer-spin-button {
    метка стенда), чтобы не закрывать панель. */
 @media (max-width: 767px) {
   :root:has(nav[data-mobile-tabbar]:not(.hidden)) {
-    --mobile-tabbar-h: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+    --mobile-tabbar-h: calc(4.375rem + env(safe-area-inset-bottom, 0px));
   }
 }
-/* Нижняя панель телефона — в цвет шапки (решение владельца 2026-12-17):
-   внизу цвета PWA и полосы навигации Android (#1a2027, как theme-color),
-   к верху — тем же градиентом на тон светлее, что у шапки, зеркально.
-   Класс — у панели MobileTabBar и её болванки в ShellSkeleton. */
+/* Нижняя панель телефона — «нежная» (решение владельца 2026-12-17, по
+   образцу ClickUp): на подложке портала белая плавающая «таблетка» разделов
+   и круглая кнопка меню (.mobile-tabbar-surface). Класс .mobile-tabbar — у
+   панели MobileTabBar и её болванки в ShellSkeleton. */
 @media (max-width: 767px) {
   .mobile-tabbar {
-    --mobile-tabbar-bg: #1a2027;
-    background: linear-gradient(0deg, #1a2027 0%, #1a2027 35%, #283240 100%);
+    background: var(--canvas);
+  }
+  .mobile-tabbar-surface {
+    background: var(--background);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.05),
+      0 6px 24px rgb(0 0 0 / 0.08);
+  }
+  .dark .mobile-tabbar-surface {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.08),
+      0 6px 24px rgb(0 0 0 / 0.4);
   }
   /* Под панелью — тот же цвет: если каркас на долю пикселя ниже экрана,
      между панелью и полосой навигации Android не видно белого фона body. */
   body:has(nav[data-mobile-tabbar]:not(.hidden)) {
-    background-color: #1a2027;
+    background-color: var(--canvas);
   }
 }
 /* Шапка раздела на телефоне — тёмная (решение владельца 2026-12-17): вверху
@@ -1237,6 +1247,32 @@ body[data-sidebar-resizing] {
     &::before {
       animation: none;
     }
+  }
+}
+
+/* Подложка активного раздела нижней панели телефона и плитки «Меню»
+   (components/mobile-nav.tsx): то же разноцветное пятно, что у rail-glow,
+   но вытянутое и приглушённое светлой вуалью — мягкое свечение по краям.
+   Без движения: на телефоне размытый слой не перерисовывается. */
+@utility tabbar-glow {
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(100deg, #ec4899, #f97316 28%, #a855f7 52%, #6366f1 74%, #06b6d4);
+    filter: blur(8px);
+    opacity: 0.55;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    z-index: -1;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--background) 62%, transparent);
   }
 }
 

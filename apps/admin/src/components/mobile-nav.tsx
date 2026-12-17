@@ -1,36 +1,38 @@
 /**
  * Нижняя панель портала на телефоне (решение владельца 2026-12-17: раньше
  * разделы открывались кнопкой меню в верхнем углу — до неё не дотянуться
- * одной рукой). Пять кнопок: четыре раздела (lib/mobile-nav.ts — у
- * фокус-группы «Чаты», «Задачи», «Календарь», «База знаний») и «Меню».
+ * одной рукой). Вид — «нежный» (решение владельца 2026-12-17, по образцу
+ * мобильного приложения ClickUp): белая плавающая «таблетка» с четырьмя
+ * иконками разделов (lib/mobile-nav.ts — у фокус-группы «Чаты», «Задачи»,
+ * «Календарь», «База знаний») и отдельная круглая кнопка «Меню» справа.
  *
+ * - Раздел, где стоишь, — на подложке с разноцветным свечением, как в рейке
+ *   (`tabbar-glow` в styles.css), с маленьким шевроном вверх.
  * - Нажатие на другой раздел — переход в него; на раздел, где человек уже
  *   стоит, — меню раздела шторкой снизу (папки чатов, дерево базы знаний,
  *   фильтры календаря — `MobileSidebar` в ui/sidebar.tsx, то же меню, что на
- *   компьютере справа от рейки). У такой кнопки — светлая подложка с белым
- *   шевроном вверх (`TabPill`).
+ *   компьютере справа от рейки).
  * - Над панелью — полоса «Раздел в разработке» тестового раздела (одна на
  *   портал; у страниц она только с md). Нажатый раздел подсвечивается сразу,
  *   полоса — вместе с ним (`setTappedSection`).
- * - «Меню» — шторка с остальными разделами (счётчики как в рейке), кто
- *   вошёл и «Выйти», версия портала. Раздел, в котором стоишь, подсвечен:
- *   нажатие на него — его меню.
+ * - «Меню» — всплывающее окно над панелью: остальные разделы плитками
+ *   (счётчики как в рейке), кто вошёл и «Выйти», версия портала. Раздел, в
+ *   котором стоишь, обведён: нажатие на него — его меню.
  * - Панели нет с md (там рейка), в открытом чате (`useHideBottomNav` —
  *   у переписки своя шапка «Назад» и поле ввода) и пока открыта клавиатура
  *   (курсор в поле ввода на сенсорном экране).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronUp } from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { ChevronUp, X } from "lucide-react";
 
 import { useAccountSignOut } from "@/hooks/use-account-sign-out";
 import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
-import { HamburgerMenu } from "@/components/nav-icons";
-import { PREVIEW_ICON_CLASS, PreviewStripe } from "@/components/preview-mark";
+import { PreviewStripe } from "@/components/preview-mark";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useSidebar } from "@/components/ui/sidebar";
 import { CountBadge } from "@/components/ui/status-chip";
 import { avatarStyle } from "@/lib/avatar-color";
@@ -67,6 +69,27 @@ function useTypingOnTouch(): boolean {
 /** Подпись раздела без мягких переносов рейки («Акаде­мия» → «Академия»). */
 const plainTitle = (s: RailSection) => s.title.replaceAll("\u00AD", "");
 
+/**
+ * Цвет иконки раздела на светлом (панель и плитки меню). Раздел в разработке
+ * — янтарный: жёлтый рейки (`PREVIEW_ICON_CLASS`) на белом не читается.
+ */
+const TILE_COLOR: Record<RailSectionKey, string> = {
+  dev: "text-amber-500",
+  chats: "text-teal-500",
+  tasks: "text-violet-500",
+  calendar: "text-rose-500",
+  dashboard: "text-purple-600",
+  analytics: "text-fuchsia-600",
+  club: "text-orange-500",
+  app: "text-sky-500",
+  scripts: "text-amber-600",
+  kb: "text-blue-500",
+  academy: "text-indigo-500",
+  company: "text-cyan-600",
+  notifications: "text-pink-500",
+  manage: "text-slate-600 dark:text-slate-300",
+};
+
 function SectionIcon({
   section,
   active,
@@ -79,33 +102,24 @@ function SectionIcon({
   return (
     <section.icon
       active={active}
-      className={cn(
-        "size-6",
-        isPreviewSection(section.key) ? PREVIEW_ICON_CLASS : section.iconClass,
-        className,
-      )}
+      className={cn("size-6", isPreviewSection(section.key) && "text-amber-500", className)}
     />
   );
 }
 
-const TAB_CLASS =
-  "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl pt-1.5 pb-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-white/40 active:bg-white/10 [-webkit-tap-highlight-color:transparent]";
-
-function TabLabel({ text, active }: { text: string; active: boolean }) {
+/** Иконка «Меню» — девять точек, как у окна приложений. */
+function DotsGrid({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        // Все подписи — одного размера, 12px (решения владельца 2026-12-17:
-        // мелкая только «База знаний» смотрелась хуже, 14px — крупно); не
-        // влезла — троеточие. Не text-xs: на телефоне он 14px (styles.css).
-        "w-full truncate px-0.5 text-center text-[0.75rem] leading-tight",
-        active ? "font-semibold text-white" : "font-medium text-white/65",
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
+      {[5, 12, 19].flatMap((y) =>
+        [5, 12, 19].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={2.1} />),
       )}
-    >
-      {text}
-    </span>
+    </svg>
   );
 }
+
+const TAB_CLASS =
+  "relative flex h-full min-w-0 flex-1 items-center justify-center rounded-full outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-tap-highlight-color:transparent]";
 
 /** Счётчик у иконки; у раздела, где стоишь, — слева: справа шеврон меню. */
 function TabBadge({ count, left = false }: { count?: number; left?: boolean }) {
@@ -115,7 +129,7 @@ function TabBadge({ count, left = false }: { count?: number; left?: boolean }) {
       count={count}
       aria-hidden
       className={cn(
-        "absolute -top-1.5 min-w-4 px-1 leading-4 ring-2 ring-(--mobile-tabbar-bg)",
+        "absolute -top-1.5 min-w-4 px-1 leading-4 ring-2 ring-background",
         left ? "-left-3" : "-right-3",
       )}
     />
@@ -169,69 +183,83 @@ export function MobileTabBar() {
         aria-label="Разделы"
         data-mobile-tabbar=""
         className={cn(
-          "mobile-tabbar shrink-0 border-t border-transparent px-1 pb-[env(safe-area-inset-bottom)] md:hidden",
+          "mobile-tabbar shrink-0 px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden",
           typing && "hidden",
         )}
       >
-        <div className="flex h-14 items-stretch gap-0.5">
-          {entries &&
-            barKeys.map((key) => {
-              const { section, badge } = byKey.get(key)!;
-              const active = key === activeKey;
-              const label = plainTitle(section);
-              const aria = badge ? `${label}, ${railBadgeLabel(key)}: ${badge}` : label;
-              return (
-                <Link
-                  key={key}
-                  to={section.url ?? "/"}
-                  aria-current={active ? "page" : undefined}
-                  aria-label={active ? `${aria} — открыть меню раздела` : aria}
-                  className={TAB_CLASS}
-                  onClick={(e) => {
-                    if (bottomNavTapAction(key, activeKey) === "section-menu") {
-                      e.preventDefault();
-                      openSectionMenu();
-                    } else {
-                      setTappedSection(key);
-                    }
-                  }}
-                >
-                  <TabPill active={active} menu={active}>
-                    <span className="relative inline-flex">
-                      <SectionIcon section={section} active={active} />
-                      <TabBadge count={badge} left={active} />
+        <div className="flex h-14 items-stretch gap-2.5">
+          <div className="mobile-tabbar-surface flex min-w-0 flex-1 items-stretch overflow-hidden rounded-full p-1">
+            {entries &&
+              barKeys.map((key) => {
+                const { section, badge } = byKey.get(key)!;
+                const active = key === activeKey;
+                const label = plainTitle(section);
+                const aria = badge ? `${label}, ${railBadgeLabel(key)}: ${badge}` : label;
+                return (
+                  <Link
+                    key={key}
+                    to={section.url ?? "/"}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={active ? `${aria} — открыть меню раздела` : aria}
+                    className={cn(TAB_CLASS, active && "tabbar-glow")}
+                    onClick={(e) => {
+                      if (bottomNavTapAction(key, activeKey) === "section-menu") {
+                        e.preventDefault();
+                        openSectionMenu();
+                      } else {
+                        setTappedSection(key);
+                      }
+                    }}
+                  >
+                    <span className="relative inline-flex items-center gap-1 text-foreground">
+                      <span className="relative inline-flex">
+                        <SectionIcon
+                          section={section}
+                          active={active}
+                          className={active ? undefined : "opacity-75"}
+                        />
+                        <TabBadge count={badge} left={active} />
+                      </span>
+                      {active && (
+                        <ChevronUp
+                          aria-hidden
+                          className="size-3.5 text-foreground/60"
+                          strokeWidth={3}
+                        />
+                      )}
                     </span>
-                  </TabPill>
-                  <TabLabel text={label} active={active} />
-                </Link>
-              );
-            })}
+                  </Link>
+                );
+              })}
+          </div>
           {entries && (
             <button
               type="button"
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
               aria-label={moreBadge ? "Меню, есть новое" : "Меню"}
-              className={TAB_CLASS}
-              onClick={() => setMoreOpen(true)}
+              className={cn(
+                "mobile-tabbar-surface relative inline-flex size-14 shrink-0 items-center justify-center rounded-full text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [-webkit-tap-highlight-color:transparent]",
+                (moreOpen || moreActive) && "tabbar-glow",
+              )}
+              onClick={() => setMoreOpen((v) => !v)}
             >
-              <TabPill active={moreActive}>
-                <span className="relative inline-flex">
-                  <HamburgerMenu active={moreActive} className="size-6" />
-                  {moreBadge && (
-                    <span
-                      aria-hidden
-                      className="absolute -top-0.5 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-(--mobile-tabbar-bg)"
-                    />
-                  )}
-                </span>
-              </TabPill>
-              <TabLabel text="Меню" active={moreActive} />
+              {moreOpen ? (
+                <X className="size-6" strokeWidth={2} />
+              ) : (
+                <DotsGrid className="size-6" />
+              )}
+              {moreBadge && !moreOpen && (
+                <span
+                  aria-hidden
+                  className="absolute top-3 right-3 size-2.5 rounded-full bg-destructive ring-2 ring-background"
+                />
+              )}
             </button>
           )}
         </div>
       </nav>
-      <MoreSheet
+      <MoreMenu
         open={moreOpen}
         onOpenChange={setMoreOpen}
         entries={more}
@@ -243,42 +271,11 @@ export function MobileTabBar() {
 }
 
 /**
- * Подложка иконки. У раздела, где стоишь, — светлая «кнопка» с шевроном
- * вверх справа от иконки: повторное нажатие открывает меню раздела
- * (замечание владельца 2026-12-17: бледную стрелку над иконкой не замечали).
+ * Всплывающее «Меню» над панелью (как окно приложений ClickUp): остальные
+ * разделы плитками, кто вошёл, клуб, выход. Нажатие мимо окна — в том числе
+ * по панели — закрывает его.
  */
-function TabPill({
-  active,
-  menu = false,
-  children,
-}: {
-  active: boolean;
-  menu?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      className={cn(
-        "relative inline-flex h-8 items-center justify-center gap-0.5 rounded-full px-3 text-white",
-        active && "bg-white/15",
-        menu && "pr-1.5 pl-2.5 ring-1 ring-white/25",
-      )}
-    >
-      {children}
-      {menu && (
-        <span
-          aria-hidden
-          className="inline-flex size-4 items-center justify-center rounded-full bg-white text-(--mobile-tabbar-bg)"
-        >
-          <ChevronUp className="size-3" strokeWidth={3} />
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** Шторка «Меню»: остальные разделы плитками, кто вошёл, выход, версия. */
-function MoreSheet({
+function MoreMenu({
   open,
   onOpenChange,
   entries,
@@ -295,117 +292,125 @@ function MoreSheet({
   const clubs = useClubsOpen();
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent
-          side="bottom"
-          // Фокус — на саму шторку, не на крестик (иначе на нём сразу кольцо).
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)?.focus();
-          }}
-          className="max-h-[calc(var(--app-height,100dvh)*0.88)] overflow-y-auto overscroll-contain rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:duration-150 data-[state=open]:duration-200 md:hidden"
-        >
-          <SheetTitle className="sr-only">Меню</SheetTitle>
-          <SheetDescription className="sr-only">Разделы портала и выход</SheetDescription>
-          <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-muted-foreground/25" aria-hidden />
-          {/* Кто вошёл — сверху, справа «Выйти». */}
-          <div className="flex items-center gap-3 border-b px-4 pt-3 pb-4 pr-12">
-            <Avatar className="size-10">
-              {src && <AvatarImage src={src} alt={name} className="object-cover" />}
-              <AvatarFallback className="text-sm font-semibold" style={avatarStyle(name)}>
-                {initials(name, "?")}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{name || "Сотрудник"}</div>
-              <div className="text-xs text-muted-foreground">Версия портала {runningVersion()}</div>
-            </div>
-          </div>
+      <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+        <DialogPrimitive.Portal>
+          {/* Затемнение — над панелью: сама панель остаётся яркой. */}
+          <DialogPrimitive.Overlay className="fixed inset-x-0 top-0 bottom-(--mobile-tabbar-h,0px) z-50 bg-black/25 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 md:hidden" />
+          <DialogPrimitive.Content
+            // Фокус — на само окно, не на первую плитку (иначе на ней кольцо).
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement | null)?.focus();
+            }}
+            className="fixed inset-x-3 bottom-[calc(var(--mobile-tabbar-h,0px)+0.25rem)] z-50 max-h-[calc(var(--app-height,100dvh)-var(--mobile-tabbar-h,0px)-4rem)] origin-bottom-right overflow-y-auto overscroll-contain rounded-[1.75rem] bg-background shadow-[0_8px_40px_rgb(0_0_0/0.18)] ring-1 ring-black/5 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 md:hidden dark:ring-white/10"
+          >
+            <DialogPrimitive.Title className="sr-only">Меню</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="sr-only">
+              Разделы портала и выход
+            </DialogPrimitive.Description>
 
-          {entries.length > 0 && (
-            <ul className="grid grid-cols-4 gap-1 px-2 py-3" aria-label="Разделы">
-              {entries.map(({ section, badge }) => {
-                const active = section.key === activeKey;
-                const label = plainTitle(section);
-                const tile = (
-                  <>
-                    <span
-                      className={cn(
-                        "relative inline-flex size-12 items-center justify-center rounded-2xl text-white",
-                        // Иконки рейки — светлые (на тёмном); здесь — на тёмной плашке.
-                        active ? "bg-primary ring-2 ring-brand" : "bg-rail",
-                      )}
-                    >
-                      <SectionIcon section={section} active={active} />
-                      {!!badge && (
-                        <CountBadge
-                          count={badge}
-                          aria-hidden
-                          className="absolute -top-1.5 -right-1.5 min-w-4 px-1 leading-4 ring-2 ring-background"
+            {entries.length > 0 && (
+              <ul className="grid grid-cols-3 gap-x-2 gap-y-3 px-3 pt-5 pb-3" aria-label="Разделы">
+                {entries.map(({ section, badge }) => {
+                  const active = section.key === activeKey;
+                  const label = plainTitle(section);
+                  const tile = (
+                    <>
+                      <span
+                        className={cn(
+                          "relative inline-flex size-16 items-center justify-center rounded-[1.25rem] bg-muted",
+                          active && "tabbar-glow",
+                        )}
+                      >
+                        <SectionIcon
+                          section={section}
+                          active
+                          className={cn("size-8", TILE_COLOR[section.key])}
                         />
-                      )}
-                    </span>
-                    <span
-                      className={cn(
-                        "line-clamp-2 w-full text-center text-[0.75rem] leading-tight hyphens-manual",
-                        active ? "font-semibold" : "text-foreground/80",
-                      )}
-                    >
-                      {section.title}
-                    </span>
-                  </>
-                );
-                const tileClass =
-                  "flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted";
-                const aria = badge ? `${label}, ${railBadgeLabel(section.key)}: ${badge}` : label;
-                return (
-                  <li key={section.key}>
-                    {active ? (
-                      <button
-                        type="button"
-                        className={tileClass}
-                        aria-label={`${aria} — меню раздела`}
-                        aria-current="page"
-                        onClick={onSectionMenu}
+                        {!!badge && (
+                          <CountBadge
+                            count={badge}
+                            aria-hidden
+                            className="absolute -top-1.5 -right-1.5 min-w-4 px-1 leading-4 ring-2 ring-background"
+                          />
+                        )}
+                      </span>
+                      <span
+                        className={cn(
+                          "line-clamp-2 w-full text-center text-[0.8125rem] leading-tight hyphens-manual",
+                          active ? "font-semibold" : "text-foreground/75",
+                        )}
                       >
-                        {tile}
-                      </button>
-                    ) : (
-                      <Link
-                        to={section.url ?? "/"}
-                        className={tileClass}
-                        aria-label={aria}
-                        onClick={() => onOpenChange(false)}
-                      >
-                        {tile}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                        {section.title}
+                      </span>
+                    </>
+                  );
+                  const tileClass =
+                    "flex w-full flex-col items-center gap-2 rounded-2xl px-1 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/60 [-webkit-tap-highlight-color:transparent]";
+                  const aria = badge ? `${label}, ${railBadgeLabel(section.key)}: ${badge}` : label;
+                  return (
+                    <li key={section.key}>
+                      {active ? (
+                        <button
+                          type="button"
+                          className={tileClass}
+                          aria-label={`${aria} — меню раздела`}
+                          aria-current="page"
+                          onClick={onSectionMenu}
+                        >
+                          {tile}
+                        </button>
+                      ) : (
+                        <Link
+                          to={section.url ?? "/"}
+                          className={tileClass}
+                          aria-label={aria}
+                          onClick={() => onOpenChange(false)}
+                        >
+                          {tile}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
-          {/* Выбор клуба — тем, кому открыты разделы клубов (lib/launch.ts). */}
-          {clubs && (
-            <div className="border-t px-4 py-3">
-              <StudioSwitcher triggerClassName="w-full" />
+            {/* Выбор клуба — тем, кому открыты разделы клубов (lib/launch.ts). */}
+            {clubs && (
+              <div className="px-4 pb-3">
+                <StudioSwitcher triggerClassName="w-full" />
+              </div>
+            )}
+            {/* Кто вошёл, версия и «Выйти» — внизу, у панели. */}
+            <div className="mx-3 mb-3 flex items-center gap-3 rounded-2xl bg-muted/60 p-3">
+              <Avatar className="size-10">
+                {src && <AvatarImage src={src} alt={name} className="object-cover" />}
+                <AvatarFallback className="text-sm font-semibold" style={avatarStyle(name)}>
+                  {initials(name, "?")}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-semibold">{name || "Сотрудник"}</div>
+                <div className="text-xs text-muted-foreground">
+                  Версия портала {runningVersion()}
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0 rounded-full"
+                onClick={() => {
+                  onOpenChange(false);
+                  void handleSignOut();
+                }}
+              >
+                Выйти
+              </Button>
             </div>
-          )}
-          <div className="border-t px-4 py-3">
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={() => {
-                onOpenChange(false);
-                void handleSignOut();
-              }}
-            >
-              Выйти из аккаунта
-            </Button>
-          </div>
-        </SheetContent>
-      </Sheet>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
       {confirmDialog}
     </>
   );
