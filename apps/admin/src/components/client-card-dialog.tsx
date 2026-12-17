@@ -35,17 +35,22 @@ import { SaleDialog } from "@/components/sale-dialog";
 import { SaleKindPickerDialog } from "@/components/sale-kind-picker";
 import { ClientDialog, type SavedClient } from "@/components/client-form-dialog";
 import { ClientAppTab } from "@/components/client-app-tab";
+import { ClientDiagnosticsTab } from "@/components/client-diagnostics-tab";
+import { ClientAdminField, ClientTrainerField } from "@/components/client-trainer-field";
+import { TrainerCommentsBlock } from "@/components/trainer-comments-block";
+import { ClientCommentsCard } from "@/components/client-comments";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useStudioFormat, useWorkStudioId } from "@/hooks/use-catalog-studios";
+import { useWorkStudioId } from "@/hooks/use-catalog-studios";
 import { useStudios } from "@/hooks/use-studios";
+import { studioTimeZone, studioToday } from "@/lib/studio-time";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { ClubStatusBadge } from "@/components/club-status-badge";
 import { BookingStatusBadge } from "@/components/booking-status-badge";
-import { MembershipStatusBadge, AutoRenewBadge } from "@/components/membership-status-badge";
-import { effectiveStatus, isLiveStatus } from "@/lib/membership-status";
+import { MembershipStatusBadge } from "@/components/membership-status-badge";
+import { effectiveStatus } from "@/lib/membership-status";
 import { computeClubStatus } from "@/lib/client-status";
 import { GOAL_LABELS, REFERRAL_LABELS } from "@/lib/client-profile";
-import { BOOKING_STATUS_LABEL, type BookingStatus } from "@/lib/bookings";
+import { bookingStatusLabel, type BookingStatus, type CancelledByKind } from "@/lib/bookings";
 import {
   clientName,
   formatDate,
@@ -53,10 +58,10 @@ import {
   formatMoney,
   genderLabel,
   initials,
-  todayISO,
 } from "@/lib/format";
 import { saleSourceLabel, type SaleKind } from "@/lib/payments";
 import { unwrap } from "@/lib/query";
+import { membershipBalance } from "@/lib/membership-balance";
 import { cn } from "@/lib/utils";
 import { avatarStyle } from "@/lib/avatar-color";
 
@@ -89,11 +94,6 @@ const EXPERIENCE_LABELS: Record<string, string> = {
   regular: "Регулярно, 2–3 раза в неделю",
   advanced: "Опытный, интенсивно",
 };
-const TIMEFRAME_LABELS: Record<string, string> = {
-  no_rush: "Без спешки",
-  few_months: "1–3 месяца",
-  event_date: "К конкретной дате",
-};
 const ACTIVITY_LABELS: Record<number, string> = {
   0: "Почти не двигаюсь",
   1: "1 раз в неделю",
@@ -112,11 +112,6 @@ const TIME_LABELS: Record<string, string> = {
   morning: "Утро",
   day: "День",
   evening: "Вечер",
-};
-const PROFILE_GENDER: Record<string, string> = {
-  female: "Женский",
-  male: "Мужской",
-  other: "Другое",
 };
 
 /** Поля клиента, которые нужны карточке (строка clients или clients_with_status). */
@@ -161,12 +156,14 @@ type SaleRow = {
     | {
         id: string;
         status: string;
-        auto_renew: boolean | null;
         ends_at: string | null;
         cancelled_at: string | null;
         /** Пакетный клуб: без посещений — «Ожидает посещения», как в блоке абонемента. */
         started_at: string | null;
         starts_on_first_visit: boolean | null;
+        visits_left: number | null;
+        personal_left: number | null;
+        diagnostics_left: number | null;
       }[]
     | null;
 };
@@ -176,6 +173,10 @@ type MembershipRef = {
   freeze_days_allowed?: number | null;
   /** Пакетные клубы: trial — пробный (не делает клиента ЧК). */
   kind?: string | null;
+  /** Сколько входит в номенклатуру — «использовано N из M» в карточке. */
+  visits_count?: number | null;
+  personal_count?: number | null;
+  diagnostics_count?: number | null;
 };
 
 type MembershipRow = {
@@ -190,7 +191,6 @@ type MembershipRow = {
   personal_left: number | null;
   /** Пакетный клуб: остаток диагностик тела. */
   diagnostics_left?: number | null;
-  auto_renew: boolean | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   freeze_days_used: number | null;
@@ -210,6 +210,49 @@ function membershipKind(m: MembershipRow["memberships"] | SaleRow["memberships"]
   return (Array.isArray(m) ? m[0] : m)?.kind ?? null;
 }
 
+function membershipRef(m: MembershipRow["memberships"] | SaleRow["memberships"]) {
+  return (Array.isArray(m) ? m[0] : m) ?? null;
+}
+
+/** Баланс «использовано N из M, осталось K» строками (активный и прошлые абонементы). */
+function BalanceLines({
+  m,
+  left,
+}: {
+  m: MembershipRow["memberships"] | SaleRow["memberships"];
+  left: {
+    visits_left: number | null;
+    personal_left?: number | null;
+    diagnostics_left?: number | null;
+  };
+}) {
+  const ref = membershipRef(m);
+  const lines = membershipBalance({ ...left, ...ref });
+  return (
+    <div className="mt-1 space-y-0.5 text-xs">
+      {lines.map((l) => (
+        <div key={l.label} className="tabular-nums">
+          <span className="text-muted-foreground">{l.label}: </span>
+          {l.left == null && l.total == null ? (
+            "безлимит"
+          ) : l.left == null ? (
+            <>{l.total} всего</>
+          ) : l.used == null ? (
+            <>осталось {l.left}</>
+          ) : (
+            <>
+              <span className="font-medium">
+                {l.used} из {l.total}
+              </span>
+              <span className="text-muted-foreground"> использовано · осталось {l.left}</span>
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function membershipFreezeAllowed(m: MembershipRow["memberships"]): number {
   if (!m) return 0;
   const ref = Array.isArray(m) ? m[0] : m;
@@ -217,10 +260,10 @@ function membershipFreezeAllowed(m: MembershipRow["memberships"]): number {
 }
 
 const SALE_COLUMNS =
-  "id, studio_id, studio:studios(name), sold_at, total_amount, down_payment_amount, remaining_installments, source, admin_name, comment, memberships(name, kind), client_memberships(id, status, auto_renew, ends_at, cancelled_at, started_at, starts_on_first_visit)";
+  "id, studio_id, studio:studios(name), sold_at, total_amount, down_payment_amount, remaining_installments, source, admin_name, comment, memberships(name, kind, visits_count, personal_count, diagnostics_count), client_memberships(id, status, ends_at, cancelled_at, started_at, starts_on_first_visit, visits_left, personal_left, diagnostics_left)";
 
 const MEMBERSHIP_COLUMNS =
-  "id, status, source, started_at, ends_at, visits_left, personal_left, diagnostics_left, auto_renew, cancelled_at, cancel_reason, freeze_days_used, frozen_until, starts_on_first_visit, memberships(name, freeze_days_allowed, kind)";
+  "id, status, source, started_at, ends_at, visits_left, personal_left, diagnostics_left, cancelled_at, cancel_reason, freeze_days_used, frozen_until, starts_on_first_visit, memberships(name, freeze_days_allowed, kind, visits_count, personal_count, diagnostics_count)";
 
 /**
  * Карточка клиента — одна и та же, откуда бы её ни открыли (раздел
@@ -255,26 +298,22 @@ export function ClientCardDialog({
 function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
+  const [expiredEditOpen, setExpiredEditOpen] = useState(false);
   const [saleOpen, setSaleOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickedKind, setPickedKind] = useState<SaleKind>("new");
   const [clientEditOpen, setClientEditOpen] = useState(false);
   // Сохранённая правка клиента — поверх переданной строки, без перезапроса.
   const [saved, setSaved] = useState<SavedClient | null>(null);
-  // Комментарий, сохранённый в блоке над вкладками (правке клиента — свежий).
-  const [savedNotes, setSavedNotes] = useState<{ notes: string | null } | null>(null);
-  const client: ClientLike = { ...initial, ...saved, ...savedNotes };
+  const client: ClientLike = { ...initial, ...saved };
   // Клуб, где работают с клиентом: продажа — в нём. У общей базы клиентов
-  // (пакетные клубы, 2026-10-17) это активный клуб, где бы карточку ни
-  // завели; клиент подписочного клуба из поиска «в другом клубе» — его клуб.
+  // (2026-10-17) это активный клуб, где бы карточку ни завели.
   const activeStudioId = useActiveStudioId();
   const cardStudioId = client.studio_id ?? activeStudioId;
   const studioId = useWorkStudioId(cardStudioId);
   const { data: studios } = useStudios();
   const studio = studios?.find((s) => s.id === studioId) ?? null;
-  // Формат — по клубу карточки: он может быть пакетным клубом, где у
-  // сотрудника нет роли (useStudios его не знает).
-  const isPackages = (useStudioFormat(cardStudioId) ?? studio?.format) === "packages";
+  const tz = studioTimeZone(studio);
   const otherStudio = !!studio && studio.id !== activeStudioId;
   const userId = client.user_id ?? null;
 
@@ -335,7 +374,6 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
   // Имя и контакты клиента видны в списках всех разделов.
   const onClientSaved = (row: SavedClient) => {
     setSaved(row);
-    setSavedNotes(null);
     for (const key of [
       "clients",
       "clients_with_status",
@@ -348,41 +386,35 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
     }
   };
 
-  // Комментарий виден в «Клиентах», в окне занятия и в шапке поиска; правка
-  // клиента («Редактировать») берёт уже сохранённый текст.
-  const onNotesSaved = (notes: string | null) => {
-    setSavedNotes({ notes });
-    for (const key of ["clients", "clients_with_status", "schedule_bookings"]) {
-      queryClient.invalidateQueries({ queryKey: [key] });
-    }
-  };
-
-  // Пакетный клуб: сначала тот же выбор типа продажи, что в «Абонементах»
-  // («Новая», «Оплата пробного», «Допродажа», «Продление» — решение
-  // владельца 2026-10-19), потом форма продажи этого типа. У подписочного
-  // типов нет — форма сразу.
-  const startSale = () => {
-    if (isPackages) setPickerOpen(true);
-    else {
-      setPickedKind("new");
-      setSaleOpen(true);
-    }
-  };
+  // Сначала тот же выбор типа продажи, что в «Абонементах» («Новая»,
+  // «Оплата пробного», «Допродажа», «Продление» — решение владельца
+  // 2026-10-19), потом форма продажи этого типа.
+  const startSale = () => setPickerOpen(true);
   const pickSaleKind = (k: SaleKind) => {
     setPickerOpen(false);
     setPickedKind(k);
     setSaleOpen(true);
   };
 
-  // Локальная дата, как в computeClubStatus/effectiveStatus: UTC-дата
-  // первые часы суток (Тбилиси, UTC+4) — ещё вчерашняя, и истёкший
-  // вчера абонемент показывался бы активным.
-  const today = todayISO();
+  // «Сегодня» — по часам клуба, как в базе (studio_today): иначе у
+  // сотрудника в другом поясе истёкший вчера абонемент показывался бы
+  // активным.
+  const today = studioToday(tz);
   // Замороженный абонемент тоже показываем как текущий.
   const active =
     memberships.find(
       (r) => r.status === "frozen" || (r.status === "active" && (!r.ends_at || r.ends_at >= today)),
     ) ?? null;
+  // Нет действующего — правится последний истёкший (решение владельца
+  // 2026-11-15: перенесённым клиентам поставили неверный срок, абонемент
+  // истёк, нового нет). Возврат, отмена, замена и ждущие — не в счёт.
+  const lastExpired = active
+    ? null
+    : (memberships
+        .filter((r) => effectiveStatus(r, today) === "expired")
+        .sort((a, b) =>
+          (b.ends_at ?? b.started_at ?? "").localeCompare(a.ends_at ?? a.started_at ?? ""),
+        )[0] ?? null);
   const clubStatus = computeClubStatus(
     memberships.map((r) => ({
       client_id: client.id,
@@ -421,163 +453,175 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
         </div>
       </DialogHeader>
       <DialogBody>
-        {/* Комментарий — над вкладками: виден, откуда бы карточку ни открыли
-            и какая вкладка ни выбрана, и дописывается на месте (решение
-            владельца 2026-10-19). */}
-        <ClientNotes clientId={client.id} initial={client.notes} onSaved={onNotesSaved} />
-        <Tabs defaultValue="card" className="w-full">
-          {/* На телефоне четыре вкладки не помещаются в строку — прокручиваются. */}
-          <TabsList className="max-w-full justify-start overflow-x-auto">
-            <TabsTrigger value="card">Карточка</TabsTrigger>
-            <TabsTrigger value="visits">Посещения</TabsTrigger>
-            <TabsTrigger value="profile">Анкета</TabsTrigger>
-            <TabsTrigger value="app">Приложение</TabsTrigger>
-          </TabsList>
+        <div>
+          {/* Комментарии — над вкладками: видны, откуда бы карточку ни открыли
+            и какая вкладка ни выбрана (решение владельца 2026-10-19); лента
+            о клиенте и всех его абонементах — 2026-11-01. */}
+          <ClientCommentsCard clientId={client.id} clientName={name} />
+          <Tabs defaultValue="card" className="w-full">
+            {/* На телефоне четыре вкладки не помещаются в строку — прокручиваются. */}
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              <TabsTrigger value="card">Карточка</TabsTrigger>
+              <TabsTrigger value="visits">Посещения</TabsTrigger>
+              <TabsTrigger value="profile">Анкета</TabsTrigger>
+              <TabsTrigger value="diagnostics">Диагностика</TabsTrigger>
+              <TabsTrigger value="app">Приложение</TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="card" className="mt-4 space-y-5">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-3">
-              <Field label="Пол" value={genderLabel(client.gender)} />
-              <Field label="Дата рождения" value={formatDate(client.birthday)} />
-              <Field label="Регистрация" value={formatDate(client.registration_date)} />
-              <Field label="Последний визит" value={formatDate(client.last_visit_date)} />
-            </div>
-
-            <div>
-              <div className="mb-2 flex min-h-9 items-center justify-between">
-                <SectionLabel>Активный абонемент</SectionLabel>
-                {active && (
-                  <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-                    <Pencil />
-                    Редактировать
-                  </Button>
-                )}
+            <TabsContent value="card" className="mt-4 space-y-5">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border p-3">
+                <Field label="Пол" value={genderLabel(client.gender)} />
+                <Field label="Дата рождения" value={formatDate(client.birthday)} />
+                <Field label="Регистрация" value={formatDate(client.registration_date)} />
+                <Field label="Последний визит" value={formatDate(client.last_visit_date)} />
               </div>
-              {loadingActive ? (
-                <Skeleton className="h-24 w-full rounded-lg" />
-              ) : !active ? (
-                <InfoNote variant="empty">Нет активного абонемента.</InfoNote>
-              ) : (
-                <div className="rounded-lg border bg-background p-3 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="font-medium">{membershipName(active.memberships)}</div>
-                    <StatusChip tone="neutral">{saleSourceLabel(active.source)}</StatusChip>
-                  </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    {active.started_at ? (
-                      <>
-                        {formatDate(active.started_at)} →{" "}
-                        {active.ends_at ? formatDate(active.ends_at) : "бессрочно"}
-                      </>
-                    ) : (
-                      "срок — с первого посещения"
-                    )}
-                    {" · "}
-                    {isPackages
-                      ? // Два баланса пакетного клуба — групповые и персональные.
-                        `групповых: ${active.visits_left ?? "безлимит"} · персональных: ${active.personal_left ?? 0}` +
-                        (active.diagnostics_left ? ` · диагностик: ${active.diagnostics_left}` : "")
-                      : active.visits_left == null
-                        ? "посещения: безлимит"
-                        : `осталось посещений: ${active.visits_left}`}
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <MembershipStatusBadge m={active} />
-                    <AutoRenewBadge on={active.auto_renew} />
-                  </div>
-                  {/* Цвет статуса несут бейджи выше; здесь только подробности. */}
-                  {active.status === "frozen" && active.frozen_until && (
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Заморожен до {formatDate(active.frozen_until)}
-                    </div>
-                  )}
-                  {active.cancelled_at && (
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Отменён: {formatDate(active.cancelled_at)}
-                      {active.cancel_reason ? ` · ${active.cancel_reason}` : ""}
-                    </div>
+
+              <div>
+                <div className="mb-2 flex min-h-9 items-center justify-between">
+                  <SectionLabel>Активный абонемент</SectionLabel>
+                  {active && (
+                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                      <Pencil />
+                      Редактировать
+                    </Button>
                   )}
                 </div>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-2 flex min-h-9 items-center justify-between">
-                <SectionLabel>История продаж</SectionLabel>
-                {/* Новая продажа сразу с этим клиентом — без перехода в «Продажи». */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={startSale}
-                  disabled={!studioId || loadingSales}
-                >
-                  <Plus />
-                  Добавить продажу
-                </Button>
+                {loadingActive ? (
+                  <Skeleton className="h-24 w-full rounded-lg" />
+                ) : !active ? (
+                  <InfoNote variant="empty">Нет активного абонемента.</InfoNote>
+                ) : (
+                  <div className="rounded-lg border bg-background p-3 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="font-medium">{membershipName(active.memberships)}</div>
+                      <StatusChip tone="neutral">{saleSourceLabel(active.source)}</StatusChip>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {active.started_at ? (
+                        <>
+                          {formatDate(active.started_at)} →{" "}
+                          {active.ends_at ? formatDate(active.ends_at) : "бессрочно"}
+                        </>
+                      ) : (
+                        "срок — с первого посещения"
+                      )}
+                    </div>
+                    <BalanceLines m={active.memberships} left={active} />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <MembershipStatusBadge m={active} />
+                    </div>
+                    {/* Цвет статуса несут бейджи выше; здесь только подробности. */}
+                    {active.status === "frozen" && active.frozen_until && (
+                      <div className="mt-2 text-xs text-muted-foreground">
+                        Заморожен до {formatDate(active.frozen_until)}
+                      </div>
+                    )}
+                    {active.cancelled_at && (
+                      <div className="mt-2 text-xs text-muted-foreground">
+                        Отменён: {formatDate(active.cancelled_at)}
+                        {active.cancel_reason ? ` · ${active.cancel_reason}` : ""}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              {loadingSales ? (
-                <CardSkeleton rows={2} />
-              ) : sales.length === 0 ? (
-                <InfoNote variant="empty">Продаж пока нет.</InfoNote>
-              ) : (
-                <ul className="divide-y rounded-lg border bg-background">
-                  {sales.map((s) => {
-                    const cm = s.client_memberships?.[0] ?? null;
-                    return (
-                      <li
-                        key={s.id}
-                        className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+
+              <div>
+                <div className="mb-2 flex min-h-9 items-center justify-between">
+                  <SectionLabel>История продаж</SectionLabel>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {lastExpired && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setExpiredEditOpen(true)}
+                        disabled={loadingActive}
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <div className="font-medium truncate">
-                              {membershipName(s.memberships)}
+                        <Pencil />
+                        Редактировать
+                      </Button>
+                    )}
+                    {/* Новая продажа сразу с этим клиентом — без перехода в «Абонементы». */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={startSale}
+                      disabled={!studioId || loadingSales}
+                    >
+                      <Plus />
+                      Добавить продажу
+                    </Button>
+                  </div>
+                </div>
+                {loadingSales ? (
+                  <CardSkeleton rows={2} />
+                ) : sales.length === 0 ? (
+                  <InfoNote variant="empty">Продаж пока нет.</InfoNote>
+                ) : (
+                  <ul className="divide-y rounded-lg border bg-background">
+                    {sales.map((s) => {
+                      const cm = s.client_memberships?.[0] ?? null;
+                      return (
+                        <li
+                          key={s.id}
+                          className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <div className="font-medium truncate">
+                                {membershipName(s.memberships)}
+                              </div>
+                              {cm && <MembershipStatusBadge m={cm} />}
                             </div>
-                            {cm && <MembershipStatusBadge m={cm} />}
-                            {cm && isLiveStatus(effectiveStatus(cm)) && (
-                              <AutoRenewBadge on={cm.auto_renew} />
-                            )}
+                            <div className="text-xs text-muted-foreground">
+                              {formatDate(s.sold_at)}
+                              {/* Продажа другого клуба сети — правит её только тот клуб. */}
+                              {s.studio_id !== studioId && ` · клуб «${s.studio?.name ?? "—"}»`}
+                              {" · "}
+                              {saleSourceLabel(s.source)}
+                              {s.admin_name ? ` · ${s.admin_name}` : ""}
+                              {s.remaining_installments > 0
+                                ? ` · рассрочка 1 + ${s.remaining_installments}, первый взнос ${formatMoney(Number(s.down_payment_amount))}`
+                                : ""}
+                            </div>
+                            {cm && <BalanceLines m={s.memberships} left={cm} />}
                           </div>
-                          <div className="text-xs text-muted-foreground">
-                            {formatDate(s.sold_at)}
-                            {/* Продажа другого клуба сети — правит её только тот клуб. */}
-                            {s.studio_id !== studioId && ` · клуб «${s.studio?.name ?? "—"}»`}
-                            {" · "}
-                            {saleSourceLabel(s.source)}
-                            {s.admin_name ? ` · ${s.admin_name}` : ""}
-                            {s.remaining_installments > 0
-                              ? ` · рассрочка 1 + ${s.remaining_installments}, первый взнос ${formatMoney(Number(s.down_payment_amount))}`
-                              : ""}
+                          <div className="shrink-0 font-medium tabular-nums">
+                            {formatMoney(Number(s.total_amount))}
                           </div>
-                        </div>
-                        <div className="shrink-0 font-medium tabular-nums">
-                          {formatMoney(Number(s.total_amount))}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </TabsContent>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </TabsContent>
 
-          <TabsContent value="visits" className="mt-4">
-            <VisitsTab clientId={client.id} userId={userId} studioId={studioId} />
-          </TabsContent>
+            <TabsContent value="visits" className="mt-4">
+              <VisitsTab clientId={client.id} userId={userId} studioId={studioId} />
+            </TabsContent>
 
-          <TabsContent value="profile" className="mt-4">
-            <ProfileTab
-              profile={profile}
-              loading={loadingProfile}
-              hasUser={!!userId}
-              isPackages={isPackages}
-            />
-          </TabsContent>
+            <TabsContent value="profile" className="mt-4 space-y-4">
+              <ProfileTab profile={profile} loading={loadingProfile} hasUser={!!userId} />
+              {/* Что написали тренеры в мобильном приложении (2026-11-05). */}
+              <TrainerCommentsBlock clientId={client.id} />
+            </TabsContent>
 
-          {/* Устройства, уведомления и активность в мобильном приложении. */}
-          <TabsContent value="app" className="mt-4">
-            <ClientAppTab clientId={client.id} hasUser={!!userId} />
-          </TabsContent>
-        </Tabs>
+            {/* Результаты диагностики тела из приложения тренера (2026-11-27). */}
+            <TabsContent value="diagnostics" className="mt-4">
+              <ClientDiagnosticsTab clientId={client.id} />
+            </TabsContent>
+
+            {/* Устройства, уведомления и активность в мобильном приложении. */}
+            <TabsContent value="app" className="mt-4 space-y-4">
+              {/* Пользователь приложения — тренер (2026-11-05). */}
+              <ClientTrainerField clientId={client.id} cardStudioId={cardStudioId} />
+              {/* …и администратор (2026-11-26): «Мои смены» и «Выплаты». */}
+              <ClientAdminField clientId={client.id} cardStudioId={cardStudioId} />
+              <ClientAppTab clientId={client.id} hasUser={!!userId} />
+            </TabsContent>
+          </Tabs>
+        </div>
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
@@ -588,7 +632,6 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
           Редактировать
         </Button>
       </DialogFooter>
-
       <EditActiveMembershipDialog
         open={editOpen}
         onOpenChange={setEditOpen}
@@ -604,10 +647,32 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
                 freeze_days_used: active.freeze_days_used,
                 frozen_until: active.frozen_until,
                 freeze_days_allowed: membershipFreezeAllowed(active.memberships),
+                starts_on_first_visit: active.starts_on_first_visit,
+                started_at: active.started_at,
               }
             : null
         }
-        isPackages={isPackages}
+        onSaved={reloadMemberships}
+      />
+      <EditActiveMembershipDialog
+        open={expiredEditOpen}
+        onOpenChange={setExpiredEditOpen}
+        expired
+        membership={
+          lastExpired
+            ? {
+                id: lastExpired.id,
+                name: membershipName(lastExpired.memberships),
+                ends_at: lastExpired.ends_at,
+                visits_left: lastExpired.visits_left,
+                personal_left: lastExpired.personal_left,
+                diagnostics_left: lastExpired.diagnostics_left,
+                status: lastExpired.status,
+                starts_on_first_visit: lastExpired.starts_on_first_visit,
+                started_at: lastExpired.started_at,
+              }
+            : null
+        }
         onSaved={reloadMemberships}
       />
       <SaleKindPickerDialog
@@ -632,95 +697,6 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
         onSaved={onClientSaved}
       />
     </>
-  );
-}
-
-/**
- * Комментарий о клиенте (clients.notes) прямо в карточке: поле «бумажки»,
- * «Сохранить» появляется, когда текст изменили (Ctrl/⌘+Enter — тоже). Текст
- * берётся из базы: строка, из которой открыли карточку, могла устареть.
- */
-function ClientNotes({
-  clientId,
-  initial,
-  onSaved,
-}: {
-  clientId: string;
-  initial: string | null;
-  onSaved: (notes: string | null) => void;
-}) {
-  const queryClient = useQueryClient();
-  const key = ["clients", "notes", clientId];
-  const { data: stored = initial, isPlaceholderData } = useQuery({
-    queryKey: key,
-    queryFn: async () => {
-      const row = await unwrap<{ notes: string | null } | null>(
-        supabase.from("clients").select("notes").eq("id", clientId).maybeSingle(),
-      );
-      return row?.notes ?? null;
-    },
-    placeholderData: initial,
-    meta: { errorMessage: "Не удалось загрузить комментарий клиента" },
-  });
-  // null — поле не трогали, показываем сохранённый текст.
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const text = draft ?? stored ?? "";
-  const dirty = draft != null && draft.trim() !== (stored ?? "").trim();
-
-  const save = async () => {
-    if (!dirty || saving) return;
-    const notes = text.trim() || null;
-    setSaving(true);
-    try {
-      const { error } = await supabase.from("clients").update({ notes }).eq("id", clientId);
-      if (error) {
-        toast.error("Не удалось сохранить комментарий: " + error.message);
-        return;
-      }
-      queryClient.setQueryData(key, notes);
-      setDraft(null);
-      toast.success("Комментарий сохранён");
-      onSaved(notes);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="mb-4 space-y-2">
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <SectionLabel>Комментарий</SectionLabel>
-        {dirty && (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setDraft(null)} disabled={saving}>
-              Отмена
-            </Button>
-            <Button size="sm" onClick={save} disabled={saving}>
-              {saving && <Loader2 className="animate-spin" />}
-              Сохранить
-            </Button>
-          </div>
-        )}
-      </div>
-      <Textarea
-        note
-        rows={2}
-        value={text}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            void save();
-          }
-        }}
-        // Пока свежий текст не пришёл, правка затёрлась бы им — ждём.
-        disabled={isPlaceholderData}
-        placeholder="Комментарий о клиенте — видно всем сотрудникам клуба"
-        aria-label="Комментарий о клиенте"
-        className="field-sizing-content max-h-48 min-h-16"
-      />
-    </div>
   );
 }
 
@@ -752,18 +728,17 @@ function ProfileRow({ label, value }: { label: string; value: React.ReactNode })
   );
 }
 
-// В пакетных студиях своя анкета: без мотивации, срока, группового формата,
-// роста и пола, с датой рождения вместо года (apps/client, formats/packages).
+// Анкета приложения: без мотивации, срока, группового формата, роста и пола
+// (их спрашивала прежняя анкета), с датой рождения вместо года
+// (apps/client, formats/packages). Год рождения — у старых анкет.
 function ProfileTab({
   profile,
   loading,
   hasUser,
-  isPackages,
 }: {
   profile: MemberProfile | null;
   loading: boolean;
   hasUser: boolean;
-  isPackages: boolean;
 }) {
   if (!hasUser) {
     return (
@@ -785,23 +760,13 @@ function ProfileTab({
   const exp = profile.experience_level
     ? (EXPERIENCE_LABELS[profile.experience_level] ?? profile.experience_level)
     : null;
-  const tf = profile.target_timeframe
-    ? (TIMEFRAME_LABELS[profile.target_timeframe] ?? profile.target_timeframe)
-    : null;
   const act =
     profile.current_weekly_activity != null
       ? (ACTIVITY_LABELS[profile.current_weekly_activity] ??
         String(profile.current_weekly_activity))
       : null;
-  const hiit =
-    profile.tried_group_hiit == null
-      ? null
-      : profile.tried_group_hiit
-        ? "Да, формат знаком"
-        : "Нет, будет впервые";
   const flags = (profile.health_flags ?? []).map((f) => HEALTH_LABELS[f] ?? f).join(", ") || null;
   const times = (profile.preferred_times ?? []).map((t) => TIME_LABELS[t] ?? t).join(", ") || null;
-  const gender = profile.gender ? (PROFILE_GENDER[profile.gender] ?? profile.gender) : null;
   const ref = profile.referral_source
     ? (REFERRAL_LABELS[profile.referral_source] ?? profile.referral_source)
     : null;
@@ -824,35 +789,24 @@ function ProfileTab({
 
       <Section title="Цели и мотивация">
         <ProfileRow label="Главная цель" value={goal} />
-        {!isPackages && (
-          <>
-            <ProfileRow label="Что подтолкнуло" value={profile.goal_motivation} />
-            <ProfileRow label="Срок" value={tf} />
-          </>
-        )}
         <ProfileRow label="Желаемая частота" value={freq} />
       </Section>
 
       <Section title="Опыт и нагрузка">
         <ProfileRow label="Опыт тренировок" value={exp} />
         <ProfileRow label="Текущая активность" value={act} />
-        {!isPackages && <ProfileRow label="Групповой формат (HIIT)" value={hiit} />}
         <ProfileRow label="Здоровье" value={flags} />
         <ProfileRow label="Комментарий по здоровью" value={profile.health_notes} />
       </Section>
 
       <Section title="Базовые параметры">
         <div className="grid grid-cols-2 gap-x-6">
-          {!isPackages && (
-            <ProfileRow label="Рост" value={profile.height_cm ? `${profile.height_cm} см` : null} />
-          )}
           <ProfileRow label="Вес" value={profile.weight_kg ? `${profile.weight_kg} кг` : null} />
           {profile.birth_date ? (
             <ProfileRow label="Дата рождения" value={formatDate(profile.birth_date)} />
           ) : (
             <ProfileRow label="Год рождения" value={profile.birth_year} />
           )}
-          {!isPackages && <ProfileRow label="Пол" value={gender} />}
         </div>
       </Section>
 
@@ -881,6 +835,7 @@ type VisitRow = {
   starts_at: string;
   status: BookingStatus;
   cancelled_at: string | null;
+  cancelled_by_kind: CancelledByKind | null;
 };
 
 /**
@@ -905,7 +860,7 @@ function VisitsTab({
         supabase
           .from("bookings_log")
           .select(
-            "id, studio_id, studio:studios(name), workout_name, starts_at, status, cancelled_at",
+            "id, studio_id, studio:studios(name), workout_name, starts_at, status, cancelled_at, cancelled_by_kind",
           )
           .or(userId ? `client_id.eq.${clientId},user_id.eq.${userId}` : `client_id.eq.${clientId}`)
           .order("starts_at", { ascending: false })
@@ -918,7 +873,7 @@ function VisitsTab({
     workout: (r) => r.workout_name ?? "Персональное занятие",
     studio: (r) => r.studio?.name,
     startsAt: (r) => r.starts_at,
-    status: (r) => BOOKING_STATUS_LABEL[r.status] ?? r.status,
+    status: (r) => bookingStatusLabel(r.status, r.cancelled_by_kind),
     cancelledAt: (r) => r.cancelled_at,
   });
 
@@ -952,7 +907,7 @@ function VisitsTab({
                   {formatDateTime(r.starts_at)}
                 </TableCell>
                 <TableCell>
-                  <BookingStatusBadge status={r.status} />
+                  <BookingStatusBadge status={r.status} cancelledBy={r.cancelled_by_kind} />
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
                   {formatDateTime(r.cancelled_at)}

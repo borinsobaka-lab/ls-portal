@@ -41,6 +41,7 @@ export const ACCESS_RIGHTS = [
   "preview.chats",
   "preview.tasks",
   "preview.calendar",
+  "preview.club",
 ] as const;
 export type AccessRight = (typeof ACCESS_RIGHTS)[number];
 

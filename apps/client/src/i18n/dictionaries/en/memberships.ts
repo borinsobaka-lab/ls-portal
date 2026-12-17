@@ -58,15 +58,15 @@ const dict: Dictionary = {
   "Имя на карте": "Name on card",
   Промокод: "Promo code",
   Применить: "Apply",
-  "Скидка −{sum} ₾": "Discount −{sum} ₾",
+  "Скидка −{sum} ₽": "Discount −{sum} ₽",
   "Согласен с условиями оферты и политикой конфиденциальности":
     "I agree to the terms of service and the privacy policy",
   "Согласен с регулярными списаниями каждые {n} дн. Отменить можно в любой момент.":
     "I agree to recurring charges every {n} days. You can cancel at any time.",
   "К оплате": "Total",
   "Оплачиваем…": "Processing payment…",
-  "Оплатить и перейти · {sum} ₾": "Pay and switch · {sum} ₾",
-  "Оплатить · {sum} ₾": "Pay · {sum} ₾",
+  "Оплатить и перейти · {sum} ₽": "Pay and switch · {sum} ₽",
+  "Оплатить · {sum} ₽": "Pay · {sum} ₽",
   "Защищённый платёж": "Secure payment",
   "Персональных тренировок осталось: {n}": "Personal training sessions left: {n}",
   "Осталось {left} из {total} занятий": "{left} of {total} classes left",

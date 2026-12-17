@@ -18,7 +18,7 @@ import { useKbDarkTheme } from "@/lib/kb/theme";
 import { isKbToolPath, kbBaseIdOf, railSectionKey } from "@/lib/nav-sections";
 import { PreviewStripeHere } from "@/components/preview-mark";
 import { cn } from "@/lib/utils";
-import { CLUBS_HIDDEN } from "@/lib/launch";
+import { useClubHeader } from "@/hooks/use-clubs-open";
 import { AnalyticsPresence } from "@/components/analytics/presence";
 import { presenceDashboard } from "@/lib/analytics/core";
 
@@ -110,13 +110,11 @@ export function AdminShell({
   // клуба (базы общие для сети); главная базы, папки и статьи — на белом,
   // служебные страницы («Аналитика», «Шаблоны», «Корзина») — на канве.
   const kb = railSectionKey(pathname) === "kb";
-  // «Академия» общая для сети, «Аналитика» — над клубами (клубы выбираются
-  // фильтрами отчёта): только заголовок, без поиска клиента, Kate и выбора
-  // клуба.
-  // Пока клубы скрыты (lib/launch.ts), так же и «Управление»: поиск клиента,
-  // «Рабочий день», Kate и выбор клуба — только для разделов клубов.
-  const network =
-    ["academy", "analytics"].includes(railSectionKey(pathname)) || (CLUBS_HIDDEN && !kb);
+  // Поиск клиента, «Рабочий день», Kate и выбор клуба — только в разделах
+  // клуба и приложения (lib/launch.ts, useClubHeader); остальные разделы
+  // общие для сети — в шапке только заголовок.
+  const clubHeader = useClubHeader();
+  const network = !kb && !clubHeader;
   const kbBaseId = kb ? kbBaseIdOf(pathname) : null;
   // «Посещаемость» «Аналитики»: страницы раздела шлют пульс (их /presence).
   const presence = presenceDashboard(pathname);

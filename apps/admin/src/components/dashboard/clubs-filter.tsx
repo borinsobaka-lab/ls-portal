@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 
 /** «Все клубы формата» — пункт списка и подпись поля, когда отмечены все. */
 const ALL_LABEL: Record<StudioFormat, { option: string; short: string }> = {
-  subscription: { option: "Все клубы с подписочной моделью", short: "Все подписочные" },
   packages: { option: "Все клубы с пакетами тренировок", short: "Все пакетные" },
 };
 

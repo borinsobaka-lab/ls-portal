@@ -32,7 +32,7 @@ import {
 import { acadError, ROLE_LABEL } from "@/lib/academy/logic";
 import type { AcadAssignment } from "@/lib/academy/types";
 import { unwrap } from "@/lib/query";
-import { CLUBS_HIDDEN, isHiddenRole } from "@/lib/launch";
+import { useClubsOpen } from "@/hooks/use-clubs-open";
 
 type Mode = "user" | "role" | "unit" | "position" | "access_role";
 const MODE_LABEL: Record<Mode, string> = {
@@ -85,6 +85,7 @@ export function AcadAssignmentForm({
   const qc = useQueryClient();
   const { data: staff } = useQuery(acadStaffQuery);
   const { data: studios } = useAllStudios();
+  const clubs = useClubsOpen();
   const [mode, setMode] = useState<Mode>("user");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -103,9 +104,6 @@ export function AcadAssignmentForm({
           .is("personal_user_id", null)
           .order("sort_order"),
       ),
-    // Стартовые роли клубов пока не показываются (lib/launch.ts).
-    select: (rows: { id: string; name: string; system_key: string | null }[]) =>
-      rows.filter((r) => !isHiddenRole(r)),
     enabled: mode === "access_role",
     meta: { errorMessage: "Не удалось загрузить роли" },
   });
@@ -232,8 +230,8 @@ export function AcadAssignmentForm({
                 </SelectTrigger>
                 <SelectContent>
                   {(Object.keys(MODE_LABEL) as Mode[])
-                    // «По роли в клубе» — пока клубы скрыты (lib/launch.ts), нет.
-                    .filter((m) => !CLUBS_HIDDEN || m !== "role")
+                    // «По роли в клубе» — тем, кому открыты клубы (lib/launch.ts).
+                    .filter((m) => clubs || m !== "role")
                     .map((m) => (
                       <SelectItem key={m} value={m}>
                         {MODE_LABEL[m]}

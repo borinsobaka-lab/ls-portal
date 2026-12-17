@@ -1,9 +1,10 @@
 /**
  * Даты для AI-ассистента. Сервер работает в UTC, а «сегодня» и границы суток
- * считаются по времени студии (Тбилиси, UTC+4, без перехода на летнее время).
+ * считаются по времени сети (Москва, UTC+3, без перехода на летнее время;
+ * клубы в других поясах — ИИ пока выключен, у Kate пояс сети).
  */
-export const STUDIO_TIME_ZONE = "Asia/Tbilisi";
-const STUDIO_UTC_OFFSET = "+04:00";
+export const STUDIO_TIME_ZONE = "Europe/Moscow";
+const STUDIO_UTC_OFFSET = "+03:00";
 
 /** Сегодняшняя дата студии (YYYY-MM-DD). */
 export function studioToday(now: Date = new Date()) {

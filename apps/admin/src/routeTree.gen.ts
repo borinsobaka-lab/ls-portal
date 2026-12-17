@@ -18,6 +18,7 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as QuizSlugRouteImport } from './routes/quiz.$slug'
 import { Route as ApiVersionRouteImport } from './routes/api/version'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
+import { Route as ApiPhoneLoginRouteImport } from './routes/api/phone-login'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiAuthEmailRouteImport } from './routes/api/auth-email'
 import { Route as AnalyticsFeedbackTokenRouteImport } from './routes/analytics-feedback.$token'
@@ -26,7 +27,6 @@ import { Route as AuthenticatedTrainersRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedStudiosRouteImport } from './routes/_authenticated/studios'
 import { Route as AuthenticatedServicesRouteImport } from './routes/_authenticated/services'
 import { Route as AuthenticatedScheduleRouteImport } from './routes/_authenticated/schedule'
-import { Route as AuthenticatedSalesRouteImport } from './routes/_authenticated/sales'
 import { Route as AuthenticatedRequestsRouteImport } from './routes/_authenticated/requests'
 import { Route as AuthenticatedPushTriggersRouteImport } from './routes/_authenticated/push-triggers'
 import { Route as AuthenticatedPushRouteImport } from './routes/_authenticated/push'
@@ -39,10 +39,10 @@ import { Route as AuthenticatedOtherSalesRouteImport } from './routes/_authentic
 import { Route as AuthenticatedNpsRouteImport } from './routes/_authenticated/nps'
 import { Route as AuthenticatedNewsRouteImport } from './routes/_authenticated/news'
 import { Route as AuthenticatedMessengersRouteImport } from './routes/_authenticated/messengers'
-import { Route as AuthenticatedMembershipsRouteImport } from './routes/_authenticated/memberships'
 import { Route as AuthenticatedKbBasesRouteImport } from './routes/_authenticated/kb-bases'
 import { Route as AuthenticatedImport1cRouteImport } from './routes/_authenticated/import-1c'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
+import { Route as AuthenticatedExportRouteImport } from './routes/_authenticated/export'
 import { Route as AuthenticatedEmployeesRouteImport } from './routes/_authenticated/employees'
 import { Route as AuthenticatedClubSettingsRouteImport } from './routes/_authenticated/club-settings'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
@@ -50,7 +50,6 @@ import { Route as AuthenticatedClientMembershipsRouteImport } from './routes/_au
 import { Route as AuthenticatedCashRouteImport } from './routes/_authenticated/cash'
 import { Route as AuthenticatedBugReportsRouteImport } from './routes/_authenticated/bug-reports'
 import { Route as AuthenticatedBookingsLogRouteImport } from './routes/_authenticated/bookings-log'
-import { Route as AuthenticatedAutorenewCancellationsRouteImport } from './routes/_authenticated/autorenew-cancellations'
 import { Route as AuthenticatedAssistantRouteImport } from './routes/_authenticated/assistant'
 import { Route as AuthenticatedAppSettingsRouteImport } from './routes/_authenticated/app-settings'
 import { Route as AuthenticatedAppAboutRouteImport } from './routes/_authenticated/app-about'
@@ -216,6 +215,11 @@ const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
   path: '/api/transcribe',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPhoneLoginRoute = ApiPhoneLoginRouteImport.update({
+  id: '/api/phone-login',
+  path: '/api/phone-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
   path: '/api/chat',
@@ -254,11 +258,6 @@ const AuthenticatedServicesRoute = AuthenticatedServicesRouteImport.update({
 const AuthenticatedScheduleRoute = AuthenticatedScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedSalesRoute = AuthenticatedSalesRouteImport.update({
-  id: '/sales',
-  path: '/sales',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedRequestsRoute = AuthenticatedRequestsRouteImport.update({
@@ -323,12 +322,6 @@ const AuthenticatedMessengersRoute = AuthenticatedMessengersRouteImport.update({
   path: '/messengers',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedMembershipsRoute =
-  AuthenticatedMembershipsRouteImport.update({
-    id: '/memberships',
-    path: '/memberships',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedKbBasesRoute = AuthenticatedKbBasesRouteImport.update({
   id: '/kb-bases',
   path: '/kb-bases',
@@ -342,6 +335,11 @@ const AuthenticatedImport1cRoute = AuthenticatedImport1cRouteImport.update({
 const AuthenticatedFeedbackRoute = AuthenticatedFeedbackRouteImport.update({
   id: '/feedback',
   path: '/feedback',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedExportRoute = AuthenticatedExportRouteImport.update({
+  id: '/export',
+  path: '/export',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedEmployeesRoute = AuthenticatedEmployeesRouteImport.update({
@@ -380,12 +378,6 @@ const AuthenticatedBookingsLogRoute =
   AuthenticatedBookingsLogRouteImport.update({
     id: '/bookings-log',
     path: '/bookings-log',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAutorenewCancellationsRoute =
-  AuthenticatedAutorenewCancellationsRouteImport.update({
-    id: '/autorenew-cancellations',
-    path: '/autorenew-cancellations',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAssistantRoute = AuthenticatedAssistantRouteImport.update({
@@ -1105,7 +1097,6 @@ export interface FileRoutesByFullPath {
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
-  '/autorenew-cancellations': typeof AuthenticatedAutorenewCancellationsRoute
   '/bookings-log': typeof AuthenticatedBookingsLogRoute
   '/bug-reports': typeof AuthenticatedBugReportsRoute
   '/cash': typeof AuthenticatedCashRoute
@@ -1113,10 +1104,10 @@ export interface FileRoutesByFullPath {
   '/clients': typeof AuthenticatedClientsRoute
   '/club-settings': typeof AuthenticatedClubSettingsRoute
   '/employees': typeof AuthenticatedEmployeesRoute
+  '/export': typeof AuthenticatedExportRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/import-1c': typeof AuthenticatedImport1cRoute
   '/kb-bases': typeof AuthenticatedKbBasesRoute
-  '/memberships': typeof AuthenticatedMembershipsRoute
   '/messengers': typeof AuthenticatedMessengersRoute
   '/news': typeof AuthenticatedNewsRoute
   '/nps': typeof AuthenticatedNpsRoute
@@ -1129,7 +1120,6 @@ export interface FileRoutesByFullPath {
   '/push': typeof AuthenticatedPushRoute
   '/push-triggers': typeof AuthenticatedPushTriggersRoute
   '/requests': typeof AuthenticatedRequestsRoute
-  '/sales': typeof AuthenticatedSalesRoute
   '/schedule': typeof AuthenticatedScheduleRoute
   '/services': typeof AuthenticatedServicesRoute
   '/studios': typeof AuthenticatedStudiosRoute
@@ -1138,6 +1128,7 @@ export interface FileRoutesByFullPath {
   '/analytics-feedback/$token': typeof AnalyticsFeedbackTokenRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
   '/quiz/$slug': typeof QuizSlugRoute
@@ -1267,7 +1258,6 @@ export interface FileRoutesByTo {
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
-  '/autorenew-cancellations': typeof AuthenticatedAutorenewCancellationsRoute
   '/bookings-log': typeof AuthenticatedBookingsLogRoute
   '/bug-reports': typeof AuthenticatedBugReportsRoute
   '/cash': typeof AuthenticatedCashRoute
@@ -1275,10 +1265,10 @@ export interface FileRoutesByTo {
   '/clients': typeof AuthenticatedClientsRoute
   '/club-settings': typeof AuthenticatedClubSettingsRoute
   '/employees': typeof AuthenticatedEmployeesRoute
+  '/export': typeof AuthenticatedExportRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/import-1c': typeof AuthenticatedImport1cRoute
   '/kb-bases': typeof AuthenticatedKbBasesRoute
-  '/memberships': typeof AuthenticatedMembershipsRoute
   '/messengers': typeof AuthenticatedMessengersRoute
   '/news': typeof AuthenticatedNewsRoute
   '/nps': typeof AuthenticatedNpsRoute
@@ -1291,7 +1281,6 @@ export interface FileRoutesByTo {
   '/push': typeof AuthenticatedPushRoute
   '/push-triggers': typeof AuthenticatedPushTriggersRoute
   '/requests': typeof AuthenticatedRequestsRoute
-  '/sales': typeof AuthenticatedSalesRoute
   '/schedule': typeof AuthenticatedScheduleRoute
   '/services': typeof AuthenticatedServicesRoute
   '/studios': typeof AuthenticatedStudiosRoute
@@ -1300,6 +1289,7 @@ export interface FileRoutesByTo {
   '/analytics-feedback/$token': typeof AnalyticsFeedbackTokenRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
   '/quiz/$slug': typeof QuizSlugRoute
@@ -1432,7 +1422,6 @@ export interface FileRoutesById {
   '/_authenticated/app-about': typeof AuthenticatedAppAboutRoute
   '/_authenticated/app-settings': typeof AuthenticatedAppSettingsRoute
   '/_authenticated/assistant': typeof AuthenticatedAssistantRoute
-  '/_authenticated/autorenew-cancellations': typeof AuthenticatedAutorenewCancellationsRoute
   '/_authenticated/bookings-log': typeof AuthenticatedBookingsLogRoute
   '/_authenticated/bug-reports': typeof AuthenticatedBugReportsRoute
   '/_authenticated/cash': typeof AuthenticatedCashRoute
@@ -1440,10 +1429,10 @@ export interface FileRoutesById {
   '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/club-settings': typeof AuthenticatedClubSettingsRoute
   '/_authenticated/employees': typeof AuthenticatedEmployeesRoute
+  '/_authenticated/export': typeof AuthenticatedExportRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
   '/_authenticated/import-1c': typeof AuthenticatedImport1cRoute
   '/_authenticated/kb-bases': typeof AuthenticatedKbBasesRoute
-  '/_authenticated/memberships': typeof AuthenticatedMembershipsRoute
   '/_authenticated/messengers': typeof AuthenticatedMessengersRoute
   '/_authenticated/news': typeof AuthenticatedNewsRoute
   '/_authenticated/nps': typeof AuthenticatedNpsRoute
@@ -1456,7 +1445,6 @@ export interface FileRoutesById {
   '/_authenticated/push': typeof AuthenticatedPushRoute
   '/_authenticated/push-triggers': typeof AuthenticatedPushTriggersRoute
   '/_authenticated/requests': typeof AuthenticatedRequestsRoute
-  '/_authenticated/sales': typeof AuthenticatedSalesRoute
   '/_authenticated/schedule': typeof AuthenticatedScheduleRoute
   '/_authenticated/services': typeof AuthenticatedServicesRoute
   '/_authenticated/studios': typeof AuthenticatedStudiosRoute
@@ -1465,6 +1453,7 @@ export interface FileRoutesById {
   '/analytics-feedback/$token': typeof AnalyticsFeedbackTokenRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
   '/quiz/$slug': typeof QuizSlugRoute
@@ -1598,7 +1587,6 @@ export interface FileRouteTypes {
     | '/app-about'
     | '/app-settings'
     | '/assistant'
-    | '/autorenew-cancellations'
     | '/bookings-log'
     | '/bug-reports'
     | '/cash'
@@ -1606,10 +1594,10 @@ export interface FileRouteTypes {
     | '/clients'
     | '/club-settings'
     | '/employees'
+    | '/export'
     | '/feedback'
     | '/import-1c'
     | '/kb-bases'
-    | '/memberships'
     | '/messengers'
     | '/news'
     | '/nps'
@@ -1622,7 +1610,6 @@ export interface FileRouteTypes {
     | '/push'
     | '/push-triggers'
     | '/requests'
-    | '/sales'
     | '/schedule'
     | '/services'
     | '/studios'
@@ -1631,6 +1618,7 @@ export interface FileRouteTypes {
     | '/analytics-feedback/$token'
     | '/api/auth-email'
     | '/api/chat'
+    | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
     | '/quiz/$slug'
@@ -1760,7 +1748,6 @@ export interface FileRouteTypes {
     | '/app-about'
     | '/app-settings'
     | '/assistant'
-    | '/autorenew-cancellations'
     | '/bookings-log'
     | '/bug-reports'
     | '/cash'
@@ -1768,10 +1755,10 @@ export interface FileRouteTypes {
     | '/clients'
     | '/club-settings'
     | '/employees'
+    | '/export'
     | '/feedback'
     | '/import-1c'
     | '/kb-bases'
-    | '/memberships'
     | '/messengers'
     | '/news'
     | '/nps'
@@ -1784,7 +1771,6 @@ export interface FileRouteTypes {
     | '/push'
     | '/push-triggers'
     | '/requests'
-    | '/sales'
     | '/schedule'
     | '/services'
     | '/studios'
@@ -1793,6 +1779,7 @@ export interface FileRouteTypes {
     | '/analytics-feedback/$token'
     | '/api/auth-email'
     | '/api/chat'
+    | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
     | '/quiz/$slug'
@@ -1924,7 +1911,6 @@ export interface FileRouteTypes {
     | '/_authenticated/app-about'
     | '/_authenticated/app-settings'
     | '/_authenticated/assistant'
-    | '/_authenticated/autorenew-cancellations'
     | '/_authenticated/bookings-log'
     | '/_authenticated/bug-reports'
     | '/_authenticated/cash'
@@ -1932,10 +1918,10 @@ export interface FileRouteTypes {
     | '/_authenticated/clients'
     | '/_authenticated/club-settings'
     | '/_authenticated/employees'
+    | '/_authenticated/export'
     | '/_authenticated/feedback'
     | '/_authenticated/import-1c'
     | '/_authenticated/kb-bases'
-    | '/_authenticated/memberships'
     | '/_authenticated/messengers'
     | '/_authenticated/news'
     | '/_authenticated/nps'
@@ -1948,7 +1934,6 @@ export interface FileRouteTypes {
     | '/_authenticated/push'
     | '/_authenticated/push-triggers'
     | '/_authenticated/requests'
-    | '/_authenticated/sales'
     | '/_authenticated/schedule'
     | '/_authenticated/services'
     | '/_authenticated/studios'
@@ -1957,6 +1942,7 @@ export interface FileRouteTypes {
     | '/analytics-feedback/$token'
     | '/api/auth-email'
     | '/api/chat'
+    | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
     | '/quiz/$slug'
@@ -2088,6 +2074,7 @@ export interface RootRouteChildren {
   AnalyticsFeedbackTokenRoute: typeof AnalyticsFeedbackTokenRoute
   ApiAuthEmailRoute: typeof ApiAuthEmailRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiPhoneLoginRoute: typeof ApiPhoneLoginRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiVersionRoute: typeof ApiVersionRoute
   QuizSlugRoute: typeof QuizSlugRoute
@@ -2166,6 +2153,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTranscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/phone-login': {
+      id: '/api/phone-login'
+      path: '/api/phone-login'
+      fullPath: '/api/phone-login'
+      preLoaderRoute: typeof ApiPhoneLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/chat': {
       id: '/api/chat'
       path: '/api/chat'
@@ -2220,13 +2214,6 @@ declare module '@tanstack/react-router' {
       path: '/schedule'
       fullPath: '/schedule'
       preLoaderRoute: typeof AuthenticatedScheduleRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/sales': {
-      id: '/_authenticated/sales'
-      path: '/sales'
-      fullPath: '/sales'
-      preLoaderRoute: typeof AuthenticatedSalesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/requests': {
@@ -2313,13 +2300,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMessengersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/memberships': {
-      id: '/_authenticated/memberships'
-      path: '/memberships'
-      fullPath: '/memberships'
-      preLoaderRoute: typeof AuthenticatedMembershipsRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/kb-bases': {
       id: '/_authenticated/kb-bases'
       path: '/kb-bases'
@@ -2339,6 +2319,13 @@ declare module '@tanstack/react-router' {
       path: '/feedback'
       fullPath: '/feedback'
       preLoaderRoute: typeof AuthenticatedFeedbackRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/export': {
+      id: '/_authenticated/export'
+      path: '/export'
+      fullPath: '/export'
+      preLoaderRoute: typeof AuthenticatedExportRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/employees': {
@@ -2388,13 +2375,6 @@ declare module '@tanstack/react-router' {
       path: '/bookings-log'
       fullPath: '/bookings-log'
       preLoaderRoute: typeof AuthenticatedBookingsLogRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/autorenew-cancellations': {
-      id: '/_authenticated/autorenew-cancellations'
-      path: '/autorenew-cancellations'
-      fullPath: '/autorenew-cancellations'
-      preLoaderRoute: typeof AuthenticatedAutorenewCancellationsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/assistant': {
@@ -3245,7 +3225,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAppAboutRoute: typeof AuthenticatedAppAboutRoute
   AuthenticatedAppSettingsRoute: typeof AuthenticatedAppSettingsRoute
   AuthenticatedAssistantRoute: typeof AuthenticatedAssistantRoute
-  AuthenticatedAutorenewCancellationsRoute: typeof AuthenticatedAutorenewCancellationsRoute
   AuthenticatedBookingsLogRoute: typeof AuthenticatedBookingsLogRoute
   AuthenticatedBugReportsRoute: typeof AuthenticatedBugReportsRoute
   AuthenticatedCashRoute: typeof AuthenticatedCashRoute
@@ -3253,10 +3232,10 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedClientsRoute: typeof AuthenticatedClientsRoute
   AuthenticatedClubSettingsRoute: typeof AuthenticatedClubSettingsRoute
   AuthenticatedEmployeesRoute: typeof AuthenticatedEmployeesRoute
+  AuthenticatedExportRoute: typeof AuthenticatedExportRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
   AuthenticatedImport1cRoute: typeof AuthenticatedImport1cRoute
   AuthenticatedKbBasesRoute: typeof AuthenticatedKbBasesRoute
-  AuthenticatedMembershipsRoute: typeof AuthenticatedMembershipsRoute
   AuthenticatedMessengersRoute: typeof AuthenticatedMessengersRoute
   AuthenticatedNewsRoute: typeof AuthenticatedNewsRoute
   AuthenticatedNpsRoute: typeof AuthenticatedNpsRoute
@@ -3269,7 +3248,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPushRoute: typeof AuthenticatedPushRoute
   AuthenticatedPushTriggersRoute: typeof AuthenticatedPushTriggersRoute
   AuthenticatedRequestsRoute: typeof AuthenticatedRequestsRoute
-  AuthenticatedSalesRoute: typeof AuthenticatedSalesRoute
   AuthenticatedScheduleRoute: typeof AuthenticatedScheduleRoute
   AuthenticatedServicesRoute: typeof AuthenticatedServicesRoute
   AuthenticatedStudiosRoute: typeof AuthenticatedStudiosRoute
@@ -3392,8 +3370,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAppAboutRoute: AuthenticatedAppAboutRoute,
   AuthenticatedAppSettingsRoute: AuthenticatedAppSettingsRoute,
   AuthenticatedAssistantRoute: AuthenticatedAssistantRoute,
-  AuthenticatedAutorenewCancellationsRoute:
-    AuthenticatedAutorenewCancellationsRoute,
   AuthenticatedBookingsLogRoute: AuthenticatedBookingsLogRoute,
   AuthenticatedBugReportsRoute: AuthenticatedBugReportsRoute,
   AuthenticatedCashRoute: AuthenticatedCashRoute,
@@ -3401,10 +3377,10 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedClientsRoute: AuthenticatedClientsRoute,
   AuthenticatedClubSettingsRoute: AuthenticatedClubSettingsRoute,
   AuthenticatedEmployeesRoute: AuthenticatedEmployeesRoute,
+  AuthenticatedExportRoute: AuthenticatedExportRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
   AuthenticatedImport1cRoute: AuthenticatedImport1cRoute,
   AuthenticatedKbBasesRoute: AuthenticatedKbBasesRoute,
-  AuthenticatedMembershipsRoute: AuthenticatedMembershipsRoute,
   AuthenticatedMessengersRoute: AuthenticatedMessengersRoute,
   AuthenticatedNewsRoute: AuthenticatedNewsRoute,
   AuthenticatedNpsRoute: AuthenticatedNpsRoute,
@@ -3417,7 +3393,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPushRoute: AuthenticatedPushRoute,
   AuthenticatedPushTriggersRoute: AuthenticatedPushTriggersRoute,
   AuthenticatedRequestsRoute: AuthenticatedRequestsRoute,
-  AuthenticatedSalesRoute: AuthenticatedSalesRoute,
   AuthenticatedScheduleRoute: AuthenticatedScheduleRoute,
   AuthenticatedServicesRoute: AuthenticatedServicesRoute,
   AuthenticatedStudiosRoute: AuthenticatedStudiosRoute,
@@ -3590,6 +3565,7 @@ const rootRouteChildren: RootRouteChildren = {
   AnalyticsFeedbackTokenRoute: AnalyticsFeedbackTokenRoute,
   ApiAuthEmailRoute: ApiAuthEmailRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiPhoneLoginRoute: ApiPhoneLoginRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiVersionRoute: ApiVersionRoute,
   QuizSlugRoute: QuizSlugRoute,

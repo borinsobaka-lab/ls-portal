@@ -6,12 +6,12 @@ import { Plus, Pencil, Trash2, Eye } from "lucide-react";
 import { AmoCrmLinkIcon } from "@/components/amocrm-icon";
 import { clientNameClass } from "@/components/client-name-link";
 
-import { CommentCell } from "@/components/comment-cell";
-import { commentSaver } from "@/lib/comment-saver";
+import { CommentsButton } from "@/components/client-comments";
+import { useCommentStats } from "@/lib/client-comments";
 import { AdminShell } from "@/components/admin-shell";
 import { RequireStudio } from "@/components/require-studio";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useNetworkStudioIds, useStudioFormat } from "@/hooks/use-catalog-studios";
+import { useNetworkStudioIds } from "@/hooks/use-catalog-studios";
 import { useServerTable } from "@/hooks/use-server-table";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { orderBy } from "@/lib/table-sort";
@@ -51,7 +51,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { RowContextMenu } from "@/components/row-context-menu";
 import { ClientDialog } from "@/components/client-form-dialog";
 import { CLIENT_TIPS, clientSourceLabel } from "@/lib/client-fields";
-import { GOAL_LABELS, goalOptions } from "@/lib/client-profile";
+import { GOAL_LABELS, GOAL_OPTIONS } from "@/lib/client-profile";
 import { formatPhoneDisplay } from "@/lib/contacts";
 import { ClientsPageSkeleton } from "@/components/page-skeletons";
 
@@ -120,7 +120,6 @@ const SORT_COLUMNS = {
   registration: "registration_date",
   source: "source",
   lastVisit: "last_visit_date",
-  notes: "notes",
 };
 
 const CLUB_STATUSES = Object.keys(CLUB_STATUS_FULL) as ClubStatus[];
@@ -177,10 +176,10 @@ function ClientsPage() {
     appFrom ||
     appTo,
   );
-  // Цели — из анкеты приложения формата клуба (у пакетного — свои).
-  const goals = goalOptions(useStudioFormat(studioId));
+  // Цели — из анкеты приложения.
+  const goals = GOAL_OPTIONS;
 
-  // Пакетный клуб — общая база клиентов всех пакетных клубов (2026-10-17).
+  // Общая база клиентов всех клубов сети (2026-10-17).
   const networkIds = useNetworkStudioIds(studioId);
   const table = useServerTable<Client>({
     queryKey: [
@@ -224,6 +223,8 @@ function ClientsPage() {
     errorMessage: "Не удалось загрузить клиентов",
   });
   const reload = () => queryClient.invalidateQueries({ queryKey: ["clients_with_status"] });
+  // Комментарии строк страницы — одним запросом (сводка: сколько, когда, кто).
+  const comments = useCommentStats(table.rows.map((c) => c.id));
 
   const handleDelete = async (c: Client) => {
     if (
@@ -346,9 +347,7 @@ function ClientsPage() {
                   <TableHead tip={TIPS.email} {...sort.head("email")}>
                     Email
                   </TableHead>
-                  <TableHead tip={TIPS.notes} {...sort.head("notes")}>
-                    Заметки
-                  </TableHead>
+                  <TableHead tip={TIPS.comments}>Комментарии</TableHead>
                   <TableHead tip={TIPS.lastVisit} {...sort.head("lastVisit")}>
                     Последний визит
                   </TableHead>
@@ -417,10 +416,11 @@ function ClientsPage() {
                         </TableCell>
                         <TableCell>{c.email ?? "—"}</TableCell>
                         <TableCell>
-                          <CommentCell
-                            text={c.notes}
-                            onSave={commentSaver("clients", c.id, "notes")}
-                            onSaved={reload}
+                          <CommentsButton
+                            clientId={c.id}
+                            clientName={clientName(c)}
+                            stats={comments.byClient.get(c.id)}
+                            loading={comments.isLoading}
                           />
                         </TableCell>
                         <TableCell className="tabular-nums">

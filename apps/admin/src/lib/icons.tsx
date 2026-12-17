@@ -87,6 +87,7 @@ import {
   ExternalLink as ExternalLinkArt,
   Eye as EyeArt,
   EyeOff as EyeOffArt,
+  FileDown as FileDownArt,
   FilePlus as FilePlusArt,
   FileSpreadsheetIcon as FileSpreadsheetArt,
   FileText as FileTextArt,
@@ -151,6 +152,7 @@ import {
   Pause as PauseArt,
   PencilEdit02Icon as PencilArt,
   Phone as PhoneArt,
+  PhoneCall as PhoneCallArt,
   PhoneOff as PhoneOffArt,
   Pin as PinArt,
   PinOff as PinOffArt,
@@ -196,6 +198,7 @@ import {
   User as UserArt,
   UserArrowLeftRightIcon as UserArrowLeftRightArt,
   UserMinus as UserMinusArt,
+  UserEdit01Icon as UserPenArt,
   UserPlus as UserPlusArt,
   UserRound as UserRoundArt,
   Users as UsersArt,
@@ -293,6 +296,7 @@ export const Eraser = icon(EraserArt, "Eraser");
 export const ExternalLink = icon(ExternalLinkArt, "ExternalLink");
 export const Eye = icon(EyeArt, "Eye");
 export const EyeOff = icon(EyeOffArt, "EyeOff");
+export const FileDown = icon(FileDownArt, "FileDown");
 export const FilePlus = icon(FilePlusArt, "FilePlus");
 export const FileSpreadsheet = icon(FileSpreadsheetArt, "FileSpreadsheet");
 export const FileText = icon(FileTextArt, "FileText");
@@ -357,6 +361,7 @@ export const Paperclip = icon(PaperclipArt, "Paperclip");
 export const Pause = icon(PauseArt, "Pause");
 export const Pencil = icon(PencilArt, "Pencil");
 export const Phone = icon(PhoneArt, "Phone");
+export const PhoneCall = icon(PhoneCallArt, "PhoneCall");
 export const PhoneOff = icon(PhoneOffArt, "PhoneOff");
 export const Pin = icon(PinArt, "Pin");
 export const PinOff = icon(PinOffArt, "PinOff");
@@ -402,6 +407,7 @@ export const Upload = icon(UploadArt, "Upload");
 export const User = icon(UserArt, "User");
 export const UserArrowLeftRight = icon(UserArrowLeftRightArt, "UserArrowLeftRight");
 export const UserMinus = icon(UserMinusArt, "UserMinus");
+export const UserPen = icon(UserPenArt, "UserPen");
 export const UserPlus = icon(UserPlusArt, "UserPlus");
 export const UserRound = icon(UserRoundArt, "UserRound");
 export const Users = icon(UsersArt, "Users");

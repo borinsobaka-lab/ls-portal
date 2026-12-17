@@ -50,7 +50,7 @@ const settings: ScriptSettings = {
   studios: [{ name: "Ваке", ru: "Ваке", en: "Vake", ka: "" }],
   admins: { u1: { ru: "Мари", en: "Mari", ka: "" } },
   variables: [
-    { key: "цена", type: "text", description: "", ru: "14 ₾", en: "", ka: "", offset_days: 0 },
+    { key: "цена", type: "text", description: "", ru: "14 ₽", en: "", ka: "", offset_days: 0 },
     { key: "слот", type: "date", description: "", ru: "", en: "", ka: "", offset_days: 1 },
   ],
   updated_at: null,
@@ -97,7 +97,7 @@ describe("переменные", () => {
 
   test("имя, клуб и свои переменные подставляются на языке текста", () => {
     expect(resolveText("Меня зовут {админ}, клуб {клуб}, пробное {цена}", resolve)).toBe(
-      "Меня зовут Мари, клуб Ваке, пробное 14 ₾",
+      "Меня зовут Мари, клуб Ваке, пробное 14 ₽",
     );
     // Прежнее имя переменной из старых текстов.
     expect(resolveText("студия {студия}", resolve)).toBe("студия Ваке");

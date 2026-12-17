@@ -11,7 +11,6 @@ import {
   Bug,
   Book2,
   BellBing,
-  BillList,
   Bolt,
   Calendar,
   Broom,
@@ -26,10 +25,10 @@ import {
   ChatRoundLine,
   ClipboardCheck,
   ClipboardList,
-  ClipboardRemove,
   CodeSquare,
   CupStar,
   DocumentText,
+  DownloadMinimalistic,
   Dumbbell,
   Flag,
   GraphNewUp,
@@ -76,8 +75,12 @@ import {
 import type { AccessRight } from "@/lib/access/logic";
 import { anCan, type AnNeed } from "@/lib/analytics/access";
 import { DASHBOARD_TITLES } from "@/lib/dashboard-stats";
-import { HIDDEN_MANAGE_URLS, HIDDEN_RAIL_SECTIONS } from "@/lib/launch";
-import type { StudioFormat } from "@/lib/studio-formats";
+import {
+  CLUB_MANAGE_URLS,
+  CLUBS_PREVIEW_RIGHT,
+  HIDDEN_MANAGE_URLS,
+  HIDDEN_RAIL_SECTIONS,
+} from "@/lib/launch";
 
 export type RailSectionKey =
   | "dev"
@@ -116,11 +119,6 @@ export type NavItem = {
   title: string;
   url: string;
   icon: NavIcon;
-  /**
-   * Только для студий этих форматов (STUDIO_FORMATS.md). Без поля — пункт
-   * общий. Пока студия не загружена, показываются только общие пункты.
-   */
-  formats?: StudioFormat[];
   /** Подсвечивать только на самом url, не на вложенных страницах. */
   exact?: boolean;
   /** Другие страницы пункта: на них он тоже подсвечен («Сотрудники» → вкладки). */
@@ -150,14 +148,12 @@ export const CLUB_GROUPS: NavGroup<ClubNavItem>[] = [
     items: [
       { title: "Расписание", url: "/schedule", icon: CalendarMinimalistic, section: "schedule" },
       { title: "Клиенты", url: "/clients", icon: UsersGroupRounded, section: "clients" },
-      // Пакетные студии: продажи абонементов, возвраты и сбор денег по
-      // рассрочкам — «Продаж» у них нет (решение владельца 2026-10-13).
+      // Продажи абонементов, возвраты и сбор денег по рассрочкам.
       {
         title: "Абонементы",
         url: "/client-memberships",
         icon: Card,
         section: "client-memberships",
-        formats: ["packages"],
       },
     ],
   },
@@ -165,25 +161,8 @@ export const CLUB_GROUPS: NavGroup<ClubNavItem>[] = [
     key: "stats",
     label: "Статистика",
     items: [
-      {
-        title: "Продажи",
-        url: "/sales",
-        icon: BillList,
-        section: "sales",
-        // В пакетных клубах продажи — в «Абонементах».
-        formats: ["subscription"],
-      },
       { title: "Прочие продажи", url: "/other-sales", icon: Bag3, section: "other-sales" },
       { title: "История записей", url: "/bookings-log", icon: History, section: "bookings-log" },
-      {
-        title: "Отмены автопр.",
-        fullTitle: "Отмены автопродления",
-        url: "/autorenew-cancellations",
-        icon: ClipboardRemove,
-        section: "autorenew-cancellations",
-        // У пакетов тренировок автопродления нет.
-        formats: ["subscription"],
-      },
     ],
   },
   {
@@ -196,15 +175,9 @@ export const CLUB_GROUPS: NavGroup<ClubNavItem>[] = [
     label: "Обратная связь",
     items: [
       { title: "Обратная связь", url: "/feedback", icon: ChatRoundDots, section: "feedback" },
-      // Заявки из приложения пакетных клубов: персональные и диагностика
-      // (2026-10-15). Счётчик неотработанных — useOpenRequestsCount.
-      {
-        title: "Заявки",
-        url: REQUESTS_URL,
-        icon: ClipboardList,
-        section: "requests",
-        formats: ["packages"],
-      },
+      // Заявки из приложения: персональные и диагностика (2026-10-15).
+      // Счётчик неотработанных — useOpenRequestsCount.
+      { title: "Заявки", url: REQUESTS_URL, icon: ClipboardList, section: "requests" },
       { title: "NPS-опросы", url: "/nps", icon: ChartSquare, section: "nps" },
     ],
   },
@@ -213,22 +186,7 @@ export const CLUB_GROUPS: NavGroup<ClubNavItem>[] = [
     label: "Клуб",
     items: [
       { title: "Тренировки", url: "/workouts", icon: Dumbbell, section: "workouts" },
-      // Один раздел прав «Номенклатуры», у каждого формата своя страница:
-      // подписки с автопродлением / пакеты тренировок.
-      {
-        title: "Номенклатуры",
-        url: "/memberships",
-        icon: TagPrice,
-        section: "memberships",
-        formats: ["subscription"],
-      },
-      {
-        title: "Номенклатуры",
-        url: "/packages",
-        icon: TagPrice,
-        section: "memberships",
-        formats: ["packages"],
-      },
+      { title: "Номенклатуры", url: "/packages", icon: TagPrice, section: "memberships" },
       { title: "Промокоды", url: "/promocodes", icon: TicketSale, section: "promocodes" },
     ],
   },
@@ -760,6 +718,10 @@ export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
   chats: "preview.chats",
   tasks: "preview.tasks",
   calendar: "preview.calendar",
+  // Функционал клуба и клиентского приложения из Base40 (2026-12-17,
+  // lib/launch.ts) — фокус-группе, пока его дорабатывают под Россию.
+  club: CLUBS_PREVIEW_RIGHT,
+  app: CLUBS_PREVIEW_RIGHT,
 };
 
 /**
@@ -930,11 +892,19 @@ export const ACCESS_ITEMS: NavItem[] = [
 ];
 /** Свой сбор ошибок и замеров скорости (lib/telemetry/). */
 export const PORTAL_SPEED_URL = "/portal-speed";
+/**
+ * Выгрузки в Excel (2026-11-15; с 2026-12-10 — и прозвон, почты, телефоны) —
+ * владельцу клуба: в файлах личные данные клиентов.
+ */
+export const EXPORT_ITEMS: NavItem[] = [
+  { title: "Выгрузки в Excel", url: "/export", icon: DownloadMinimalistic },
+];
+
 /** Боты Telegram и MAX — копии уведомлений (lib/messengers/). */
 export const MESSENGERS_URL = "/messengers";
 export const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
-// Пункты клубов («Клубы», «Импорт из 1С») пока скрыты — lib/launch.ts: клубы
-// ведут в «Оргструктуре» → «Сеть клубов».
+// «Импорт из 1С» скрыт, «Клубы» и «Экспорт» — по праву preview.club
+// (lib/launch.ts).
 export const MANAGE_GROUPS: NavGroup[] = [
   {
     key: "manage-kb",
@@ -952,6 +922,7 @@ export const MANAGE_GROUPS: NavGroup[] = [
       { title: "Мессенджеры", url: MESSENGERS_URL, icon: ChatRoundDots },
     ],
   },
+  { key: "manage-export", label: "Экспорт", items: EXPORT_ITEMS },
 ]
   .map((g) => ({ ...g, items: g.items.filter((i) => !HIDDEN_MANAGE_URLS.has(i.url)) }))
   .filter((g) => g.items.length > 0);
@@ -1018,8 +989,11 @@ export function canOpenPath(
   pathname: string,
 ): boolean {
   const section = railSectionKey(pathname);
-  // Скрытые на первом этапе разделы закрыты всем (lib/launch.ts).
+  // Разделов, которых нет на портале, не открыть никому; разделы в
+  // разработке — только по праву (lib/launch.ts, PREVIEW_SECTIONS).
   if (HIDDEN_RAIL_SECTIONS.has(section)) return false;
+  if ([...HIDDEN_MANAGE_URLS].some((url) => matches(pathname, url))) return false;
+  if (PREVIEW_SECTIONS[section] && !canOpenSection(access, section)) return false;
   if (section === "manage") return canOpenManagePath(access, pathname);
   if (section === "kb") {
     const baseId = kbBaseIdOf(pathname);
@@ -1062,11 +1036,14 @@ export function canOpenPath(
 export function canOpenManagePath(access: AdminAccess, pathname: string): boolean {
   const any = (...rights: AccessRight[]) => rights.some((r) => access.rights.includes(r));
   if ([...HIDDEN_MANAGE_URLS].some((url) => matches(pathname, url))) return false;
+  if ([...CLUB_MANAGE_URLS].some((url) => matches(pathname, url)) && !any(CLUBS_PREVIEW_RIGHT))
+    return false;
   if (STUDIOS_ITEMS.some((i) => matches(pathname, i.url))) return true;
   if (matches(pathname, KB_BASES_URL)) return access.kbAdmin;
   if (matches(pathname, PORTAL_SPEED_URL)) return any("portal.admin");
   if (matches(pathname, MESSENGERS_URL)) return any("portal.admin");
-  if (matches(pathname, "/import-1c")) return Object.values(access.studios).some((s) => s.owner);
+  if (matches(pathname, "/import-1c") || EXPORT_ITEMS.some((i) => matches(pathname, i.url)))
+    return Object.values(access.studios).some((s) => s.owner);
   if (matches(pathname, "/access/log")) return any("audit.view", "roles.manage");
   if (matches(pathname, "/access/structure"))
     return any("structure.manage", "users.manage", "roles.manage", "audit.view");

@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/format";
+import { formatDate, todayISO } from "@/lib/format";
 
 export type ActiveMembership = {
   id: string;
@@ -29,17 +29,31 @@ export type ActiveMembership = {
   freeze_days_used?: number | null;
   frozen_until?: string | null;
   freeze_days_allowed?: number;
+  /**
+   * Пакетный клуб: срок с первого посещения и его начало. Пока посещений не
+   * было (started_at null), конца срока нет — поле «Действует до» скрыто.
+   */
+  starts_on_first_visit?: boolean | null;
+  started_at?: string | null;
+  /** Название из номенклатуры — в шапке окна истёкшего абонемента. */
+  name?: string;
 };
 
 type FormProps = {
   onOpenChange: (v: boolean) => void;
   membership: ActiveMembership;
+  /**
+   * Балансы — групповые (visits_left), персональные (personal_left) и
+   * диагностики — правятся отдельно (решение владельца 2026-10-14).
+   */
   onSaved: () => void;
   /**
-   * Пакетный клуб: два баланса — групповые (visits_left) и персональные
-   * (personal_left), правятся отдельно (решение владельца 2026-10-14).
+   * Истёкший абонемент (решение владельца 2026-11-15: перенесённым клиентам
+   * срок поставили неверно, абонемент истёк, а нового нет). Правка открыта,
+   * только когда у клиента нет действующего абонемента; без заморозки. Срок
+   * в будущем и остаток — абонемент снова «Активен».
    */
-  isPackages?: boolean;
+  expired?: boolean;
 };
 
 export function EditActiveMembershipDialog({
@@ -47,7 +61,7 @@ export function EditActiveMembershipDialog({
   onOpenChange,
   membership,
   onSaved,
-  isPackages = false,
+  expired = false,
 }: Omit<FormProps, "membership"> & {
   open: boolean;
   membership: ActiveMembership | null;
@@ -56,11 +70,13 @@ export function EditActiveMembershipDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Редактировать активный абонемент</DialogTitle>
+          <DialogTitle>
+            {expired ? "Редактировать истёкший абонемент" : "Редактировать активный абонемент"}
+          </DialogTitle>
           <DialogDescription>
-            {isPackages
-              ? "Срок действия, остаток групповых и персональных тренировок, диагностик, заморозка."
-              : "Срок действия, остаток посещений и заморозка."}
+            {expired
+              ? `${membership?.name ? `«${membership.name}»${membership.ends_at ? ` · истёк ${formatDate(membership.ends_at)}` : ""}. ` : ""}Срок действия, остаток групповых и персональных тренировок, диагностик.`
+              : "Срок действия, остаток групповых и персональных тренировок, диагностик, заморозка."}
           </DialogDescription>
         </DialogHeader>
         {/*
@@ -73,7 +89,7 @@ export function EditActiveMembershipDialog({
             membership={membership}
             onOpenChange={onOpenChange}
             onSaved={onSaved}
-            isPackages={isPackages}
+            expired={expired}
           />
         )}
       </DialogContent>
@@ -81,7 +97,7 @@ export function EditActiveMembershipDialog({
   );
 }
 
-function MembershipForm({ onOpenChange, membership, onSaved, isPackages }: FormProps) {
+function MembershipForm({ onOpenChange, membership, onSaved, expired }: FormProps) {
   const [endsAt, setEndsAt] = useState(membership.ends_at ?? "");
   const [unlimitedVisits, setUnlimitedVisits] = useState(membership.visits_left == null);
   const [visitsLeft, setVisitsLeft] = useState(
@@ -100,6 +116,9 @@ function MembershipForm({ onOpenChange, membership, onSaved, isPackages }: FormP
   const used = membership.freeze_days_used ?? 0;
   const remaining = Math.max(0, allowed - used);
   const status = membership.status;
+  // Срок ещё не начат: конец посчитает первое посещение, база держит ends_at
+  // пустым (2026-12-17_zzzzz_club_11_packages_awaiting_no_end_date.sql).
+  const awaiting = !!membership.starts_on_first_visit && !membership.started_at;
 
   const done = (message: string) => {
     toast.success(message);
@@ -162,38 +181,53 @@ function MembershipForm({ onOpenChange, membership, onSaved, isPackages }: FormP
       }
       visits = n;
     }
-    let personal: number | undefined;
-    if (isPackages) {
-      const n = Number(personalLeft.trim());
-      if (personalLeft.trim() === "" || !Number.isInteger(n) || n < 0) {
-        toast.error("Укажите количество персональных тренировок (целое число от 0)");
-        return;
-      }
-      personal = n;
+    const personal = Number(personalLeft.trim());
+    if (personalLeft.trim() === "" || !Number.isInteger(personal) || personal < 0) {
+      toast.error("Укажите количество персональных тренировок (целое число от 0)");
+      return;
     }
-    let diagnostics: number | undefined;
-    if (isPackages) {
-      const n = Number(diagnosticsLeft.trim());
-      if (diagnosticsLeft.trim() === "" || !Number.isInteger(n) || n < 0) {
-        toast.error("Укажите количество диагностик (целое число от 0)");
+    const diagnostics = Number(diagnosticsLeft.trim());
+    if (diagnosticsLeft.trim() === "" || !Number.isInteger(diagnostics) || diagnostics < 0) {
+      toast.error("Укажите количество диагностик (целое число от 0)");
+      return;
+    }
+    // Истёкший: срок обязателен; в будущем и с остатком — снова действует
+    // (статус «expired» ставят база и пересчёт очереди, сам он не вернётся).
+    let revive = false;
+    let live = false;
+    if (expired) {
+      if (!awaiting && !endsAt) {
+        toast.error("Укажите, до какого числа действует абонемент");
         return;
       }
-      diagnostics = n;
+      const hasBalance = visits === null || visits > 0 || personal > 0 || diagnostics > 0;
+      // Срок с первого посещения ещё не начат — даты нет, решает остаток.
+      live = (awaiting || endsAt >= todayISO()) && hasBalance;
+      revive = live && membership.status !== "active";
     }
     setSaving(true);
     try {
       const { data, error } = await supabase
         .from("client_memberships")
         .update({
-          ends_at: endsAt || null,
+          // Дату — только если она изменилась: правка одного остатка не
+          // переписывает срок. У ждущего первого посещения поля нет вовсе.
+          ...(!awaiting && (endsAt || null) !== membership.ends_at
+            ? { ends_at: endsAt || null }
+            : {}),
           visits_left: visits,
-          ...(personal !== undefined ? { personal_left: personal } : {}),
-          ...(diagnostics !== undefined ? { diagnostics_left: diagnostics } : {}),
+          ...(revive ? { status: "active" } : {}),
+          personal_left: personal,
+          diagnostics_left: diagnostics,
         })
         .eq("id", membership.id)
         .select("id");
       if (error) {
-        toast.error("Ошибка сохранения: " + error.message);
+        toast.error(
+          error.code === "23505"
+            ? "У клиента уже есть действующий абонемент этого вида — обновите карточку"
+            : "Ошибка сохранения: " + error.message,
+        );
         return;
       }
       // RLS не пустил (абонемент клуба другой базы клиентов) — ошибки нет,
@@ -202,7 +236,11 @@ function MembershipForm({ onOpenChange, membership, onSaved, isPackages }: FormP
         toast.error("Абонемент не сохранён: нет прав в клубе, где его продали");
         return;
       }
-      done("Абонемент обновлён");
+      if (!expired) done("Абонемент обновлён");
+      else if (live) done("Абонемент снова действует");
+      else if (!awaiting && endsAt < todayISO())
+        done("Абонемент обновлён — срок уже прошёл, он остаётся истёкшим");
+      else done("Абонемент обновлён — остатка нет, он остаётся истёкшим");
     } finally {
       setSaving(false);
     }
@@ -212,20 +250,27 @@ function MembershipForm({ onOpenChange, membership, onSaved, isPackages }: FormP
     <DialogForm onSubmit={handleSave}>
       <DialogBody>
         <div className="space-y-4">
+          {awaiting ? (
+            <FormField label="Действует до">
+              <p className="text-sm text-muted-foreground">Срок пойдёт с первого посещения.</p>
+            </FormField>
+          ) : (
+            <FormField
+              label="Действует до"
+              required={expired}
+              tip={
+                expired
+                  ? "Последний день абонемента. Дата сегодня или позже и есть остаток — абонемент снова станет активным."
+                  : "Последний день абонемента. На следующий день он станет истёкшим."
+              }
+            >
+              <Input type="date" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+            </FormField>
+          )}
           <FormField
-            label="Действует до"
-            tip="Последний день абонемента. На следующий день он станет истёкшим."
-          >
-            <Input type="date" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-          </FormField>
-          <FormField
-            label={isPackages ? "Групповые тренировки" : "Осталось посещений"}
+            label="Групповые тренировки"
             required={!unlimitedVisits}
-            tip={
-              isPackages
-                ? "Сколько групповых тренировок осталось. Списываются, когда отмечено посещение группового занятия."
-                : "Ручная правка остатка — например, вернуть занятие, отменённое по вине клуба."
-            }
+            tip="Сколько групповых тренировок осталось. Списываются, когда отмечено посещение группового занятия."
           >
             <Input
               type="number"
@@ -239,41 +284,37 @@ function MembershipForm({ onOpenChange, membership, onSaved, isPackages }: FormP
               Безлимит
             </CheckboxOption>
           </FormField>
-          {isPackages && (
-            <FormField
-              label="Персональные тренировки"
-              required
-              tip="Сколько персональных тренировок осталось (у пакета тренировок — подарочные). Списываются, когда отмечено посещение персонального занятия."
-            >
-              <Input
-                type="number"
-                min={0}
-                value={personalLeft}
-                onChange={(e) => setPersonalLeft(e.target.value)}
-                placeholder="Например, 1"
-              />
-            </FormField>
-          )}
-          {isPackages && (
-            <FormField
-              label="Диагностики"
-              required
-              tip="Сколько диагностик тела осталось. Списываются, когда отмечено посещение диагностики в расписании."
-            >
-              <Input
-                type="number"
-                min={0}
-                value={diagnosticsLeft}
-                onChange={(e) => setDiagnosticsLeft(e.target.value)}
-                placeholder="Например, 1"
-              />
-            </FormField>
-          )}
+          <FormField
+            label="Персональные тренировки"
+            required
+            tip="Сколько персональных тренировок осталось (у пакета тренировок — подарочные). Списываются, когда отмечено посещение персонального занятия."
+          >
+            <Input
+              type="number"
+              min={0}
+              value={personalLeft}
+              onChange={(e) => setPersonalLeft(e.target.value)}
+              placeholder="Например, 1"
+            />
+          </FormField>
+          <FormField
+            label="Диагностики"
+            required
+            tip="Сколько диагностик тела осталось. Списываются, когда отмечено посещение диагностики в расписании."
+          >
+            <Input
+              type="number"
+              min={0}
+              value={diagnosticsLeft}
+              onChange={(e) => setDiagnosticsLeft(e.target.value)}
+              placeholder="Например, 1"
+            />
+          </FormField>
 
           {/* Блок показываем и при нулевой квоте, если абонемент уже заморожен:
             иначе после обнуления «дней заморозки» в тарифе разморозить его
             стало бы нечем. */}
-          {(allowed > 0 || status === "frozen") && (
+          {!expired && (allowed > 0 || status === "frozen") && (
             <div className="space-y-3 rounded-md border p-3">
               <div className="text-xs font-medium uppercase text-muted-foreground">Заморозка</div>
               {status === "frozen" ? (

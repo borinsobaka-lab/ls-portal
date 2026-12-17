@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AddCircle, SaleSquare, Ticket } from "@solar-icons/react";
+import { AddCircle, Gift, SaleSquare, Ticket } from "@solar-icons/react";
 
 import { PageShell } from "@/components/page-shell";
 import { UnderlineTabs } from "@/components/underline-tabs";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { MembershipCardsSkeleton } from "@/components/content-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormatStudios, useViewedStudioId } from "@/hooks/use-viewed-studio";
 import { msg, useLocalize, useT, type Translator } from "@/i18n";
@@ -21,7 +21,7 @@ import {
   type Pack,
 } from "./queries";
 import { studioWhatsAppLink, WhatsAppIcon } from "./studio-contacts";
-import { isOverdue, tbilisiToday } from "./upcoming-payments";
+import { isOverdue, studioToday } from "./upcoming-payments";
 
 /**
  * «Абонементы» пакетного приложения (решение владельца 2026-10-11): вкладки
@@ -115,13 +115,14 @@ export function PackagesMembershipsPage() {
         gapClass="gap-6"
       />
 
-      <div className="space-y-3 p-4 pb-24">
+      {/* key — список проявляется заново при смене вкладки. */}
+      <div key={tab} className="content-enter space-y-3 p-4 pb-24">
         {!user && !authLoading ? (
           <Card className="p-4 text-sm text-muted-foreground">
             {t("Войдите в аккаунт, чтобы увидеть абонементы.")}
           </Card>
         ) : catalog.isPending ? (
-          <MembershipCardsSkeleton />
+          <PackCardsSkeleton />
         ) : catalog.error ? (
           <Card className="p-4 text-sm text-destructive">
             {t("Не удалось загрузить абонементы. Обновите страницу.")}
@@ -139,6 +140,29 @@ export function PackagesMembershipsPage() {
         )}
       </div>
     </PageShell>
+  );
+}
+
+/** Болванки карточек пакетов — той же формы: название, цена, «Что входит», кнопка. */
+function PackCardsSkeleton() {
+  return (
+    <>
+      {[0, 1].map((i) => (
+        <Card key={i} className="rounded-2xl p-5" aria-hidden="true">
+          <div className="flex items-start justify-between gap-3">
+            <Skeleton className="h-7 w-1/2" />
+            <Skeleton className="h-5 w-16" />
+          </div>
+          <Skeleton className="mt-4 h-11 w-32" />
+          <div className="mt-5 space-y-2.5 border-t border-border pt-4">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+          <Skeleton className="mt-5 h-12 w-full rounded-full" />
+        </Card>
+      ))}
+    </>
   );
 }
 
@@ -185,6 +209,12 @@ function PackCard({
   const tag = m.tag_text?.trim();
   const bright = !!tag && m.tag_style === "bright";
   const duration = durationLabel(m.duration_days, t);
+  // Зачёркнутая полная стоимость и «выгода» — вручную из «Номенклатур», не считаются.
+  const fullPrice = m.full_price != null && Number(m.full_price) > 0 ? Number(m.full_price) : null;
+  const perClass =
+    m.price_per_class != null && Number(m.price_per_class) > 0 ? Number(m.price_per_class) : null;
+  const savings =
+    m.savings_amount != null && Number(m.savings_amount) > 0 ? Number(m.savings_amount) : null;
   const message = clientName
     ? t("Здравствуйте! Я {name}, клиент студии. Хочу оформить абонемент «{membership}».", {
         name: clientName,
@@ -197,7 +227,7 @@ function PackCard({
       className={`overflow-hidden rounded-2xl p-5 ${bright ? "border-primary ring-1 ring-primary" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <h3 className="min-w-0 text-xl font-semibold leading-tight">{m.name}</h3>
+        <h3 className="min-w-0 text-2xl font-bold leading-tight">{m.name}</h3>
         {tag && (
           <span
             className={`mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${
@@ -215,9 +245,30 @@ function PackCard({
           linkClass="font-medium text-foreground underline decoration-primary decoration-2 underline-offset-2"
         />
       )}
-      <div className="mt-3 text-4xl font-black tracking-tight tabular-nums">
-        {t.number(Number(m.price))} ₾
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-5xl font-semibold tracking-tight tabular-nums">
+          {t.number(Number(m.price))} ₽
+        </span>
+        {perClass != null && (
+          <span className="text-base text-muted-foreground tabular-nums">
+            {t("{amount} ₽ за занятие", { amount: t.number(perClass) })}
+          </span>
+        )}
       </div>
+      {(fullPrice != null || savings != null) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2.5">
+          {fullPrice != null && (
+            <span className="text-base text-muted-foreground line-through tabular-nums">
+              {t.number(fullPrice)} ₽
+            </span>
+          )}
+          {savings != null && (
+            <span className="rounded-md bg-primary/15 px-2.5 py-1 text-sm font-semibold tabular-nums">
+              {t("выгода {amount} ₽", { amount: t.number(savings) })}
+            </span>
+          )}
+        </div>
+      )}
       {renewalPrice && (
         <div className="mt-3 flex items-start gap-3 rounded-xl bg-emerald-50 p-3 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-100">
           <SaleSquare
@@ -247,7 +298,10 @@ function PackCard({
       </div>
       {m.gift_text?.trim() && (
         <div className="mt-4 rounded-xl bg-[#2A2B2F] p-4 text-white">
-          <div className="text-xs text-white/60">{t("В подарок")}</div>
+          <div className="flex items-center gap-1.5 text-xs text-white/60">
+            <Gift className="h-4 w-4 shrink-0" weight="Bold" />
+            {t("В подарок")}
+          </div>
           <FormattedText
             text={m.gift_text}
             className="mt-1.5 text-sm leading-snug"
@@ -320,7 +374,7 @@ function MyMembershipCard({ m }: { m: MyMembership }) {
 /** Следующие платежи по графику рассрочки: дата и сумма; просроченный — красным. */
 function UpcomingPayments({ payments }: { payments: MyMembership["upcomingPayments"] }) {
   const t = useT();
-  const today = tbilisiToday();
+  const today = studioToday();
   return (
     <div className="mt-2 border-t border-border/60 pt-2">
       <div className="text-xs font-medium text-muted-foreground">
@@ -340,7 +394,7 @@ function UpcomingPayments({ payments }: { payments: MyMembership["upcomingPaymen
                 {formatLongDate(p.due_date, t)}
                 {overdue && <span className="text-xs"> · {t("просрочен")}</span>}
               </span>
-              <span className="font-semibold tabular-nums">{t.number(p.amount)} ₾</span>
+              <span className="font-semibold tabular-nums">{t.number(p.amount)} ₽</span>
             </li>
           );
         })}

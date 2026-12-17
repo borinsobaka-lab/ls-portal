@@ -1,3 +1,4 @@
+import { clubWall } from "@/lib/club-time";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Drawer as DrawerPrimitive } from "vaul";
@@ -68,7 +69,7 @@ export function VisitHistoryButton({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="mx-4 mt-4 flex w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left transition-opacity active:opacity-80"
+      className="mx-4 mt-4 flex w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left transition active:opacity-80"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
         <History className="h-5 w-5 text-foreground" weight="BoldDuotone" />
@@ -166,7 +167,7 @@ function VisitCard({ visit: v }: { visit: VisitRow }) {
     : (workout?.name ?? v.workout_name ?? t("Тренировка"));
   const trainerNames = v.trainers.map((tr) => loc(tr).full_name).filter((n): n is string => !!n);
   const minutes = visitMinutes(v);
-  const start = new Date(v.starts_at);
+  const start = clubWall(v.starts_at);
   // Полоска слева — как в карточках записей: пакетное — цвет тренировки,
   // подписочное — цвет типа.
   const hex = v.workout?.color?.trim();

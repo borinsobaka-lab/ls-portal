@@ -6,13 +6,13 @@
 
 const MONEY_ROUND = new Intl.NumberFormat("ru-RU", {
   style: "currency",
-  currency: "GEL",
+  currency: "RUB",
   maximumFractionDigits: 0,
 });
 
 const MONEY_PRECISE = new Intl.NumberFormat("ru-RU", {
   style: "currency",
-  currency: "GEL",
+  currency: "RUB",
   maximumFractionDigits: 2,
 });
 
@@ -70,7 +70,7 @@ export function clientName(c: {
 /**
  * Сегодняшняя дата в локальном часовом поясе (YYYY-MM-DD).
  * Через `new Date().toISOString()` брать нельзя: он отдаёт UTC, и всё раннее
- * утро студии (Тбилиси, UTC+4) продажи падали бы вчерашним днём и ломали
+ * утро клуба (Москва, UTC+3) продажи падали бы вчерашним днём и ломали
  * сверку кассы.
  */
 export function todayISO() {
@@ -120,8 +120,8 @@ export function sanitizeSearch(value: string) {
 }
 
 /**
- * Строка поиска по телефону: номера хранятся без пробелов (+995555123456),
- * поэтому «555 12-34» ищем как «5551234». Не номер — как есть.
+ * Строка поиска по телефону: номера хранятся без пробелов (+79161234567),
+ * поэтому «916 123-45» ищем как «91612345». Не номер — как есть.
  */
 export function phoneSearchTerm(term: string) {
   const digits = term.replace(/[\s-]/g, "");

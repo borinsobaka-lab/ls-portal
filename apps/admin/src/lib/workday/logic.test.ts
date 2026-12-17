@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   formatDueTime,
+  formatTimeRange,
   groupWorkday,
   isOverdue,
   moveId,
-  tbilisiNow,
+  studioNow,
   timeInputValue,
+  timeRangeProblem,
   timeToMinutes,
   workdayErrorText,
   workdaySummary,
@@ -24,19 +26,26 @@ const item = (
   section_id,
   title: id,
   details: null,
+  details_expanded: false,
+  start_time: null,
   due_time,
   sort_order,
 });
 
 describe("рабочий день", () => {
-  test("день и время — по Тбилиси (UTC+4)", () => {
-    expect(tbilisiNow(new Date("2026-10-25T21:30:00Z"))).toEqual({
+  test("день и время — по часовому поясу клуба", () => {
+    expect(studioNow("Europe/Moscow", new Date("2026-10-25T21:30:00Z"))).toEqual({
       day: "2026-10-26",
-      minutes: 90,
+      minutes: 30,
     });
-    expect(tbilisiNow(new Date("2026-10-26T05:59:00Z"))).toEqual({
+    expect(studioNow("Europe/Moscow", new Date("2026-10-26T05:59:00Z"))).toEqual({
       day: "2026-10-26",
-      minutes: 599,
+      minutes: 539,
+    });
+    // Владивосток (UTC+10): у Москвы ещё вечер, в клубе — следующее утро.
+    expect(studioNow("Asia/Vladivostok", new Date("2026-10-25T21:30:00Z"))).toEqual({
+      day: "2026-10-26",
+      minutes: 450,
     });
   });
 
@@ -102,5 +111,17 @@ describe("рабочий день", () => {
     ).toContain("владелец клуба");
     expect(workdayErrorText("workday_not_today")).toContain("сегодняшний");
     expect(workdayErrorText("что-то ещё")).toBe("что-то ещё");
+  });
+
+  test("промежуток времени: подпись и проверка формы", () => {
+    expect(formatTimeRange({ start_time: "09:00:00", due_time: "10:30:00" })).toBe("9:00–10:30");
+    expect(formatTimeRange({ start_time: null, due_time: "10:00:00" })).toBe("до 10:00");
+    expect(formatTimeRange({ start_time: null, due_time: null })).toBe("");
+    expect(timeRangeProblem("", "")).toBeNull();
+    expect(timeRangeProblem("", "10:00")).toBeNull();
+    expect(timeRangeProblem("09:00", "10:00")).toBeNull();
+    expect(timeRangeProblem("10:00", "10:00")).toBeNull();
+    expect(timeRangeProblem("09:00", "")).toBe("Укажите, до скольки сделать");
+    expect(timeRangeProblem("11:00", "10:00")).toBe("Начало промежутка позже конца");
   });
 });

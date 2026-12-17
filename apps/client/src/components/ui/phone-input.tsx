@@ -18,9 +18,10 @@ import {
 
 /**
  * Поле телефона (решение владельца 2026-10-13): слева флаг и код страны
- * (по умолчанию Грузия, +995 — код можно стереть и ввести другой), справа
- * номер. У грузинского номера маска «___ __ __ __»: недостающие цифры видны
- * серыми подчёркиваниями. Значение для формы — одна строка «+995 555 12 34 56»
+ * (по умолчанию Россия, +7 — код можно стереть и ввести другой), справа
+ * номер. У российского номера маска «___ ___ __ __» (у грузинского —
+ * «___ __ __ __»): недостающие цифры видны серыми подчёркиваниями. Значение
+ * для формы — одна строка «+7 916 123 45 67»
  * (логика — lib/phone.ts, проверка — isValidPhone).
  *
  * Для автозаполнения телефона: tel-country-code + tel-national; если система
@@ -64,7 +65,7 @@ export function PhoneInput({
   return (
     <div
       className={cn(
-        "relative h-14 w-full rounded-2xl bg-field text-base text-foreground transition-colors focus-within:bg-field-focus",
+        "relative h-14 w-full rounded-2xl bg-field text-base text-foreground transition focus-within:bg-field-focus",
         className,
       )}
     >

@@ -22,7 +22,7 @@ import {
 } from "@/lib/kb/header-layout";
 import { BUG_BUTTON_CLASS, FLOATING_STACK_CLASS } from "@/lib/floating-layout";
 import { cn } from "@/lib/utils";
-import { CLUBS_HIDDEN } from "@/lib/launch";
+import { useClubHeader } from "@/hooks/use-clubs-open";
 import { PreviewStripeHere } from "@/components/preview-mark";
 
 /*
@@ -35,7 +35,7 @@ import { PreviewStripeHere } from "@/components/preview-mark";
  *  - у каждой страницы свой скелетон в components/page-skeletons.tsx
  *    (шапка ShellSkeleton с настоящим заголовком + тело из блоков ниже) и
  *    `pendingComponent` в её роуте. Его же показывают AccessGate, каркас до
- *    входа и RequireFormat — через RoutePendingSkeleton;
+ *    входа — через RoutePendingSkeleton;
  *  - данные внутри уже открытой страницы — TableSkeletonRows в настоящей
  *    таблице, тело-скелетон раздела (например, ScriptsListSkeleton) и т. п.
  *
@@ -138,9 +138,9 @@ export function ShellSkeleton({
   network?: boolean;
   children: ReactNode;
 }) {
-  // Пока клубы скрыты (lib/launch.ts), у всех страниц шапка без поиска
-  // клиента и выбора клуба — как у AdminShell.
-  network ||= CLUBS_HIDDEN;
+  // Шапка клуба — только в разделах клуба (lib/launch.ts), как у AdminShell.
+  const clubHeader = useClubHeader();
+  network ||= !kb && !clubHeader;
   return (
     <>
       {kb ? (
@@ -406,7 +406,7 @@ export function PageSkeleton() {
  * Скелетон страницы, которая сейчас открывается: pendingComponent её роута
  * (последнего в цепочке). Нужен там, где страница уже известна, а её
  * компонент ещё нельзя показывать: AccessGate (права грузятся), каркас до
- * проверки входа, RequireFormat (формат клуба неизвестен).
+ * проверки входа.
  */
 export function RoutePendingSkeleton() {
   const router = useRouter();

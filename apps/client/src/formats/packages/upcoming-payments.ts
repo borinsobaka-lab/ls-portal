@@ -5,6 +5,8 @@
  * не попадает: абонемент с возвратом в списке своих не показывается.
  */
 
+import { appTimeZone, clubToday } from "@/lib/club-time";
+
 export type UpcomingPayment = { amount: number; due_date: string };
 
 /** Строка sale_installments (numeric приходит строкой). */
@@ -22,9 +24,9 @@ export function paymentsBySale(rows: InstallmentRow[]): Map<string, UpcomingPaym
   return bySale;
 }
 
-/** Сегодня по Тбилиси (YYYY-MM-DD) — как база считает даты платежей. */
-export function tbilisiToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tbilisi" }).format(now);
+/** Сегодня по часам студии (YYYY-MM-DD) — как база считает даты платежей. */
+export function studioToday(now = new Date(), tz: string = appTimeZone()) {
+  return clubToday(tz, now.getTime());
 }
 
 /** Платёж просрочен: дата прошла (в сам день — ещё нет). */

@@ -77,7 +77,7 @@ export function PhoneInput({
           value={value.value}
           onChange={(e) => setNumber(e.target.value)}
           onBlur={tidy}
-          placeholder={value.country === "GE" ? "555 12 34 56" : "Номер телефона"}
+          placeholder={value.country === "RU" ? "916 123-45-67" : "Номер телефона"}
           aria-invalid={visibleError || undefined}
           className={cn(visibleError && "border-destructive focus-visible:ring-destructive")}
         />

@@ -9,18 +9,19 @@ import {
 } from "./admin-access";
 import { canOpenPath, firstAllowedUrl, railSectionKey } from "./nav-sections";
 
-/**
- * Логика разделов клубов — как после их возвращения (lib/launch.ts). Пока
- * клубы скрыты, она идёт отдельным прогоном: VITE_SHOW_CLUBS=true
- * (`bun run test`); в обычном `bun test` эти тесты пропускаются.
- */
-const SHOW_CLUBS = process.env.VITE_SHOW_CLUBS === "true";
-
 const A = "studio-a";
 const B = "studio-b";
 
-/** Без сетевых прав (новая модель: разделы рейки и клуба — из ролей). */
-const NETWORK = { rights: [], kbAdmin: false, manageAll: false, manageStudioIds: [] };
+/**
+ * Без сетевых прав (новая модель: разделы рейки и клуба — из ролей), кроме
+ * тестового доступа к разделам клубов (lib/launch.ts).
+ */
+const NETWORK = {
+  rights: ["preview.club" as const],
+  kbAdmin: false,
+  manageAll: false,
+  manageStudioIds: [],
+};
 
 /** Сотрудник, заведённый до настройки разделов: строк прав нет. */
 const legacy: AdminAccess = {
@@ -42,6 +43,7 @@ const limited: AdminAccess = {
 const owner: AdminAccess = {
   rights: [
     "portal.admin",
+    "preview.club",
     "users.manage",
     "roles.manage",
     "structure.manage",
@@ -60,16 +62,16 @@ const owner: AdminAccess = {
 /** Партнёр — владелец клуба: всё в своём клубе, но не администратор сети. */
 const partner: AdminAccess = {
   ...NETWORK,
-  rights: ["users.manage"],
+  rights: ["users.manage", "preview.club"],
   manageStudioIds: [A],
   rail: ["club", "app"],
   studios: { [A]: { owner: true, sections: null } },
 };
 
-describe.skipIf(!SHOW_CLUBS)("права в админке", () => {
+describe("права в админке", () => {
   test("без строк прав открыто всё, кроме «Пользователей и ролей»", () => {
     expect(canOpenRail(legacy, "staff")).toBe(true);
-    expect(canOpenPath(legacy, A, "/dashboard")).toBe(true);
+    expect(canOpenPath(legacy, A, "/schedule")).toBe(true);
     expect(canOpenPath(legacy, A, "/trainers")).toBe(true);
     expect(canOpenPath(legacy, A, "/access")).toBe(false);
     expect(canOpenPath(legacy, A, "/kb-bases")).toBe(false);
@@ -88,12 +90,11 @@ describe.skipIf(!SHOW_CLUBS)("права в админке", () => {
     expect(canOpenClubSection(limited, "other", "schedule")).toBe(false);
   });
 
-  test("номенклатуры обоих форматов — один раздел прав", () => {
+  test("номенклатуры — раздел прав memberships", () => {
     const memberships: AdminAccess = {
       ...limited,
       studios: { [A]: { owner: false, sections: ["memberships"] } },
     };
-    expect(canOpenPath(memberships, A, "/memberships")).toBe(true);
     expect(canOpenPath(memberships, A, "/packages")).toBe(true);
     expect(canOpenPath(limited, A, "/packages")).toBe(false);
   });
@@ -115,18 +116,26 @@ describe.skipIf(!SHOW_CLUBS)("права в админке", () => {
     expect(canOpenPath(limited, A, "/payroll")).toBe(false);
   });
 
-  test("«Скрипты LS» — по отметке раздела рейки, со всеми страницами", () => {
-    expect(canOpenPath(legacy, A, "/scripts")).toBe(true);
-    expect(canOpenPath(limited, A, "/scripts")).toBe(false);
-    expect(canOpenPath(limited, A, "/scripts/settings")).toBe(false);
-    const scripts: AdminAccess = { ...limited, rail: ["scripts"] };
-    expect(canOpenPath(scripts, A, "/scripts/0f0e0d0c-0000-0000-0000-000000000000")).toBe(true);
-    expect(canOpenPath(scripts, A, "/dashboard")).toBe(false);
-    expect(firstAllowedUrl(scripts, A)).toBe("/scripts");
+  test("«Дашборда», «Скриптов LS» и импорта из 1С на портале нет (lib/launch.ts)", () => {
+    for (const path of [
+      "/dashboard",
+      "/dashboard/sales",
+      "/scripts",
+      "/scripts/settings",
+      "/import-1c",
+    ])
+      expect(canOpenPath(owner, A, path)).toBe(false);
+  });
+
+  test("без права preview.club разделы клуба и приложения закрыты", () => {
+    const noPreview: AdminAccess = { ...owner, rights: ["portal.admin", "users.manage"] };
+    for (const path of ["/schedule", "/trainers", "/news", "/studios", "/export"])
+      expect(canOpenPath(noPreview, A, path)).toBe(false);
+    expect(canOpenPath(noPreview, A, "/access")).toBe(true);
   });
 
   test("суперадминистратору открыто всё, включая «Пользователей и роли»", () => {
-    expect(canOpenPath(owner, A, "/dashboard")).toBe(true);
+    expect(canOpenPath(owner, A, "/schedule")).toBe(true);
     expect(canOpenPath(owner, A, "/trainers")).toBe(true);
     expect(canOpenPath(owner, A, "/pay-rates")).toBe(true);
     expect(canOpenPath(owner, A, "/access")).toBe(true);
@@ -135,7 +144,8 @@ describe.skipIf(!SHOW_CLUBS)("права в админке", () => {
     expect(canOpenPath(owner, A, "/access/structure")).toBe(true);
     expect(canOpenPath(owner, A, "/access/log")).toBe(true);
     expect(canOpenPath(owner, A, "/kb-bases")).toBe(true);
-    expect(canOpenPath(owner, A, "/scripts")).toBe(true);
+    expect(canOpenPath(owner, A, "/studios")).toBe(true);
+    expect(canOpenPath(owner, A, "/export")).toBe(true);
   });
 
   test("партнёр — владелец клуба: свой клуб и его люди, но не сеть", () => {
@@ -144,7 +154,7 @@ describe.skipIf(!SHOW_CLUBS)("права в админке", () => {
     expect(canOpenPath(partner, A, "/access/roles")).toBe(true);
     expect(canOpenPath(partner, A, "/access/log")).toBe(false);
     expect(canOpenPath(partner, A, "/kb-bases")).toBe(false);
-    expect(canOpenPath(partner, A, "/import-1c")).toBe(true);
+    expect(canOpenPath(partner, A, "/export")).toBe(true);
     expect(canOpenPath(partner, A, "/trainers")).toBe(false);
     expect(canOpenPath(partner, A, "/scripts")).toBe(false);
   });
@@ -162,12 +172,9 @@ describe.skipIf(!SHOW_CLUBS)("права в админке", () => {
       },
     };
     expect(dashboardStudioIds(mixed)).toEqual([A]);
-    // Раздел рейки открыт из любой студии — от активной не зависит.
-    expect(canOpenPath(mixed, B, "/dashboard")).toBe(true);
+    // Самой страницы дашборда на портале нет (lib/launch.ts).
+    expect(canOpenPath(mixed, B, "/dashboard")).toBe(false);
     expect(firstAllowedUrl(mixed, B)).toBe("/cash");
-    expect(firstAllowedUrl({ ...mixed, studios: { [A]: mixed.studios[A] } }, A)).toBe("/dashboard");
-    // Без «Клуба» в рейке дашборд закрыт, как и разделы студий.
-    expect(canOpenPath({ ...mixed, rail: ["app"] }, A, "/dashboard")).toBe(false);
   });
 });
 

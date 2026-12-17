@@ -218,7 +218,6 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
         "feedback",
         "nps",
         "requests",
-        "sales",
         "schedule",
       ]);
 
@@ -756,10 +755,12 @@ describe.skipIf(!url)("доступы и роли (база)", () => {
       const all = ["preview.calendar", "preview.chats", "preview.tasks"];
       expect(await preview(partner)).toEqual(all);
       expect(await preview(hq)).toEqual(all);
-      // «Разработка» (2026-12-16) стартовым ролям не выдана — суперадминистратору сама.
+      // «Разработка» (2026-12-16) и «Клуб и приложение» (2026-12-17) стартовым
+      // ролям не выданы — суперадминистратору сами.
       expect(await preview(sa)).toEqual([
         "preview.calendar",
         "preview.chats",
+        "preview.club",
         "preview.dev",
         "preview.tasks",
       ]);

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { ContentTranslations } from "@/i18n";
 import { APP_FORMAT } from "@/lib/app-format";
 import { untypedDb } from "@/lib/untyped-db";
+import { appTimeZone, clubToday, clubWall, fromWall } from "@/lib/club-time";
 import { settlePackageMemberships } from "@/lib/packages-memberships";
 import { PACK_ENTRY_SELECT, attachSubstitutions, type PackEntry } from "./entries";
 import { paymentsBySale, type InstallmentRow, type UpcomingPayment } from "./upcoming-payments";
@@ -30,10 +31,17 @@ export function addDays(d: Date, n: number) {
   return x;
 }
 
+/** Начало сегодняшнего дня по часам студии («настенное», src/lib/club-time.ts). */
+export function clubTodayStart(tz: string = appTimeZone()) {
+  return startOfDay(clubWall(Date.now(), tz));
+}
+
+/** Окно расписания: `today` — «настенная» полночь студии, в базу — настоящие моменты. */
 function scheduleRange(today: Date) {
+  const tz = appTimeZone();
   return {
-    from: addDays(today, -SCHEDULE_DAYS_BEFORE).toISOString(),
-    to: addDays(today, SCHEDULE_DAYS - SCHEDULE_DAYS_BEFORE).toISOString(),
+    from: fromWall(addDays(today, -SCHEDULE_DAYS_BEFORE), tz),
+    to: fromWall(addDays(today, SCHEDULE_DAYS - SCHEDULE_DAYS_BEFORE), tz),
   };
 }
 
@@ -89,7 +97,12 @@ export function packMyBookingsQuery(userId: string | null, today: Date) {
 
 // ---- Абонементы ----
 
-export type MembershipKind = "package" | "trial" | "personal";
+/**
+ * Тип номенклатуры. carryover — абонемент переноса (клиент купленной студии,
+ * 2026-11-10): в витрине его нет (не is_active), в «Моих абонементах» —
+ * как пакет тренировок.
+ */
+export type MembershipKind = "package" | "trial" | "personal" | "single" | "carryover";
 
 export type Pack = {
   id: string;
@@ -106,6 +119,14 @@ export type Pack = {
   tag_style?: "soft" | "bright" | null;
   /** Блок «В подарок» — текст с разметкой. */
   gift_text?: string | null;
+  /**
+   * Зачёркнутая «полная стоимость до скидки» и «выгода», ₽ — вручную в
+   * «Номенклатурах» (2026-12-17_zzzzz_club_21_memberships_full_price_savings.sql); до миграции полей нет.
+   */
+  full_price?: number | string | null;
+  savings_amount?: number | string | null;
+  /** «N ₽ за занятие» рядом с ценой — вручную (2026-12-17_zzzzz_club_22_memberships_price_per_class.sql). */
+  price_per_class?: number | string | null;
   /** «Что входит» — пункты из админки («Номенклатуры»). */
   benefits?: string[] | null;
   /** Переводы названия, описания, тега, подарка и пунктов (src/i18n/content.ts). */
@@ -138,16 +159,6 @@ export type MyMembership = {
    */
   upcomingPayments: UpcomingPayment[];
 };
-
-/** Сегодня по Тбилиси (ends_at — дата, как считает база). */
-function tbilisiDateISO() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tbilisi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
 
 /**
  * Номенклатура (витрина «Абонементов»). С 2026-10-13 она общая для всех
@@ -195,7 +206,7 @@ export function packMyMembershipsQuery(userId: string | null) {
         .select("*, memberships(name, kind, translations)")
         .eq("client_id", (client as { id: string }).id)
         .in("status", ["active", "frozen", "pending"])
-        .or(`ends_at.is.null,ends_at.gte.${tbilisiDateISO()},status.eq.frozen`)
+        .or(`ends_at.is.null,ends_at.gte.${clubToday()},status.eq.frozen`)
         .order("balance_kind", { ascending: true })
         .order("status", { ascending: true });
       if (error) throw error;
@@ -212,10 +223,14 @@ export function packMyMembershipsQuery(userId: string | null) {
  * Клиент с действующим пакетом тренировок (решение владельца 2026-10-15):
  * ему в витрине пакетов — плашка «указана полная стоимость, продление
  * дешевле». Пробное и персональные не в счёт; kind null — давняя
- * номенклатура до типов, это пакет (как в витрине).
+ * номенклатура до типов, это пакет (как в витрине). Абонемент переноса
+ * (клиент купленной студии) — тоже действующий пакет.
  */
 export function hasActivePackage(rows: Pick<MyMembership, "memberships">[]) {
-  return rows.some((m) => m.memberships && (m.memberships.kind ?? "package") === "package");
+  return rows.some((m) => {
+    const kind = m.memberships ? (m.memberships.kind ?? "package") : null;
+    return kind === "package" || kind === "carryover";
+  });
 }
 
 /**

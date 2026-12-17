@@ -1,3 +1,4 @@
+import { clubWall } from "@/lib/club-time";
 import type { ContentTranslations } from "@/i18n";
 
 /**
@@ -86,7 +87,7 @@ export function visitMinutes(v: Pick<VisitRow, "duration_min" | "starts_at" | "e
 export function groupVisitsByMonth<T extends { starts_at: string }>(rows: T[]) {
   const groups = new Map<number, T[]>();
   for (const r of rows) {
-    const d = new Date(r.starts_at);
+    const d = clubWall(r.starts_at);
     const key = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
     const arr = groups.get(key) ?? [];
     arr.push(r);

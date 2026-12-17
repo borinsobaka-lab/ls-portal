@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useStudios } from "@/hooks/use-studios";
 import { supabase } from "@/integrations/supabase/client";
-import type { PayrollAdjustment, MonthKey } from "@/lib/payroll";
-import { monthBounds } from "@/lib/payroll";
+import type { PayFormat, PayrollAdjustment, MonthKey } from "@/lib/payroll";
+import { BONUS_RATE, monthBounds } from "@/lib/payroll";
 import type { ContentTranslations } from "@/lib/content-i18n";
 import { unwrap } from "@/lib/query";
 
@@ -28,7 +28,7 @@ export {
   roleGroup,
   type TrainerRole,
 } from "@/lib/staff-roles";
-import type { TrainerRole } from "@/lib/staff-roles";
+import { isAdminRole, type TrainerRole } from "@/lib/staff-roles";
 
 export type BankCode = "bog" | "tbc" | "credo";
 
@@ -98,17 +98,15 @@ export function bankOf(e: Pick<Employee, "bank_details"> | null): BankDetails | 
 }
 
 /**
- * Пакетные студии текущего сотрудника — зарплаты считаются только по ним
- * («Доступы»: студия есть, если в ней есть роль), и сотрудники справочника,
- * привязанные хоть к одной из них.
+ * Клубы текущего сотрудника — зарплаты считаются по ним (студия есть, если в
+ * ней есть роль), и сотрудники справочника, привязанные хоть к одному из них.
  */
 export function usePayrollScope() {
   const { data: studios = [], isLoading: studiosLoading } = useStudios();
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
-  const packageStudios = studios.filter((s) => s.format === "packages");
-  const ids = new Set(packageStudios.map((s) => s.id));
+  const ids = new Set(studios.map((s) => s.id));
   return {
-    studios: packageStudios,
+    studios,
     employees: employees.filter((e) => e.trainer_studios.some((s) => ids.has(s.studio_id))),
     loading: studiosLoading || employeesLoading,
   };
@@ -122,7 +120,38 @@ export type PayRates = {
   group_training_rate: number | null;
   personal_training_enabled: boolean;
   personal_training_rate: number | null;
+  /** Формат оплаты тренера; у строки, заведённой до 2026-11-24, — classic. */
+  pay_format: PayFormat;
+  /** Прогрессивная ставка: ₽ тренеру пробного за купленный абонемент; null — 5 % при продаже. */
+  trial_sale_bonus: number | null;
+  /** Свой процент бонуса с продаж; null — 5 %, как у всех. */
+  sales_percent: number | null;
 };
+
+/** Доля бонуса с продаж сотрудника: 0.05 по умолчанию. */
+export function salesRateOf(rates: Pick<PayRates, "sales_percent"> | null | undefined): number {
+  const p = rates?.sales_percent;
+  return p == null ? BONUS_RATE : Number(p) / 100;
+}
+
+/**
+ * Формат выплат сотрудника (вкладка «Зарплат» и дни выплат): прогрессивная —
+ * тренер с форматом «Прогрессивная» или администратор со своим процентом с
+ * продаж, отличным от 5 (решение владельца 2026-11-26: администраторы
+ * купленной студии). То же правило в базе — payroll_pay_format.
+ */
+export function payFormatOf(
+  employee: Pick<Employee, "role">,
+  rates: Partial<Pick<PayRates, "pay_format" | "sales_percent">> | null | undefined,
+): PayFormat {
+  if (employee.role === "trainer")
+    return rates?.pay_format === "progressive" ? "progressive" : "classic";
+  if (isAdminRole(employee.role)) {
+    const p = rates?.sales_percent;
+    return p != null && Number(p) !== 5 ? "progressive" : "classic";
+  }
+  return "classic";
+}
 
 export function usePayRates() {
   return useQuery({
@@ -133,10 +162,10 @@ export function usePayRates() {
 }
 
 /** Корректировки оклада за месяц — общий кэш «Графика администраторов» и «Зарплат». */
-export function usePayrollAdjustments(month: MonthKey) {
-  const { from, to } = monthBounds(month);
+export function usePayrollAdjustments(month: MonthKey, range?: { from: string; to: string }) {
+  const { from, to } = range ?? monthBounds(month);
   return useQuery({
-    queryKey: ["payroll_adjustments", month],
+    queryKey: ["payroll_adjustments", month, from, to],
     queryFn: () =>
       unwrap<PayrollAdjustment[]>(
         supabase

@@ -21,18 +21,18 @@ export const ABOUT_INTRO = {
       "Мы создаём пространства, в которых хочется двигаться, отдыхать от повседневных забот и находить время для себя.",
     ),
     msg(
-      "Всё началось с одной небольшой студии в Тбилиси. Сегодня Lady Stretch — это уже две студии и сообщество девушек, которых объединяет любовь к движению и заботе о себе.",
+      "Всё началось с одной небольшой студии в Тбилиси. Сегодня Lady Stretch — это уже три студии и сообщество девушек, которых объединяет любовь к движению и заботе о себе.",
     ),
   ],
 };
 
 export type AboutChapter = {
-  /** Колонка галереи в app_about_settings. */
-  photosKey: "first_studio_photos" | "second_studio_photos" | "massage_photos";
+  /** Колонка галереи в app_about_settings; нет — глава без галереи. */
+  photosKey?: "first_studio_photos" | "second_studio_photos" | "massage_photos";
   date: string;
   title: string;
   paragraphs: string[];
-  galleryCaption: string;
+  galleryCaption?: string;
 };
 
 export const ABOUT_CHAPTERS: AboutChapter[] = [
@@ -80,6 +80,17 @@ export const ABOUT_CHAPTERS: AboutChapter[] = [
     ],
     galleryCaption: msg("Наш массажный кабинет"),
   },
+  {
+    // Глава — 2026-11-15, по просьбе владельца; галереи пока нет.
+    date: msg("Ноябрь 2026"),
+    title: msg("Нас стало ещё больше"),
+    paragraphs: [
+      msg("В ноябре 2026 года к нам присоединилась студия Elastic в Ваке."),
+      msg(
+        "Теперь у Lady Stretch три студии — ещё больше тренировок, тренеров и девушек, которые выбирают движение и заботу о себе.",
+      ),
+    ],
+  },
 ];
 
 export const ABOUT_COMMUNITY = {
@@ -95,7 +106,7 @@ export const ABOUT_COMMUNITY = {
     ),
   ],
   // Не по числу глав: среди них есть и массажный кабинет.
-  studios: { count: 2, label: msg("студии — в Ваке и Сабуртало") },
+  studios: { count: 3, label: msg("студии — в Ваке и Сабуртало") },
   /**
    * Цифры из админки (колонки app_about_settings), в приложении — «N+»;
    * нет числа — показатель скрыт.
@@ -106,7 +117,7 @@ export const ABOUT_COMMUNITY = {
     { key: "visits_count", label: msg("посещений тренировок") },
   ] as const,
   /**
-   * Команда (app_about_settings.specialists_count, 2026-10-12: 18) — точное
+   * Команда (app_about_settings.specialists_count, 2026-10-12: 18, с 2026-11-15: 26) — точное
    * число, без плюса; подпись склоняется по числу. Плитка — после цифр.
    */
   specialists: {

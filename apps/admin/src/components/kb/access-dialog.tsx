@@ -34,7 +34,6 @@ import {
 } from "@/lib/kb/access-rules";
 import { invalidateKb, kbErrorText } from "@/lib/kb/data";
 import type { KbTreeNode } from "@/lib/kb/types";
-import { isHiddenRole } from "@/lib/launch";
 import { unwrap } from "@/lib/query";
 
 const TIPS = {
@@ -138,7 +137,6 @@ function AccessEditor({
           .order("sort_order")
           .order("name"),
       ),
-    select: (rows: Role[]) => rows.filter((r) => !isHiddenRole(r)),
     staleTime: 5 * 60_000,
     meta: { errorMessage: "Не удалось загрузить роли" },
   });

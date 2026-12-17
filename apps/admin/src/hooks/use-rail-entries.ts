@@ -61,7 +61,8 @@ export function useRailEntries(): {
   const visible = (section: RailSection) =>
     !section.url ||
     (section.key === "club"
-      ? canOpenPath(access, null, section.url) || canOpenRail(access, "staff")
+      ? canOpenSection(access, "club") &&
+        (canOpenPath(access, null, section.url) || canOpenRail(access, "staff"))
       : canOpenPath(access, studioId, section.url));
 
   // «Управление» ведёт на первую открытую страницу своего меню: не

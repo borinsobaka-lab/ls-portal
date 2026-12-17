@@ -7,14 +7,18 @@ import {
   insertAt,
   templateVars,
   triggerDef,
-  triggersOfFormat,
   unknownVars,
 } from "./push-triggers";
 
-const MIGRATION = readFileSync(
-  new URL("../../../../db/migrations/2026-10-15_push_triggers.sql", import.meta.url),
-  "utf8",
-);
+// Стартовые тексты и проход — в исходной миграции, триггеры тренерам и
+// «Освободилось место» — в своих.
+const MIGRATION = [
+  "2026-10-15_push_triggers.sql",
+  "2026-12-17_zzzzz_club_10_trainer_app.sql",
+  "2026-12-17_zzzzz_club_27_waitlist_spot_push.sql",
+]
+  .map((f) => readFileSync(new URL(`../../../../db/migrations/${f}`, import.meta.url), "utf8"))
+  .join("\n");
 
 describe("каталог триггеров", () => {
   test("ключи уникальны и все есть в миграции (стартовые тексты и проход)", () => {
@@ -22,7 +26,9 @@ describe("каталог триггеров", () => {
     expect(new Set(keys).size).toBe(keys.length);
     for (const k of keys) {
       expect(MIGRATION).toContain(`('${k}', `);
-      expect(MIGRATION).toMatch(new RegExp(`when [^\\n]*'${k}'`));
+      // Ветка прохода (when … 'k'), вызов отправки тренеру (trainer_push('k', …))
+      // или своя функция события (key = 'k').
+      expect(MIGRATION).toMatch(new RegExp(`(when [^\\n]*|trainer_push\\(|key = )'${k}'`));
     }
   });
 
@@ -37,13 +43,6 @@ describe("каталог триггеров", () => {
       expect(chunk).toContain("{name}");
       expect(unknownVars([chunk], t.vars)).toEqual([]);
     }
-  });
-
-  test("пакетные триггеры — только у пакетного приложения", () => {
-    const subscription = triggersOfFormat("subscription").map((t) => t.key);
-    expect(subscription).not.toContain("visits_low");
-    expect(subscription).not.toContain("rate_trainer");
-    expect(triggersOfFormat("packages")).toHaveLength(PUSH_TRIGGERS.length);
   });
 
   test("описание учитывает параметры", () => {

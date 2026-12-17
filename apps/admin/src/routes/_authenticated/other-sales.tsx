@@ -574,7 +574,7 @@ function AddSaleForm({ onOpenChange, studioId, items, onSaved }: AddSaleDialogPr
                   onChange={(e) => set("quantity", e.target.value)}
                 />
               </FormField>
-              <FormField label="Цена за штуку, ₾" tip={TIPS.unitPrice} required>
+              <FormField label="Цена за штуку, ₽" tip={TIPS.unitPrice} required>
                 <Input
                   type="number"
                   min={0}
@@ -891,7 +891,7 @@ function CatalogForm({ onOpenChange, studioId, item, onSaved }: CatalogDialogPro
               />
             </FormField>
 
-            <FormField label="Цена, ₾" tip={TIPS.catalogPrice} required>
+            <FormField label="Цена, ₽" tip={TIPS.catalogPrice} required>
               <Input
                 type="number"
                 min={0}

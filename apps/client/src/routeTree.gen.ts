@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TrainerDiagnosticRouteImport } from './routes/trainer-diagnostic'
 import { Route as ScheduleRouteImport } from './routes/schedule'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -25,6 +26,11 @@ import { Route as NewsNewsIdRouteImport } from './routes/news.$newsId'
 import { Route as ApiPushAckRouteImport } from './routes/api/push-ack'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 
+const TrainerDiagnosticRoute = TrainerDiagnosticRouteImport.update({
+  id: '/trainer-diagnostic',
+  path: '/trainer-diagnostic',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ScheduleRoute = ScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/schedule': typeof ScheduleRoute
+  '/trainer-diagnostic': typeof TrainerDiagnosticRoute
   '/api/health': typeof ApiHealthRoute
   '/api/push-ack': typeof ApiPushAckRoute
   '/news/$newsId': typeof NewsNewsIdRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/schedule': typeof ScheduleRoute
+  '/trainer-diagnostic': typeof TrainerDiagnosticRoute
   '/api/health': typeof ApiHealthRoute
   '/api/push-ack': typeof ApiPushAckRoute
   '/news/$newsId': typeof NewsNewsIdRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/schedule': typeof ScheduleRoute
+  '/trainer-diagnostic': typeof TrainerDiagnosticRoute
   '/api/health': typeof ApiHealthRoute
   '/api/push-ack': typeof ApiPushAckRoute
   '/news/$newsId': typeof NewsNewsIdRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/profile'
     | '/schedule'
+    | '/trainer-diagnostic'
     | '/api/health'
     | '/api/push-ack'
     | '/news/$newsId'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/profile'
     | '/schedule'
+    | '/trainer-diagnostic'
     | '/api/health'
     | '/api/push-ack'
     | '/news/$newsId'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/profile'
     | '/schedule'
+    | '/trainer-diagnostic'
     | '/api/health'
     | '/api/push-ack'
     | '/news/$newsId'
@@ -220,6 +232,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   ScheduleRoute: typeof ScheduleRoute
+  TrainerDiagnosticRoute: typeof TrainerDiagnosticRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiPushAckRoute: typeof ApiPushAckRoute
   NewsNewsIdRoute: typeof NewsNewsIdRoute
@@ -227,6 +240,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/trainer-diagnostic': {
+      id: '/trainer-diagnostic'
+      path: '/trainer-diagnostic'
+      fullPath: '/trainer-diagnostic'
+      preLoaderRoute: typeof TrainerDiagnosticRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/schedule': {
       id: '/schedule'
       path: '/schedule'
@@ -348,6 +368,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   ScheduleRoute: ScheduleRoute,
+  TrainerDiagnosticRoute: TrainerDiagnosticRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiPushAckRoute: ApiPushAckRoute,
   NewsNewsIdRoute: NewsNewsIdRoute,

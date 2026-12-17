@@ -3,8 +3,9 @@
  * 2026-10-25): логика без React. Схема — корневой CLAUDE.md
  * (`2026-10-26_workday_checklist.sql`), вид — components/workday/.
  *
- * День и «просрочено» — по Тбилиси, как в базе (`workday_today`): у
- * администратора часы компьютера могут быть в другом поясе.
+ * День и «просрочено» — по часовому поясу клуба, как в базе
+ * (`workday_today_in`): у администратора часы компьютера могут быть в другом
+ * поясе (lib/studio-time.ts).
  */
 
 export type WorkdaySection = {
@@ -21,7 +22,11 @@ export type WorkdayItem = {
   title: string;
   /** Подробная инструкция — текст с разметкой (lib/formatted-text.tsx). */
   details: string | null;
-  /** Ориентировочное время «к HH:MM» («10:00:00» из базы), null — без времени. */
+  /** Описание показано у пункта сразу (true) или свёрнуто под стрелкой. */
+  details_expanded: boolean;
+  /** Начало промежутка «с HH:MM», null — только «до» (или без времени). */
+  start_time: string | null;
+  /** Конец промежутка «до HH:MM» («10:00:00» из базы), null — без времени. */
   due_time: string | null;
   sort_order: number;
 };
@@ -40,12 +45,10 @@ export type WorkdayData = {
   checks: WorkdayCheck[];
 };
 
-const TBILISI = "Asia/Tbilisi";
-
-/** Дата (YYYY-MM-DD) и минуты от полуночи по Тбилиси. */
-export function tbilisiNow(at: Date = new Date()): { day: string; minutes: number } {
+/** Дата (YYYY-MM-DD) и минуты от полуночи по часам клуба. */
+export function studioNow(tz: string, at: Date = new Date()): { day: string; minutes: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TBILISI,
+    timeZone: tz,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -77,6 +80,29 @@ export function formatDueTime(time: string | null | undefined): string {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/**
+ * Подпись времени пункта: «9:00–10:00», только конец — «до 10:00», без
+ * времени — пусто.
+ */
+export function formatTimeRange(item: Pick<WorkdayItem, "start_time" | "due_time">): string {
+  const end = formatDueTime(item.due_time);
+  if (!end) return "";
+  const start = formatDueTime(item.start_time);
+  return start ? `${start}–${end}` : `до ${end}`;
+}
+
+/**
+ * Проверка промежутка в форме («HH:MM» полей type="time"): ошибка текстом
+ * или null. Начало без конца не бывает, начало не позже конца.
+ */
+export function timeRangeProblem(start: string, end: string): string | null {
+  const s = timeToMinutes(start);
+  const e = timeToMinutes(end);
+  if (s != null && e == null) return "Укажите, до скольки сделать";
+  if (s != null && e != null && s > e) return "Начало промежутка позже конца";
+  return null;
+}
+
 /** «09:30:00» → «09:30» — значение поля type="time". */
 export function timeInputValue(time: string | null | undefined): string {
   const minutes = timeToMinutes(time);
@@ -84,18 +110,18 @@ export function timeInputValue(time: string | null | undefined): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** Время отметки «10:42» по Тбилиси. */
-export function formatCheckedAt(iso: string): string {
+/** Время отметки «10:42» по часам клуба. */
+export function formatCheckedAt(iso: string, tz: string): string {
   return new Date(iso).toLocaleTimeString("ru-RU", {
-    timeZone: TBILISI,
+    timeZone: tz,
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
 /**
- * Просрочен: у пункта есть время, оно прошло (строго позже — к 10:00 можно
- * успеть до 10:00 включительно), а отметки за сегодня нет.
+ * Просрочен: у пункта есть время «до», оно прошло (строго позже — к 10:00
+ * можно успеть до 10:00 включительно), а отметки за сегодня нет.
  */
 export function isOverdue(item: WorkdayItem, checked: boolean, nowMinutes: number): boolean {
   if (checked) return false;
@@ -168,5 +194,7 @@ export function workdayErrorText(message: string): string {
     return "Нет прав: пункты меняет владелец клуба";
   if (message.includes("workday_source_empty")) return "В выбранном клубе пунктов пока нет";
   if (message.includes("workday_other_studio")) return "Блок другого клуба выбрать нельзя";
+  if (message.includes("workday_items_time_range_check"))
+    return "Проверьте время: начало не позже конца, без конца начало не ставится";
   return message;
 }

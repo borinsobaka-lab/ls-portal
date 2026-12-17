@@ -39,13 +39,13 @@
  */
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-sm: calc((var(--radius) - 4px) * var(--radius-k, 1));
+  --radius-md: calc((var(--radius) - 2px) * var(--radius-k, 1));
+  --radius-lg: calc(var(--radius) * var(--radius-k, 1));
+  --radius-xl: calc((var(--radius) + 4px) * var(--radius-k, 1));
+  --radius-2xl: calc((var(--radius) + 8px) * var(--radius-k, 1));
+  --radius-3xl: calc((var(--radius) + 12px) * var(--radius-k, 1));
+  --radius-4xl: calc((var(--radius) + 16px) * var(--radius-k, 1));
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -97,7 +97,7 @@
   /* Фирменный цвет приложения (кнопки, акценты, подсветки) зависит от
      формата студий, для которого собрано приложение (src/lib/app-format.ts):
      подписочное — жёлтый #FFD900 с тёмно-серым текстом на кнопках, пакетное —
-     розовый #F763FC с белым (решение владельца 2026-10-11). Формат приходит
+     розовый #DB68AB с белым (решения владельца 2026-10-11, 2026-11-15). Формат приходит
      атрибутом data-app-format на <html> (RootShell в __root.tsx). */
   --brand: #ffd900;
   --brand-foreground: #333333;
@@ -137,7 +137,7 @@
 
 /* Пакетное приложение (VITE_APP_FORMAT=packages). */
 :root[data-app-format="packages"] {
-  --brand: #f763fc;
+  --brand: #db68ab;
   --brand-foreground: #ffffff;
 }
 
@@ -193,6 +193,86 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+  }
+}
+
+/* Отклик на нажатие (src/lib/press-feedback.ts, решение владельца
+   2026-11-27): всё, что нажимается, на время касания чуть уменьшается —
+   атрибут data-pressed ставит скрипт (не :active: палец, начавший прокрутку,
+   карточки не «приседает»). Вниз — быстро, обратно — с лёгкой пружинкой.
+   Слой base: свой active:scale-* у элемента сильнее. Свойство scale, а не
+   transform — не спорит с translate и своими transform элемента. */
+@layer base {
+  :where(
+    button,
+    a,
+    [role="button"],
+    [role="tab"],
+    [role="radio"],
+    [role="menuitem"],
+    [data-press]
+  ) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition-property:
+      color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
+      opacity, box-shadow, transform, translate, scale, rotate;
+    transition-duration: 220ms;
+    transition-timing-function: cubic-bezier(0.34, 1.3, 0.64, 1);
+  }
+  :where([data-pressed]) {
+    scale: 0.96;
+    transition-duration: 90ms;
+    transition-timing-function: ease-out;
+  }
+  :where([data-pressed="lg"]) {
+    scale: 0.98;
+  }
+}
+
+/* Появление содержимого. Только opacity и translate — без перерисовки.
+   - page-enter: белый «лист» раздела при переходе по меню;
+   - content-enter: содержимое вкладки и то, что пришло на место скелетона;
+   - pop-in: отметка появилась (звезда, галочка). */
+@utility page-enter {
+  animation: page-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@utility content-enter {
+  animation: content-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@utility pop-in {
+  animation: pop-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes content-enter {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes pop-in {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+
+/* «Уменьшение движения» в настройках телефона: без приседаний и въездов. */
+@media (prefers-reduced-motion: reduce) {
+  [data-pressed] {
+    scale: none !important;
+  }
+  .page-enter,
+  .content-enter,
+  .pop-in,
+  .nav-pill {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -272,6 +352,10 @@ html body [data-sonner-toast][data-type="warning"] {
 .gradient-blobs > span {
   position: absolute;
   aspect-ratio: 1 / 1;
+}
+/* Пока прокручивают — огоньки замирают (src/lib/scroll-perf.ts). */
+:root[data-scrolling] .gradient-blobs > span {
+  animation-play-state: paused;
 }
 .gradient-blobs > span::before {
   content: "";
@@ -1091,10 +1175,29 @@ html body [data-sonner-toast][data-type="warning"] {
   background: linear-gradient(to bottom, transparent 80%, #2a2b2f);
 }
 
-/* Заглушка «Поверните телефон» (RotateOverlay): телефон в горизонтали —
-   сенсорный экран без наведения и высотой до 500px (у планшетов больше). */
-@media (orientation: landscape) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
-  .rotate-overlay {
-    display: flex;
+/* Суперэллипс (squircle) вместо скруглённого прямоугольника — у окон,
+   всплывающих меню, плашек, полей ввода, кнопок: всего, где есть класс
+   rounded-*. Круглое (rounded-full: аватарки, пилюли, переключатели) не
+   трогаем. corner-shape пока есть только в Chrome/Edge 139+; Safari и
+   Firefox показывают обычное скругление — поэтому и радиус крупнее только
+   там, где форма поддерживается: суперэллипс при том же радиусе выглядит
+   заметно острее круга, ×1.8 — на глаз как прежнее скругление, но мягче,
+   как в iOS. Множитель — --radius-k в токенах --radius-* выше. */
+@supports (corner-shape: squircle) {
+  :root {
+    --radius-k: 1.8;
+  }
+
+  /* :where — нулевая специфичность, чтобы отдельные элементы могли задать
+     свою форму (ниже). */
+  :where([class*="rounded"]:not([class*="rounded-full"]):not([class*="rounded-none"])) {
+    corner-shape: squircle;
+  }
+
+  /* Нижнее меню (высота 68px, радиус 34px — половина): squircle на полном
+     радиусе всё равно почти квадратный, здесь форма мягче. */
+  .nav-squircle {
+    border-radius: 34px;
+    corner-shape: superellipse(1.2);
   }
 }

@@ -22,7 +22,16 @@ import {
 import { AdminShell } from "@/components/admin-shell";
 import { RequireStudio } from "@/components/require-studio";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useActiveStudio } from "@/hooks/use-studios";
+import { useActiveStudio, useStudioTimeZone } from "@/hooks/use-studios";
+import {
+  fromWall,
+  fromWallDate,
+  studioDate,
+  studioTime,
+  studioTimeZone,
+  toWall,
+  wallNow,
+} from "@/lib/studio-time";
 import { useCatalogStudioIds, useNetworkStudioIds } from "@/hooks/use-catalog-studios";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -36,7 +45,6 @@ import {
   attendanceBlock,
   balanceFor,
   entryBalance,
-  tbilisiDate,
   type BalanceKind,
   type Coverage,
 } from "@/lib/booking-coverage";
@@ -65,11 +73,10 @@ import {
 } from "@/lib/membership-status";
 import type { ClubStatus } from "@/lib/client-status";
 import { parseTranslations, translationText } from "@/lib/content-i18n";
-import { DAY_TYPES, dayTypeColor } from "@/lib/workout-types";
 import {
   ACTIVITY_KIND_VALUES,
   activityKind,
-  activityKindsFor,
+  ACTIVITY_KINDS,
   isOneOnOne,
   type ActivityKind,
 } from "@/lib/schedule-activities";
@@ -93,6 +100,8 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { noteChipClass } from "@/components/comment-cell";
+import { CommentsLine } from "@/components/client-comments";
+import { useCommentStats } from "@/lib/client-comments";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
@@ -118,7 +127,6 @@ export const Route = createFileRoute("/_authenticated/schedule")({
 type Workout = {
   id: string;
   name: string;
-  type?: string | null;
   /** По умолчанию — для клуба без своей строки в capacities. */
   capacity?: number | null;
   color?: string | null;
@@ -150,7 +158,7 @@ type Entry = {
   workout_id: string | null;
   /** Название прочей активности. */
   title: string | null;
-  /** Ставка за прочую активность, лари каждому отмеченному сотруднику. */
+  /** Ставка за прочую активность, рублях каждому отмеченному сотруднику. */
   pay_rate: number | null;
   starts_at: string;
   ends_at: string;
@@ -162,9 +170,8 @@ type Entry = {
   cancel_reason: string | null;
   workout?: {
     name: string;
-    type?: string;
     capacity?: number | null;
-    /** Пакетный формат: цвет полоски на карточке. */
+    /** Цвет полоски на карточке. */
     color?: string | null;
     translations?: unknown;
   } | null;
@@ -172,7 +179,7 @@ type Entry = {
     trainer_id: string;
     trainer: Trainer | null;
     /**
-     * Замена (пакетные клубы): этот тренер заменяет replaced_trainer_id —
+     * Замена: этот тренер заменяет replaced_trainer_id —
      * schedule_entry_substitutions. Связь «один к одному»; без схемы базы
      * разбор select может отдать и массив.
      */
@@ -237,11 +244,11 @@ type EntryDraft = {
 };
 
 const ENTRY_SELECT =
-  "*, workout:workouts(name, type, capacity, color, translations), schedule_entry_trainers(trainer_id, trainer:trainers(id, full_name, translations), substitution:schedule_entry_substitutions(replaced_trainer_id, replaced:trainers(full_name))), participants:schedule_bookings(status, client_id, client:clients(id, first_name, last_name, full_name, client_memberships(created_at, membership:memberships(kind))))";
+  "*, workout:workouts(name, capacity, color, translations), schedule_entry_trainers(trainer_id, trainer:trainers(id, full_name, translations), substitution:schedule_entry_substitutions(replaced_trainer_id, replaced:trainers(full_name))), participants:schedule_bookings(status, client_id, client:clients(id, first_name, last_name, full_name, client_memberships(created_at, membership:memberships(kind))))";
 // Колонки справочников входят в ключ запроса: разделы «Тренировки» и «Сотрудники»
 // грузят те же таблицы целиком, и общий ключ подсовывал бы им наш урезанный кэш.
 const WORKOUT_COLS =
-  "id, name, type, capacity, color, capacities:workout_capacities(studio_id, capacity)";
+  "id, name, capacity, color, capacities:workout_capacities(studio_id, capacity)";
 // Сотрудники общие для студий: в расписание ставим тех, кто привязан к этой
 // студии (trainer_studios). Занятия ведут тренеры; на прочую активность
 // (например, фотосъёмку) можно отметить и администраторов.
@@ -314,24 +321,26 @@ function fmtDate(d: Date, en = false) {
   return d.toLocaleDateString(en ? "en-GB" : "ru-RU", { day: "2-digit", month: "short" });
 }
 
-function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+/** Время занятия по часам клуба (lib/studio-time.ts). */
+function fmtTime(iso: string, tz: string) {
+  return studioTime(iso, tz);
 }
 
 function pad(n: number) {
   return n.toString().padStart(2, "0");
 }
 
-function nextFullHour() {
-  const d = new Date();
+/** Следующий целый час по часам клуба («настенное» время). */
+function nextFullHour(tz: string) {
+  const d = wallNow(tz);
   d.setMinutes(0, 0, 0);
   d.setHours(d.getHours() + 1);
   return d;
 }
 
 /** Ячейка сетки «день + час». */
-function todayIndex() {
-  return (new Date().getDay() + 6) % 7;
+function todayIndex(tz: string) {
+  return (wallNow(tz).getDay() + 6) % 7;
 }
 
 function cellKey(day: Date, hour: number) {
@@ -445,12 +454,13 @@ async function insertEntries(studioId: string, drafts: EntryDraft[]): Promise<In
 function SchedulePage() {
   const { confirm, confirmDialog } = useConfirm();
   const studioId = useActiveStudioId();
-  // Пакетные студии: у тренировок нет типа — фильтра по типу нет, карточка
-  // занятия светлая с полоской цвета тренировки (2026-10-11).
+  // Название клуба — в шапке полноэкранного расписания.
   const studio = useActiveStudio();
-  const packages = studio?.format === "packages";
+  // Сетка, «сейчас» и время занятий — по часам клуба, где бы ни был
+  // сотрудник: weekStart и ячейки — «настенные» даты клуба (lib/studio-time.ts).
+  const tz = studioTimeZone(studio);
   const queryClient = useQueryClient();
-  const [weekStart, setWeekStart] = useState<Date>(() => startOfWeek(new Date()));
+  const [weekStart, setWeekStart] = useState<Date>(() => startOfWeek(wallNow(tz)));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [presetStart, setPresetStart] = useState<Date | null>(null);
@@ -461,7 +471,6 @@ function SchedulePage() {
   const [kindFilter, setKindFilter] = useState<ActivityKind[]>(ACTIVITY_KIND_VALUES);
   // Отменённые занятия по умолчанию скрыты и тоже не запоминаются.
   const [showCancelled, setShowCancelled] = useState(false);
-  const [filterType, setFilterType] = useState<string>(ALL_FILTER_VALUE);
   const [filterTrainerId, setFilterTrainerId] = useState<string>(ALL_FILTER_VALUE);
   const [filterWorkoutId, setFilterWorkoutId] = useState<string>(ALL_FILTER_VALUE);
   const [copySource, setCopySource] = useState<Entry | null>(null);
@@ -473,14 +482,15 @@ function SchedulePage() {
   // На телефоне сетка показывает один день недели (семь колонок по 1200px
   // не помещались): выбранный день — индекс 0..6 от понедельника.
   const isMobile = useIsMobile();
-  const [dayIndex, setDayIndex] = useState(() => todayIndex());
+  const [dayIndex, setDayIndex] = useState(() => todayIndex(tz));
   // Текущее время — красная линия в колонке сегодняшнего дня; сдвигается
   // раз в 30 секунд.
-  const [now, setNow] = useState(() => new Date());
+  const [nowAt, setNowAt] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    const id = window.setInterval(() => setNowAt(Date.now()), 30_000);
     return () => window.clearInterval(id);
   }, []);
+  const now = toWall(nowAt, tz);
 
   // Справочники зависят только от студии, занятия — ещё и от недели: листание
   // недель не перезапрашивает тренировки и тренеров. Тренировки пакетных
@@ -516,7 +526,7 @@ function SchedulePage() {
   // Без placeholderData: пока грузится новая неделя, занятий нет вовсе, а не
   // занятия прошлой — иначе «Дублировать неделю» скопировал бы чужую неделю.
   // Ответ, пришедший после перелистывания, ложится в кэш своей недели.
-  const weekFrom = weekStart.toISOString();
+  const weekFrom = fromWall(weekStart, tz);
   const {
     data: entries = [],
     isFetching: entriesFetching,
@@ -530,7 +540,7 @@ function SchedulePage() {
           .select(ENTRY_SELECT)
           .eq("studio_id", studioId!)
           .gte("starts_at", weekFrom)
-          .lt("starts_at", addDays(weekStart, 7).toISOString())
+          .lt("starts_at", fromWall(addDays(weekStart, 7), tz))
           .order("starts_at"),
       ),
     enabled: !!studioId,
@@ -540,11 +550,9 @@ function SchedulePage() {
   const reloadEntries = () => queryClient.invalidateQueries({ queryKey: ["schedule_entries"] });
 
   const weekLabel = `${fmtDate(weekStart)} — ${fmtDate(addDays(weekStart, 6))}`;
-  const isCurrentWeek = startOfWeek(new Date()).toDateString() === weekStart.toDateString();
-  // Фильтр типа, выбранный в подписочной студии, в пакетной не действует.
-  const typeFilter = packages ? ALL_FILTER_VALUE : filterType;
+  const isCurrentWeek = startOfWeek(now).toDateString() === weekStart.toDateString();
   // Тренировки этой недели — для фильтра: в списке только то, что стоит в
-  // расписании на экране, с цветом тренировки (у подписочных — цветом типа).
+  // расписании на экране, с цветом тренировки.
   const weekWorkouts = useMemo(() => {
     const byId = new Map<string, { id: string; name: string; color: string | null }>();
     for (const e of entries) {
@@ -552,7 +560,7 @@ function SchedulePage() {
       byId.set(e.workout_id, {
         id: e.workout_id,
         name: e.workout?.name ?? "Тренировка",
-        color: e.workout?.color ?? dayTypeColor(e.workout?.type)?.hex ?? null,
+        color: e.workout?.color ?? null,
       });
     }
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
@@ -562,7 +570,6 @@ function SchedulePage() {
     ? filterWorkoutId
     : ALL_FILTER_VALUE;
   const filtersActive =
-    typeFilter !== ALL_FILTER_VALUE ||
     workoutFilter !== ALL_FILTER_VALUE ||
     filterTrainerId !== ALL_FILTER_VALUE ||
     kindFilter.length !== ACTIVITY_KIND_VALUES.length ||
@@ -586,9 +593,6 @@ function SchedulePage() {
     for (const e of entries) {
       if (e.cancelled_at && !showCancelled) continue;
       if (!kindFilter.includes(e.kind)) continue;
-      // Тип тренировки есть только у групповых: при выбранном типе прочие скрыты.
-      if (typeFilter !== ALL_FILTER_VALUE && (e.kind !== "group" || e.workout?.type !== typeFilter))
-        continue;
       // Тренировка есть только у групповых: при выбранной прочие скрыты.
       if (workoutFilter !== ALL_FILTER_VALUE && e.workout_id !== workoutFilter) continue;
       if (
@@ -596,7 +600,7 @@ function SchedulePage() {
         !e.schedule_entry_trainers?.some((x) => x.trainer_id === filterTrainerId)
       )
         continue;
-      const start = new Date(e.starts_at);
+      const start = toWall(e.starts_at, tz);
       const key = cellKey(start, start.getHours());
       cells.set(key, [...(cells.get(key) ?? []), e]);
       busyHours.add(start.getHours());
@@ -611,7 +615,7 @@ function SchedulePage() {
       ? hours.filter((h) => h >= Math.min(...hourList) && h <= Math.max(...hourList))
       : hours;
     return { cells, busyHours, perDay, hours, compactHours };
-  }, [entries, kindFilter, typeFilter, workoutFilter, filterTrainerId, showCancelled]);
+  }, [entries, kindFilter, workoutFilter, filterTrainerId, showCancelled, tz]);
 
   // Браузерный полноэкранный режим прячет вкладки и адресную строку; выход
   // из него (Esc, жест) закрывает и наш. Без поддержки (iPhone) — просто
@@ -694,7 +698,7 @@ function SchedulePage() {
     const start = new Date(day);
     start.setHours(hour, 0, 0, 0);
     if (copySource) {
-      pasteCopy(copySource, start);
+      pasteCopy(copySource, fromWallDate(start, tz));
       return;
     }
     setEditing(null);
@@ -761,8 +765,8 @@ function SchedulePage() {
           "kind, workout_id, title, starts_at, schedule_entry_trainers(trainer_id, substitution:schedule_entry_substitutions(replaced_trainer_id))",
         )
         .eq("studio_id", studioId)
-        .gte("starts_at", nextWeekStart.toISOString())
-        .lt("starts_at", addDays(nextWeekStart, 7).toISOString());
+        .gte("starts_at", fromWall(nextWeekStart, tz))
+        .lt("starts_at", fromWall(addDays(nextWeekStart, 7), tz));
       if (exErr) {
         toast.error("Ошибка проверки следующей недели: " + exErr.message);
         return;
@@ -865,8 +869,8 @@ function SchedulePage() {
               onPrev={() => setWeekStart(addDays(weekStart, -7))}
               onNext={() => setWeekStart(addDays(weekStart, 7))}
               onCurrent={() => {
-                setWeekStart(startOfWeek(new Date()));
-                setDayIndex(todayIndex());
+                setWeekStart(startOfWeek(wallNow(tz)));
+                setDayIndex(todayIndex(tz));
               }}
               isCurrent={isCurrentWeek}
             >
@@ -878,56 +882,31 @@ function SchedulePage() {
 
             <div className="toolbar-full flex flex-wrap items-center gap-2 sm:ml-auto">
               <Button
-                variant="outline"
-                size="icon"
-                aria-label="Во весь экран"
+                variant="dark"
                 title="Во весь экран — для скриншота клиенту"
                 onClick={openFullscreen}
               >
                 <Maximize />
+                Развернуть
               </Button>
-              {!packages && (
-                <Select value={filterType} onValueChange={setFilterType}>
-                  <SelectTrigger
-                    aria-label="Тип тренировки"
-                    className="w-40 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
-                  >
-                    <SelectValue placeholder="Все типы" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_FILTER_VALUE}>Все типы</SelectItem>
-                    {DAY_TYPES.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              {packages ? (
-                <ActivityTypesFilter
-                  value={kindFilter}
-                  onChange={setKindFilter}
-                  cancelled={showCancelled}
-                  onCancelledChange={setShowCancelled}
-                />
-              ) : (
-                <KindFilter value={kindFilter} onChange={setKindFilter} />
-              )}
+              <ActivityTypesFilter
+                value={kindFilter}
+                onChange={setKindFilter}
+                cancelled={showCancelled}
+                onCancelledChange={setShowCancelled}
+              />
               <Select value={workoutFilter} onValueChange={setFilterWorkoutId}>
                 <SelectTrigger
                   aria-label="Тренировка"
                   className="w-48 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
                 >
-                  {/* Пакетные клубы: тренировка — «Направление» (2026-10-13). */}
+                  {/* Тренировка — «Направление» (2026-10-13). */}
                   <SelectValue>
-                    {packages && workoutFilter === ALL_FILTER_VALUE ? "Направление" : undefined}
+                    {workoutFilter === ALL_FILTER_VALUE ? "Направление" : undefined}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_FILTER_VALUE}>
-                    {packages ? "Все направления" : "Все тренировки"}
-                  </SelectItem>
+                  <SelectItem value={ALL_FILTER_VALUE}>Все направления</SelectItem>
                   {weekWorkouts.map((w) => (
                     <SelectItem key={w.id} value={w.id}>
                       <WorkoutOption name={w.name} color={w.color} />
@@ -955,7 +934,6 @@ function SchedulePage() {
               <ToolbarReset
                 active={filtersActive}
                 onReset={() => {
-                  setFilterType(ALL_FILTER_VALUE);
                   setFilterWorkoutId(ALL_FILTER_VALUE);
                   setFilterTrainerId(ALL_FILTER_VALUE);
                   setKindFilter(ACTIVITY_KIND_VALUES);
@@ -1033,7 +1011,7 @@ function SchedulePage() {
             {isMobile && (
               <div className="grid grid-cols-7 gap-1 rounded-lg border bg-background p-1">
                 {weekDays.map((d, i) => {
-                  const today = d.toDateString() === new Date().toDateString();
+                  const today = d.toDateString() === now.toDateString();
                   const selected = i === dayIndex;
                   return (
                     <button
@@ -1091,7 +1069,7 @@ function SchedulePage() {
                   <>
                     <div className="sticky top-0 z-20 border-b border-r bg-background" />
                     {weekDays.map((d, i) => {
-                      const today = d.toDateString() === new Date().toDateString();
+                      const today = d.toDateString() === now.toDateString();
                       return (
                         <div
                           key={i}
@@ -1171,13 +1149,10 @@ function SchedulePage() {
                         return (
                           <div
                             key={`${hour}-${di}`}
-                            className={cn(
-                              "relative border-b border-r max-md:border-r-0",
-                              // Пакетные студии: слоты — светлее подложки раздела (её цвет
-                              // наполовину с белым фоном сетки), линии — обычные светло-серые
-                              // (--border); шапка дней и столбец времени — белые.
-                              packages && "bg-canvas/50",
-                            )}
+                            // Слоты — светлее подложки раздела (её цвет наполовину с
+                            // белым фоном сетки), линии — обычные светло-серые
+                            // (--border); шапка дней и столбец времени — белые.
+                            className="relative border-b border-r bg-canvas/50 max-md:border-r-0"
                             style={{ height: rowHeight }}
                           >
                             {/*
@@ -1189,10 +1164,7 @@ function SchedulePage() {
                                 type="button"
                                 aria-label={`${copySource ? "Вставить" : "Добавить"} занятие: ${DAY_NAMES[di]}, ${pad(hour)}:00`}
                                 onClick={() => openSlot(day, hour)}
-                                className={cn(
-                                  "absolute inset-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                                  packages ? "hover:bg-black/5" : "hover:bg-accent/40",
-                                )}
+                                className="absolute inset-0 transition hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                               />
                             )}
                             {entriesPending && isScheduleSkeletonCell(hour, di, isMobile) && (
@@ -1213,7 +1185,6 @@ function SchedulePage() {
                                   <EntryCard
                                     key={e.id}
                                     entry={e}
-                                    packages={packages}
                                     clean={fullscreen}
                                     onOpen={() => openEdit(e)}
                                     onCopy={() => startCopy(e)}
@@ -1258,7 +1229,6 @@ function SchedulePage() {
       <KindPickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}
-        packages={packages}
         hasWorkouts={workouts.length > 0}
         onPick={pickKind}
       />
@@ -1271,7 +1241,6 @@ function SchedulePage() {
         workouts={workouts}
         trainers={trainers}
         staff={staff}
-        packages={packages}
         // Свежая строка из списка: после записи клиентов в окне booked_count
         // у снимка `editing` устаревает (предупреждение в «Отменить тренировку»).
         entry={editing ? (entries.find((x) => x.id === editing.id) ?? editing) : null}
@@ -1291,49 +1260,7 @@ function toggleKind(value: ActivityKind[], kind: ActivityKind, checked: boolean)
 }
 
 /**
- * Фильтр по типам занятий подписочного клуба — галочки прямо в панели
- * фильтров (решение владельца 2026-10-11: на клик меньше, чем выпадающий
- * список). По умолчанию отмечены все; последний отмеченный тип снять нельзя
- * — пустая сетка только путает.
- */
-function KindFilter({
-  value,
-  onChange,
-}: {
-  value: ActivityKind[];
-  onChange: (v: ActivityKind[]) => void;
-}) {
-  const kinds = activityKindsFor("subscription");
-  const shown = kinds.filter((k) => value.includes(k.value)).length;
-  return (
-    <div
-      role="group"
-      aria-label="Какие занятия показывать"
-      className={cn(
-        fieldClass,
-        "flex h-auto min-h-10 w-auto flex-wrap items-center gap-x-4 gap-y-1 py-1.5 max-sm:w-full",
-      )}
-    >
-      {kinds.map((k) => {
-        const checked = value.includes(k.value);
-        return (
-          <CheckboxOption
-            key={k.value}
-            checked={checked}
-            disabled={checked && shown === 1}
-            onCheckedChange={(v) => onChange(toggleKind(value, k.value, v))}
-            className="whitespace-nowrap"
-          >
-            {k.plural}
-          </CheckboxOption>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * «Типы активностей» пакетного клуба — выпадающий список с галочками
+ * «Типы активностей» — выпадающий список с галочками
  * (решение владельца 2026-10-13): групповые, персональные, прочие и
  * «Отменённые». По умолчанию отмечено всё, кроме отменённых; последний
  * отмеченный тип снять нельзя.
@@ -1349,7 +1276,7 @@ function ActivityTypesFilter({
   cancelled: boolean;
   onCancelledChange: (v: boolean) => void;
 }) {
-  const kinds = activityKindsFor("packages");
+  const kinds = ACTIVITY_KINDS;
   const picked = kinds.filter((k) => value.includes(k.value));
   const all = picked.length === kinds.length;
   const label =
@@ -1403,9 +1330,9 @@ function ActivityTypesFilter({
   );
 }
 
-/** Цвет тренировки: свой (пакетные клубы) или цвет её типа. */
-function workoutColor(w: Pick<Workout, "color" | "type">) {
-  return w.color ?? dayTypeColor(w.type)?.hex ?? null;
+/** Цвет тренировки; без цвета (заведена до 2026-10-11) — null. */
+function workoutColor(w: Pick<Workout, "color">) {
+  return w.color ?? null;
 }
 
 /**
@@ -1428,14 +1355,11 @@ function WorkoutOption({ name, color }: { name: string; color: string | null }) 
 function KindPickerDialog({
   open,
   onOpenChange,
-  packages,
   hasWorkouts,
   onPick,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  /** Пакетный клуб: есть диагностика. */
-  packages: boolean;
   /** Групповое занятие ставится по тренировке — без тренировок плитка выключена. */
   hasWorkouts: boolean;
   onPick: (kind: ActivityKind) => void;
@@ -1448,10 +1372,8 @@ function KindPickerDialog({
           <DialogDescription>Выберите тип занятия.</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div
-            className={cn("grid grid-cols-1 gap-3", packages ? "sm:grid-cols-2" : "sm:grid-cols-3")}
-          >
-            {activityKindsFor(packages ? "packages" : "subscription").map((k) => {
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {ACTIVITY_KINDS.map((k) => {
               const disabled = k.value === "group" && !hasWorkouts;
               return (
                 <ChoiceCard
@@ -1554,19 +1476,17 @@ function NewcomersBadge({ entry }: { entry: Entry }) {
 
 function EntryCard({
   entry,
-  packages,
   clean,
   onOpen,
   onCopy,
 }: {
   entry: Entry;
-  /** Пакетная студия: светлая карточка с полоской цвета тренировки. */
-  packages: boolean;
   /** Полноэкранный просмотр для клиента: без «Копировать» и остатка мест. */
   clean?: boolean;
   onOpen: () => void;
   onCopy: () => void;
 }) {
+  const tz = useStudioTimeZone();
   const trainers = (entry.schedule_entry_trainers ?? []).flatMap((x) =>
     x.trainer ? [x.trainer] : [],
   );
@@ -1578,129 +1498,54 @@ function EntryCard({
   // имён клиентов нет: скриншот уходит другим клиентам.
   const clients = isOneOnOne(entry.kind) && !clean ? participantNames(entry) : "";
   const people = [names, clients].filter(Boolean).join(" + ");
-  // Персональные и прочие в обоих форматах — светлая карточка с тёмной
-  // полоской: так они не путаются с групповыми.
+  // Светлая карточка с полоской: у групповых — цвета тренировки, у
+  // персональных и прочих — тёмная, так они не путаются с групповыми.
   const group = entry.kind === "group";
   // Отменённое — белое в наклонную серую полоску, перед временем красный знак.
   const cancelled = !!entry.cancelled_at;
-  if (packages || !group || cancelled) {
-    return (
-      <div
-        className={cn(
-          "pointer-events-auto relative h-full min-w-0 flex-1 overflow-hidden rounded-md border border-l-4 bg-background text-foreground",
-          // Полный экран: строки времени, названия и тренера плотнее —
-          // карточка ниже, в экран помещается больше занятий.
-          clean ? "text-base leading-[1.1]" : "text-xs leading-tight",
-          cancelled && "schedule-cancelled",
-        )}
-        title={
-          cancelled && !clean
-            ? `Отменено: ${entry.cancel_reason ?? "причина не указана"}`
-            : undefined
-        }
-        // Без цвета (тренировка заведена до 2026-10-11) — серая полоска.
-        style={{
-          borderLeftColor: group
-            ? (entry.workout?.color ?? "var(--muted-foreground)")
-            : NON_GROUP_STRIPE,
-        }}
-      >
-        <button
-          type="button"
-          onClick={onOpen}
-          className={cn(
-            "flex h-full w-full cursor-pointer flex-col px-1.5 text-left hover:bg-accent/40",
-            clean ? "py-0.5" : "pt-0.5 pb-px",
-          )}
-        >
-          <span className="flex w-full items-start justify-between gap-1">
-            <span
-              className={cn(
-                "flex items-center gap-1 whitespace-nowrap",
-                clean ? "font-semibold tabular-nums text-foreground/80" : "text-muted-foreground",
-              )}
-            >
-              {cancelled && (
-                <Ban
-                  className={cn("shrink-0 text-rose-600", clean ? "size-4" : "size-3")}
-                  aria-label={clean ? "Cancelled" : "Отменено"}
-                />
-              )}
-              {fmtTime(entry.starts_at)}–{fmtTime(entry.ends_at)}
-            </span>
-            {!cancelled && !clean && (
-              <span className="flex items-center gap-1">
-                <UnmarkedBadge entry={entry} />
-                <NewcomersBadge entry={entry} />
-                <CapacityBadge entry={entry} />
-              </span>
-            )}
-          </span>
-          <span
-            className={cn(
-              "font-semibold",
-              clean ? "text-lg leading-[1.05]" : "text-sm leading-[1.15]",
-              // Персональному название в одну строку — место под клиента.
-              clients ? "truncate" : "line-clamp-2",
-            )}
-          >
-            {entryTitle(entry, clean)}
-          </span>
-          {/* Фото тренеров на карточке нет (решение владельца 2026-10-11) —
-              только имена: карточка ниже. У персонального «тренер + клиент» —
-              до двух строк, имя клиента не режем. pr-5 — место под «Копировать». */}
-          {people && (
-            <span
-              className={cn(
-                "min-w-0 text-muted-foreground",
-                // Полный экран: «Копировать» нет — места под неё не держим.
-                clean ? "font-medium" : "pr-5",
-                clients ? "line-clamp-2 break-words" : "truncate",
-              )}
-            >
-              {people}
-            </span>
-          )}
-        </button>
-        {!clean && (
-          <button
-            type="button"
-            aria-label="Копировать занятие"
-            title="Копировать занятие"
-            onClick={onCopy}
-            className="absolute bottom-1 right-1.5 rounded-full bg-muted p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground after:absolute after:-inset-1.5 after:rounded-full"
-          >
-            <Copy className="h-3 w-3" />
-          </button>
-        )}
-      </div>
-    );
-  }
-  const color = dayTypeColor(entry.workout?.type);
-  const colorClasses = color ? `${color.bg} ${color.text}` : "bg-primary text-primary-foreground";
   return (
     <div
       className={cn(
-        "pointer-events-auto relative h-full min-w-0 flex-1 overflow-hidden rounded-md",
+        "pointer-events-auto relative h-full min-w-0 flex-1 overflow-hidden rounded-md border border-l-4 bg-background text-foreground",
+        // Полный экран: строки времени, названия и тренера плотнее —
+        // карточка ниже, в экран помещается больше занятий.
         clean ? "text-base leading-[1.1]" : "text-xs leading-tight",
-        colorClasses,
+        cancelled && "schedule-cancelled",
       )}
+      title={
+        cancelled && !clean ? `Отменено: ${entry.cancel_reason ?? "причина не указана"}` : undefined
+      }
+      // Без цвета (тренировка заведена до 2026-10-11) — серая полоска.
+      style={{
+        borderLeftColor: group
+          ? (entry.workout?.color ?? "var(--muted-foreground)")
+          : NON_GROUP_STRIPE,
+      }}
     >
       <button
         type="button"
         onClick={onOpen}
         className={cn(
-          "flex h-full w-full cursor-pointer flex-col px-2 text-left hover:opacity-90",
+          "flex h-full w-full cursor-pointer flex-col px-1.5 text-left hover:bg-accent/40",
           clean ? "py-0.5" : "pt-0.5 pb-px",
         )}
       >
         <span className="flex w-full items-start justify-between gap-1">
           <span
-            className={cn("whitespace-nowrap", clean ? "font-semibold tabular-nums" : "opacity-90")}
+            className={cn(
+              "flex items-center gap-1 whitespace-nowrap",
+              clean ? "font-semibold tabular-nums text-foreground/80" : "text-muted-foreground",
+            )}
           >
-            {fmtTime(entry.starts_at)}–{fmtTime(entry.ends_at)}
+            {cancelled && (
+              <Ban
+                className={cn("shrink-0 text-rose-600", clean ? "size-4" : "size-3")}
+                aria-label={clean ? "Cancelled" : "Отменено"}
+              />
+            )}
+            {fmtTime(entry.starts_at, tz)}–{fmtTime(entry.ends_at, tz)}
           </span>
-          {!clean && (
+          {!cancelled && !clean && (
             <span className="flex items-center gap-1">
               <UnmarkedBadge entry={entry} />
               <NewcomersBadge entry={entry} />
@@ -1710,27 +1555,37 @@ function EntryCard({
         </span>
         <span
           className={cn(
-            "font-semibold line-clamp-2",
+            "font-semibold",
             clean ? "text-lg leading-[1.05]" : "text-sm leading-[1.15]",
+            // Персональному название в одну строку — место под клиента.
+            clients ? "truncate" : "line-clamp-2",
           )}
         >
           {entryTitle(entry, clean)}
         </span>
-        {/* pr-5 — место под «Копировать» в углу. */}
-        {names && (
-          <span className={cn("block truncate opacity-90", clean ? "font-medium" : "pr-5")}>
-            {names}
+        {/* Фото тренеров на карточке нет (решение владельца 2026-10-11) —
+              только имена: карточка ниже. У персонального «тренер + клиент» —
+              до двух строк, имя клиента не режем. pr-5 — место под «Копировать». */}
+        {people && (
+          <span
+            className={cn(
+              "min-w-0 text-muted-foreground",
+              // Полный экран: «Копировать» нет — места под неё не держим.
+              clean ? "font-medium" : "pr-5",
+              clients ? "line-clamp-2 break-words" : "truncate",
+            )}
+          >
+            {people}
           </span>
         )}
       </button>
-      {/* Соседняя кнопка поверх карточки, а не вложенная в неё — там же, где была. */}
       {!clean && (
         <button
           type="button"
           aria-label="Копировать занятие"
           title="Копировать занятие"
           onClick={onCopy}
-          className="absolute bottom-1 right-2 rounded-full bg-black/25 p-0.5 text-white hover:bg-black/40 after:absolute after:-inset-1.5 after:rounded-full"
+          className="absolute bottom-1 right-1.5 rounded-full bg-muted p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground after:absolute after:-inset-1.5 after:rounded-full"
         >
           <Copy className="h-3 w-3" />
         </button>
@@ -1750,8 +1605,6 @@ type EntryDialogProps = {
   trainers: Trainer[];
   /** Все сотрудники студии (и администраторы) — для прочей активности. */
   staff: Trainer[];
-  /** Пакетная студия: отмена занятия и «Не посетил» у записанных. */
-  packages: boolean;
   entry: Entry | null;
   presetStart: Date | null;
   onSaved: () => void;
@@ -1815,7 +1668,7 @@ const TIPS = {
   otherStaff:
     "Тренеры и администраторы, которые участвуют, — им начислится ставка. Можно никого не выбирать.",
   payRate:
-    "Сколько получит за эту активность каждый отмеченный сотрудник, в лари — пойдёт в зарплату. Без сотрудников можно не указывать.",
+    "Сколько получит за эту активность каждый отмеченный сотрудник, в рублях — пойдёт в зарплату. Без сотрудников можно не указывать.",
 };
 
 /** У заведённого занятия с записями окно в две колонки: слева настройки, справа клиенты. */
@@ -1897,7 +1750,7 @@ function TrainerChecks({
 type TrainerOption = { id: string; full_name: string; photo_url?: string | null };
 
 /**
- * Тренер заведённой групповой тренировки (пакетные клубы): «Замена» (тренер
+ * Тренер заведённой групповой тренировки: «Замена» (тренер
  * заболел: клиенты увидят в приложении пометку «Замена» и прежнего тренера
  * неактивным) и «Редактировать» (ошиблись при заведении — просто другой
  * тренер, без следа в приложении). Замену можно отменить. Тренер на
@@ -2055,7 +1908,6 @@ function EntryForm({
   workouts,
   trainers,
   staff,
-  packages,
   entry,
   presetStart,
   onSaved,
@@ -2083,24 +1935,26 @@ function EntryForm({
   };
   const [title, setTitle] = useState(entry?.title ?? "");
   const [payRate, setPayRate] = useState(entry?.pay_rate != null ? String(entry.pay_rate) : "");
+  // Поля начала и конца — по часам клуба («настенное» время), в базу — момент.
+  const tz = useStudioTimeZone();
   const [startsAt, setStartsAt] = useState(() =>
-    toDateTimeLocalValue(entry ? new Date(entry.starts_at) : (presetStart ?? nextFullHour())),
+    toDateTimeLocalValue(entry ? toWall(entry.starts_at, tz) : (presetStart ?? nextFullHour(tz))),
   );
   const [endsAt, setEndsAt] = useState(() => {
-    if (entry) return toDateTimeLocalValue(new Date(entry.ends_at));
+    if (entry) return toDateTimeLocalValue(toWall(entry.ends_at, tz));
     const end = new Date(startsAt);
     end.setHours(end.getHours() + 1);
     return toDateTimeLocalValue(end);
   });
   const [trainerIds, setTrainerIds] = useState<string[]>(() => (entry ? trainerIdsOf(entry) : []));
-  // Замены: тренер занятия → кого он заменяет (пакетные клубы, групповое).
+  // Замены: тренер занятия → кого он заменяет (групповое).
   const [subs, setSubs] = useState<SubsMap>(() => substitutionsOf(entry?.schedule_entry_trainers));
   // У заведённой групповой тренировки с тренерами — не галочки, а список
   // тренеров с «Замена» / «Редактировать» (решение владельца 2026-10-13).
-  const assignMode = packages && !!entry && kind === "group" && trainerIdsOf(entry).length > 0;
-  // Пакетные клубы: тренер на групповой тренировке один (2026-10-13) — у
-  // новой и у заведённой без тренера выбор из списка, а не галочки.
-  const singleGroupTrainer = packages && kind === "group" && !assignMode;
+  const assignMode = !!entry && kind === "group" && trainerIdsOf(entry).length > 0;
+  // Тренер на групповой тренировке один (2026-10-13) — у новой и у
+  // заведённой без тренера выбор из списка, а не галочки.
+  const singleGroupTrainer = kind === "group" && !assignMode;
   // Клиенты нового занятия: записываются после его создания. У созданного —
   // панель записей, там запись сразу.
   const [pending, setPending] = useState<PickedClient[]>([]);
@@ -2203,8 +2057,8 @@ function EntryForm({
       toast.error(fields);
       return;
     }
-    const startDate = new Date(startsAt);
-    const endDate = new Date(endsAt);
+    const startDate = fromWallDate(new Date(startsAt), tz);
+    const endDate = fromWallDate(new Date(endsAt), tz);
     if (!(startDate.getTime() < endDate.getTime())) {
       toast.error("Время окончания должно быть позже начала");
       return;
@@ -2510,7 +2364,7 @@ function EntryForm({
 
               {kind === "other" && (
                 <FormField
-                  label="Ставка, ₾"
+                  label="Ставка, ₽"
                   tip={TIPS.payRate}
                   // Без ставки не сохранится, только если отмечены сотрудники.
                   required={trainerIds.length > 0}
@@ -2568,7 +2422,6 @@ function EntryForm({
                     <ParticipantActions
                       studioId={studioId}
                       trial={kind === "group"}
-                      packages={packages}
                       onPick={(c) =>
                         setPending((prev) =>
                           prev.some((x) => x.id === c.id) ? prev : [...prev, c],
@@ -2580,12 +2433,7 @@ function EntryForm({
               )}
             </div>
             {hasBookingsPanel(entry) && (
-              <BookingsPanel
-                entry={entry}
-                trial={kind === "group"}
-                packages={packages}
-                onChanged={onSaved}
-              />
+              <BookingsPanel entry={entry} trial={kind === "group"} onChanged={onSaved} />
             )}
           </div>
         </DialogBody>
@@ -2593,7 +2441,7 @@ function EntryForm({
           {entry && (
             <EntryActionsMenu
               kind={kind}
-              cancelLabel={packages && !cancelled ? cancelLabel : null}
+              cancelLabel={!cancelled ? cancelLabel : null}
               onDelete={handleDelete}
               onCancel={() => setCancelOpen(true)}
               disabled={busy}
@@ -2610,7 +2458,7 @@ function EntryForm({
           </Button>
         </DialogFooter>
       </DialogForm>
-      {entry && packages && (
+      {entry && (
         <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
           <DialogContent className="max-w-md">
             <CancelEntryForm
@@ -2644,7 +2492,7 @@ function EntryActionsMenu({
   disabled,
 }: {
   kind: ActivityKind;
-  /** Подпись отмены; null — отменить нельзя (подписочный клуб, уже отменено). */
+  /** Подпись отмены; null — отменить нельзя (уже отменено). */
   cancelLabel: string | null;
   onDelete: () => void;
   onCancel: () => void;
@@ -2735,7 +2583,7 @@ async function entryRpc(
 }
 
 /**
- * Отмена занятия с причиной (пакетные студии): записанные снимаются, списанные
+ * Отмена занятия с причиной: записанные снимаются, списанные
  * тренировки возвращаются на абонементы, в сетке занятие остаётся
  * заштрихованным (db/migrations/2026-10-11_zzzzzzz_entry_cancel_no_show.sql).
  */
@@ -2866,7 +2714,7 @@ type ActiveMembershipRow = {
   started_at: string | null;
   ends_at: string | null;
   visits_left: number | null;
-  /** Пакетный формат: остаток персональных и вид баланса абонемента. */
+  /** Остаток персональных и вид баланса абонемента. */
   personal_left: number;
   /** Остаток диагностик тела. */
   diagnostics_left?: number | null;
@@ -2881,17 +2729,17 @@ type BookingsData = {
   bookings: BookingRow[];
   clientsById: Map<string, ClientRow>;
   clientsByUser: Map<string, ClientRow>;
-  /** У клиента пакетной студии может быть два: пакет тренировок и пакет персональных. */
+  /** У клиента может быть два: пакет тренировок и пакет персональных. */
   membershipsByClient: Map<string, ActiveMembershipRow[]>;
   /**
-   * Пакетная студия — хватает ли абонемента на это занятие (id записи →
+   * Хватает ли абонемента на это занятие (id записи →
    * остаток): balance — тренировок на балансе сейчас (с ждущим продлением),
    * ahead — сколько записей клиента на такие же занятия раньше этого ещё не
    * отмечены. Записаться можно и сверх остатка (решение владельца
    * 2026-10-13), а «Посетил» без остатка база не даст — сначала продажа.
    */
   coverage: Map<string, Coverage>;
-  /** Ждущие продления (пакетные клубы): «id клиента:вид баланса». */
+  /** Ждущие продления: «id клиента:вид баланса». */
   renewals: Set<string>;
 };
 
@@ -2904,14 +2752,14 @@ function bookingClient(data: BookingsData | undefined, b: BookingRow) {
 
 /**
  * Записи на занятие + карточки клиентов + их активные абонементы.
- * networkIds — клубы базы клиентов клуба занятия: у пакетного — все пакетные
- * (база общая, 2026-10-17): карточку клиента, заведённую в другом клубе
+ * networkIds — клубы базы клиентов клуба занятия: все клубы сети (база
+ * общая, 2026-10-17): карточку клиента, заведённую в другом клубе
  * сети, сотрудник видит целиком, «гостей» больше нет.
  */
 async function fetchBookings(
   entry: Entry,
-  packages: boolean,
   networkIds: string[],
+  tz: string,
 ): Promise<BookingsData> {
   const bookings = await unwrap<BookingRow[]>(
     supabase
@@ -2960,7 +2808,7 @@ async function fetchBookings(
   if (clients.length === 0) return empty;
 
   const ids = clients.map((c) => c.id);
-  const balanceCheck = packages && entry.kind !== "other";
+  const balanceCheck = entry.kind !== "other";
   const [{ data: mData }, { data: aheadData }] = await Promise.all([
     supabase
       .from("client_memberships")
@@ -3012,7 +2860,7 @@ async function fetchBookings(
     const aheadByClient = new Map<string, number>();
     for (const r of (aheadData ?? []) as { client_id: string; ahead: number }[])
       aheadByClient.set(r.client_id, r.ahead);
-    const date = tbilisiDate(entry.starts_at);
+    const date = studioDate(entry.starts_at, tz);
     const balance = entryBalance(entry.kind);
     for (const b of bookings) {
       const c =
@@ -3029,8 +2877,7 @@ async function fetchBookings(
 }
 
 /**
- * Абонемент, с которого спишется посещение: на персональном (пакетная
- * студия) — с остатком персональных, иначе пакет персональных; на
+ * Абонемент, с которого спишется посещение: на персональном — с остатком персональных, иначе пакет персональных; на
  * диагностике — с остатком диагностик; на остальных — абонемент обычных
  * тренировок.
  */
@@ -3083,14 +2930,11 @@ type PickedClient = { id: string; name: string };
 function ParticipantActions({
   studioId,
   trial,
-  packages,
   onPick,
   disabled,
 }: {
   studioId: string | null;
   trial: boolean;
-  /** Пакетная студия: в поиске — клиенты всех клубов сети (база общая). */
-  packages: boolean;
   onPick: (c: PickedClient) => void;
   disabled?: boolean;
 }) {
@@ -3126,7 +2970,6 @@ function ParticipantActions({
         <DialogContent className="max-w-md">
           <PickClientForm
             studioId={studioId}
-            packages={packages}
             onCancel={() => setPickOpen(false)}
             onPick={(c) => {
               setPickOpen(false);
@@ -3150,12 +2993,10 @@ function ParticipantActions({
 
 function PickClientForm({
   studioId,
-  packages,
   onPick,
   onCancel,
 }: {
   studioId: string | null;
-  packages: boolean;
   onPick: (c: PickedClient) => void;
   onCancel: () => void;
 }) {
@@ -3172,9 +3013,7 @@ function PickClientForm({
       <DialogHeader>
         <DialogTitle>Записать клиента</DialogTitle>
         <DialogDescription>
-          {packages
-            ? "Клиент любого клуба сети — база клиентов общая. Поиск по имени, телефону или почте."
-            : "Клиент клуба — поиск по имени, телефону или почте."}
+          Клиент любого клуба сети — база клиентов общая. Поиск по имени, телефону или почте.
         </DialogDescription>
       </DialogHeader>
       <DialogForm onSubmit={handleSubmit}>
@@ -3302,7 +3141,7 @@ function MembershipSummary({
   const count =
     balance === "personal" ? m.personal_left : balance === "diagnostic" ? null : m.visits_left;
   const left = balanceLeftLabel(m, balance);
-  // Пакетная продажа ждёт первого посещения — срок ещё не идёт.
+  // Продажа ждёт первого посещения — срок ещё не идёт.
   const term = m.ends_at
     ? `до ${formatDate(m.ends_at)}`
     : !m.started_at
@@ -3342,20 +3181,17 @@ function MembershipSummary({
 function BookingsPanel({
   entry,
   trial,
-  packages,
   onChanged,
 }: {
   entry: Entry;
   /** Групповое: можно записать на пробное посещение нового клиента. */
   trial: boolean;
-  /** Пакетная студия: «Не посетил» с причиной вместо «Отклонить». */
-  packages: boolean;
   onChanged: () => void;
 }) {
   const queryClient = useQueryClient();
-  // Пакетная студия: на персональном занятии посещение списывается с баланса
-  // персональных, на диагностике — диагностик; его и показываем у клиента.
-  const balance: BalanceKind = packages ? entryBalance(entry.kind) : "visits";
+  // На персональном занятии посещение списывается с баланса персональных, на
+  // диагностике — диагностик; его и показываем у клиента.
+  const balance: BalanceKind = entryBalance(entry.kind);
   const [booking, setBooking] = useState(false);
   const [attendingId, setAttendingId] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -3365,13 +3201,17 @@ function BookingsPanel({
 
   const queryKey = ["schedule_bookings", entry.id];
   const networkIds = useNetworkStudioIds(entry.studio_id);
+  // Срок абонемента база сверяет с днём занятия по часам клуба.
+  const tz = useStudioTimeZone();
   const { data, isLoading: loading } = useQuery({
     queryKey: [...queryKey, networkIds?.join(",")],
-    queryFn: () => fetchBookings(entry, packages, networkIds!),
+    queryFn: () => fetchBookings(entry, networkIds!, tz),
     enabled: !!networkIds,
     meta: { errorMessage: "Ошибка загрузки записей" },
   });
   const bookings = data?.bookings ?? [];
+  // Комментарии клиентов занятия — одним запросом.
+  const comments = useCommentStats(bookings.map((b) => bookingClient(data, b)?.id));
   const reload = () => {
     queryClient.invalidateQueries({ queryKey });
     // Посещение списало тренировку — баланс в «Абонементах» изменился.
@@ -3476,7 +3316,6 @@ function BookingsPanel({
           <ParticipantActions
             studioId={entry.studio_id}
             trial={trial}
-            packages={packages}
             onPick={addParticipant}
             disabled={booking}
           />
@@ -3509,7 +3348,7 @@ function BookingsPanel({
                 ? pickMembership(data?.membershipsByClient.get(c.id), balance)
                 : undefined;
               const busy = attendingId === b.id;
-              // Пакетная студия: посещение без остатка база не отметит —
+              // Посещение без остатка база не отметит —
               // сначала продажа; если остаток уйдёт на более ранние записи —
               // предупреждаем заранее.
               const { noBalance, uncovered } = attendanceBlock(b, data?.coverage.get(b.id));
@@ -3543,15 +3382,14 @@ function BookingsPanel({
                         "Нет активного абонемента"
                       )}
                     </div>
-                    {/* Комментарий о клиенте — одной строкой; весь и правка —
-                        в карточке по нажатию на имя. */}
-                    {c?.notes?.trim() && (
-                      <div
-                        title={c.notes}
-                        className={cn(noteChipClass, "mt-1 truncate px-1.5 py-0.5 text-xs")}
-                      >
-                        {c.notes}
-                      </div>
+                    {/* Последний комментарий о клиенте и его абонементах —
+                        одной строкой; вся лента — по нажатию. */}
+                    {c && (
+                      <CommentsLine
+                        clientId={c.id}
+                        clientName={clientName(c)}
+                        stats={comments.byClient.get(c.id)}
+                      />
                     )}
                     {uncovered && (
                       <div className="text-xs text-rose-700">
@@ -3574,10 +3412,10 @@ function BookingsPanel({
                   <div className="flex shrink-0 items-center gap-1">
                     {(b.status === "booked" || b.status === "no_show") && (
                       <Button
-                        // Пакетные: отметки — белые, тёмные — действия окна
+                        // Отметки — белые, тёмные — действия окна
                         // («+ клиент», «+ пробник»; 2026-10-13).
-                        variant={packages ? "outline" : "default"}
-                        size={packages ? "xs" : "sm"}
+                        variant="outline"
+                        size="xs"
                         onClick={() => handleAttend(b)}
                         // «Не посетил» по неуважительной уже списан — его
                         // можно перевести в «Посетил» и без остатка
@@ -3593,13 +3431,13 @@ function BookingsPanel({
                         Посетил
                       </Button>
                     )}
-                    {packages && b.status === "booked" && (
+                    {b.status === "booked" && (
                       <Button variant="outline" size="xs" onClick={() => askNoShow(b)}>
                         <X />
                         Не посетил
                       </Button>
                     )}
-                    {packages && b.status === "no_show" && (
+                    {b.status === "no_show" && (
                       <Button
                         variant="outline"
                         size="xs"
@@ -3610,15 +3448,10 @@ function BookingsPanel({
                         Причина
                       </Button>
                     )}
-                    {!packages && b.status === "booked" && (
-                      <Button variant="outline" size="sm" onClick={() => askCancel(b)}>
-                        Отклонить
-                      </Button>
-                    )}
                     {b.status === "attended" && (
                       <Button
                         variant="outline"
-                        size={packages ? "xs" : "sm"}
+                        size="xs"
                         title="Отметили по ошибке? Тренировка вернётся на баланс клиента"
                         onClick={() => handleUnattend(b)}
                         disabled={busy}
@@ -3627,10 +3460,10 @@ function BookingsPanel({
                         Отменить посещение
                       </Button>
                     )}
-                    {/* Пакетные: отписать (записали по ошибке, клиент отменил
-                        заранее) — тихой кнопкой, главная — «Не посетил»; не
-                        крестик — он у «Не посетил». */}
-                    {packages && b.status === "booked" && (
+                    {/* Отписать (записали по ошибке, клиент отменил заранее) —
+                        тихой кнопкой, главная — «Не посетил»; не крестик — он
+                        у «Не посетил». */}
+                    {b.status === "booked" && (
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -3690,7 +3523,6 @@ function BookingsPanel({
             <CancelBookingForm
               key={cancelTarget.id}
               booking={cancelTarget}
-              packages={packages}
               onClose={() => setCancelOpen(false)}
               onDone={reload}
             />
@@ -3737,7 +3569,7 @@ const NO_SHOW_OPTIONS = [
 ] as const;
 
 /**
- * «Не посетил» (пакетные студии): причина и короткий комментарий —
+ * «Не посетил»: причина и короткий комментарий —
  * RPC mark_booking_no_show; списание и возврат тренировки делает база.
  */
 function NoShowForm({
@@ -3848,19 +3680,16 @@ function NoShowForm({
 
 function CancelBookingForm({
   booking,
-  packages,
   onClose,
   onDone,
 }: {
   booking: BookingRow;
-  /** Пакетная студия: «Отписать» (кнопка «Отклонить» заменена на «Не посетил»). */
-  packages: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const verb = packages ? "Отписать клиента" : "Отклонить запись";
+  const verb = "Отписать клиента";
   // Причина живёт в форме, а форма монтируется при каждом открытии окна:
-  // «Отклонить» у другого клиента не наследует прошлую причину.
+  // «Отписать» другого клиента не наследует прошлую причину.
   const [reason, setReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
 
@@ -3875,7 +3704,7 @@ function CancelBookingForm({
         { error: "Ошибка отмены", failed: "Не удалось отписать" },
       );
       if (!ok) return;
-      toast.success(packages ? "Клиент отписан" : "Запись отклонена");
+      toast.success("Клиент отписан");
       onClose();
       onDone();
     } finally {

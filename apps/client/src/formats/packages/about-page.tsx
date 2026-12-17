@@ -51,7 +51,7 @@ export function AboutTab() {
       <section className="rounded-[14px] bg-background pt-8 pb-2">
         <ol>
           {ABOUT_CHAPTERS.map((chapter) => (
-            <TimelineItem key={chapter.photosKey} date={chapter.date}>
+            <TimelineItem key={chapter.date} date={chapter.date}>
               <Chapter chapter={chapter} settings={settings} />
             </TimelineItem>
           ))}
@@ -154,17 +154,19 @@ function Chapter({
   settings: AboutSettings | null | undefined;
 }) {
   const t = useT();
-  const caption = t(chapter.galleryCaption);
+  const caption = chapter.galleryCaption ? t(chapter.galleryCaption) : "";
   return (
     <>
       <Reveal>
         <h2 className="mt-1 text-2xl font-semibold">{t(chapter.title)}</h2>
         <Paragraphs items={chapter.paragraphs} className="mt-3" />
       </Reveal>
-      <Reveal className="mt-6">
-        <div className="mb-3 text-sm font-medium text-muted-foreground">{caption}</div>
-        <Gallery photos={galleryPhotos(settings, chapter.photosKey)} label={caption} />
-      </Reveal>
+      {chapter.photosKey && (
+        <Reveal className="mt-6">
+          <div className="mb-3 text-sm font-medium text-muted-foreground">{caption}</div>
+          <Gallery photos={galleryPhotos(settings, chapter.photosKey)} label={caption} />
+        </Reveal>
+      )}
     </>
   );
 }
@@ -433,7 +435,7 @@ function photoSrc(
 /** Галерея главы: свои фото или три временных. */
 function galleryPhotos(
   settings: AboutSettings | null | undefined,
-  key: AboutChapter["photosKey"],
+  key: NonNullable<AboutChapter["photosKey"]>,
 ): (string | null)[] {
   if (settings === undefined) return [null, null, null];
   const own = (settings?.[key] ?? [])
@@ -442,7 +444,14 @@ function galleryPhotos(
   return own.length > 0 ? own : Array(3).fill(ABOUT_PLACEHOLDER_PHOTO);
 }
 
-/** Картинка, плавно проявляющаяся после загрузки; src null — серая плашка. */
+/**
+ * Фото, уже показанные за этот запуск: при повторном заходе в раздел (страница
+ * пересоздаётся) они появляются сразу, без повторного проявления — раньше
+ * казалось, что фото загружаются заново.
+ */
+const shownPhotos = new Set<string>();
+
+/** Картинка, плавно проявляющаяся после первой загрузки; src null — серая плашка. */
 function Photo({
   src,
   className = "",
@@ -452,20 +461,25 @@ function Photo({
   className?: string;
   eager?: boolean;
 }) {
-  const [loaded, setLoaded] = useState(false);
+  const [seen] = useState(() => !!src && shownPhotos.has(src));
+  const [loaded, setLoaded] = useState(seen);
   if (!src) return <Skeleton className={`rounded-none ${className}`} />;
+  const markLoaded = () => {
+    shownPhotos.add(src);
+    if (!loaded) setLoaded(true);
+  };
   return (
     <img
       src={src}
       alt=""
-      loading={eager ? "eager" : "lazy"}
+      loading={eager || seen ? "eager" : "lazy"}
       decoding="async"
-      onLoad={() => setLoaded(true)}
+      onLoad={markLoaded}
       // Картинка из кэша браузера бывает готова раньше onLoad.
       ref={(img) => {
-        if (img?.complete && img.naturalWidth > 0 && !loaded) setLoaded(true);
+        if (img?.complete && img.naturalWidth > 0) markLoaded();
       }}
-      className={`object-cover transition-opacity duration-500 ${
+      className={`object-cover ${seen ? "" : "transition-opacity duration-500"} ${
         loaded ? "opacity-100" : "opacity-0"
       } ${className}`}
     />

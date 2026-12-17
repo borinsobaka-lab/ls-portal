@@ -152,7 +152,7 @@ describe.skipIf(!url)("пакетные клубы (база)", () => {
   /** Дата начала занятия по Тбилиси (с неё считается срок). */
   async function tbilisiDate(tx: Tx, entryId: string) {
     const [{ d }] = await tx`
-      select ((starts_at at time zone 'Asia/Tbilisi')::date)::text as d
+      select ((starts_at at time zone 'Europe/Moscow')::date)::text as d
         from schedule_entries where id = ${entryId}`;
     return d as string;
   }
@@ -199,6 +199,31 @@ describe.skipIf(!url)("пакетные клубы (база)", () => {
       const [{ today }] = await tx`select current_date::text as today`;
       expect(iso(sub.started_at)).toBe(today);
       expect(sub.ends_at).not.toBeNull();
+    });
+  });
+
+  test("у абонемента, ждущего посещения, нет конца срока — «Посетил» не блокируется", async () => {
+    await scenario(async (tx) => {
+      const s = await seed(tx);
+      const sale = await sell(tx, s);
+      // Правка остатка в карточке с датой «сегодня» (iPhone заполнял пустое поле).
+      await tx`update client_memberships set visits_left = 1, ends_at = current_date - 1
+                 where sale_id = ${sale}`;
+      let m = await membershipOf(tx, sale);
+      expect(m.visits_left).toBe(1);
+      expect(m.ends_at).toBeNull();
+
+      const e = await entry(tx, s, 1);
+      const b = await book(tx, s, e);
+      await tx`update schedule_bookings set status = 'attended' where id = ${b}`;
+      m = await membershipOf(tx, sale);
+      expect(iso(m.started_at)).toBe(await tbilisiDate(tx, e));
+      expect(m.ends_at).not.toBeNull();
+      expect(m.visits_left).toBe(0);
+
+      // Начатому сроку конец по-прежнему правится.
+      await tx`update client_memberships set ends_at = '2030-01-01' where sale_id = ${sale}`;
+      expect(iso((await membershipOf(tx, sale)).ends_at)).toBe("2030-01-01");
     });
   });
 
@@ -754,6 +779,38 @@ describe.skipIf(!url)("пакетные клубы (база)", () => {
     });
   });
 
+  // ---- 2026-11-11: «Закрытая запись» клуба ----
+
+  test("«Закрытая запись»: клиент не записывается, администратор записывает, отмена работает", async () => {
+    await scenario(async (tx) => {
+      const p = await seed(tx);
+      const e = await entry(tx, p, 1);
+      const e2 = await entry(tx, p, 2);
+      const uid = await asClient(tx, p);
+      // Запись, сделанная до закрытия, остаётся — клиент её отменяет.
+      const [{ r: before }] = await tx`select book_schedule_entry(${e2}) as r`;
+      expect(before).toMatchObject({ ok: true });
+
+      await tx`update studios set booking_closed = true where id = ${p.studio}`;
+      const [{ r }] = await tx`select book_schedule_entry(${e}) as r`;
+      expect(r).toMatchObject({ ok: false, reason: "booking_closed" });
+      const [{ n }] = await tx`select count(*)::int as n from schedule_bookings where entry_id = ${e}`;
+      expect(n).toBe(0);
+      const [{ r: cancel }] = await tx`select cancel_schedule_booking(${e2}) as r`;
+      expect(cancel).toMatchObject({ ok: true });
+
+      await asStaff(tx, p);
+      const [{ r: admin }] = await tx`select admin_book_client(${e}, ${p.client}) as r`;
+      expect(admin).toMatchObject({ ok: true });
+
+      // Запись снова открыта.
+      await tx`update studios set booking_closed = false where id = ${p.studio}`;
+      await tx`select set_config('request.jwt.claim.sub', ${uid}::text, true)`;
+      const [{ r: again }] = await tx`select book_schedule_entry(${e2}) as r`;
+      expect(again).toMatchObject({ ok: true });
+    });
+  });
+
   test("вместимость тренировки — своя в каждом клубе, занятие берёт её при создании", async () => {
     await scenario(async (tx) => {
       const a = await seed(tx);
@@ -1299,6 +1356,197 @@ describe.skipIf(!url)("пакетные клубы (база)", () => {
       expect((await row(pack)).membership_state).toBe("expired");
       await tx`update client_memberships set status = 'frozen' where sale_id = ${pack}`;
       expect((await row(pack)).membership_state).toBe("frozen");
+    });
+  });
+
+  // ---- 2026-10-29: кем отменена запись — клиентом или администратором ----
+
+  test("отмена записи: клиентом / администратором / клубом, повторная запись стирает отметку", async () => {
+    await scenario(async (tx) => {
+      const s = await seed(tx);
+      await sell(tx, s);
+      const e1 = await entry(tx, s, 1);
+      const e2 = await entry(tx, s, 2);
+      const e3 = await entry(tx, s, 3);
+
+      const kind = async (entryId: string) => {
+        const [b] = await tx`
+          select sb.cancelled_by_kind as booking, bl.cancelled_by_kind as log, f.cancelled_by_kind as view
+            from schedule_bookings sb
+            left join bookings_log bl on bl.booking_id = sb.id
+            left join bookings_log_full f on f.booking_id = sb.id
+           where sb.entry_id = ${entryId}`;
+        return b as { booking: string | null; log: string | null; view: string | null };
+      };
+
+      // Клиент отменил сам — «клиентом», и в журнале, и во вью.
+      const client = await asClient(tx, s);
+      for (const e of [e1, e2, e3]) {
+        const [{ r }] = await tx`select book_schedule_entry(${e}) as r`;
+        expect(r).toMatchObject({ ok: true });
+      }
+      await tx`select cancel_schedule_booking(${e1})`;
+      expect(await kind(e1)).toEqual({ booking: "client", log: "client", view: "client" });
+      const [{ by }] = await tx`select cancelled_by as by from schedule_bookings where entry_id = ${e1}`;
+      expect(by).toBe(client);
+
+      // Администратор отписал — «администратором»; дальнейшая правка отменённой
+      // записи отметку не меняет.
+      await asStaff(tx, s);
+      const [{ id: b2 }] = await tx`select id from schedule_bookings where entry_id = ${e2}`;
+      await tx`select cancel_schedule_booking_admin(${b2})`;
+      expect(await kind(e2)).toEqual({ booking: "admin", log: "admin", view: "admin" });
+      await tx`update schedule_bookings set cancelled_by_kind = 'client' where id = ${b2}`;
+      expect((await kind(e2)).booking).toBe("admin");
+
+      // Клуб отменил занятие — «администратором».
+      await tx`select cancel_schedule_entry(${e3}, 'Тренер заболел')`;
+      expect((await kind(e3)).log).toBe("admin");
+
+      // Снова «Забронировано» — отметки нет.
+      await tx`update schedule_bookings set status = 'booked' where id = ${b2}`;
+      expect(await kind(e2)).toEqual({ booking: null, log: null, view: null });
+    });
+  });
+  // ---- Бонус тренеру с пакета персональных (2026-11-01) ----
+
+  test("пакет персональных: тренеру — только первая покупка, администратору — и первая, и продление", async () => {
+    await scenario(async (tx) => {
+      const s = await seed(tx);
+      await asStaff(tx, s);
+      // Владелец клуба: раздел «Сотрудники» открыт.
+      await tx`update user_roles set role = 'owner' where studio_id = ${s.studio}`;
+      const [{ id: coach }] = await tx`
+        insert into trainers (full_name, role) values ('Тренер', 'trainer') returning id`;
+      const [{ id: admin }] = await tx`
+        insert into trainers (full_name, role) values ('Админ', 'admin') returning id`;
+      await tx`insert into trainer_studios (trainer_id, studio_id)
+                values (${coach}, ${s.studio}), (${admin}, ${s.studio})`;
+
+      const sale = async (membership: string, kind: string, daysAgo: number) => {
+        const [{ id }] = await tx`
+          insert into sales (studio_id, client_id, membership_id, total_amount, sold_at,
+                             sale_kind, trainer_id, seller_id)
+          values (${s.studio}, ${s.client}, ${membership}, 100, current_date - ${daysAgo}::int,
+                  ${kind}, ${coach}, ${admin})
+          returning id`;
+        return id as string;
+      };
+      const salesOf = async (who: string) => {
+        const [{ n }] = await tx`
+          select coalesce(sum(units), 0)::int n
+            from payroll_lines(current_date - 20, current_date)
+           where trainer_id = ${who} and kind = 'sale'`;
+        return n as number;
+      };
+
+      const [{ id: personal5 }] = await tx`
+        insert into memberships (studio_id, name, kind, visits_count, personal_count, duration_days, price)
+        values (${s.studio}, 'Персональные 5', 'personal', 0, 5, 30, 350) returning id`;
+
+      // Первая покупка персональных (как допродажа к групповому пакету) —
+      // бонус и тренеру, и администратору (с 2026-11-01).
+      await sale(s.pack, "new", 10);
+      await sale(personal5, "upsell", 5);
+      expect(await salesOf(coach)).toBe(2);
+      expect(await salesOf(admin)).toBe(2);
+
+      // Вторая покупка персональных — продление, даже без типа «Продление»:
+      // тренеру нет, администратору — да.
+      await sale(personal5, "new", 2);
+      expect(await salesOf(coach)).toBe(2);
+      expect(await salesOf(admin)).toBe(3);
+
+      // Пакет на 1 персональную администратору бонуса не даёт.
+      await sale(s.personalPack, "new", 1);
+      expect(await salesOf(admin)).toBe(3);
+    });
+  });
+
+  test("пакет персональных с типом «Продление» бонуса тренеру не даёт и как первый", async () => {
+    await scenario(async (tx) => {
+      const s = await seed(tx);
+      await asStaff(tx, s);
+      await tx`update user_roles set role = 'owner' where studio_id = ${s.studio}`;
+      const [{ id: coach }] = await tx`
+        insert into trainers (full_name, role) values ('Тренер', 'trainer') returning id`;
+      await tx`insert into trainer_studios (trainer_id, studio_id) values (${coach}, ${s.studio})`;
+      await tx`
+        insert into sales (studio_id, client_id, membership_id, total_amount, sold_at, sale_kind, trainer_id)
+        values (${s.studio}, ${s.client}, ${s.personalPack}, 100, current_date, 'renewal', ${coach})`;
+      const rows = await tx`
+        select 1 from payroll_lines(current_date - 1, current_date)
+         where trainer_id = ${coach} and kind = 'sale'`;
+      expect(rows.length).toBe(0);
+    });
+  });
+
+  // ---- Пробные без бонуса, список платежей бонуса (2026-11-01) ----
+
+  test("пробное и разовое бонуса не дают; payroll_sale_payments — те же платежи, что в payroll_lines", async () => {
+    await scenario(async (tx) => {
+      const s = await seed(tx);
+      await asStaff(tx, s);
+      await tx`update user_roles set role = 'owner' where studio_id = ${s.studio}`;
+      const [{ id: admin }] = await tx`
+        insert into trainers (full_name, role) values ('Админ', 'admin') returning id`;
+      await tx`insert into trainer_studios (trainer_id, studio_id) values (${admin}, ${s.studio})`;
+      const [{ id: trial }] = await tx`
+        insert into memberships (studio_id, name, kind, visits_count, duration_days, price)
+        values (${s.studio}, 'Пробное', 'trial', 1, 7, 20) returning id`;
+      const [{ id: single }] = await tx`
+        insert into memberships (studio_id, name, kind, visits_count, duration_days, price)
+        values (${s.studio}, 'Разовое посещение', 'single', 1, 30, 30) returning id`;
+
+      await tx`
+        insert into sales (studio_id, client_id, membership_id, total_amount, sold_at, sale_kind, seller_id)
+        values (${s.studio}, ${s.client}, ${trial}, 20, current_date, 'trial', ${admin}),
+               (${s.studio}, ${s.client}, ${single}, 30, current_date, 'new', ${admin}),
+               (${s.studio}, ${s.client}, ${s.pack}, 100, current_date, 'new', ${admin})`;
+
+      const lines = await tx`
+        select coalesce(sum(units), 0)::int n, coalesce(sum(amount), 0)::numeric total
+          from payroll_lines(current_date - 1, current_date)
+         where trainer_id = ${admin} and kind = 'sale'`;
+      expect(lines[0].n).toBe(1);
+      expect(Number(lines[0].total)).toBe(100);
+
+      const list = await tx`
+        select * from payroll_sale_payments(${admin}, current_date - 1, current_date)`;
+      expect(list.length).toBe(1);
+      expect(Number(list[0].amount)).toBe(100);
+      expect(list[0].as_seller).toBe(true);
+      expect(list[0].refunded).toBe(false);
+    });
+  });
+
+  test("«Поменять администратора»: клуб продажи меняет seller_id, доплаты идут новому", async () => {
+    await scenario(async (tx) => {
+      const s = await seed(tx);
+      await asStaff(tx, s);
+      await tx`update user_roles set role = 'owner' where studio_id = ${s.studio}`;
+      const [{ id: admin }] = await tx`
+        insert into trainers (full_name, role) values ('Новый админ', 'admin') returning id`;
+      await tx`insert into trainer_studios (trainer_id, studio_id) values (${admin}, ${s.studio})`;
+      // Продажа без продавца (как перенесённая из 1С) с доплатой сегодня.
+      const [{ id: sale }] = await tx`
+        insert into sales (studio_id, client_id, membership_id, total_amount, sold_at, sale_kind)
+        values (${s.studio}, ${s.client}, ${s.pack}, 100, current_date - 40, 'new') returning id`;
+      await tx`
+        insert into sale_installments (sale_id, amount, due_date, paid, paid_at)
+        values (${sale}, 60, current_date - 40, true, current_date - 40),
+               (${sale}, 40, current_date, true, current_date)`;
+
+      // Как из админки: от имени сотрудника, под RLS.
+      await tx`set local role authenticated`;
+      const updated = await tx`
+        update sales set seller_id = ${admin}, admin_name = 'Новый админ'
+         where id = ${sale} returning id`;
+      expect(updated.length).toBe(1);
+      const list = await tx`
+        select amount from payroll_sale_payments(${admin}, current_date - 1, current_date)`;
+      await tx`reset role`;
+      expect(list.map((r) => Number(r.amount))).toEqual([40]);
     });
   });
 });

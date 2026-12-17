@@ -1,18 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { Loader2 } from "lucide-react";
-
 import { AdminShell } from "@/components/admin-shell";
-import { useConfirm } from "@/components/confirm-dialog";
 import { RequireStudio } from "@/components/require-studio";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useActiveStudio } from "@/hooks/use-studios";
 import { useServerTable } from "@/hooks/use-server-table";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { orderBy } from "@/lib/table-sort";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -31,13 +26,18 @@ import {
 import { DataPagination } from "@/components/data-pagination";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { toast } from "sonner";
 import { dayTypeLabel, dayTypeColor, type DayType } from "@/lib/workout-types";
 import { ClientNameLink } from "@/components/client-name-link";
 import { useCrmLinks } from "@/hooks/use-crm-links";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { BookingStatusBadge } from "@/components/booking-status-badge";
-import { BOOKING_STATUS_FILTER, BOOKING_STATUS_LABEL, type BookingStatus } from "@/lib/bookings";
+import {
+  BOOKING_STATUS_FILTER,
+  BOOKING_STATUS_LABEL,
+  CANCELLED_BY_LABEL,
+  type BookingStatus,
+  type CancelledByKind,
+} from "@/lib/bookings";
 import { formatDateTime, formatPhone } from "@/lib/format";
 import { BookingsLogPageSkeleton } from "@/components/page-skeletons";
 
@@ -64,6 +64,7 @@ type LogRow = {
   status: BookingStatus;
   booked_at: string;
   cancelled_at: string | null;
+  cancelled_by_kind: CancelledByKind | null;
   completed_at: string | null;
   cancelled_lead_minutes: number | null;
   met_value: number | null;
@@ -73,6 +74,8 @@ type LogRow = {
 };
 
 const STATUS_ALL = "__all__";
+/** Фильтр «Отменено клиентом / администратором»: `cancelled:<кем>`. */
+const CANCELLED_BY_FILTER: CancelledByKind[] = ["client", "admin"];
 
 /** Колонки сортировки (lib/table-sort.ts): ключ заголовка → колонки вью. */
 const SORT_COLUMNS = {
@@ -99,14 +102,11 @@ function formatLead(minutes: number) {
 
 function BookingsLogPage() {
   const studioId = useActiveStudioId();
-  const { confirm, confirmDialog } = useConfirm();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>(STATUS_ALL);
-  const [markingNoShows, setMarkingNoShows] = useState(false);
   const sort = useTableSort();
-  // В пакетных клубах приход фиксируют только в «Расписании» (решение
-  // владельца 2026-10-11) — массовой отметки пропусков здесь нет.
-  const isPackages = useActiveStudio()?.format === "packages";
+  // Приход фиксируют только в «Расписании» (решение владельца 2026-10-11) —
+  // массовой отметки пропусков здесь нет.
 
   const term = useDebouncedValue(search).trim();
 
@@ -120,7 +120,9 @@ function BookingsLogPage() {
         .from("bookings_log_full")
         .select("*", { count: "exact" })
         .eq("studio_id", studioId!);
-      if (status !== STATUS_ALL) query = query.eq("status", status);
+      const [statusValue, cancelledBy] = status.split(":");
+      if (status !== STATUS_ALL) query = query.eq("status", statusValue);
+      if (cancelledBy) query = query.eq("cancelled_by_kind", cancelledBy);
       if (term) query = query.ilike("search_text", `%${term}%`);
       return orderBy(query, sort.sort, SORT_COLUMNS, (q) =>
         q.order("starts_at", { ascending: false }),
@@ -135,50 +137,8 @@ function BookingsLogPage() {
     table.rows.map((r) => r.user_id),
   );
 
-  // Раньше эта простановка вызывалась внутри загрузки страницы, то есть на
-  // каждый ввод в поиске и на каждую смену страницы — а это два UPDATE'а по
-  // всему журналу. Теперь только по явному нажатию.
-  // Правка журнала разом по всей студии — поэтому сначала подтверждение.
-  const markNoShows = async () => {
-    if (
-      !(await confirm({
-        title: "Отметить пропущенные?",
-        description:
-          "Записи в статусе «Забронировано» на уже закончившиеся занятия этого клуба станут «Пропущено».",
-        confirmLabel: "Отметить",
-        destructive: false,
-      }))
-    )
-      return;
-    setMarkingNoShows(true);
-    try {
-      const { data, error } = await supabase.rpc("mark_no_show_bookings", {
-        p_studio_id: studioId,
-      });
-      if (error) {
-        toast.error("Не удалось отметить пропущенные: " + error.message);
-        return;
-      }
-      const n = typeof data === "number" ? data : 0;
-      toast.success(n > 0 ? `Отмечено пропущенных: ${n}` : "Новых пропусков нет");
-      table.refetch();
-    } finally {
-      setMarkingNoShows(false);
-    }
-  };
-
   return (
-    <AdminShell
-      title="История записей"
-      actions={
-        isPackages ? undefined : (
-          <Button variant="outline" onClick={markNoShows} disabled={!studioId || markingNoShows}>
-            {markingNoShows && <Loader2 className="animate-spin" />}
-            Отметить пропущенные
-          </Button>
-        )
-      }
-    >
+    <AdminShell title="История записей">
       <div className="space-y-3">
         <RequireStudio studioId={studioId}>
           <TableToolbar>
@@ -188,7 +148,7 @@ function BookingsLogPage() {
               placeholder="Поиск: имя, телефон, почта, тренировка"
             />
             <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger aria-label="Статус записи" className="w-48">
+              <SelectTrigger aria-label="Статус записи" className="w-56">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -196,6 +156,11 @@ function BookingsLogPage() {
                 {BOOKING_STATUS_FILTER.map((s) => (
                   <SelectItem key={s} value={s}>
                     {BOOKING_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+                {CANCELLED_BY_FILTER.map((k) => (
+                  <SelectItem key={k} value={`cancelled:${k}`}>
+                    {CANCELLED_BY_LABEL[k]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -221,7 +186,7 @@ function BookingsLogPage() {
                   <TableHead className="w-[160px]" {...sort.head("startsAt")}>
                     Дата и время
                   </TableHead>
-                  <TableHead className="w-[140px]" {...sort.head("status")}>
+                  <TableHead className="w-[200px]" {...sort.head("status")}>
                     Статус
                   </TableHead>
                   <TableHead className="w-[70px] text-right" {...sort.head("met")}>
@@ -291,7 +256,7 @@ function BookingsLogPage() {
                           {formatDateTime(r.starts_at)}
                         </TableCell>
                         <TableCell>
-                          <BookingStatusBadge status={r.status} />
+                          <BookingStatusBadge status={r.status} cancelledBy={r.cancelled_by_kind} />
                         </TableCell>
                         <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
                           {r.met_value != null ? Number(r.met_value).toFixed(1) : "—"}
@@ -327,7 +292,6 @@ function BookingsLogPage() {
           </div>
         </RequireStudio>
       </div>
-      {confirmDialog}
     </AdminShell>
   );
 }

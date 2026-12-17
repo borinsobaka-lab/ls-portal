@@ -46,7 +46,7 @@ import { PromocodesPageSkeleton } from "@/components/page-skeletons";
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
   code: "Код, который вы сообщаете клиенту. Сохраняется заглавными буквами.",
-  discount: "Для процентов — число до 100, для лари — сумма скидки.",
+  discount: "Для процентов — число до 100, для рублей — сумма скидки.",
   expires: "Последний день, когда код действует. Пусто — бессрочно.",
   usageLimit: "Сколько раз всего можно использовать код. Пусто — без ограничений.",
 };
@@ -87,7 +87,7 @@ const SORT_GETTERS: SortGetters<PromoCode> = {
 
 function formatDiscount(type: DiscountType, value: number) {
   if (type === "percent") return `${value}%`;
-  // Валюта студии — лари (GEL), как во всех остальных разделах.
+  // Валюта клуба — рубли (RUB), как во всех остальных разделах.
   return formatMoneyPrecise(value);
 }
 
@@ -398,7 +398,7 @@ function PromoCodeForm({ onOpenChange, studioId, item, onSaved }: DialogProps) {
                   value={discountType}
                   onChange={setDiscountType}
                   options={[
-                    { value: "amount", label: "₾", title: "В лари (₾)" },
+                    { value: "amount", label: "₽", title: "В рублях (₽)" },
                     { value: "percent", label: "%", title: "В процентах (%)" },
                   ]}
                 />

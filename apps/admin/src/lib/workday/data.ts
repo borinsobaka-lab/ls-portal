@@ -5,9 +5,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { setActiveStudioId, useActiveStudioId } from "@/hooks/use-active-studio";
 import { useStudios, type Studio } from "@/hooks/use-studios";
 import { unwrap } from "@/lib/query";
+import { studioTimeZone } from "@/lib/studio-time";
 import {
   groupWorkday,
-  tbilisiNow,
+  studioNow,
   workdaySummary,
   type WorkdayCheck,
   type WorkdayData,
@@ -36,7 +37,9 @@ export function useWorkday(studioId: string | null, day: string) {
         unwrap<WorkdayItem[]>(
           supabase
             .from("workday_items")
-            .select("id, studio_id, section_id, title, details, due_time, sort_order")
+            .select(
+              "id, studio_id, section_id, title, details, details_expanded, start_time, due_time, sort_order",
+            )
             .eq("studio_id", studioId!),
         ),
         unwrap<WorkdayCheck[]>(
@@ -57,20 +60,37 @@ export function useWorkday(studioId: string | null, day: string) {
   });
 }
 
-/** Сейчас по Тбилиси; обновляется раз в 30 секунд — «просрочено» загорается само. */
-export function useTbilisiClock() {
-  const [now, setNow] = useState(() => tbilisiNow());
+export type WorkdayAdmin = { trainer_id: string; full_name: string; photo_url: string | null };
+
+/**
+ * Кто сегодня на смене в клубе — администраторы из «Графика» (admin_shifts)
+ * на день клуба; RPC — смены читают только с разделом «Сотрудники».
+ */
+export function useWorkdayAdmins(studioId: string | null, day: string) {
+  return useQuery({
+    queryKey: [WORKDAY_KEY, studioId, day, "admins"],
+    queryFn: () =>
+      unwrap<WorkdayAdmin[]>(supabase.rpc("workday_admins_today", { p_studio: studioId! })),
+    enabled: !!studioId,
+    staleTime: 5 * 60_000,
+    meta: { errorMessage: "Не удалось загрузить смену администратора" },
+  });
+}
+
+/** Сейчас по часам клуба; обновляется раз в 30 секунд — «просрочено» загорается само. */
+export function useStudioClock(tz: string) {
+  const [at, setAt] = useState(() => new Date());
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(tbilisiNow()), 30_000);
+    const timer = window.setInterval(() => setAt(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  return now;
+  return useMemo(() => studioNow(tz, at), [tz, at]);
 }
 
 /**
  * Клуб «Рабочего дня» — клуб из шапки (выбор клуба справа): пункты у каждого
- * клуба свои и меняются вместе с ним (решение владельца 2026-10-26). Выбор
- * клуба в шторке переключает тот же клуб шапки.
+ * клуба свои и меняются вместе с ним (решение владельца 2026-10-26). В окне
+ * клуб только подписан после даты (2026-11-03), меняют его в шапке.
  */
 export function useWorkdayStudio(): {
   studios: Studio[];
@@ -84,8 +104,9 @@ export function useWorkdayStudio(): {
 }
 
 /** Блоки, пункты и итог дня выбранного клуба — общий расчёт кнопки и панели. */
-export function useWorkdayGroups(studioId: string | null) {
-  const now = useTbilisiClock();
+export function useWorkdayGroups(studio: Pick<Studio, "id" | "timezone"> | null) {
+  const studioId = studio?.id ?? null;
+  const now = useStudioClock(studioTimeZone(studio));
   const query = useWorkday(studioId, now.day);
   const groups = useMemo(
     () => (query.data ? groupWorkday(query.data, now.minutes) : []),
