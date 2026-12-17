@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { RailSkeleton } from "@/components/skeletons";
 import { RailAccount } from "@/components/rail-account";
 import { CountBadge } from "@/components/ui/status-chip";
-import { PreviewBadge } from "@/components/preview-mark";
+import { PREVIEW_ICON_CLASS } from "@/components/preview-mark";
 
 /** Что считает счётчик раздела — для aria-label ссылки. */
 const BADGE_LABELS: Record<string, string> = {
@@ -62,9 +62,14 @@ function RailItem({
               "before:absolute before:-inset-1 before:-z-10 before:rounded-full before:bg-current before:opacity-0 before:blur-[6px] before:transition-opacity before:duration-200 group-hover/rail:before:opacity-45 pointer-coarse:before:hidden",
         )}
       >
-        <section.icon active={active} className={cn("size-5", section.iconClass)} />
-        {/* Раздел в разработке — гаечный ключ (PREVIEW_SECTIONS). */}
-        {isPreviewSection(section.key) && <PreviewBadge />}
+        {/* Раздел в разработке (PREVIEW_SECTIONS) — жёлтая иконка, как у «Разработки». */}
+        <section.icon
+          active={active}
+          className={cn(
+            "size-5",
+            isPreviewSection(section.key) ? PREVIEW_ICON_CLASS : section.iconClass,
+          )}
+        />
         {!!badge && (
           <CountBadge
             count={badge}
