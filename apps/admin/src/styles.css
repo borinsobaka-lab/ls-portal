@@ -1004,6 +1004,11 @@ html:has([data-app-shell]) body {
 .kb-document:not(.kb-document-read) .bn-block-outer {
   scroll-margin-top: 7.5rem;
 }
+/* Блок с цветом фона (выбор цвета у блока): текст отступает от края
+   плашки, а не начинается вровень с ней. У BlockNote отступа нет. */
+.kb-document .bn-block-content[data-background-color] {
+  padding-inline: 0.75rem;
+}
 /* Код в строке — на плашке, иначе его не отличить от текста. */
 .kb-document .bn-inline-content code {
   border-radius: 0.25rem;
