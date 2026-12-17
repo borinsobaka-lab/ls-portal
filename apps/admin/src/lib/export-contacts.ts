@@ -234,12 +234,15 @@ export function emailList(
 }
 
 /**
- * Номер в международном виде: «+995555123456». Грузинский без кода
- * («555 12 34 56», «0555…») получает +995; что не похоже на номер — null.
+ * Номер в международном виде: «+79161234567». Российский через «8» или без
+ * кода («8 916 …», «916 …») получает +7, грузинский без кода («555 12 34 56»,
+ * «0555…») — +995; что не похоже на номер — null.
  */
 export function normalizePhone(raw: string | null | undefined): string | null {
   const digits = text(raw).replace(/\D/g, "");
   if (!digits) return null;
+  if (/^8\d{10}$/.test(digits)) return `+7${digits.slice(1)}`;
+  if (/^9\d{9}$/.test(digits)) return `+7${digits}`;
   if (/^5\d{8}$/.test(digits)) return `+995${digits}`;
   if (/^05\d{8}$/.test(digits)) return `+995${digits.slice(1)}`;
   if (/^00\d{9,15}$/.test(digits)) return `+${digits.slice(2)}`;

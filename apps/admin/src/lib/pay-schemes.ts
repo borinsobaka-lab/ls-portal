@@ -18,9 +18,9 @@ export type PayScheme = {
   min_amount: number;
   /** До скольких человек включительно — минимальная оплата. */
   min_up_to: number;
-  /** ₾ за человека, когда людей больше min_up_to. */
+  /** ₽ за человека, когда людей больше min_up_to. */
   per_person: number;
-  /** Бонус за наполняемость: «от N человек +X ₾» (берётся самый крупный порог). */
+  /** Бонус за наполняемость: «от N человек +X ₽» (берётся самый крупный порог). */
   bonuses: PayBonus[];
   sort_order: number;
 };
@@ -28,7 +28,7 @@ export type PayScheme = {
 /** Тренировка → схема тренера (trainer_pay_scheme_workouts). */
 export type SchemeWorkout = { trainer_id: string; scheme_id: string; workout_id: string };
 
-/** «До 3 чел. — 15 ₾, больше — 4 ₾ за человека; от 7 чел. +5 ₾». */
+/** «До 3 чел. — 15 ₽, больше — 4 ₽ за человека; от 7 чел. +5 ₽». */
 export function schemeSummary(s: SchemeTerms, money: (n: number) => string): string {
   const bonuses = s.bonuses.map((b) => `от ${b.from} чел. +${money(Number(b.amount))}`).join(", ");
   return (
@@ -59,7 +59,7 @@ export function cleanBonuses(list: PayBonus[]): PayBonus[] {
     .map(([from, amount]) => ({ from, amount }));
 }
 
-/** Примеры для подсказки: «1–3 чел. — 15 ₾ · 4 — 16 ₾ · 7 — 33 ₾ · 10 — 50 ₾». */
+/** Примеры для подсказки: «1–3 чел. — 15 ₽ · 4 — 16 ₽ · 7 — 33 ₽ · 10 — 50 ₽». */
 export function schemeExamples(s: SchemeTerms, max = 12): { people: string; amount: number }[] {
   const out: { people: string; amount: number }[] = [];
   if (s.min_up_to > 0) out.push({ people: `1–${s.min_up_to}`, amount: schemeAmount(s, 1) });
@@ -73,8 +73,8 @@ export function schemeExamples(s: SchemeTerms, max = 12): { people: string; amou
 
 /**
  * Условия купленной студии (Палиашвили, от старшего тренера 2026-11-11):
- * до 3 человек — 15 ₾; больше — 4 ₾ за человека на коврике, 6 ₾ на TRX и
- * гамаках; 7+ человек — +5 ₾, 10+ — +10 ₾ на всех; +10 ₾ тренеру пробного
+ * до 3 человек — 15 ₽; больше — 4 ₽ за человека на коврике, 6 ₽ на TRX и
+ * гамаках; 7+ человек — +5 ₽, 10+ — +10 ₽ на всех; +10 ₽ тренеру пробного
  * за абонемент после пробного.
  */
 const OCCUPANCY: PayBonus[] = [
@@ -117,7 +117,7 @@ export const PRESET_SCHEMES: (SchemeTerms & {
 export const PRESET_TRIAL_SALE_BONUS = 10;
 
 /**
- * Как получилась сумма за занятие: «минимум 15 ₾», «7 чел. × 6 ₾ + 5 ₾ за
+ * Как получилась сумма за занятие: «минимум 15 ₽», «7 чел. × 6 ₽ + 5 ₽ за
  * наполняемость» — для сверки с тренером в «Зарплатах».
  */
 export function schemeBreakdown(

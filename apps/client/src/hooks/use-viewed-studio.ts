@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +7,7 @@ import { APP_FORMAT } from "@/lib/app-format";
 import { IS_PACKAGES } from "@/lib/terms";
 import type { Studio } from "@/hooks/use-studios";
 import { useLocalize } from "@/i18n";
+import { setAppTimeZone, studioTimeZone } from "@/lib/club-time";
 
 /**
  * Студия, которую клиент сейчас смотрит (пакетное приложение, переключатель
@@ -59,7 +60,7 @@ export function useFormatStudios() {
       const { data, error } = await supabase
         .from("studios")
         .select(
-          "id, name, format, brand_color, logo_url, address, photo_url, google_maps_url, yandex_maps_url, translations",
+          "id, name, format, brand_color, logo_url, timezone, address, photo_url, google_maps_url, yandex_maps_url, translations",
         )
         .eq("format", APP_FORMAT)
         .order("name");
@@ -95,6 +96,18 @@ export function useViewedStudioId(): ViewedStudio {
     homeStudioId,
     isHome: !homeStudioId || studioId === homeStudioId,
   };
+}
+
+/**
+ * Пояс приложения — смотримой студии (src/lib/club-time.ts): расписание и
+ * «сегодня» — по её часам. Зовёт AppShell (__root.tsx).
+ */
+export function useSyncAppTimeZone() {
+  const { studioId } = useViewedStudioId();
+  const { data: studios } = useFormatStudios();
+  const studio = studios?.find((s) => s.id === studioId) ?? studios?.[0] ?? null;
+  const tz = studioTimeZone(studio);
+  useEffect(() => setAppTimeZone(tz), [tz]);
 }
 
 /** Название смотримой студии (заголовки «Студии» и подсказки записи) — на языке клиента. */

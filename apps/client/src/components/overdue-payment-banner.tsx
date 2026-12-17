@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useT } from "@/i18n";
 import {
   overduePayments,
-  tbilisiToday,
+  studioToday,
   type OverduePayment,
   type OverdueRow,
 } from "@/lib/overdue-payments";
@@ -32,7 +32,7 @@ function overduePaymentsQuery(userId: string | null) {
       if (mErr) throw mErr;
       const saleIds = ((live as { sale_id: string }[] | null) ?? []).map((m) => m.sale_id);
       if (saleIds.length === 0) return [];
-      const today = tbilisiToday();
+      const today = studioToday();
       const { data, error } = await untypedDb
         .from("sale_installments")
         .select("amount, due_date, paid, refunded")
@@ -63,8 +63,8 @@ export function OverduePaymentBanner({ className = "" }: { className?: string })
   const total = overdue.reduce((sum, p) => sum + p.amount, 0);
   const text =
     overdue.length === 1
-      ? t("{amount} ₾ нужно было внести {date}.", { amount: t.number(first.amount), date })
-      : t("Не внесено платежей: {n}, всего {amount} ₾.", {
+      ? t("{amount} ₽ нужно было внести {date}.", { amount: t.number(first.amount), date })
+      : t("Не внесено платежей: {n}, всего {amount} ₽.", {
           n: overdue.length,
           amount: t.number(total),
         });

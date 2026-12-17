@@ -21,7 +21,7 @@ import {
   type Pack,
 } from "./queries";
 import { studioWhatsAppLink, WhatsAppIcon } from "./studio-contacts";
-import { isOverdue, tbilisiToday } from "./upcoming-payments";
+import { isOverdue, studioToday } from "./upcoming-payments";
 
 /**
  * «Абонементы» пакетного приложения (решение владельца 2026-10-11): вкладки
@@ -247,11 +247,11 @@ function PackCard({
       )}
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-5xl font-semibold tracking-tight tabular-nums">
-          {t.number(Number(m.price))} ₾
+          {t.number(Number(m.price))} ₽
         </span>
         {perClass != null && (
           <span className="text-base text-muted-foreground tabular-nums">
-            {t("{amount} ₾ за занятие", { amount: t.number(perClass) })}
+            {t("{amount} ₽ за занятие", { amount: t.number(perClass) })}
           </span>
         )}
       </div>
@@ -259,12 +259,12 @@ function PackCard({
         <div className="mt-2 flex flex-wrap items-center gap-2.5">
           {fullPrice != null && (
             <span className="text-base text-muted-foreground line-through tabular-nums">
-              {t.number(fullPrice)} ₾
+              {t.number(fullPrice)} ₽
             </span>
           )}
           {savings != null && (
             <span className="rounded-md bg-primary/15 px-2.5 py-1 text-sm font-semibold tabular-nums">
-              {t("выгода {amount} ₾", { amount: t.number(savings) })}
+              {t("выгода {amount} ₽", { amount: t.number(savings) })}
             </span>
           )}
         </div>
@@ -374,7 +374,7 @@ function MyMembershipCard({ m }: { m: MyMembership }) {
 /** Следующие платежи по графику рассрочки: дата и сумма; просроченный — красным. */
 function UpcomingPayments({ payments }: { payments: MyMembership["upcomingPayments"] }) {
   const t = useT();
-  const today = tbilisiToday();
+  const today = studioToday();
   return (
     <div className="mt-2 border-t border-border/60 pt-2">
       <div className="text-xs font-medium text-muted-foreground">
@@ -394,7 +394,7 @@ function UpcomingPayments({ payments }: { payments: MyMembership["upcomingPaymen
                 {formatLongDate(p.due_date, t)}
                 {overdue && <span className="text-xs"> · {t("просрочен")}</span>}
               </span>
-              <span className="font-semibold tabular-nums">{t.number(p.amount)} ₾</span>
+              <span className="font-semibold tabular-nums">{t.number(p.amount)} ₽</span>
             </li>
           );
         })}

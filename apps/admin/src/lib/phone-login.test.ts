@@ -26,6 +26,8 @@ describe("номер и код", () => {
     expect(normalizePhone("591 09 97 19")).toBe("+995591099719");
     expect(normalizePhone("00995591099719")).toBe("+995591099719");
     expect(normalizePhone("+7 916 123-45-67")).toBe("+79161234567");
+    expect(normalizePhone("8 916 123-45-67")).toBe("+79161234567");
+    expect(normalizePhone("916 123 45 67")).toBe("+79161234567");
     expect(normalizePhone("12")).toBeNull();
     expect(normalizePhone(42)).toBeNull();
   });

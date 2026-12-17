@@ -7,7 +7,12 @@
  * подсказки без React: тест рядом (client-app.test.ts), вид —
  * components/client-app-tab.tsx.
  */
-import { tbilisiDate } from "@/lib/booking-coverage";
+import { DEFAULT_TIME_ZONE, studioDate } from "@/lib/studio-time";
+
+/** День приложения клиента — по часам сети (Москва). */
+function appDay(iso: string): string {
+  return studioDate(iso, DEFAULT_TIME_ZONE);
+}
 import { formatDate } from "@/lib/format";
 import { plural } from "@/lib/payroll";
 
@@ -143,7 +148,7 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   if (minutes < 2) return "только что";
   if (minutes < 60) return `${minutes} ${plural(minutes, ["минуту", "минуты", "минут"])} назад`;
   const hours = Math.floor(minutes / 60);
-  const days = daysBetween(tbilisiDate(iso), tbilisiDate(now.toISOString()));
+  const days = daysBetween(appDay(iso), appDay(now.toISOString()));
   if (days === 0) return `${hours} ${plural(hours, ["час", "часа", "часов"])} назад`;
   if (days === 1) return "вчера";
   return `${days} ${plural(days, ["день", "дня", "дней"])} назад`;
@@ -161,13 +166,13 @@ function addDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Последние n дней по Тбилиси (сегодня — последний) и открытия в каждый. */
+/** Последние n дней по часам сети (сегодня — последний) и открытия в каждый. */
 export function activityStrip(
   days: { day: string; sessions: number }[],
   now: Date = new Date(),
   n = 30,
 ): { day: string; sessions: number }[] {
-  const today = tbilisiDate(now.toISOString());
+  const today = appDay(now.toISOString());
   const byDay = new Map(days.map((d) => [d.day, d.sessions]));
   return Array.from({ length: n }, (_, i) => {
     const day = addDays(today, i - (n - 1));
@@ -263,7 +268,7 @@ export function appInsights(o: ClientAppOverview, now: Date = new Date()): AppIn
 
   const seen = lastSeenAt(devices);
   if (seen) {
-    const idle = daysBetween(tbilisiDate(seen), tbilisiDate(now.toISOString()));
+    const idle = daysBetween(appDay(seen), appDay(now.toISOString()));
     if (idle >= INACTIVE_DAYS) {
       out.push({
         tone: "warning",

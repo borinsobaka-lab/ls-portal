@@ -13,6 +13,11 @@ export type Studio = {
   brand_color: string;
   /** Путь в бакете studio-logos или полный URL. */
   logo_url: string | null;
+  /**
+   * Часовой пояс студии (IANA; db/migrations/2026-12-17_zzzzz_club_41_studio_timezone.sql):
+   * по нему расписание и «сегодня» — src/lib/club-time.ts.
+   */
+  timezone?: string | null;
   /** Адрес одной строкой (db/migrations/…_studio_address.sql) — только в useFormatStudios. */
   address?: string | null;
   /**
@@ -32,7 +37,7 @@ export type Studio = {
   translations?: ContentTranslations | null;
 };
 
-const STUDIO_COLUMNS = "id, name, format, brand_color, logo_url, translations";
+const STUDIO_COLUMNS = "id, name, format, brand_color, logo_url, timezone, translations";
 
 // Таблица studios читается публично (db/migrations/2026-10-09_studio_formats.sql), в том числе до
 // входа. Пока миграция не выполнена, колонки format нет и запросы падают —

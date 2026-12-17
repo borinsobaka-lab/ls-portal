@@ -14,7 +14,7 @@ import {
   type ClientAppOverview,
 } from "./client-app";
 
-const NOW = new Date("2026-10-15T12:00:00Z"); // 16:00 по Тбилиси
+const NOW = new Date("2026-10-15T12:00:00Z"); // 15:00 по Москве
 
 function device(over: Partial<AppDevice> = {}): AppDevice {
   return {
@@ -84,7 +84,7 @@ describe("время и активность", () => {
     expect(timeAgo("2026-10-10T12:00:00Z", NOW)).toBe("5 дней назад");
   });
 
-  test("полоска 30 дней по Тбилиси, сегодня — последняя", () => {
+  test("полоска 30 дней по Москве, сегодня — последняя", () => {
     const strip = activityStrip(
       [
         { day: "2026-10-15", sessions: 2 },
@@ -98,7 +98,7 @@ describe("время и активность", () => {
     expect(strip[0].day).toBe("2026-09-16");
     expect(activeDays(strip, 7)).toBe(2);
     expect(activeDays(strip, 30)).toBe(2);
-    // Поздний вечер по UTC — уже завтра по Тбилиси.
+    // Поздний вечер по UTC — уже завтра по Москве.
     expect(activityStrip([], new Date("2026-10-15T21:00:00Z")).at(-1)?.day).toBe("2026-10-16");
   });
 });

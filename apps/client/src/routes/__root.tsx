@@ -18,7 +18,7 @@ import { resetPageScrollPosition } from "@/lib/page-scroll";
 import appCss from "../styles.css?url";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { useClientStudio, type Studio } from "@/hooks/use-studios";
-import { useViewedStudioId } from "@/hooks/use-viewed-studio";
+import { useSyncAppTimeZone, useViewedStudioId } from "@/hooks/use-viewed-studio";
 import { APP_FORMAT, FORMAT_APP_URL } from "@/lib/app-format";
 import { APP_THEME_COLOR, DEFAULT_APP_INSTALL, fetchAppInstall } from "@/lib/app-install";
 import { clientCardQuery } from "@/lib/client-card";
@@ -32,7 +32,7 @@ import {
   packMyBookingsQuery,
   packMyMembershipsQuery,
   packScheduleQuery,
-  startOfDay,
+  clubTodayStart,
   staffRole,
   studioStaffQuery,
 } from "@/formats/packages/queries";
@@ -437,7 +437,7 @@ function usePrefetchScreens(ready: boolean) {
         router.preloadRoute({ to }).catch(() => {});
       }
       if (!IS_PACKAGES) return;
-      const today = startOfDay(new Date());
+      const today = clubTodayStart();
       queryClient.prefetchQuery(packScheduleQuery(studioId, today));
       queryClient.prefetchQuery(packMyBookingsQuery(userId, today));
       queryClient.prefetchQuery(packCatalogQuery());
@@ -528,6 +528,7 @@ function AppShell() {
   useInternalNavigationScrollReset();
   usePushSync();
   useAppActivity();
+  useSyncAppTimeZone();
 
   useEffect(() => {
     if (loading) return;

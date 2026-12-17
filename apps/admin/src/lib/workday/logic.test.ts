@@ -6,7 +6,7 @@ import {
   groupWorkday,
   isOverdue,
   moveId,
-  tbilisiNow,
+  studioNow,
   timeInputValue,
   timeRangeProblem,
   timeToMinutes,
@@ -33,14 +33,19 @@ const item = (
 });
 
 describe("рабочий день", () => {
-  test("день и время — по Тбилиси (UTC+4)", () => {
-    expect(tbilisiNow(new Date("2026-10-25T21:30:00Z"))).toEqual({
+  test("день и время — по часовому поясу клуба", () => {
+    expect(studioNow("Europe/Moscow", new Date("2026-10-25T21:30:00Z"))).toEqual({
       day: "2026-10-26",
-      minutes: 90,
+      minutes: 30,
     });
-    expect(tbilisiNow(new Date("2026-10-26T05:59:00Z"))).toEqual({
+    expect(studioNow("Europe/Moscow", new Date("2026-10-26T05:59:00Z"))).toEqual({
       day: "2026-10-26",
-      minutes: 599,
+      minutes: 539,
+    });
+    // Владивосток (UTC+10): у Москвы ещё вечер, в клубе — следующее утро.
+    expect(studioNow("Asia/Vladivostok", new Date("2026-10-25T21:30:00Z"))).toEqual({
+      day: "2026-10-26",
+      minutes: 450,
     });
   });
 

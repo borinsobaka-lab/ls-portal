@@ -1,3 +1,4 @@
+import { clubDay } from "@/lib/club-time";
 import type { Translator } from "@/i18n";
 import { GOAL_LABEL } from "./profile-labels";
 
@@ -66,9 +67,9 @@ export function payoutPeriodLabel(from: string, to: string, t: Translator) {
   return `${t.date(localDay(from), long)} – ${t.date(localDay(to), long)}`;
 }
 
-/** Деньги в лари: «240 ₾», копейки — только когда они есть. */
+/** Деньги в рублях: «240 ₽», копейки — только когда они есть. */
 export function payoutMoney(amount: number, t: Translator) {
-  return `${t.number(Math.round(amount * 100) / 100, { maximumFractionDigits: 2 })} ₾`;
+  return `${t.number(Math.round(amount * 100) / 100, { maximumFractionDigits: 2 })} ₽`;
 }
 
 /** Когда выплата: «сегодня», «завтра», «через 3 дня»; прошла — null. */
@@ -80,16 +81,9 @@ export function payoutIn(today: string, payOn: string, t: Translator) {
   return t.plural(days, "через {n} день|через {n} дня|через {n} дней");
 }
 
-const TBILISI_DAY = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Tbilisi",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-/** День занятия по Тбилиси (YYYY-MM-DD) — как база относит его к периоду. */
-export function tbilisiDay(iso: string) {
-  return TBILISI_DAY.format(new Date(iso));
+/** День занятия по часам студии (YYYY-MM-DD) — как база относит его к периоду. */
+export function studioDay(iso: string) {
+  return clubDay(iso);
 }
 
 export type PayoutDay<L, X, A> = {
@@ -120,7 +114,7 @@ export function payoutDays<
     return d;
   };
   for (const l of lessons) {
-    const d = day(tbilisiDay(l.starts_at));
+    const d = day(studioDay(l.starts_at));
     d.lessons.push(l);
     d.total += l.amount;
   }

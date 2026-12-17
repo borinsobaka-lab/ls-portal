@@ -11,6 +11,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { schemeAmount, schemeBreakdown, schemeFor } from "@/lib/pay-schemes";
 import { formatPay, plural } from "@/lib/payroll";
 import { unwrap } from "@/lib/query";
+import { useStudioTimeZone } from "@/hooks/use-studios";
+import { studioTime } from "@/lib/studio-time";
 import { cn } from "@/lib/utils";
 
 /**
@@ -47,12 +49,6 @@ type LessonClient = {
   is_trial: boolean;
 };
 
-const TBILISI = "Asia/Tbilisi";
-const TIME = new Intl.DateTimeFormat("ru-RU", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: TBILISI,
-});
 const DAY = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
 
 /** «Понедельник, 24 ноября» по дате YYYY-MM-DD. */
@@ -78,6 +74,8 @@ export function PayrollLessons({
   range: { from: string; to: string };
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // Время занятий — по часам клуба.
+  const tz = useStudioTimeZone();
   const { data: schemes } = useTrainerPaySchemes();
   const { data: lessons, isLoading } = useQuery({
     queryKey: ["payroll_lessons", trainerId, range.from, range.to],
@@ -159,7 +157,7 @@ export function PayrollLessons({
                       className="grid w-full cursor-pointer grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-3 py-2 text-left text-sm hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
                     >
                       <span className="text-muted-foreground tabular-nums">
-                        {TIME.format(new Date(l.starts_at))}
+                        {studioTime(l.starts_at, tz)}
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{lessonName(l)}</span>

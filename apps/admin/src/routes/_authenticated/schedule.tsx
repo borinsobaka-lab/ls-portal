@@ -22,7 +22,16 @@ import {
 import { AdminShell } from "@/components/admin-shell";
 import { RequireStudio } from "@/components/require-studio";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useActiveStudio } from "@/hooks/use-studios";
+import { useActiveStudio, useStudioTimeZone } from "@/hooks/use-studios";
+import {
+  fromWall,
+  fromWallDate,
+  studioDate,
+  studioTime,
+  studioTimeZone,
+  toWall,
+  wallNow,
+} from "@/lib/studio-time";
 import { useCatalogStudioIds, useNetworkStudioIds } from "@/hooks/use-catalog-studios";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -36,7 +45,6 @@ import {
   attendanceBlock,
   balanceFor,
   entryBalance,
-  tbilisiDate,
   type BalanceKind,
   type Coverage,
 } from "@/lib/booking-coverage";
@@ -150,7 +158,7 @@ type Entry = {
   workout_id: string | null;
   /** Название прочей активности. */
   title: string | null;
-  /** Ставка за прочую активность, лари каждому отмеченному сотруднику. */
+  /** Ставка за прочую активность, рублях каждому отмеченному сотруднику. */
   pay_rate: number | null;
   starts_at: string;
   ends_at: string;
@@ -313,24 +321,26 @@ function fmtDate(d: Date, en = false) {
   return d.toLocaleDateString(en ? "en-GB" : "ru-RU", { day: "2-digit", month: "short" });
 }
 
-function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+/** Время занятия по часам клуба (lib/studio-time.ts). */
+function fmtTime(iso: string, tz: string) {
+  return studioTime(iso, tz);
 }
 
 function pad(n: number) {
   return n.toString().padStart(2, "0");
 }
 
-function nextFullHour() {
-  const d = new Date();
+/** Следующий целый час по часам клуба («настенное» время). */
+function nextFullHour(tz: string) {
+  const d = wallNow(tz);
   d.setMinutes(0, 0, 0);
   d.setHours(d.getHours() + 1);
   return d;
 }
 
 /** Ячейка сетки «день + час». */
-function todayIndex() {
-  return (new Date().getDay() + 6) % 7;
+function todayIndex(tz: string) {
+  return (wallNow(tz).getDay() + 6) % 7;
 }
 
 function cellKey(day: Date, hour: number) {
@@ -446,8 +456,11 @@ function SchedulePage() {
   const studioId = useActiveStudioId();
   // Название клуба — в шапке полноэкранного расписания.
   const studio = useActiveStudio();
+  // Сетка, «сейчас» и время занятий — по часам клуба, где бы ни был
+  // сотрудник: weekStart и ячейки — «настенные» даты клуба (lib/studio-time.ts).
+  const tz = studioTimeZone(studio);
   const queryClient = useQueryClient();
-  const [weekStart, setWeekStart] = useState<Date>(() => startOfWeek(new Date()));
+  const [weekStart, setWeekStart] = useState<Date>(() => startOfWeek(wallNow(tz)));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [presetStart, setPresetStart] = useState<Date | null>(null);
@@ -469,14 +482,15 @@ function SchedulePage() {
   // На телефоне сетка показывает один день недели (семь колонок по 1200px
   // не помещались): выбранный день — индекс 0..6 от понедельника.
   const isMobile = useIsMobile();
-  const [dayIndex, setDayIndex] = useState(() => todayIndex());
+  const [dayIndex, setDayIndex] = useState(() => todayIndex(tz));
   // Текущее время — красная линия в колонке сегодняшнего дня; сдвигается
   // раз в 30 секунд.
-  const [now, setNow] = useState(() => new Date());
+  const [nowAt, setNowAt] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    const id = window.setInterval(() => setNowAt(Date.now()), 30_000);
     return () => window.clearInterval(id);
   }, []);
+  const now = toWall(nowAt, tz);
 
   // Справочники зависят только от студии, занятия — ещё и от недели: листание
   // недель не перезапрашивает тренировки и тренеров. Тренировки пакетных
@@ -512,7 +526,7 @@ function SchedulePage() {
   // Без placeholderData: пока грузится новая неделя, занятий нет вовсе, а не
   // занятия прошлой — иначе «Дублировать неделю» скопировал бы чужую неделю.
   // Ответ, пришедший после перелистывания, ложится в кэш своей недели.
-  const weekFrom = weekStart.toISOString();
+  const weekFrom = fromWall(weekStart, tz);
   const {
     data: entries = [],
     isFetching: entriesFetching,
@@ -526,7 +540,7 @@ function SchedulePage() {
           .select(ENTRY_SELECT)
           .eq("studio_id", studioId!)
           .gte("starts_at", weekFrom)
-          .lt("starts_at", addDays(weekStart, 7).toISOString())
+          .lt("starts_at", fromWall(addDays(weekStart, 7), tz))
           .order("starts_at"),
       ),
     enabled: !!studioId,
@@ -536,7 +550,7 @@ function SchedulePage() {
   const reloadEntries = () => queryClient.invalidateQueries({ queryKey: ["schedule_entries"] });
 
   const weekLabel = `${fmtDate(weekStart)} — ${fmtDate(addDays(weekStart, 6))}`;
-  const isCurrentWeek = startOfWeek(new Date()).toDateString() === weekStart.toDateString();
+  const isCurrentWeek = startOfWeek(now).toDateString() === weekStart.toDateString();
   // Тренировки этой недели — для фильтра: в списке только то, что стоит в
   // расписании на экране, с цветом тренировки.
   const weekWorkouts = useMemo(() => {
@@ -586,7 +600,7 @@ function SchedulePage() {
         !e.schedule_entry_trainers?.some((x) => x.trainer_id === filterTrainerId)
       )
         continue;
-      const start = new Date(e.starts_at);
+      const start = toWall(e.starts_at, tz);
       const key = cellKey(start, start.getHours());
       cells.set(key, [...(cells.get(key) ?? []), e]);
       busyHours.add(start.getHours());
@@ -601,7 +615,7 @@ function SchedulePage() {
       ? hours.filter((h) => h >= Math.min(...hourList) && h <= Math.max(...hourList))
       : hours;
     return { cells, busyHours, perDay, hours, compactHours };
-  }, [entries, kindFilter, workoutFilter, filterTrainerId, showCancelled]);
+  }, [entries, kindFilter, workoutFilter, filterTrainerId, showCancelled, tz]);
 
   // Браузерный полноэкранный режим прячет вкладки и адресную строку; выход
   // из него (Esc, жест) закрывает и наш. Без поддержки (iPhone) — просто
@@ -684,7 +698,7 @@ function SchedulePage() {
     const start = new Date(day);
     start.setHours(hour, 0, 0, 0);
     if (copySource) {
-      pasteCopy(copySource, start);
+      pasteCopy(copySource, fromWallDate(start, tz));
       return;
     }
     setEditing(null);
@@ -751,8 +765,8 @@ function SchedulePage() {
           "kind, workout_id, title, starts_at, schedule_entry_trainers(trainer_id, substitution:schedule_entry_substitutions(replaced_trainer_id))",
         )
         .eq("studio_id", studioId)
-        .gte("starts_at", nextWeekStart.toISOString())
-        .lt("starts_at", addDays(nextWeekStart, 7).toISOString());
+        .gte("starts_at", fromWall(nextWeekStart, tz))
+        .lt("starts_at", fromWall(addDays(nextWeekStart, 7), tz));
       if (exErr) {
         toast.error("Ошибка проверки следующей недели: " + exErr.message);
         return;
@@ -855,8 +869,8 @@ function SchedulePage() {
               onPrev={() => setWeekStart(addDays(weekStart, -7))}
               onNext={() => setWeekStart(addDays(weekStart, 7))}
               onCurrent={() => {
-                setWeekStart(startOfWeek(new Date()));
-                setDayIndex(todayIndex());
+                setWeekStart(startOfWeek(wallNow(tz)));
+                setDayIndex(todayIndex(tz));
               }}
               isCurrent={isCurrentWeek}
             >
@@ -997,7 +1011,7 @@ function SchedulePage() {
             {isMobile && (
               <div className="grid grid-cols-7 gap-1 rounded-lg border bg-background p-1">
                 {weekDays.map((d, i) => {
-                  const today = d.toDateString() === new Date().toDateString();
+                  const today = d.toDateString() === now.toDateString();
                   const selected = i === dayIndex;
                   return (
                     <button
@@ -1055,7 +1069,7 @@ function SchedulePage() {
                   <>
                     <div className="sticky top-0 z-20 border-b border-r bg-background" />
                     {weekDays.map((d, i) => {
-                      const today = d.toDateString() === new Date().toDateString();
+                      const today = d.toDateString() === now.toDateString();
                       return (
                         <div
                           key={i}
@@ -1472,6 +1486,7 @@ function EntryCard({
   onOpen: () => void;
   onCopy: () => void;
 }) {
+  const tz = useStudioTimeZone();
   const trainers = (entry.schedule_entry_trainers ?? []).flatMap((x) =>
     x.trainer ? [x.trainer] : [],
   );
@@ -1528,7 +1543,7 @@ function EntryCard({
                 aria-label={clean ? "Cancelled" : "Отменено"}
               />
             )}
-            {fmtTime(entry.starts_at)}–{fmtTime(entry.ends_at)}
+            {fmtTime(entry.starts_at, tz)}–{fmtTime(entry.ends_at, tz)}
           </span>
           {!cancelled && !clean && (
             <span className="flex items-center gap-1">
@@ -1653,7 +1668,7 @@ const TIPS = {
   otherStaff:
     "Тренеры и администраторы, которые участвуют, — им начислится ставка. Можно никого не выбирать.",
   payRate:
-    "Сколько получит за эту активность каждый отмеченный сотрудник, в лари — пойдёт в зарплату. Без сотрудников можно не указывать.",
+    "Сколько получит за эту активность каждый отмеченный сотрудник, в рублях — пойдёт в зарплату. Без сотрудников можно не указывать.",
 };
 
 /** У заведённого занятия с записями окно в две колонки: слева настройки, справа клиенты. */
@@ -1920,11 +1935,13 @@ function EntryForm({
   };
   const [title, setTitle] = useState(entry?.title ?? "");
   const [payRate, setPayRate] = useState(entry?.pay_rate != null ? String(entry.pay_rate) : "");
+  // Поля начала и конца — по часам клуба («настенное» время), в базу — момент.
+  const tz = useStudioTimeZone();
   const [startsAt, setStartsAt] = useState(() =>
-    toDateTimeLocalValue(entry ? new Date(entry.starts_at) : (presetStart ?? nextFullHour())),
+    toDateTimeLocalValue(entry ? toWall(entry.starts_at, tz) : (presetStart ?? nextFullHour(tz))),
   );
   const [endsAt, setEndsAt] = useState(() => {
-    if (entry) return toDateTimeLocalValue(new Date(entry.ends_at));
+    if (entry) return toDateTimeLocalValue(toWall(entry.ends_at, tz));
     const end = new Date(startsAt);
     end.setHours(end.getHours() + 1);
     return toDateTimeLocalValue(end);
@@ -2040,8 +2057,8 @@ function EntryForm({
       toast.error(fields);
       return;
     }
-    const startDate = new Date(startsAt);
-    const endDate = new Date(endsAt);
+    const startDate = fromWallDate(new Date(startsAt), tz);
+    const endDate = fromWallDate(new Date(endsAt), tz);
     if (!(startDate.getTime() < endDate.getTime())) {
       toast.error("Время окончания должно быть позже начала");
       return;
@@ -2347,7 +2364,7 @@ function EntryForm({
 
               {kind === "other" && (
                 <FormField
-                  label="Ставка, ₾"
+                  label="Ставка, ₽"
                   tip={TIPS.payRate}
                   // Без ставки не сохранится, только если отмечены сотрудники.
                   required={trainerIds.length > 0}
@@ -2739,7 +2756,11 @@ function bookingClient(data: BookingsData | undefined, b: BookingRow) {
  * общая, 2026-10-17): карточку клиента, заведённую в другом клубе
  * сети, сотрудник видит целиком, «гостей» больше нет.
  */
-async function fetchBookings(entry: Entry, networkIds: string[]): Promise<BookingsData> {
+async function fetchBookings(
+  entry: Entry,
+  networkIds: string[],
+  tz: string,
+): Promise<BookingsData> {
   const bookings = await unwrap<BookingRow[]>(
     supabase
       .from("schedule_bookings")
@@ -2839,7 +2860,7 @@ async function fetchBookings(entry: Entry, networkIds: string[]): Promise<Bookin
     const aheadByClient = new Map<string, number>();
     for (const r of (aheadData ?? []) as { client_id: string; ahead: number }[])
       aheadByClient.set(r.client_id, r.ahead);
-    const date = tbilisiDate(entry.starts_at);
+    const date = studioDate(entry.starts_at, tz);
     const balance = entryBalance(entry.kind);
     for (const b of bookings) {
       const c =
@@ -3180,9 +3201,11 @@ function BookingsPanel({
 
   const queryKey = ["schedule_bookings", entry.id];
   const networkIds = useNetworkStudioIds(entry.studio_id);
+  // Срок абонемента база сверяет с днём занятия по часам клуба.
+  const tz = useStudioTimeZone();
   const { data, isLoading: loading } = useQuery({
     queryKey: [...queryKey, networkIds?.join(",")],
-    queryFn: () => fetchBookings(entry, networkIds!),
+    queryFn: () => fetchBookings(entry, networkIds!, tz),
     enabled: !!networkIds,
     meta: { errorMessage: "Ошибка загрузки записей" },
   });

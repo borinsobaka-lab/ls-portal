@@ -50,6 +50,7 @@ import { entryToDrawerData, workoutTypeMeta } from "@/lib/workout-types";
 import { toast } from "sonner";
 import { CarouselSkeleton } from "@/components/content-skeletons";
 import { fireQueuedHomeConfetti } from "@/lib/confetti";
+import { clubWall, useAppTimeZone } from "@/lib/club-time";
 import {
   getTranslator,
   useLocalize,
@@ -187,12 +188,14 @@ function HomePage() {
       );
   }, [userId, bookingsQuery.data]);
 
+  const tz = useAppTimeZone();
   const groupedBookings = useMemo(() => {
     if (!myBookings) return null;
     const groups = new Map<number, MyBooking[]>();
     for (const b of myBookings) {
       if (!b.entry) continue;
-      const key = startOfDay(new Date(b.entry.starts_at)).getTime();
+      // День — по часам студии (src/lib/club-time.ts), не телефона.
+      const key = startOfDay(clubWall(b.entry.starts_at, tz)).getTime();
       const arr = groups.get(key) ?? [];
       arr.push(b);
       groups.set(key, arr);
@@ -200,7 +203,7 @@ function HomePage() {
     return Array.from(groups.entries())
       .sort((a, b) => a[0] - b[0])
       .map(([ts, items]) => ({ ts, items }));
-  }, [myBookings]);
+  }, [myBookings, tz]);
 
   async function cancelBooking(entryId: string) {
     if (pendingId) return;
@@ -511,7 +514,7 @@ function HomePage() {
                           );
                         }
                         const meta = workoutTypeMeta(e.workout?.type);
-                        const timeLabel = t.time(e.starts_at);
+                        const timeLabel = t.time(clubWall(e.starts_at, tz));
                         const workout = loc(e.workout);
                         const trainerNames = (e.trainers ?? [])
                           .map((tr) => loc(tr.trainer)?.full_name)

@@ -3,8 +3,9 @@
  * 2026-10-25): логика без React. Схема — корневой CLAUDE.md
  * (`2026-10-26_workday_checklist.sql`), вид — components/workday/.
  *
- * День и «просрочено» — по Тбилиси, как в базе (`workday_today`): у
- * администратора часы компьютера могут быть в другом поясе.
+ * День и «просрочено» — по часовому поясу клуба, как в базе
+ * (`workday_today_in`): у администратора часы компьютера могут быть в другом
+ * поясе (lib/studio-time.ts).
  */
 
 export type WorkdaySection = {
@@ -44,12 +45,10 @@ export type WorkdayData = {
   checks: WorkdayCheck[];
 };
 
-const TBILISI = "Asia/Tbilisi";
-
-/** Дата (YYYY-MM-DD) и минуты от полуночи по Тбилиси. */
-export function tbilisiNow(at: Date = new Date()): { day: string; minutes: number } {
+/** Дата (YYYY-MM-DD) и минуты от полуночи по часам клуба. */
+export function studioNow(tz: string, at: Date = new Date()): { day: string; minutes: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TBILISI,
+    timeZone: tz,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -111,10 +110,10 @@ export function timeInputValue(time: string | null | undefined): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** Время отметки «10:42» по Тбилиси. */
-export function formatCheckedAt(iso: string): string {
+/** Время отметки «10:42» по часам клуба. */
+export function formatCheckedAt(iso: string, tz: string): string {
   return new Date(iso).toLocaleTimeString("ru-RU", {
-    timeZone: TBILISI,
+    timeZone: tz,
     hour: "2-digit",
     minute: "2-digit",
   });

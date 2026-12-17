@@ -195,7 +195,7 @@ export async function addTrainerComment(clientId: string, body: string) {
 }
 
 export type DayAdmin = {
-  /** День по Тбилиси, YYYY-MM-DD. */
+  /** День по часам студии, YYYY-MM-DD. */
   shift_date: string;
   studio_id: string;
   trainer_id: string;
@@ -209,7 +209,7 @@ export type DayAdmin = {
  * Администраторы в рабочие дни тренера — из «Графика» админки
  * (admin_shifts), только по дням и студиям его занятий
  * (db/migrations/2026-12-17_zzzzz_club_38_trainer_day_admins.sql). Дни — YYYY-MM-DD по
- * Тбилиси. До миграции RPC нет — пусто, строки администратора нет.
+ * часам студии. До миграции RPC нет — пусто, строки администратора нет.
  */
 export function trainerDayAdminsQuery(days: string[]) {
   return queryOptions({
@@ -270,7 +270,7 @@ export type TrainerPayouts = {
   /** Процент бонуса с продаж сотрудника (нет в ответе — 5). */
   sales_percent: number;
   shift: number;
-  /** Даты YYYY-MM-DD по Тбилиси. */
+  /** Даты YYYY-MM-DD по часам студии. */
   period_from: string;
   period_to: string;
   pay_on: string;

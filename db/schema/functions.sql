@@ -2857,6 +2857,36 @@ begin
     select 1 from public.studios s where s.id = new.studio_id and s.format = 'packages'
   );
 
+  -- Абонемент переноса: остатки и срок — из продажи, срок уже идёт. Живой
+  -- абонемент того же вида не вытесняется — перенос ждёт в очереди.
+  if m.kind = 'carryover' and v_packages then
+    v_balance := case
+      when coalesce(new.carryover_visits, 0) = 0 and coalesce(new.carryover_personal, 0) > 0
+        then 'personal'
+      else 'group'
+    end;
+    v_queue := exists (
+      select 1 from public.client_memberships cm
+       where cm.client_id = new.client_id
+         and cm.status in ('active', 'frozen')
+         and cm.balance_kind = v_balance
+    );
+    insert into public.client_memberships (
+      studio_id, client_id, membership_id, sale_id, source,
+      started_at, ends_at, visits_left, personal_left, diagnostics_left,
+      balance_kind, status, auto_renew, starts_on_first_visit
+    ) values (
+      new.studio_id, new.client_id, new.membership_id, new.id,
+      coalesce(new.source, 'admin'),
+      new.carryover_starts_on, new.carryover_ends_on,
+      coalesce(new.carryover_visits, 0), coalesce(new.carryover_personal, 0),
+      coalesce(new.carryover_diagnostics, 0),
+      v_balance, case when v_queue then 'pending' else 'active' end, false, false
+    );
+    perform public.packages_settle(new.client_id);
+    return new;
+  end if;
+
   -- Пакет персональных — свой вид баланса: вытесняет только такой же.
   v_balance := case
     when m.kind = 'personal' and v_packages then 'personal'
@@ -2932,6 +2962,27 @@ begin
 end
 $function$;
 
+-- admin_app_me() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.admin_app_me()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+           'trainer_id', t.id,
+           'full_name', t.full_name,
+           'photo_url', t.photo_url,
+           'translations', t.translations,
+           'role', t.role,
+           'format', public.payroll_pay_format(t.id),
+           'sales_percent', coalesce(r.sales_percent, 5),
+           'shift_rate', case when r.admin_shift_enabled then coalesce(r.admin_shift_rate, 0) end)
+    from public.trainers t
+    left join public.trainer_pay_rates r on r.trainer_id = t.id
+   where t.id = public.app_admin_of(auth.uid())
+$function$;
+
 -- admin_book_client(p_entry_id uuid, p_client_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.admin_book_client(p_entry_id uuid, p_client_id uuid)
  RETURNS jsonb
@@ -3003,6 +3054,87 @@ begin
 
   update public.schedule_entries set booked_count = booked_count + 1 where id = p_entry_id;
   return jsonb_build_object('ok', true, 'booking_id', v_id);
+end;
+$function$;
+
+-- admin_my_shifts(p_days integer) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.admin_my_shifts(p_days integer DEFAULT 60)
+ RETURNS TABLE(shift_date date, studio_id uuid, colleagues jsonb)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select a.shift_date, a.studio_id,
+         coalesce((
+           select jsonb_agg(jsonb_build_object('full_name', t.full_name, 'photo_url', t.photo_url)
+                            order by t.full_name)
+             from public.admin_shifts o
+             join public.trainers t on t.id = o.trainer_id
+            where o.studio_id = a.studio_id and o.shift_date = a.shift_date
+              and o.trainer_id <> a.trainer_id
+         ), '[]'::jsonb)
+    from public.admin_shifts a
+    join public.studios st on st.id = a.studio_id and st.format = 'packages'
+   where a.trainer_id = public.app_admin_of(auth.uid())
+     and a.shift_date between public.studio_today(a.studio_id)
+                          and public.studio_today(a.studio_id)
+                              + least(greatest(coalesce(p_days, 60), 1), 92)
+   order by a.shift_date, st.name
+$function$;
+
+-- admin_payouts(p_shift integer) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.admin_payouts(p_shift integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_admin uuid := public.app_admin_of(auth.uid());
+  v_base jsonb;
+  v_from date;
+  v_to date;
+  v_rate numeric;
+  v_percent numeric;
+  v_shifts jsonb;
+  v_ahead integer;
+  v_payments jsonb;
+begin
+  if v_admin is null then
+    return null;
+  end if;
+
+  v_base := public.staff_payouts_for(v_admin, p_shift);
+  v_from := (v_base ->> 'period_from')::date;
+  v_to := (v_base ->> 'period_to')::date;
+  v_percent := (v_base ->> 'sales_percent')::numeric;
+
+  select case when r.admin_shift_enabled then coalesce(r.admin_shift_rate, 0) end into v_rate
+    from public.trainer_pay_rates r where r.trainer_id = v_admin;
+
+  -- Смены периода в пакетных клубах: прошедшие и сегодняшняя — в начислении
+  -- (как в payroll_lines_for), будущие — впереди.
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'date', a.shift_date,
+           'studio_id', a.studio_id,
+           'done', a.shift_date <= public.studio_today(a.studio_id),
+           'amount', case when a.shift_date <= public.studio_today(a.studio_id) then coalesce(v_rate, 0) end
+         ) order by a.shift_date, st.name), '[]'::jsonb),
+         count(*) filter (where a.shift_date > public.studio_today(a.studio_id))::integer
+    into v_shifts, v_ahead
+    from public.admin_shifts a
+    join public.studios st on st.id = a.studio_id and st.format = 'packages'
+   where a.trainer_id = v_admin and a.shift_date between v_from and v_to;
+
+  v_payments := public.staff_sale_payments_json(v_admin, v_from, v_to, v_percent);
+
+  return v_base || jsonb_build_object(
+    'shift_rate', v_rate,
+    'shifts', v_shifts,
+    'upcoming_shifts', v_ahead,
+    'forecast', (v_base ->> 'total')::numeric + v_ahead * coalesce(v_rate, 0),
+    'sale_payments', v_payments
+  );
 end;
 $function$;
 
@@ -11682,6 +11814,42 @@ begin
 end;
 $function$;
 
+-- app_admin_links_biu() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.app_admin_links_biu()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not exists (
+    select 1 from public.trainers t
+     where t.id = new.trainer_id and t.role in ('admin', 'senior_admin')
+  ) then
+    raise exception 'admin_link_role: указанный сотрудник — не администратор'
+      using errcode = '23514';
+  end if;
+  new.created_by := auth.uid();
+  new.created_at := now();
+  return new;
+end;
+$function$;
+
+-- app_admin_of(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.app_admin_of(p_user uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select l.trainer_id
+    from public.app_admin_links l
+    join public.clients c on c.id = l.client_id
+    join public.trainers t on t.id = l.trainer_id and t.role in ('admin', 'senior_admin')
+   where p_user is not null and c.user_id = p_user
+   order by l.created_at
+   limit 1
+$function$;
+
 -- app_content_studios_guard() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.app_content_studios_guard()
  RETURNS trigger
@@ -11750,8 +11918,8 @@ begin
      and (c.app_last_seen_at is null
           or (c.app_last_seen_at < new.last_seen_at
               and (c.app_last_seen_at < new.last_seen_at - interval '15 minutes'
-                   or (c.app_last_seen_at at time zone 'Asia/Tbilisi')::date
-                      <> (new.last_seen_at at time zone 'Asia/Tbilisi')::date)));
+                   or (c.app_last_seen_at at time zone s.timezone)::date
+                      <> (new.last_seen_at at time zone s.timezone)::date)));
   return null;
 end;
 $function$;
@@ -11766,7 +11934,7 @@ AS $function$
 declare
   v_uid uuid := auth.uid();
   v_now timestamptz := now();
-  v_day date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_day date := (now() at time zone public.client_user_tz(auth.uid()))::date;
   v_device jsonb := case when jsonb_typeof(p_device) = 'object' then p_device else '{}'::jsonb end;
   v_prev timestamptz;
   v_new_session boolean;
@@ -11900,6 +12068,48 @@ begin
 end;
 $function$;
 
+-- app_trainer_links_biu() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.app_trainer_links_biu()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  new.created_by := auth.uid();
+  new.created_at := now();
+  return new;
+end;
+$function$;
+
+-- app_trainer_of(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.app_trainer_of(p_user uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select l.trainer_id
+    from public.app_trainer_links l
+    join public.clients c on c.id = l.client_id
+   where p_user is not null and c.user_id = p_user
+   order by l.created_at
+   limit 1
+$function$;
+
+-- app_trainer_user(p_trainer uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.app_trainer_user(p_trainer uuid)
+ RETURNS TABLE(user_id uuid, client_id uuid)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select distinct on (c.user_id) c.user_id, c.id
+    from public.app_trainer_links l
+    join public.clients c on c.id = l.client_id
+   where l.trainer_id = p_trainer and c.user_id is not null
+   order by c.user_id, l.created_at
+$function$;
+
 -- assistant_app_clients(p_studio_id uuid, p_order text, p_since date, p_limit integer) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.assistant_app_clients(p_studio_id uuid, p_order text DEFAULT 'registered'::text, p_since date DEFAULT NULL::date, p_limit integer DEFAULT 50)
  RETURNS jsonb
@@ -11908,9 +12118,10 @@ CREATE OR REPLACE FUNCTION public.assistant_app_clients(p_studio_id uuid, p_orde
  SET search_path TO 'public'
 AS $function$
 declare
+  v_tz text := public.studio_tz(p_studio_id);
   v_scope uuid[] := public.assistant_client_scope(p_studio_id);
   v_format text;
-  v_since30 date := (now() at time zone 'Asia/Tbilisi')::date - 30;
+  v_since30 date := (now() at time zone v_tz)::date - 30;
   v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 200);
 begin
   if p_order not in ('registered', 'last_seen', 'membership_views') then
@@ -11961,9 +12172,9 @@ begin
         ) a on true
         where c.studio_id = any (v_scope)
           and (p_since is null
-               or (p_order = 'registered' and u.created_at >= p_since::timestamp at time zone 'Asia/Tbilisi')
+               or (p_order = 'registered' and u.created_at >= p_since::timestamp at time zone v_tz)
                or (p_order = 'last_seen'
-                   and coalesce(c.app_last_seen_at, d.last_app_at) >= p_since::timestamp at time zone 'Asia/Tbilisi')
+                   and coalesce(c.app_last_seen_at, d.last_app_at) >= p_since::timestamp at time zone v_tz)
                or p_order = 'membership_views')
           and (p_order <> 'membership_views' or coalesce(a.membership_views_30d, 0) > 0)
           and (p_order <> 'last_seen' or coalesce(c.app_last_seen_at, d.last_app_at) is not null)
@@ -11988,9 +12199,10 @@ CREATE OR REPLACE FUNCTION public.assistant_birthdays(p_studio_id uuid, p_days i
  SET search_path TO 'public'
 AS $function$
 declare
+  v_tz text := public.studio_tz(p_studio_id);
   v_scope uuid[] := public.assistant_client_scope(p_studio_id);
   v_days integer := least(greatest(coalesce(p_days, 7), 0), 60);
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_today date := (now() at time zone v_tz)::date;
 begin
   return coalesce((
     select jsonb_agg(to_jsonb(r) order by r.birthday_on, r.client_name)
@@ -12045,10 +12257,11 @@ CREATE OR REPLACE FUNCTION public.assistant_inactive_members(p_studio_id uuid, p
  SET search_path TO 'public'
 AS $function$
 declare
+  v_tz text := public.studio_tz(p_studio_id);
   v_scope uuid[] := public.assistant_client_scope(p_studio_id);
   v_days integer := least(greatest(coalesce(p_days, 14), 1), 365);
   v_limit integer := least(greatest(coalesce(p_limit, 100), 1), 300);
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_today date := (now() at time zone v_tz)::date;
 begin
   return coalesce((
     select jsonb_agg(to_jsonb(r) order by r.last_visit_at nulls first, r.client_id)
@@ -12076,7 +12289,7 @@ begin
               v.last_visit_at,
               coalesce(v.visits_total, 0) as visits_total,
               case when v.last_visit_at is not null
-                   then v_today - (v.last_visit_at at time zone 'Asia/Tbilisi')::date end
+                   then v_today - (v.last_visit_at at time zone v_tz)::date end
                 as days_since_visit,
               exists (
                 select 1 from public.schedule_bookings b
@@ -12169,6 +12382,19 @@ begin
                        and ur.role in ('owner', 'admin', 'trainer')
                      where other.format = 'packages')));
 end;
+$function$;
+
+-- auth_held_membership_ids() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.auth_held_membership_ids()
+ RETURNS uuid[]
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(array_agg(distinct cm.membership_id), '{}')
+    from public.client_memberships cm
+    join public.clients c on c.id = cm.client_id
+   where c.user_id = auth.uid();
 $function$;
 
 -- auth_kb_access_node_ids() — выдана: authenticated, service_role
@@ -12296,6 +12522,97 @@ begin
 end;
 $function$;
 
+-- body_diag_booked(p_entry uuid, p_client uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.body_diag_booked(p_entry uuid, p_client uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (
+    select 1 from public.schedule_bookings b
+     where b.entry_id = p_entry and b.client_id = p_client
+       and b.status in ('booked', 'attended', 'no_show'))
+$function$;
+
+-- body_diag_json(d body_diagnostics) — выдана: —
+CREATE OR REPLACE FUNCTION public.body_diag_json(d body_diagnostics)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'id', d.id,
+    'entry_id', d.entry_id,
+    'studio_id', d.studio_id,
+    'trainer_id', d.trainer_id,
+    'trainer_name', d.trainer_name,
+    'diagnostic_date', d.diagnostic_date,
+    'birth_date', d.birth_date,
+    'activity_level', d.activity_level,
+    'emotional_level', d.emotional_level,
+    'emotional_comment', d.emotional_comment,
+    'directions', to_jsonb(d.directions),
+    'no_restrictions', d.no_restrictions,
+    'restrictions', to_jsonb(d.restrictions),
+    'restrictions_other', d.restrictions_other,
+    'goals', to_jsonb(d.goals),
+    'priority_today', d.priority_today,
+    'measure_skipped', d.measure_skipped,
+    'chest_cm', d.chest_cm,
+    'waist_cm', d.waist_cm,
+    'hips_cm', d.hips_cm,
+    'weight_kg', d.weight_kg,
+    'balance_test', d.balance_test,
+    'balance_comment', d.balance_comment,
+    'forward_bend', d.forward_bend,
+    'forward_bend_cm', d.forward_bend_cm,
+    'forward_bend_comment', d.forward_bend_comment,
+    'split_right_cm', d.split_right_cm,
+    'split_left_cm', d.split_left_cm,
+    'split_middle_cm', d.split_middle_cm,
+    'photo_paths', to_jsonb(d.photo_paths),
+    'stage', d.stage,
+    'rec_trainings', d.rec_trainings,
+    'rec_directions', to_jsonb(d.rec_directions),
+    'rec_focus', d.rec_focus,
+    'created_at', d.created_at,
+    'updated_at', d.updated_at)
+$function$;
+
+-- body_diag_photo_readable(p_user uuid, p_client text) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.body_diag_photo_readable(p_user uuid, p_client text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select p_user is not null and (
+    exists (select 1 from public.clients c
+             where c.id::text = p_client
+               and (c.user_id = p_user
+                    or c.studio_id = any (public.auth_network_studio_ids())))
+    or public.body_diag_trainer_of_client(p_user, p_client))
+$function$;
+
+-- body_diag_trainer_of_client(p_user uuid, p_client text) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.body_diag_trainer_of_client(p_user uuid, p_client text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (
+    select 1
+      from public.schedule_bookings b
+      join public.schedule_entries e on e.id = b.entry_id and e.kind = 'diagnostic'
+      join public.schedule_entry_trainers et on et.entry_id = e.id
+     where b.client_id::text = p_client
+       and b.status in ('booked', 'attended', 'no_show')
+       and et.trainer_id = public.app_trainer_of(p_user))
+$function$;
+
 -- book_schedule_entry(p_entry_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.book_schedule_entry(p_entry_id uuid)
  RETURNS jsonb
@@ -12309,6 +12626,7 @@ declare
   v_capacity int;
   v_booking_id uuid;
   v_existing public.schedule_bookings%rowtype;
+  v_found boolean;
   v_has_membership boolean;
   v_packages boolean;
 begin
@@ -12322,6 +12640,14 @@ begin
   end if;
   if v_entry.starts_at <= now() then
     return jsonb_build_object('ok', false, 'reason', 'past');
+  end if;
+
+  -- «Закрытая запись» клуба занятия (2026-11-11).
+  if exists (
+    select 1 from public.studios s
+     where s.id = v_entry.studio_id and s.booking_closed
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'booking_closed');
   end if;
 
   -- null — без лимита (как admin_book_client и расписание админки).
@@ -12342,7 +12668,7 @@ begin
      where c.user_id = v_user
        and public.studios_same_network(cm.studio_id, v_entry.studio_id)
        and cm.status = 'active'
-       and (cm.ends_at is null or cm.ends_at >= (now() at time zone 'Asia/Tbilisi')::date)
+       and (cm.ends_at is null or cm.ends_at >= public.studio_today(cm.studio_id))
        and (cm.visits_left is null or cm.visits_left > 0)
        -- Пакет персональных на групповую не списывается.
        and (not v_packages or cm.balance_kind = 'group')
@@ -12363,20 +12689,35 @@ begin
   select * into v_existing
   from public.schedule_bookings
   where entry_id = p_entry_id and user_id = v_user;
+  v_found := found;
 
   -- Посещение и «Не посетил» уже отмечены сотрудником: повторная запись
   -- вернула бы списанную тренировку.
-  if found and v_existing.status in ('booked', 'attended', 'no_show') then
+  if v_found and v_existing.status in ('booked', 'attended', 'no_show') then
     return jsonb_build_object('ok', false, 'reason', 'already_booked',
       'booking_id', v_existing.id, 'booked_count', v_entry.booked_count, 'capacity', v_capacity);
   end if;
-  if found and v_existing.status = 'waitlist' then
+
+  if v_found and v_existing.status = 'waitlist' then
+    -- Место освободилось — из очереди в «Записан» (2026-11-17).
+    if v_capacity is null or v_entry.booked_count < v_capacity then
+      update public.schedule_bookings
+         set status = 'booked', cancelled_at = null, created_at = now()
+       where id = v_existing.id;
+      update public.schedule_entries
+         set booked_count = booked_count + 1,
+             waitlist_count = greatest(0, waitlist_count - 1)
+       where id = p_entry_id;
+      return jsonb_build_object('ok', true, 'waitlisted', false, 'from_waitlist', true,
+        'booking_id', v_existing.id, 'booked_count', v_entry.booked_count + 1, 'capacity', v_capacity,
+        'has_membership', v_has_membership);
+    end if;
     return jsonb_build_object('ok', false, 'reason', 'already_waitlisted', 'waitlisted', true,
       'booking_id', v_existing.id, 'booked_count', v_entry.booked_count, 'capacity', v_capacity);
   end if;
 
   if v_capacity is not null and v_entry.booked_count >= v_capacity then
-    if found then
+    if v_found then
       update public.schedule_bookings
          set status = 'waitlist', cancelled_at = null, created_at = now()
        where id = v_existing.id
@@ -12394,7 +12735,7 @@ begin
       'has_membership', v_has_membership);
   end if;
 
-  if found then
+  if v_found then
     update public.schedule_bookings
        set status = 'booked', cancelled_at = null, created_at = now()
      where id = v_existing.id
@@ -12438,6 +12779,43 @@ begin
    where entry_id = old.id
      and status in ('booked', 'waitlist');
   return old;
+end;
+$function$;
+
+-- bookings_log_cancelled_by_biu() — выдана: —
+CREATE OR REPLACE FUNCTION public.bookings_log_cancelled_by_biu()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_by uuid;
+  v_kind text;
+begin
+  if new.status::text <> 'cancelled' then
+    new.cancelled_by := null;
+    new.cancelled_by_kind := null;
+  elsif tg_op = 'UPDATE' and old.status::text = 'cancelled' then
+    new.cancelled_by := old.cancelled_by;
+    new.cancelled_by_kind := old.cancelled_by_kind;
+  else
+    if new.booking_id is not null then
+      select sb.cancelled_by, sb.cancelled_by_kind into v_by, v_kind
+        from public.schedule_bookings sb
+       where sb.id = new.booking_id and sb.status::text = 'cancelled';
+    end if;
+    if v_kind is not null then
+      new.cancelled_by := v_by;
+      new.cancelled_by_kind := v_kind;
+    else
+      new.cancelled_by := v_uid;
+      new.cancelled_by_kind :=
+        case when v_uid is not null and v_uid = new.user_id then 'client' else 'admin' end;
+    end if;
+  end if;
+  return new;
 end;
 $function$;
 
@@ -17790,6 +18168,115 @@ begin
 end;
 $function$;
 
+-- client_account_contact_sync(p_user uuid, p_prefer uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.client_account_contact_sync(p_user uuid, p_prefer uuid DEFAULT NULL::uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_email text;
+  v_phone text;
+  v_staff boolean;
+  v_target text;
+  v_card record;
+begin
+  if p_user is null then
+    return;
+  end if;
+  select nullif(lower(btrim(u.email)), ''), nullif(btrim(u.phone), '')
+    into v_email, v_phone
+    from auth.users u where u.id = p_user;
+  if not found then
+    return;
+  end if;
+  v_staff := public.client_account_is_staff(p_user) or public.is_portal_user(p_user);
+
+  -- 1. Почта ------------------------------------------------------------------
+  if not v_staff and (
+       v_email is null
+       or not exists (
+         select 1 from public.clients c
+          where c.user_id = p_user and lower(btrim(c.email)) = v_email
+       )
+     ) then
+    -- Почта учётной записи ни в одной её карточке — берём почту карточки.
+    select lower(btrim(c.email)) into v_target
+      from public.clients c
+     where c.user_id = p_user and nullif(btrim(c.email), '') is not null
+     order by (c.id = p_prefer) desc, c.created_at desc
+     limit 1;
+    if v_target is not null and not exists (
+         select 1 from auth.users u
+          where u.id <> p_user and lower(btrim(u.email)) = v_target
+       ) then
+      begin
+        update auth.users
+           set email = v_target,
+               email_confirmed_at = coalesce(email_confirmed_at, now()),
+               updated_at = now()
+         where id = p_user;
+        v_email := v_target;
+      exception when others then
+        raise warning 'client_account_contact_sync: почта учётной записи % не изменена: %',
+          p_user, sqlerrm;
+      end;
+      if v_email = v_target then
+        -- Учётная запись GoTrue с почтой — и вход по почте (identity «email»).
+        begin
+          update auth.identities
+             set identity_data = coalesce(identity_data, '{}'::jsonb)
+                                 || jsonb_build_object('email', v_target)
+           where user_id = p_user and provider = 'email';
+          if not found then
+            insert into auth.identities (provider_id, user_id, identity_data, provider,
+                                         created_at, updated_at)
+            values (p_user::text, p_user,
+                    jsonb_build_object('sub', p_user::text, 'email', v_target,
+                                       'email_verified', true),
+                    'email', now(), now());
+          end if;
+        exception when others then
+          raise warning 'client_account_contact_sync: identity учётной записи %: %',
+            p_user, sqlerrm;
+        end;
+        update public.profiles set email = v_target where id = p_user;
+      end if;
+    end if;
+  end if;
+
+  -- Карточки с другой почтой — свободны: войдут по своей почте.
+  for v_card in
+    select c.id from public.clients c
+     where c.user_id = p_user
+       and nullif(btrim(c.email), '') is not null
+       and lower(btrim(c.email)) is distinct from v_email
+  loop
+    perform public.client_unlink_account(v_card.id, p_user);
+  end loop;
+
+  -- 2. Телефон ----------------------------------------------------------------
+  if not v_staff and v_phone is not null and not exists (
+       select 1 from public.clients c
+        where c.user_id = p_user
+          and (public.phone_login_same(c.phone, v_phone)
+               or public.phone_login_same(c.phone2, v_phone))
+     ) then
+    begin
+      update auth.users
+         set phone = null, phone_confirmed_at = null, updated_at = now()
+       where id = p_user;
+    exception when undefined_column then
+      update auth.users set phone = null where id = p_user;
+    when others then
+      raise warning 'client_account_contact_sync: телефон учётной записи % не снят: %',
+        p_user, sqlerrm;
+    end;
+  end if;
+end;
+$function$;
+
 -- client_account_is_staff(_user_id uuid) — выдана: —
 CREATE OR REPLACE FUNCTION public.client_account_is_staff(_user_id uuid)
  RETURNS boolean
@@ -17824,7 +18311,7 @@ declare
   v_cards uuid[];
   v_subs uuid[];
   v_since timestamptz := now() - interval '30 days';
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_today date;
 begin
   select c.user_id, c.studio_id, coalesce(st.format, 'subscription')
     into v_user, v_studio, v_format
@@ -17837,6 +18324,7 @@ begin
   if not public.is_network_staff(auth.uid(), v_studio) then
     raise exception 'Нет доступа к клиенту' using errcode = '42501';
   end if;
+  v_today := public.studio_today(v_studio);
   if v_user is null then
     return jsonb_build_object('has_account', false, 'app_format', v_format);
   end if;
@@ -18037,6 +18525,191 @@ AS $function$
   )
 $function$;
 
+-- client_comment_stats(p_client_ids uuid[]) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_comment_stats(p_client_ids uuid[])
+ RETURNS TABLE(client_id uuid, comments_count integer, last_at timestamp with time zone, last_kind text, last_author text, last_body text, last_sale_id uuid)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select distinct on (cc.client_id)
+         cc.client_id,
+         (count(*) over (partition by cc.client_id))::integer,
+         cc.created_at,
+         cc.kind,
+         cc.author_name,
+         left(cc.body, 300),
+         cc.sale_id
+    from public.client_comments cc
+   where cc.client_id = any (p_client_ids)
+   order by cc.client_id, cc.created_at desc, cc.id desc
+$function$;
+
+-- client_comments_biu() — выдана: —
+CREATE OR REPLACE FUNCTION public.client_comments_biu()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_sale_client uuid;
+begin
+  new.body := btrim(new.body);
+
+  if tg_op = 'UPDATE' then
+    -- Меняется только текст; остальное — как было (переоформление и смену
+    -- клуба карточки пишут триггеры ниже, от владельца базы).
+    if v_uid is not null then
+      new.id := old.id;
+      new.client_id := old.client_id;
+      -- Удалили продажу — внешний ключ сам отвязывает комментарий (on delete
+      -- set null); вернуть sale_id значило бы сломать удаление продажи.
+      new.sale_id := case when new.sale_id is null then null else old.sale_id end;
+      new.studio_id := old.studio_id;
+      new.kind := old.kind;
+      new.author_id := old.author_id;
+      new.author_name := old.author_name;
+      new.created_at := old.created_at;
+      if new.body is distinct from old.body then
+        new.edited_at := clock_timestamp();
+      else
+        new.edited_at := old.edited_at;
+      end if;
+    end if;
+    return new;
+  end if;
+
+  -- INSERT
+  select c.studio_id into new.studio_id from public.clients c where c.id = new.client_id;
+  if new.studio_id is null then
+    raise exception 'Клиент не найден' using errcode = 'P0002';
+  end if;
+
+  if new.sale_id is not null then
+    select s.client_id into v_sale_client from public.sales s where s.id = new.sale_id;
+    if v_sale_client is distinct from new.client_id then
+      raise exception 'Абонемент не принадлежит этому клиенту' using errcode = '22023';
+    end if;
+  end if;
+
+  if v_uid is not null then
+    -- Из админки: автор — вошедший, время — сейчас, перенос — только миграцией.
+    new.author_id := v_uid;
+    select nullif(btrim(p.full_name), '') into new.author_name
+      from public.profiles p where p.id = v_uid;
+    -- clock_timestamp: несколько комментариев одной транзакцией (продажа с
+    -- комментарием и заметкой) идут по порядку, а не с одним временем.
+    new.created_at := clock_timestamp();
+    new.edited_at := null;
+    if new.kind = 'imported' then
+      new.kind := 'note';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+-- client_comments_follow_client() — выдана: —
+CREATE OR REPLACE FUNCTION public.client_comments_follow_client()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.client_comments set studio_id = new.studio_id
+   where client_id = new.id and studio_id is distinct from new.studio_id;
+  return new;
+end;
+$function$;
+
+-- client_comments_follow_sale() — выдана: —
+CREATE OR REPLACE FUNCTION public.client_comments_follow_sale()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.client_comments cc
+     set client_id = new.client_id,
+         studio_id = c.studio_id
+    from public.clients c
+   where cc.sale_id = new.id and c.id = new.client_id;
+  return new;
+end;
+$function$;
+
+-- client_contact_check(p_studio uuid, p_client uuid, p_email text, p_phone text, p_phone2 text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.client_contact_check(p_studio uuid, p_client uuid, p_email text, p_phone text, p_phone2 text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if auth.uid() is null or not public.is_network_staff(auth.uid(), p_studio) then
+    return '[]'::jsonb;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'field', x.field, 'value', x.value, 'client_id', x.client_id,
+             'full_name', x.full_name, 'studio_name', x.studio_name))
+      from public.client_contact_conflicts(p_studio, p_client, p_email,
+                                           array[p_phone, p_phone2]) x
+  ), '[]'::jsonb);
+end;
+$function$;
+
+-- client_contact_conflicts(p_studio uuid, p_client uuid, p_email text, p_phones text[]) — выдана: —
+CREATE OR REPLACE FUNCTION public.client_contact_conflicts(p_studio uuid, p_client uuid, p_email text, p_phones text[])
+ RETURNS TABLE(field text, value text, client_id uuid, full_name text, studio_name text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_packages boolean;
+  v_email text := nullif(lower(btrim(coalesce(p_email, ''))), '');
+  v_keys text[];
+begin
+  select s.format = 'packages' into v_packages from public.studios s where s.id = p_studio;
+  if not found then
+    return;
+  end if;
+  select coalesce(array_agg(distinct k), '{}') into v_keys
+    from unnest(coalesce(p_phones, '{}')) p, lateral (select public.client_phone_key(p) as k) x
+   where k is not null;
+
+  if v_email is not null then
+    return query
+      select 'email'::text, v_email, c.id, c.full_name, s.name
+        from public.clients c
+        join public.studios s on s.id = c.studio_id
+       where lower(btrim(c.email)) = v_email
+         and c.id is distinct from p_client
+         and (c.studio_id = p_studio or (v_packages and s.format = 'packages'))
+       order by c.created_at
+       limit 1;
+  end if;
+
+  if cardinality(v_keys) > 0 then
+    return query
+      select distinct on (k.key) 'phone'::text, k.key, c.id, c.full_name, s.name
+        from unnest(v_keys) as k(key)
+        join public.clients c
+          on public.client_phone_key(c.phone) = k.key
+          or public.client_phone_key(c.phone2) = k.key
+        join public.studios s on s.id = c.studio_id
+       where c.id is distinct from p_client
+         and (c.studio_id = p_studio or (v_packages and s.format = 'packages'))
+       order by k.key, c.created_at;
+  end if;
+end;
+$function$;
+
 -- client_has_entry_booking(_entry_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.client_has_entry_booking(_entry_id uuid)
  RETURNS boolean
@@ -18052,6 +18725,42 @@ AS $function$
   )
 $function$;
 
+-- client_languages(p_studio_ids uuid[]) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_languages(p_studio_ids uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_allowed uuid[];
+begin
+  if auth.uid() is null then
+    raise exception 'Нет доступа' using errcode = '42501';
+  end if;
+  v_allowed := public.auth_network_studio_ids();
+  return coalesce((
+    select jsonb_object_agg(
+             c.id,
+             jsonb_build_object(
+               'app', d.locale,
+               'device', d.device_language,
+               'signup', u.raw_user_meta_data ->> 'locale'))
+      from public.clients c
+      join public.studios s on s.id = c.studio_id
+      join auth.users u on u.id = c.user_id
+      left join lateral (
+        select ad.locale, ad.device_language
+          from public.app_devices ad
+         where ad.user_id = c.user_id and ad.app_format = s.format
+         order by ad.last_seen_at desc
+         limit 1) d on true
+     where c.studio_id = any (p_studio_ids)
+       and c.studio_id = any (v_allowed)
+  ), '{}'::jsonb);
+end;
+$function$;
+
 -- client_memberships_after_delete() — выдана: —
 CREATE OR REPLACE FUNCTION public.client_memberships_after_delete()
  RETURNS trigger
@@ -18060,7 +18769,7 @@ CREATE OR REPLACE FUNCTION public.client_memberships_after_delete()
  SET search_path TO 'public'
 AS $function$
 declare
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_today date := public.studio_today(old.studio_id);
 begin
   -- Вернуть прежний абонемент, который заменила удалённая продажа.
   if old.status in ('active', 'frozen') and not exists (
@@ -18094,6 +18803,20 @@ begin
 end;
 $function$;
 
+-- client_memberships_awaiting_no_end() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_memberships_awaiting_no_end()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.starts_on_first_visit and new.started_at is null then
+    new.ends_at := null;
+  end if;
+  return new;
+end;
+$function$;
+
 -- client_memberships_packages_fill() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.client_memberships_packages_fill()
  RETURNS trigger
@@ -18111,6 +18834,16 @@ begin
     join public.studios s on s.id = m.studio_id and s.format = 'packages'
    where m.id = new.membership_id;
   if found then
+    if v_kind = 'carryover' then
+      new.visits_left := coalesce(new.visits_left, 0);
+      new.personal_left := coalesce(new.personal_left, 0);
+      new.diagnostics_left := coalesce(new.diagnostics_left, 0);
+      new.balance_kind := case
+        when new.visits_left = 0 and new.personal_left > 0 then 'personal'
+        else 'group'
+      end;
+      return new;
+    end if;
     new.personal_left := coalesce(v_personal, 0);
     new.diagnostics_left := coalesce(v_diagnostics, 0);
     if v_kind = 'personal' then
@@ -18122,6 +18855,26 @@ begin
   end if;
   return new;
 end;
+$function$;
+
+-- client_phone_key(p text) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_phone_key(p text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case
+           when d is null or length(d) < 6 then null
+           -- 8 916 123-45-67 — российский номер через «8».
+           when length(d) = 11 and d like '8%' then '7' || substr(d, 2)
+           -- 916 123-45-67 — российский номер без кода страны.
+           when length(d) = 10 and d like '9%' then '7' || d
+           -- 555 12 34 56 — грузинский мобильный без кода (карточки Base40).
+           when length(d) = 9 and d like '5%' then '995' || d
+           else d
+         end
+    from (select nullif(regexp_replace(coalesce(p, ''), '\D', '', 'g'), '') as d) x
 $function$;
 
 -- client_requests_guard() — выдана: —
@@ -18186,6 +18939,220 @@ begin
 end;
 $function$;
 
+-- client_trainer_comment_counts(_trainer_ids uuid[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.client_trainer_comment_counts(_trainer_ids uuid[])
+ RETURNS TABLE(trainer_id uuid, comments_count integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select t.id, (
+           select count(*)::int
+             from public.client_trainer_comments c
+            where c.trainer_id = t.id
+              and c.status = 'approved'
+         )
+    from (select distinct unnest(_trainer_ids[1:200]) as id) t
+   where public.is_staff(auth.uid()) or public.client_can_rate_trainer(t.id)
+$function$;
+
+-- client_trainer_comment_public_name(_first text, _last text) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_trainer_comment_public_name(_first text, _last text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select nullif(
+    btrim(
+      coalesce(nullif(btrim(_first), ''), '')
+      || case
+           when nullif(btrim(_first), '') is not null and nullif(btrim(_last), '') is not null
+             then ' ' || upper(left(btrim(_last), 1)) || '.'
+           else ''
+         end
+    ),
+    ''
+  )
+$function$;
+
+-- client_trainer_comments_insert_guard() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_trainer_comments_insert_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  _uid uuid := auth.uid();
+  _client record;
+  _meta jsonb;
+  _first text;
+  _last text;
+begin
+  if _uid is null then
+    -- service_role и прямые вставки владельцем базы — без подмен.
+    return new;
+  end if;
+
+  new.user_id := _uid;
+  new.message := btrim(coalesce(new.message, ''));
+  new.status := 'pending';
+  new.moderated_by := null;
+  new.moderated_by_name := null;
+  new.moderated_at := null;
+  new.created_at := now();
+
+  -- Один комментарий на модерации на тренера: следующий — после решения
+  -- модератора. Защищает раздел от повторных отправок одного и того же.
+  if exists (
+    select 1 from public.client_trainer_comments c
+     where c.trainer_id = new.trainer_id
+       and c.user_id = _uid
+       and c.status = 'pending'
+  ) then
+    raise exception 'client_trainer_comment_pending'
+      using hint = 'Предыдущий комментарий об этом тренере ещё на модерации.';
+  end if;
+
+  -- Клуб: клиента, если тренер в нём работает; иначе первый клуб тренера,
+  -- который клиент видит в приложении.
+  select ts.studio_id into new.studio_id
+    from public.trainer_studios ts
+   where ts.trainer_id = new.trainer_id
+     and (
+       ts.studio_id = public.current_studio_id(_uid)
+       or public.client_can_browse_studio(ts.studio_id)
+     )
+   order by (ts.studio_id = public.current_studio_id(_uid)) desc, ts.studio_id
+   limit 1;
+
+  if new.is_anonymous then
+    new.author_name := null;
+    new.author_public := null;
+    return new;
+  end if;
+
+  -- Имя — из карточки клиента (сначала в клубе комментария), иначе из
+  -- анкеты входа.
+  select c.full_name, c.first_name, c.last_name into _client
+    from public.clients c
+   where c.user_id = _uid
+   order by (c.studio_id is not distinct from new.studio_id) desc, c.created_at desc
+   limit 1;
+
+  _first := nullif(btrim(coalesce(_client.first_name, '')), '');
+  _last := nullif(btrim(coalesce(_client.last_name, '')), '');
+  if _first is null and nullif(btrim(coalesce(_client.full_name, '')), '') is not null then
+    -- В карточке только полное имя: первое слово — имя, остальное — фамилия.
+    _first := split_part(btrim(_client.full_name), ' ', 1);
+    _last := nullif(btrim(substr(btrim(_client.full_name), char_length(_first) + 1)), '');
+  end if;
+  if _first is null then
+    select u.raw_user_meta_data into _meta from auth.users u where u.id = _uid;
+    _first := nullif(btrim(coalesce(_meta->>'first_name', '')), '');
+    _last := nullif(btrim(coalesce(_meta->>'last_name', '')), '');
+  end if;
+
+  new.author_name := left(
+    nullif(coalesce(nullif(btrim(coalesce(_client.full_name, '')), ''), concat_ws(' ', _first, _last)), ''),
+    200
+  );
+  new.author_public := left(public.client_trainer_comment_public_name(_first, _last), 200);
+  return new;
+end;
+$function$;
+
+-- client_trainer_comments_published(_trainer_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.client_trainer_comments_published(_trainer_id uuid)
+ RETURNS TABLE(id uuid, message text, author text, created_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select c.id, c.message, c.author_public, c.created_at
+    from public.client_trainer_comments c
+   where c.trainer_id = _trainer_id
+     and c.status = 'approved'
+     and (public.is_staff(auth.uid()) or public.client_can_rate_trainer(_trainer_id))
+   order by c.created_at desc
+   limit 200
+$function$;
+
+-- client_trainer_comments_update_guard() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.client_trainer_comments_update_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  _name text;
+begin
+  new.id := old.id;
+  new.trainer_id := old.trainer_id;
+  new.user_id := old.user_id;
+  new.is_anonymous := old.is_anonymous;
+  new.author_name := old.author_name;
+  new.author_public := old.author_public;
+  new.message := old.message;
+  new.created_at := old.created_at;
+
+  if new.studio_id is distinct from old.studio_id and auth.uid() is not null then
+    new.studio_id := old.studio_id;
+  end if;
+
+  if new.status is distinct from old.status then
+    if new.status = 'pending' then
+      new.moderated_by := null;
+      new.moderated_by_name := null;
+      new.moderated_at := null;
+    else
+      new.moderated_by := auth.uid();
+      if auth.uid() is not null then
+        select nullif(btrim(p.full_name), '') into _name
+          from public.profiles p where p.id = auth.uid();
+      end if;
+      new.moderated_by_name := left(coalesce(_name, new.moderated_by_name), 200);
+      new.moderated_at := now();
+    end if;
+  else
+    new.moderated_by := old.moderated_by;
+    new.moderated_by_name := old.moderated_by_name;
+    new.moderated_at := old.moderated_at;
+  end if;
+  return new;
+end;
+$function$;
+
+-- client_unlink_account(p_client uuid, p_user uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.client_unlink_account(p_client uuid, p_user uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.clients set user_id = null where id = p_client and user_id = p_user;
+  update public.schedule_bookings set user_id = null
+   where client_id = p_client and user_id = p_user;
+  update public.bookings_log set user_id = null
+   where client_id = p_client and user_id = p_user;
+end;
+$function$;
+
+-- client_user_tz(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.client_user_tz(p_user uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select public.studio_tz((select c.studio_id from public.clients c
+                            where c.user_id = p_user
+                            order by c.created_at limit 1))
+$function$;
+
 -- clients_app_activity_cleanup() — выдана: —
 CREATE OR REPLACE FUNCTION public.clients_app_activity_cleanup()
  RETURNS trigger
@@ -18200,6 +19167,87 @@ begin
     delete from public.app_activity_days where user_id = old.user_id;
   end if;
   return old;
+end;
+$function$;
+
+-- clients_contact_account_sync() — выдана: —
+CREATE OR REPLACE FUNCTION public.clients_contact_account_sync()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.user_id is null then
+    return new;
+  end if;
+  if nullif(lower(btrim(new.email)), '') is not distinct from nullif(lower(btrim(old.email)), '')
+     and new.phone is not distinct from old.phone
+     and new.phone2 is not distinct from old.phone2 then
+    return new;
+  end if;
+  -- Клиент правит свою карточку сам (почта не подтверждена) — учётную запись
+  -- не трогаем; меняет сотрудник или сервер — пересчитываем.
+  if auth.uid() is not null and auth.uid() = new.user_id then
+    return new;
+  end if;
+  perform public.client_account_contact_sync(new.user_id, new.id);
+  return new;
+end;
+$function$;
+
+-- clients_contacts_unique_guard() — выдана: —
+CREATE OR REPLACE FUNCTION public.clients_contacts_unique_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_email text;
+  v_phone text;
+  v_phone2 text;
+  v_old_keys text[] := '{}';
+  v_moved boolean := tg_op = 'INSERT' or new.studio_id is distinct from old.studio_id;
+  v_hit jsonb;
+begin
+  -- Только правки из админки: не сервер, не функции владельца базы, не сам клиент.
+  if current_user <> 'authenticated'
+     or auth.uid() is null or auth.uid() is not distinct from new.user_id then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    v_old_keys := array_remove(array[public.client_phone_key(old.phone),
+                                     public.client_phone_key(old.phone2)], null);
+  end if;
+
+  v_email := nullif(lower(btrim(coalesce(new.email, ''))), '');
+  if not v_moved
+     and v_email is not distinct from nullif(lower(btrim(coalesce(old.email, ''))), '') then
+    v_email := null;
+  end if;
+  if v_moved or not coalesce(public.client_phone_key(new.phone) = any (v_old_keys), true) then
+    v_phone := new.phone;
+  end if;
+  if v_moved or not coalesce(public.client_phone_key(new.phone2) = any (v_old_keys), true) then
+    v_phone2 := new.phone2;
+  end if;
+
+  if v_email is null and public.client_phone_key(v_phone) is null
+     and public.client_phone_key(v_phone2) is null then
+    return new;
+  end if;
+
+  v_hit := public.client_contact_check(new.studio_id, new.id, v_email, v_phone, v_phone2) -> 0;
+  if v_hit is not null then
+    raise exception '% % уже указан у клиента «%» (клуб «%»). Сохранить нельзя: у двух клиентов не может быть одинаковой почты или телефона.',
+      case v_hit->>'field' when 'email' then 'Email' else 'Телефон' end,
+      case v_hit->>'field' when 'email' then v_hit->>'value' else '+' || (v_hit->>'value') end,
+      coalesce(nullif(btrim(v_hit->>'full_name'), ''), 'без имени'),
+      v_hit->>'studio_name'
+      using errcode = '23505', hint = 'client_contact_taken', detail = v_hit->>'client_id';
+  end if;
+  return new;
 end;
 $function$;
 
@@ -18315,6 +19363,23 @@ begin
      ) then
     raise exception 'Учётная запись приложения уже привязана к другой карточке клиента'
       using errcode = '23505', hint = 'client_account_taken';
+  end if;
+  return new;
+end;
+$function$;
+
+-- clients_notes_to_comments() — выдана: —
+CREATE OR REPLACE FUNCTION public.clients_notes_to_comments()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if nullif(btrim(new.notes), '') is not null
+     and (tg_op = 'INSERT' or btrim(new.notes) is distinct from btrim(coalesce(old.notes, ''))) then
+    insert into public.client_comments (client_id, kind, body, author_id)
+    values (new.id, 'note', left(btrim(new.notes), 4000), auth.uid());
   end if;
   return new;
 end;
@@ -19224,6 +20289,7 @@ declare
   _full  text;
   _phone text := nullif(trim(coalesce(new.raw_user_meta_data->>'phone', '')), '');
   _format text := nullif(new.raw_user_meta_data->>'app_format', '');
+  _phone_client uuid := nullif(coalesce(new.raw_app_meta_data->>'phone_login_client', ''), '')::uuid;
 begin
   -- Сотрудник из «Доступов»: профиль и роль member в его студии, карточку
   -- клиента не заводим (существующую с той же почтой — привязываем).
@@ -19259,17 +20325,25 @@ begin
     return new;
   end if;
 
-  -- Клиент: только по карточке, заведённой на портале.
-  select c.id, c.studio_id, c.full_name
-    into _client_id, _studio_id, _client_name
-    from public.clients c
-    join public.studios s on s.id = c.studio_id
-   where c.user_id is null
-     and c.email is not null
-     and new.email is not null
-     and lower(trim(c.email)) = lower(trim(new.email))
-   order by (s.format = _format) desc nulls last, c.created_at desc
-   limit 1;
+  -- Клиент: только по карточке, заведённой на портале. Вход по телефону —
+  -- карточка, найденная сервером по номеру.
+  if _phone_client is not null then
+    select c.id, c.studio_id, c.full_name
+      into _client_id, _studio_id, _client_name
+      from public.clients c
+     where c.id = _phone_client and c.user_id is null;
+  else
+    select c.id, c.studio_id, c.full_name
+      into _client_id, _studio_id, _client_name
+      from public.clients c
+      join public.studios s on s.id = c.studio_id
+     where c.user_id is null
+       and c.email is not null
+       and new.email is not null
+       and lower(trim(c.email)) = lower(trim(new.email))
+     order by (s.format = _format) desc nulls last, c.created_at desc
+     limit 1;
+  end if;
 
   if _client_id is null then
     raise exception 'Нет карточки клиента с почтой %: войти в приложение может только член клуба, добавленный на портале', new.email
@@ -22051,6 +23125,22 @@ begin
 end;
 $function$;
 
+-- memberships_carryover_kind_guard() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.memberships_carryover_kind_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if (old.kind = 'carryover') is distinct from (new.kind = 'carryover')
+     and exists (select 1 from public.sales s where s.membership_id = old.id) then
+    raise exception 'Номенклатуру уже выдавали — тип «Абонемент переноса» у неё не меняется'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$function$;
+
 -- memberships_packages_no_autorenew() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.memberships_packages_no_autorenew()
  RETURNS trigger
@@ -22412,6 +23502,27 @@ begin
 end;
 $function$;
 
+-- my_body_diagnostics() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.my_body_diagnostics()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(
+           public.body_diag_json(d) || jsonb_build_object(
+             'trainer', case when t.id is null then null else jsonb_build_object(
+               'id', t.id,
+               'full_name', t.full_name,
+               'photo_url', t.photo_url,
+               'translations', t.translations) end)
+           order by d.diagnostic_date, d.created_at), '[]'::jsonb)
+    from public.body_diagnostics d
+    join public.clients c on c.id = d.client_id
+    left join public.trainers t on t.id = d.trainer_id
+   where auth.uid() is not null and c.user_id = auth.uid()
+$function$;
+
 -- my_nps_survey() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.my_nps_survey()
  RETURNS jsonb
@@ -22461,8 +23572,8 @@ declare
   v_uid         uuid := auth.uid();
   v_client      uuid;
   v_studio      uuid;
-  v_month_start timestamptz :=
-    date_trunc('month', now() at time zone 'Asia/Tbilisi') at time zone 'Asia/Tbilisi';
+  v_month_start timestamptz;
+  v_tz          text;
   v_my_total    int;
   v_my_month    int;
   v_total_n     int;
@@ -22482,6 +23593,8 @@ begin
   if v_studio is null then
     return null;
   end if;
+  v_tz := public.studio_tz(v_studio);
+  v_month_start := date_trunc('month', now() at time zone v_tz) at time zone v_tz;
 
   with visits as (
     select coalesce(l.client_id::text, 'u:' || l.user_id::text) as person,
@@ -22575,6 +23688,13 @@ begin
   ), '[]'::jsonb);
 end;
 $function$;
+
+-- network_tz() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.network_tz()
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$ select 'Europe/Moscow'::text $function$;
 
 -- notif_broadcast(p_user uuid, p_event jsonb) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.notif_broadcast(p_user uuid, p_event jsonb)
@@ -23077,7 +24197,8 @@ CREATE OR REPLACE FUNCTION public.nps_pending_survey(p_user uuid)
 AS $function$
 declare
   v_now timestamptz := now();
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_tz text := public.client_user_tz(p_user);
+  v_today date := (now() at time zone v_tz)::date;
   v_cards uuid[];
   v_since date;
   v_newcomer boolean;
@@ -23102,15 +24223,25 @@ begin
   -- (и пробный), первое посещение — не раньше 120 дней назад.
   select least(
     (select min(c.registration_date) from public.clients c where c.id = any(v_cards)),
-    (select min(least(cm.started_at, (cm.created_at at time zone 'Asia/Tbilisi')::date))
+    (select min(least(cm.started_at, (cm.created_at at time zone v_tz)::date))
        from public.client_memberships cm where cm.client_id = any(v_cards)),
-    (select min((se.starts_at at time zone 'Asia/Tbilisi')::date)
+    (select min((se.starts_at at time zone v_tz)::date)
        from public.schedule_bookings b
        join public.schedule_entries se on se.id = b.entry_id
       where (b.user_id = p_user or b.client_id = any(v_cards))
         and b.status = 'attended')
   ) into v_since;
   v_newcomer := v_since is null or v_since >= v_today - 120;
+  -- Перенесён из купленной студии (абонемент переноса) — клиент не новый
+  -- (2026-12-17_zzzzz_club_14_packages_carryover_membership.sql).
+  if v_newcomer and exists (
+    select 1 from public.client_memberships cm
+      join public.memberships m on m.id = cm.membership_id
+     where cm.client_id = any(v_cards)
+       and m.kind = 'carryover'
+  ) then
+    v_newcomer := false;
+  end if;
 
   -- После возобновления: последний купленный абонемент (не пробный) за 120
   -- дней, перед которым клиент был без абонемента дольше 14 дней. Конец
@@ -23120,7 +24251,7 @@ begin
   -- срока абонементом не считается.
   for r in
     select cm.id, cm.client_id, cm.created_at,
-           coalesce(s.sold_at, (cm.created_at at time zone 'Asia/Tbilisi')::date) as bought_on
+           coalesce(s.sold_at, (cm.created_at at time zone v_tz)::date) as bought_on
       from public.client_memberships cm
       join public.memberships m on m.id = cm.membership_id
       left join public.sales s on s.id = cm.sale_id
@@ -23135,19 +24266,19 @@ begin
                  when p.ends_at is not null then p.ends_at
                  when p.status in ('active', 'frozen', 'pending') then 'infinity'::date
                  when p.status = 'replaced' then coalesce(
-                   (select min((n.created_at at time zone 'Asia/Tbilisi')::date)
+                   (select min((n.created_at at time zone v_tz)::date)
                       from public.client_memberships n
                      where n.client_id = p.client_id
                        and n.created_at > p.created_at
                        and coalesce(n.balance_kind, 'group') = coalesce(p.balance_kind, 'group')),
-                   (p.created_at at time zone 'Asia/Tbilisi')::date)
+                   (p.created_at at time zone v_tz)::date)
                  else coalesce(
-                   (select max((se.starts_at at time zone 'Asia/Tbilisi')::date)
+                   (select max((se.starts_at at time zone v_tz)::date)
                       from public.schedule_bookings b
                       join public.schedule_entries se on se.id = b.entry_id
                      where b.charged_membership_id = p.id),
                    p.started_at,
-                   (p.created_at at time zone 'Asia/Tbilisi')::date)
+                   (p.created_at at time zone v_tz)::date)
                end)
       into v_prev_count, v_prev_end
       from public.client_memberships p
@@ -23165,7 +24296,7 @@ begin
        where (b.user_id = p_user or b.client_id = any(v_cards))
          and b.status = 'attended'
          and se.kind in ('group', 'personal')
-         and (se.starts_at at time zone 'Asia/Tbilisi')::date >= r.bought_on
+         and (se.starts_at at time zone v_tz)::date >= r.bought_on
        order by se.starts_at, b.created_at
        offset 1 limit 1;
       if found and v.ends_at <= v_now and v.ends_at > v_now - interval '21 days' then
@@ -24116,7 +25247,7 @@ begin
   ) then
     return;
   end if;
-  select min((se.starts_at at time zone 'Asia/Tbilisi')::date) into v_first
+  select min((se.starts_at at time zone public.studio_tz(se.studio_id))::date) into v_first
     from public.schedule_bookings b
     join public.schedule_entries se on se.id = b.entry_id
    where b.charged_membership_id = p_cm_id
@@ -24142,7 +25273,7 @@ CREATE OR REPLACE FUNCTION public.packages_settle(p_client_id uuid)
  SET search_path TO 'public'
 AS $function$
 declare
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
+  v_today date := public.studio_today((select c.studio_id from public.clients c where c.id = p_client_id));
   v_balance text;
   v_live public.client_memberships%rowtype;
   v_old public.client_memberships%rowtype;
@@ -24292,6 +25423,25 @@ begin
 end;
 $function$;
 
+-- pay_scheme_amount(p_min_amount numeric, p_min_up_to integer, p_per_person numeric, p_bonuses jsonb, p_people integer) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.pay_scheme_amount(p_min_amount numeric, p_min_up_to integer, p_per_person numeric, p_bonuses jsonb, p_people integer)
+ RETURNS numeric
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select (case when coalesce(p_people, 0) <= coalesce(p_min_up_to, 0)
+               then coalesce(p_min_amount, 0)
+               else coalesce(p_per_person, 0) * p_people end)
+       + coalesce((
+           select (b->>'amount')::numeric
+             from jsonb_array_elements(coalesce(p_bonuses, '[]'::jsonb)) b
+            where (b->>'from')::integer <= coalesce(p_people, 0)
+            order by (b->>'from')::integer desc
+            limit 1
+         ), 0);
+$function$;
+
 -- payroll_actor_name() — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.payroll_actor_name()
  RETURNS text
@@ -24317,6 +25467,122 @@ begin
 end;
 $function$;
 
+-- payroll_lesson_clients(_trainer_id uuid, _entry_id uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.payroll_lesson_clients(_trainer_id uuid, _entry_id uuid)
+ RETURNS TABLE(client_id uuid, client_name text, status text, is_trial boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.can_manage_employee(auth.uid(), _trainer_id)
+     or not exists (select 1 from public.schedule_entry_trainers et
+                     where et.entry_id = _entry_id and et.trainer_id = _trainer_id) then
+    raise exception 'Нет доступа к зарплате сотрудника' using errcode = '42501';
+  end if;
+
+  return query
+  select c.id,
+         coalesce(nullif(btrim(concat_ws(' ', c.last_name, c.first_name)), ''), c.full_name, '—'),
+         b.status::text,
+         coalesce((select m.kind = 'trial'
+                     from public.client_memberships cm
+                     join public.memberships m on m.id = cm.membership_id
+                    where cm.id = b.charged_membership_id), false)
+    from public.schedule_bookings b
+    join public.clients c on c.id = b.client_id
+   where b.entry_id = _entry_id
+     and b.status in ('booked', 'attended', 'no_show')
+   order by case b.status when 'attended' then 0 when 'booked' then 1 else 2 end,
+            c.last_name, c.first_name;
+end;
+$function$;
+
+-- payroll_lesson_rows(_from date, _to date, _trainers uuid[]) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.payroll_lesson_rows(_from date, _to date, _trainers uuid[])
+ RETURNS TABLE(trainer_id uuid, entry_id uuid, starts_at timestamp with time zone, ends_at timestamp with time zone, work_date date, studio_id uuid, kind text, title text, workout_id uuid, people integer, amount numeric)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select st.trainer_id, e.id, e.starts_at, e.ends_at,
+         (e.starts_at at time zone s.timezone)::date,
+         e.studio_id, e.kind::text,
+         case when e.kind = 'other' then e.title end,
+         e.workout_id,
+         att.n,
+         (case e.kind
+            when 'group' then
+              -- Тренер на прогрессивной ставке — по его схеме тренировки
+              -- (в любом клубе сети), иначе — ставка «Групповая тренировка».
+              case when r.pay_format = 'progressive' and sch.id is not null then
+                     public.pay_scheme_amount(sch.min_amount, sch.min_up_to, sch.per_person,
+                                              sch.bonuses, att.n)
+                   when r.group_training_enabled then coalesce(r.group_training_rate, 0)
+                   else 0 end
+            when 'personal' then
+              case when r.personal_training_enabled then coalesce(r.personal_training_rate, 0) else 0 end
+            else coalesce(e.pay_rate, 0)
+          end)::numeric
+    from public.schedule_entries e
+    join public.studios s on s.id = e.studio_id and s.format = 'packages'
+    join public.schedule_entry_trainers st on st.entry_id = e.id
+    left join public.trainer_pay_rates r on r.trainer_id = st.trainer_id
+    left join lateral (
+      select sc.*
+        from public.trainer_pay_schemes sc
+       where sc.trainer_id = st.trainer_id
+         and (sc.is_default or sc.id = (
+               select w.scheme_id from public.trainer_pay_scheme_workouts w
+                where w.trainer_id = st.trainer_id and w.workout_id = e.workout_id))
+       order by sc.is_default
+       limit 1
+    ) sch on e.kind = 'group'
+    cross join lateral (
+      select count(*)::integer as n from public.schedule_bookings b
+       where b.entry_id = e.id and b.status = 'attended'
+    ) att
+   where st.trainer_id = any (coalesce(_trainers, '{}'::uuid[]))
+     -- Проведено — когда закончилось по времени.
+     and coalesce(e.ends_at, e.starts_at) <= now()
+     and e.cancelled_at is null
+     -- Диагностика в зарплату не идёт (решение владельца 2026-10-15).
+     and e.kind <> 'diagnostic'
+     and (e.starts_at at time zone s.timezone)::date between _from and _to
+$function$;
+
+-- payroll_lessons(_trainer_id uuid, _from date, _to date) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.payroll_lessons(_trainer_id uuid, _from date, _to date)
+ RETURNS TABLE(entry_id uuid, starts_at timestamp with time zone, ends_at timestamp with time zone, work_date date, studio_id uuid, studio_name text, kind text, title text, workout_id uuid, workout_name text, people integer, unmarked integer, no_show integer, amount numeric)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.can_manage_employee(auth.uid(), _trainer_id) then
+    raise exception 'Нет доступа к зарплате сотрудника' using errcode = '42501';
+  end if;
+  if _from is null or _to is null or _to < _from or _to - _from > 62 then
+    raise exception 'Неверный период: %–%', _from, _to;
+  end if;
+
+  return query
+  select l.entry_id, l.starts_at, l.ends_at, l.work_date,
+         l.studio_id, s.name, l.kind, l.title,
+         l.workout_id, w.name,
+         l.people,
+         (select count(*)::integer from public.schedule_bookings b
+           where b.entry_id = l.entry_id and b.status = 'booked'),
+         (select count(*)::integer from public.schedule_bookings b
+           where b.entry_id = l.entry_id and b.status = 'no_show'),
+         l.amount
+    from public.payroll_lesson_rows(_from, _to, array[_trainer_id]) l
+    join public.studios s on s.id = l.studio_id
+    left join public.workouts w on w.id = l.workout_id
+   order by l.starts_at, l.entry_id;
+end;
+$function$;
+
 -- payroll_lines(_from date, _to date) — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.payroll_lines(_from date, _to date)
  RETURNS TABLE(trainer_id uuid, work_date date, studio_id uuid, studio_name text, kind text, title text, units integer, amount numeric)
@@ -24325,12 +25591,32 @@ CREATE OR REPLACE FUNCTION public.payroll_lines(_from date, _to date)
  SET search_path TO 'public'
 AS $function$
 #variable_conflict use_column
-declare
-  _today date := (now() at time zone 'Asia/Tbilisi')::date;
 begin
   if not public.has_admin_section(auth.uid(), 'staff') then
     raise exception 'Нет доступа к разделу «Сотрудники»' using errcode = '42501';
   end if;
+  return query
+  select l.*
+    from public.payroll_lines_for(_from, _to, (
+           select coalesce(array_agg(distinct ts.trainer_id), '{}'::uuid[])
+             from public.trainer_studios ts
+             join public.studios s on s.id = ts.studio_id and s.format = 'packages'
+            where public.is_trainer(auth.uid(), ts.studio_id)
+         )) l;
+end;
+$function$;
+
+-- payroll_lines_for(_from date, _to date, _trainers uuid[]) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.payroll_lines_for(_from date, _to date, _trainers uuid[])
+ RETURNS TABLE(trainer_id uuid, work_date date, studio_id uuid, studio_name text, kind text, title text, units integer, amount numeric)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+declare
+  _today date := (now() at time zone public.network_tz())::date;
+begin
   if _from is null or _to is null or _to < _from or _to - _from > 62 then
     raise exception 'Неверный период: %–%', _from, _to;
   end if;
@@ -24340,34 +25626,12 @@ begin
     select s.id, s.name from public.studios s where s.format = 'packages'
   ),
   visible as (
-    select distinct ts.trainer_id
-      from public.trainer_studios ts
-      join pk on pk.id = ts.studio_id
-     where public.is_trainer(auth.uid(), ts.studio_id)
+    select distinct x as trainer_id from unnest(coalesce(_trainers, '{}'::uuid[])) x
   ),
+  -- Проведённые занятия — payroll_lesson_rows (правила оплаты занятия там).
   lessons as (
-    select st.trainer_id,
-           (e.starts_at at time zone 'Asia/Tbilisi')::date as d,
-           e.studio_id,
-           e.kind,
-           case when e.kind = 'other' then e.title end as title,
-           case e.kind
-             when 'group' then
-               case when r.group_training_enabled then coalesce(r.group_training_rate, 0) else 0 end
-             when 'personal' then
-               case when r.personal_training_enabled then coalesce(r.personal_training_rate, 0) else 0 end
-             else coalesce(e.pay_rate, 0)
-           end as rate
-      from public.schedule_entries e
-      join pk on pk.id = e.studio_id
-      join public.schedule_entry_trainers st on st.entry_id = e.id
-      join visible v on v.trainer_id = st.trainer_id
-      left join public.trainer_pay_rates r on r.trainer_id = st.trainer_id
-     where e.starts_at <= now()
-       and e.cancelled_at is null
-       -- Диагностика в зарплату не идёт (решение владельца 2026-10-15).
-       and e.kind <> 'diagnostic'
-       and (e.starts_at at time zone 'Asia/Tbilisi')::date between _from and _to
+    select l.trainer_id, l.work_date as d, l.studio_id, l.kind, l.title, l.amount as rate
+      from public.payroll_lesson_rows(_from, _to, _trainers) l
   ),
   shifts as (
     select a.trainer_id, a.shift_date as d, a.studio_id,
@@ -24376,51 +25640,55 @@ begin
       join pk on pk.id = a.studio_id
       join visible v on v.trainer_id = a.trainer_id
       left join public.trainer_pay_rates r on r.trainer_id = a.trainer_id
-     where a.shift_date between _from and least(_to, _today)
+     where a.shift_date between _from and least(_to, public.studio_today(a.studio_id))
   ),
-  -- Чьи продажи: администратор, который продал (seller_id), и тренер при
-  -- продаже (trainer_id). union, а не union all: один человек в обеих ролях —
-  -- одна продажа.
-  -- Пакет персональных тренировок бонуса не даёт ни администратору, ни
-  -- тренеру при продаже (решения владельца 2026-10-11).
-  sale_people as (
-    select s.seller_id as trainer_id, s.id as sale_id
-      from public.sales s
-      join pk on pk.id = s.studio_id
-      left join public.memberships m on m.id = s.membership_id
-     where s.seller_id is not null
-       and m.kind is distinct from 'personal'
-    union
-    select s.trainer_id, s.id
-      from public.sales s
-      join pk on pk.id = s.studio_id
-      left join public.memberships m on m.id = s.membership_id
-     where s.trainer_id is not null
-       and m.kind is distinct from 'personal'
-  ),
-  -- Поступившие деньги: продажа без графика — вся сумма в день продажи;
-  -- с графиком (рассрочка) — каждый внесённый платёж в день внесения
-  -- (первый платёж графика внесён в день продажи). Так доплата по
-  -- абонементу, проданному в прошлом месяце, идёт в период, когда внесена.
-  payments as (
-    select s.id as sale_id, s.studio_id, s.sold_at as d, s.total_amount as amount
-      from public.sales s
-      join pk on pk.id = s.studio_id
-     where s.sold_at between _from and _to
-       and not exists (select 1 from public.sale_installments i where i.sale_id = s.id)
-    union all
-    select s.id, s.studio_id, coalesce(i.paid_at, i.due_date), i.amount
-      from public.sale_installments i
-      join public.sales s on s.id = i.sale_id
-      join pk on pk.id = s.studio_id
-     where i.paid
-       and coalesce(i.paid_at, i.due_date) between _from and _to
-  ),
+  -- Продажи: поступившие платежи по продажам, дающим бонус
+  -- (payroll_sale_payment_rows — правила там).
   sold as (
-    select p.trainer_id, pay.d, pay.studio_id, pay.amount as total_amount
-      from sale_people p
-      join visible v on v.trainer_id = p.trainer_id
-      join payments pay on pay.sale_id = p.sale_id
+    select r.trainer_id, r.paid_on as d, r.studio_id, r.amount as total_amount
+      from public.payroll_sale_payment_rows(_from, _to) r
+      join visible v on v.trainer_id = r.trainer_id
+  ),
+  -- Бонус тренеру пробного (тренер на прогрессивной ставке с
+  -- trial_sale_bonus): первое пробное клиента и его первая покупка
+  -- абонемента в тот же день или позже.
+  trial_visits as (
+    select distinct on (cm.client_id)
+           cm.client_id, e.id as entry_id, e.studio_id,
+           (e.starts_at at time zone public.studio_tz(e.studio_id))::date as d
+      from public.schedule_bookings b
+      join public.client_memberships cm on cm.id = b.charged_membership_id
+      join public.memberships m on m.id = cm.membership_id and m.kind = 'trial'
+      join public.schedule_entries e on e.id = b.entry_id
+     where b.status = 'attended'
+     order by cm.client_id, e.starts_at
+  ),
+  trial_sales as (
+    select tv.entry_id, tv.studio_id, bought.sold_at
+      from trial_visits tv
+      join lateral (
+        select s.sold_at
+          from public.sales s
+          join public.memberships sm on sm.id = s.membership_id
+          left join public.client_memberships scm on scm.sale_id = s.id
+         where s.client_id = tv.client_id
+           and coalesce(sm.kind, 'package') not in ('trial', 'single', 'carryover')
+           and s.sold_at >= tv.d
+           and (scm.id is null or scm.status not in ('refunded', 'cancelled'))
+         order by s.sold_at, s.created_at
+         limit 1
+      ) bought on true
+     where bought.sold_at between _from and _to
+  ),
+  trial_bonus as (
+    select st.trainer_id, ts.sold_at as d, ts.studio_id, r.trial_sale_bonus as bonus
+      from trial_sales ts
+      join public.schedule_entry_trainers st on st.entry_id = ts.entry_id
+      join visible v on v.trainer_id = st.trainer_id
+      join public.trainer_pay_rates r
+        on r.trainer_id = st.trainer_id
+       and r.pay_format = 'progressive'
+       and r.trial_sale_bonus is not null
   ),
   all_lines as (
     select x.trainer_id, x.d, x.studio_id, x.kind, x.title, 1 as n, x.rate as amount from lessons x
@@ -24428,6 +25696,8 @@ begin
     select x.trainer_id, x.d, x.studio_id, 'shift', null, 1, x.rate from shifts x
     union all
     select x.trainer_id, x.d, x.studio_id, 'sale', null, 1, x.total_amount from sold x
+    union all
+    select x.trainer_id, x.d, x.studio_id, 'trial_bonus', null, 1, x.bonus from trial_bonus x
   )
   select l.trainer_id, l.d, l.studio_id, pk.name, l.kind, l.title,
          count(*)::integer, sum(l.amount)
@@ -24436,6 +25706,26 @@ begin
    group by l.trainer_id, l.d, l.studio_id, pk.name, l.kind, l.title
    order by l.d, pk.name;
 end;
+$function$;
+
+-- payroll_pay_format(_trainer_id uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.payroll_pay_format(_trainer_id uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce((
+    select case
+             when t.role = 'trainer' and r.pay_format = 'progressive' then 'progressive'
+             when t.role in ('admin', 'senior_admin')
+                  and r.sales_percent is not null and r.sales_percent <> 5 then 'progressive'
+             else 'classic'
+           end
+      from public.trainers t
+      left join public.trainer_pay_rates r on r.trainer_id = t.id
+     where t.id = _trainer_id
+  ), 'classic')
 $function$;
 
 -- payroll_payouts_stamp() — выдана: anon, authenticated, service_role
@@ -24450,6 +25740,143 @@ begin
   new.paid_by_name := public.payroll_actor_name();
   new.paid_at := now();
   return new;
+end;
+$function$;
+
+-- payroll_sale_payment_rows(_from date, _to date) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.payroll_sale_payment_rows(_from date, _to date)
+ RETURNS TABLE(trainer_id uuid, sale_id uuid, installment_id uuid, paid_on date, studio_id uuid, amount numeric, as_seller boolean, as_trainer boolean)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with pk as (
+    select s.id from public.studios s where s.format = 'packages'
+  ),
+  -- Продажи, дающие бонус: не пробное и не разовое посещение; пакет
+  -- персональных — администратору всегда, кроме пакета на 1 персональную;
+  -- тренеру при продаже — только первая покупка клиентом.
+  bonus_sales as (
+    select s.id, s.studio_id, s.sold_at, s.total_amount, s.seller_id,
+           s.trainer_id, s.client_id, s.created_at, s.sale_kind,
+           m.kind as m_kind, m.personal_count as m_personal_count
+      from public.sales s
+      join pk on pk.id = s.studio_id
+      left join public.memberships m on m.id = s.membership_id
+     where m.kind is distinct from 'trial'
+       and m.kind is distinct from 'single'
+       and s.sale_kind is distinct from 'trial'
+  ),
+  sale_people as (
+    select b.seller_id as trainer_id, b.id as sale_id, true as as_seller, false as as_trainer
+      from bonus_sales b
+     where b.seller_id is not null
+       and not (b.m_kind = 'personal' and coalesce(b.m_personal_count, 0) = 1)
+    union all
+    select b.trainer_id, b.id, false, true
+      from bonus_sales b
+     where b.trainer_id is not null
+       -- Тренеру на прогрессивной ставке с бонусом за абонемент после
+       -- пробного 5 % при продаже не идут — бонус вместо них.
+       and not exists (
+         select 1 from public.trainer_pay_rates pr
+          where pr.trainer_id = b.trainer_id
+            and pr.pay_format = 'progressive'
+            and pr.trial_sale_bonus is not null
+       )
+       and (
+         b.m_kind is distinct from 'personal'
+         or (
+           b.sale_kind is distinct from 'renewal'
+           and not exists (
+             select 1
+               from public.sales p
+               join public.memberships pm on pm.id = p.membership_id
+              where p.client_id = b.client_id
+                and p.id <> b.id
+                and pm.kind = 'personal'
+                and (p.sold_at, p.created_at) < (b.sold_at, b.created_at)
+           )
+         )
+       )
+  ),
+  -- Один человек в обеих ролях — одна продажа.
+  people as (
+    select sp.trainer_id, sp.sale_id, bool_or(sp.as_seller) as as_seller,
+           bool_or(sp.as_trainer) as as_trainer
+      from sale_people sp
+     group by sp.trainer_id, sp.sale_id
+  ),
+  -- Поступившие деньги: без графика — вся сумма в день продажи; с графиком —
+  -- каждый внесённый платёж в день внесения (без даты — по плановой).
+  payments as (
+    select b.id as sale_id, null::uuid as installment_id, b.studio_id,
+           b.sold_at as d, b.total_amount as amount
+      from bonus_sales b
+     where b.sold_at between _from and _to
+       and not exists (select 1 from public.sale_installments i where i.sale_id = b.id)
+    union all
+    select b.id, i.id, b.studio_id, coalesce(i.paid_at, i.due_date), i.amount
+      from public.sale_installments i
+      join bonus_sales b on b.id = i.sale_id
+     where i.paid
+       and coalesce(i.paid_at, i.due_date) between _from and _to
+  )
+  select p.trainer_id, p.sale_id, pay.installment_id, pay.d, pay.studio_id,
+         pay.amount, p.as_seller, p.as_trainer
+    from people p
+    join payments pay on pay.sale_id = p.sale_id;
+$function$;
+
+-- payroll_sale_payments(_trainer_id uuid, _from date, _to date) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.payroll_sale_payments(_trainer_id uuid, _from date, _to date)
+ RETURNS TABLE(paid_on date, sale_id uuid, installment_id uuid, sold_at date, studio_id uuid, studio_name text, client_id uuid, client_name text, membership_name text, sale_kind text, amount numeric, as_seller boolean, as_trainer boolean, installment_no integer, installments_total integer, refunded boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+begin
+  if not public.has_admin_section(auth.uid(), 'staff') then
+    raise exception 'Нет доступа к разделу «Сотрудники»' using errcode = '42501';
+  end if;
+  if _from is null or _to is null or _to < _from or _to - _from > 62 then
+    raise exception 'Неверный период: %–%', _from, _to;
+  end if;
+  -- Только сотрудник клубов вызывающего — как строки payroll_lines.
+  if not exists (
+    select 1
+      from public.trainer_studios ts
+      join public.studios st on st.id = ts.studio_id and st.format = 'packages'
+     where ts.trainer_id = _trainer_id
+       and public.is_trainer(auth.uid(), ts.studio_id)
+  ) then
+    raise exception 'Нет доступа к сотруднику' using errcode = '42501';
+  end if;
+
+  return query
+  select r.paid_on, r.sale_id, r.installment_id, s.sold_at, r.studio_id, st.name,
+         s.client_id,
+         coalesce(nullif(btrim(concat_ws(' ', c.last_name, c.first_name)), ''), 'Без имени'),
+         coalesce(m.name, 'Абонемент'),
+         s.sale_kind, r.amount, r.as_seller, r.as_trainer,
+         case when r.installment_id is not null then (
+           select count(*)::integer from public.sale_installments i2
+            where i2.sale_id = s.id
+              and (i2.due_date, i2.id) <= (i.due_date, i.id)
+         ) end,
+         case when r.installment_id is not null then (
+           select count(*)::integer from public.sale_installments i2 where i2.sale_id = s.id
+         ) end,
+         exists (select 1 from public.refunds rf where rf.sale_id = s.id)
+    from public.payroll_sale_payment_rows(_from, _to) r
+    join public.sales s on s.id = r.sale_id
+    join public.studios st on st.id = r.studio_id
+    left join public.clients c on c.id = s.client_id
+    left join public.memberships m on m.id = s.membership_id
+    left join public.sale_installments i on i.id = r.installment_id
+   where r.trainer_id = _trainer_id
+   order by 1, 4, 8;
 end;
 $function$;
 
@@ -24789,6 +26216,157 @@ begin
     left join public.org_positions pos on pos.id = pu.position_id
    where u.id = p_user;
   return res;
+end;
+$function$;
+
+-- phone_login_account(p_email text, p_phone text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.phone_login_account(p_email text, p_phone text)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select u.id
+    from auth.users u
+   where (p_email is not null and lower(trim(u.email)) = lower(trim(p_email)))
+      or (p_email is null and p_phone is not null
+          and public.phone_login_digits(u.phone) = public.phone_login_digits(p_phone)
+          and not exists (select 1 from public.clients c where c.user_id = u.id))
+   order by u.created_at
+   limit 1
+$function$;
+
+-- phone_login_clear_password(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.phone_login_clear_password(p_user uuid)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  update auth.users set encrypted_password = ''
+   where id = p_user and coalesce(encrypted_password, '') <> ''
+$function$;
+
+-- phone_login_digits(p text) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.phone_login_digits(p text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select regexp_replace(coalesce(p, ''), '\D', '', 'g')
+$function$;
+
+-- phone_login_is_staff(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.phone_login_is_staff(p_user uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select public.client_account_is_staff(p_user) or public.is_portal_user(p_user)
+$function$;
+
+-- phone_login_link_client(p_client uuid, p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.phone_login_link_client(p_client uuid, p_user uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_client public.clients%rowtype;
+begin
+  select * into v_client from public.clients where id = p_client for update;
+  if not found then
+    return false;
+  end if;
+  if v_client.user_id is not null then
+    return v_client.user_id = p_user;
+  end if;
+  update public.clients set user_id = p_user where id = p_client;
+  insert into public.profiles (id, studio_id, full_name, email)
+  select p_user, v_client.studio_id, coalesce(nullif(trim(v_client.full_name), ''), ''), u.email
+    from auth.users u where u.id = p_user
+  on conflict (id) do nothing;
+  insert into public.user_roles (user_id, studio_id, role)
+  values (p_user, v_client.studio_id, 'member')
+  on conflict (user_id, studio_id, role) do nothing;
+  return true;
+end;
+$function$;
+
+-- phone_login_lookup(p_phone text, p_format text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.phone_login_lookup(p_phone text, p_format text)
+ RETURNS TABLE(client_id uuid, studio_id uuid, user_id uuid, email text, account_email text, account_phone text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with d as (select public.phone_login_digits(p_phone) as v,
+                    public.client_phone_key(p_phone) as k)
+  select c.id, c.studio_id, c.user_id,
+         nullif(lower(trim(c.email)), ''),
+         u.email, u.phone
+    from public.clients c
+    join public.studios s on s.id = c.studio_id and s.format = p_format
+    left join auth.users u on u.id = c.user_id
+   cross join d
+   where length(d.v) >= 8
+     and (public.client_phone_key(c.phone) = d.k
+          or public.client_phone_key(c.phone2) = d.k)
+   order by c.created_at
+$function$;
+
+-- phone_login_same(p_card text, p_account text) — выдана: —
+CREATE OR REPLACE FUNCTION public.phone_login_same(p_card text, p_account text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select length(public.phone_login_digits(p_account)) >= 8
+     and public.client_phone_key(p_card) = public.client_phone_key(p_account)
+$function$;
+
+-- phone_login_throttle(p_phone text, p_ip text, p_kind text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.phone_login_throttle(p_phone text, p_ip text, p_kind text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_phone text := public.phone_login_digits(p_phone);
+begin
+  if p_kind not in ('send', 'check') then
+    raise exception 'bad kind %', p_kind;
+  end if;
+  -- Номер не чаще — в одной транзакции с подсчётом (две вкладки разом).
+  perform pg_advisory_xact_lock(hashtext('phone_login:' || v_phone));
+
+  -- Старое не нужно: сутки — самый длинный предел.
+  delete from public.phone_login_attempts where created_at < now() - interval '2 days';
+
+  if p_kind = 'send' then
+    if (select count(*) from public.phone_login_attempts
+         where phone = v_phone and kind = 'send' and created_at > now() - interval '1 hour') >= 5
+       or (select count(*) from public.phone_login_attempts
+         where phone = v_phone and kind = 'send' and created_at > now() - interval '1 day') >= 10 then
+      return 'phone_limit';
+    end if;
+    if p_ip is not null and (select count(*) from public.phone_login_attempts
+         where ip = p_ip and kind = 'send' and created_at > now() - interval '1 hour') >= 20 then
+      return 'ip_limit';
+    end if;
+  else
+    if (select count(*) from public.phone_login_attempts
+         where phone = v_phone and kind = 'check' and created_at > now() - interval '15 minutes') >= 10 then
+      return 'check_limit';
+    end if;
+  end if;
+
+  insert into public.phone_login_attempts (phone, ip, kind) values (v_phone, p_ip, p_kind);
+  return null;
 end;
 $function$;
 
@@ -26121,25 +27699,25 @@ AS $function$
   )
 $function$;
 
--- push_trigger_reminder_at(p_starts timestamp with time zone, p_hours integer) — выдана: anon, authenticated, service_role
-CREATE OR REPLACE FUNCTION public.push_trigger_reminder_at(p_starts timestamp with time zone, p_hours integer)
+-- push_trigger_reminder_at(p_starts timestamp with time zone, p_hours integer, p_tz text) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.push_trigger_reminder_at(p_starts timestamp with time zone, p_hours integer, p_tz text DEFAULT 'Europe/Moscow'::text)
  RETURNS timestamp with time zone
  LANGUAGE sql
  IMMUTABLE
 AS $function$
   with x as (
-    select ((p_starts - make_interval(hours => p_hours)) at time zone 'Asia/Tbilisi') as l
+    select ((p_starts - make_interval(hours => p_hours)) at time zone p_tz) as l
   )
   select case
            when extract(hour from l) >= 22 then
-             (l::date + time '21:00') at time zone 'Asia/Tbilisi'
+             (l::date + time '21:00') at time zone p_tz
            when extract(hour from l) < 9 then
              case
-               when ((l::date + time '09:00') at time zone 'Asia/Tbilisi') <= p_starts - interval '30 minutes'
-                 then (l::date + time '09:00') at time zone 'Asia/Tbilisi'
-               else ((l::date - 1) + time '21:00') at time zone 'Asia/Tbilisi'
+               when ((l::date + time '09:00') at time zone p_tz) <= p_starts - interval '30 minutes'
+                 then (l::date + time '09:00') at time zone p_tz
+               else ((l::date - 1) + time '21:00') at time zone p_tz
              end
-           else l at time zone 'Asia/Tbilisi'
+           else l at time zone p_tz
          end
     from x
 $function$;
@@ -26278,6 +27856,7 @@ CREATE OR REPLACE FUNCTION public.push_trigger_vars(p_client uuid, p_studio uuid
  SET search_path TO 'public'
 AS $function$
 declare
+  v_tz text := public.studio_tz(p_studio);
   v_name text;
   v_studio record;
   v_entry record;
@@ -26337,9 +27916,9 @@ begin
                    else public.push_tr(v_entry.workout_tr, 'name', l,
                                        coalesce(v_entry.workout_name, v_entry.title, ''))
                  end,
-        'when', public.push_trigger_when(v_entry.starts_at, l, p_now),
-        'date', to_char(v_entry.starts_at at time zone 'Asia/Tbilisi', 'DD.MM'),
-        'time', to_char(v_entry.starts_at at time zone 'Asia/Tbilisi', 'HH24:MI'),
+        'when', public.push_trigger_when(v_entry.starts_at, l, p_now, v_tz),
+        'date', to_char(v_entry.starts_at at time zone v_tz, 'DD.MM'),
+        'time', to_char(v_entry.starts_at at time zone v_tz, 'HH24:MI'),
         'trainer', public.push_tr(v_trainer.translations, 'full_name', l, v_trainer.full_name)
       );
     end if;
@@ -26356,15 +27935,15 @@ begin
 end;
 $function$;
 
--- push_trigger_when(p_ts timestamp with time zone, p_lang text, p_now timestamp with time zone) — выдана: anon, authenticated, service_role
-CREATE OR REPLACE FUNCTION public.push_trigger_when(p_ts timestamp with time zone, p_lang text, p_now timestamp with time zone DEFAULT now())
+-- push_trigger_when(p_ts timestamp with time zone, p_lang text, p_now timestamp with time zone, p_tz text) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.push_trigger_when(p_ts timestamp with time zone, p_lang text, p_now timestamp with time zone DEFAULT now(), p_tz text DEFAULT 'Europe/Moscow'::text)
  RETURNS text
  LANGUAGE sql
  STABLE
 AS $function$
   with x as (
-    select (p_ts at time zone 'Asia/Tbilisi') as l,
-           (p_now at time zone 'Asia/Tbilisi')::date as today
+    select (p_ts at time zone p_tz) as l,
+           (p_now at time zone p_tz)::date as today
   )
   select case
            when l::date = today then
@@ -26437,14 +28016,12 @@ declare
   t public.push_triggers;
   r record;
   v_sent integer := 0;
-  v_today date := (p_now at time zone 'Asia/Tbilisi')::date;
-  v_hour integer := extract(hour from (p_now at time zone 'Asia/Tbilisi'))::integer;
-  -- Ночью не шлём необязательное — уйдёт утром (окна событий — сутки и больше).
-  v_quiet boolean := v_hour < 9 or v_hour >= 22;
-  v_daily boolean;
+  -- День и час — местные, по часовому поясу клуба (lz.lt в выборках).
+  -- Ночью (22:00–09:00 по клубу) не шлём необязательное — уйдёт утром,
+  -- ежедневные — с send_hour по клубу.
+  v_send_hour integer;
   v_n integer;
   v_since timestamptz;
-  v_year text := extract(year from (p_now at time zone 'Asia/Tbilisi'))::integer::text;
 begin
   -- Два сервера при выкатке: второй просто пропускает проход.
   if not pg_try_advisory_xact_lock(hashtext('push_triggers_run')) then
@@ -26459,7 +28036,7 @@ begin
        and exists (select 1 from public.studios s where s.format = pt.format)
      order by pt.format, pt.key
   loop
-    v_daily := v_hour >= coalesce((t.params ->> 'send_hour')::integer, 11) and v_hour < 22;
+    v_send_hour := coalesce((t.params ->> 'send_hour')::integer, 11);
 
     case t.key
 
@@ -26484,8 +28061,8 @@ begin
            and coalesce(e.kind, 'group') in ('group', 'personal', 'diagnostic')
            and e.starts_at > p_now
            and e.starts_at <= p_now + make_interval(hours => v_n + 13)
-           and public.push_trigger_reminder_at(e.starts_at, v_n) <= p_now
-           and coalesce(b.booked_at, b.created_at) <= public.push_trigger_reminder_at(e.starts_at, v_n)
+           and public.push_trigger_reminder_at(e.starts_at, v_n, s.timezone) <= p_now
+           and coalesce(b.booked_at, b.created_at) <= public.push_trigger_reminder_at(e.starts_at, v_n, s.timezone)
            and u.user_id is not null
            and not exists (
              select 1 from public.push_trigger_log lg
@@ -26644,17 +28221,19 @@ begin
     -- Срок абонемента кончается через N дней, продления нет (ни ждущего, ни
     -- автопродления). Пробный — не в счёт.
     when 'membership_expiring' then
-      continue when not v_daily;
       v_n := coalesce((t.params ->> 'days')::integer, 3);
       for r in
         select distinct on (c.user_id, cm.id)
-               c.user_id, c.id as client_id, cm.studio_id, cm.id as cm_id, cm.membership_id, cm.ends_at
+               c.user_id, c.id as client_id, cm.studio_id, cm.id as cm_id, cm.membership_id, cm.ends_at,
+               (lz.lt)::date as l_today
           from public.client_memberships cm
           join public.clients c on c.id = cm.client_id
           join public.studios s on s.id = cm.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
           join public.memberships m on m.id = cm.membership_id
          where cm.status = 'active'
-           and cm.ends_at between v_today and v_today + v_n
+           and extract(hour from lz.lt) >= v_send_hour and extract(hour from lz.lt) < 22
+           and cm.ends_at between (lz.lt)::date and (lz.lt)::date + v_n
            and not coalesce(cm.auto_renew, false)
            and coalesce(m.kind, 'package') <> 'trial'
            and c.user_id is not null
@@ -26675,26 +28254,27 @@ begin
       loop
         if public.push_trigger_send(t, r.user_id, r.studio_id, r.cm_id::text,
              public.push_trigger_vars(r.client_id, r.studio_id, null, r.membership_id, r.ends_at,
-               jsonb_build_object('days', (r.ends_at - v_today)::text), p_now)) then
+               jsonb_build_object('days', (r.ends_at - r.l_today)::text), p_now)) then
           v_sent := v_sent + 1;
         end if;
       end loop;
 
     -- Срок абонемента вышел 1–3 дня назад, другого действующего нет.
     when 'membership_ended' then
-      continue when not v_daily;
       for r in
         select distinct on (c.user_id, cm.id)
                c.user_id, c.id as client_id, cm.studio_id, cm.id as cm_id, cm.membership_id, cm.ends_at
           from public.client_memberships cm
           join public.clients c on c.id = cm.client_id
           join public.studios s on s.id = cm.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
           join public.memberships m on m.id = cm.membership_id
          where cm.status in ('active', 'expired')
-           and cm.ends_at between v_today - 3 and v_today - 1
+           and extract(hour from lz.lt) >= v_send_hour and extract(hour from lz.lt) < 22
+           and cm.ends_at between (lz.lt)::date - 3 and (lz.lt)::date - 1
            -- Закончился по сроку: отхоженный (остаток 0) — не «срок вышел».
            and coalesce(case when cm.balance_kind = 'personal' then cm.personal_left else cm.visits_left end, 1) > 0
-           and cm.ends_at >= (t.active_since at time zone 'Asia/Tbilisi')::date - 1
+           and cm.ends_at >= (t.active_since at time zone s.timezone)::date - 1
            and coalesce(m.kind, 'package') <> 'trial'
            and c.user_id is not null
            and not exists (
@@ -26721,7 +28301,6 @@ begin
 
     -- Пакетные: после списания осталось N тренировок или меньше (не ноль).
     when 'visits_low', 'visits_exhausted' then
-      continue when v_quiet;
       v_n := coalesce((t.params ->> 'left')::integer, 2);
       v_since := greatest(t.active_since, p_now - interval '3 days');
       for r in
@@ -26731,16 +28310,20 @@ begin
           from public.client_memberships cm
           join public.clients c on c.id = cm.client_id
           join public.studios s on s.id = cm.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
           join public.memberships m on m.id = cm.membership_id
          -- Пробное и разовое посещение (2026-10-15_zz_packages_single_visit.sql) — не в счёт.
          where coalesce(m.kind, 'package') not in ('trial', 'single')
+           and extract(hour from lz.lt) >= 9 and extract(hour from lz.lt) < 22
            and c.user_id is not null
            and case when t.key = 'visits_low'
                     then cm.status = 'active'
                          and (case when cm.balance_kind = 'personal' then cm.personal_left else cm.visits_left end)
                              between 1 and v_n
-                         and (case when cm.balance_kind = 'personal' then cm.personal_left else cm.visits_left end)
-                             < coalesce(case when cm.balance_kind = 'personal' then m.personal_count else m.visits_count end, 0)
+                         -- У абонемента переноса количества в номенклатуре нет.
+                         and (m.kind = 'carryover'
+                              or (case when cm.balance_kind = 'personal' then cm.personal_left else cm.visits_left end)
+                                 < coalesce(case when cm.balance_kind = 'personal' then m.personal_count else m.visits_count end, 0))
                     else cm.status in ('active', 'expired')
                          and (case when cm.balance_kind = 'personal' then cm.personal_left else cm.visits_left end) = 0
                end
@@ -26779,7 +28362,6 @@ begin
     -- Через N часов после пробной тренировки, если абонемент ещё не купили.
     -- Окно — 48 часов после момента отправки (ночь его не съедает).
     when 'trial_followup' then
-      continue when v_quiet;
       v_n := coalesce((t.params ->> 'hours')::integer, 3);
       v_since := greatest(t.active_since, p_now - make_interval(hours => v_n + 48));
       for r in
@@ -26790,9 +28372,11 @@ begin
           join public.memberships m on m.id = cm.membership_id and m.kind = 'trial'
           join public.schedule_entries e on e.id = b.entry_id
           join public.studios s on s.id = e.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
           join public.clients c on c.id = cm.client_id
           cross join lateral (select coalesce(b.user_id, c.user_id) as user_id) u
          where b.status = 'attended'
+           and extract(hour from lz.lt) >= 9 and extract(hour from lz.lt) < 22
            and coalesce(e.ends_at, e.starts_at + interval '1 hour') >= v_since
            and coalesce(e.ends_at, e.starts_at + interval '1 hour') + make_interval(hours => v_n) <= p_now
            and u.user_id is not null
@@ -26820,7 +28404,6 @@ begin
     -- Через N часов после посещения — оценить тренера (раз на тренера, пока
     -- клиент его не оценил). Окно — как у пробной.
     when 'rate_trainer' then
-      continue when v_quiet;
       v_n := coalesce((t.params ->> 'hours')::integer, 2);
       v_since := greatest(t.active_since, p_now - make_interval(hours => v_n + 48));
       for r in
@@ -26829,6 +28412,7 @@ begin
           from public.schedule_bookings b
           join public.schedule_entries e on e.id = b.entry_id
           join public.studios s on s.id = e.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
           left join public.clients c on c.id = b.client_id
           cross join lateral (
             select coalesce(b.user_id, c.user_id) as user_id,
@@ -26846,6 +28430,7 @@ begin
           ) tr
           join public.trainers trn on trn.id = tr.trainer_id
          where b.status = 'attended'
+           and extract(hour from lz.lt) >= 9 and extract(hour from lz.lt) < 22
            and coalesce(trn.role, 'trainer') in ('trainer', 'masseur')
            and coalesce(e.ends_at, e.starts_at + interval '1 hour') >= v_since
            and coalesce(e.ends_at, e.starts_at + interval '1 hour') + make_interval(hours => v_n) <= p_now
@@ -26870,7 +28455,6 @@ begin
     -- Платёж по рассрочке через N дней (0 — в день платежа) или просрочен
     -- на N дней (неделю после — не напоминаем).
     when 'installment_due', 'installment_overdue' then
-      continue when not v_daily;
       v_n := coalesce((t.params ->> 'days')::integer, 1);
       for r in
         select distinct on (c.user_id, i.id)
@@ -26880,12 +28464,14 @@ begin
           join public.sales sa on sa.id = i.sale_id
           join public.clients c on c.id = sa.client_id
           join public.studios s on s.id = sa.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
          where not i.paid
+           and extract(hour from lz.lt) >= v_send_hour and extract(hour from lz.lt) < 22
            and not coalesce(i.refunded, false)
            and c.user_id is not null
            and case when t.key = 'installment_due'
-                    then i.due_date between v_today and v_today + v_n
-                    else i.due_date between v_today - v_n - 7 and v_today - greatest(v_n, 1)
+                    then i.due_date between (lz.lt)::date and (lz.lt)::date + v_n
+                    else i.due_date between (lz.lt)::date - v_n - 7 and (lz.lt)::date - greatest(v_n, 1)
                end
            and not exists (
              select 1 from public.push_trigger_log lg
@@ -26905,16 +28491,17 @@ begin
     -- пишем) и без будущих записей — в клубах формата триггера. Диагностика
     -- тела — не тренировка.
     when 'no_visits' then
-      continue when not v_daily;
       v_n := coalesce((t.params ->> 'days')::integer, 14);
       for r in
         with live as (
           select distinct on (c.user_id)
-                 c.user_id, c.id as client_id, c.studio_id
+                 c.user_id, c.id as client_id, c.studio_id, (lz.lt)::date as l_today
             from public.client_memberships cm
             join public.clients c on c.id = cm.client_id
             join public.studios s on s.id = c.studio_id and s.format = t.format
+            cross join lateral (select p_now at time zone s.timezone as lt) lz
            where cm.status = 'active'
+             and extract(hour from lz.lt) >= v_send_hour and extract(hour from lz.lt) < 22
              and c.user_id is not null
            order by c.user_id, c.created_at
         ),
@@ -26922,21 +28509,21 @@ begin
         -- посещение раньше окна, клиент и так не подходит.
         visits as (
           select coalesce(b.user_id, bc.user_id) as user_id,
-                 max((e.starts_at at time zone 'Asia/Tbilisi')::date) as visit_date
+                 max((e.starts_at at time zone es.timezone)::date) as visit_date
             from public.schedule_bookings b
             join public.schedule_entries e on e.id = b.entry_id
             join public.studios es on es.id = e.studio_id and es.format = t.format
             left join public.clients bc on bc.id = b.client_id
            where b.status = 'attended'
              and coalesce(e.kind, 'group') <> 'diagnostic'
-             and e.starts_at >= ((v_today - v_n - 7)::timestamp at time zone 'Asia/Tbilisi')
+             and e.starts_at >= p_now - make_interval(days => v_n + 9)
            group by 1
         )
-        select live.user_id, live.client_id, live.studio_id, v.visit_date,
+        select live.user_id, live.client_id, live.studio_id, v.visit_date, live.l_today,
                v.visit_date::text || ':' || t.format as ref
           from live
           join visits v on v.user_id = live.user_id
-         where v.visit_date between v_today - v_n - 7 and v_today - v_n
+         where v.visit_date between live.l_today - v_n - 7 and live.l_today - v_n
            -- Уже писали (прежний ref — без формата).
            and not exists (
              select 1 from public.push_trigger_log lg
@@ -26958,7 +28545,7 @@ begin
       loop
         if public.push_trigger_send(t, r.user_id, r.studio_id, r.ref,
              public.push_trigger_vars(r.client_id, r.studio_id, null, null, r.visit_date,
-               jsonb_build_object('days', (v_today - r.visit_date)::text), p_now)) then
+               jsonb_build_object('days', (r.l_today - r.visit_date)::text), p_now)) then
           v_sent := v_sent + 1;
         end if;
       end loop;
@@ -26966,24 +28553,27 @@ begin
     -- День рождения: карточка клиента или анкета приложения. Раз в год в
     -- каждом приложении (прежний ref — год без формата).
     when 'birthday' then
-      continue when not v_daily;
       for r in
         select distinct on (c.user_id)
-               c.user_id, c.id as client_id, c.studio_id
+               c.user_id, c.id as client_id, c.studio_id,
+               extract(year from lz.lt)::integer::text as l_year
           from public.clients c
           join public.studios s on s.id = c.studio_id and s.format = t.format
+          cross join lateral (select p_now at time zone s.timezone as lt) lz
           left join public.member_profiles mp on mp.user_id = c.user_id
          where c.user_id is not null
-           and to_char(coalesce(c.birthday, mp.birth_date), 'MM-DD') = to_char(v_today, 'MM-DD')
+           and extract(hour from lz.lt) >= v_send_hour and extract(hour from lz.lt) < 22
+           and to_char(coalesce(c.birthday, mp.birth_date), 'MM-DD') = to_char(lz.lt, 'MM-DD')
            and not exists (
              select 1 from public.push_trigger_log lg
               where lg.trigger_key = t.key and lg.user_id = c.user_id
-                and lg.ref in (v_year || ':' || t.format, v_year)
+                and lg.ref in (extract(year from lz.lt)::integer::text || ':' || t.format,
+                             extract(year from lz.lt)::integer::text)
            )
          order by c.user_id, c.created_at
          limit 500
       loop
-        if public.push_trigger_send(t, r.user_id, r.studio_id, v_year || ':' || t.format,
+        if public.push_trigger_send(t, r.user_id, r.studio_id, r.l_year || ':' || t.format,
              public.push_trigger_vars(r.client_id, r.studio_id, null, null, null, '{}', p_now)) then
           v_sent := v_sent + 1;
         end if;
@@ -27023,7 +28613,6 @@ declare
   v_sale public.sales%rowtype;
   v_cm public.client_memberships%rowtype;
   v_balance text;
-  v_today date := (now() at time zone 'Asia/Tbilisi')::date;
   v_bookings uuid[];
 begin
   if new.sale_id is null then
@@ -27063,7 +28652,7 @@ begin
        and cm.id <> v_cm.id
        and cm.balance_kind = v_balance
        and cm.status in ('active', 'frozen', 'pending')
-       and (cm.ends_at is null or cm.ends_at >= v_today)
+       and (cm.ends_at is null or cm.ends_at >= public.studio_today(cm.studio_id))
   ) then
     select coalesce(array_agg(b.id), '{}') into v_bookings
       from public.schedule_bookings b
@@ -27274,10 +28863,51 @@ begin
   if not new.paid then
     new.paid_at := null;
   elsif new.paid_at is null then
-    new.paid_at := (now() at time zone 'Asia/Tbilisi')::date;
+    new.paid_at := public.studio_today((select s.studio_id from public.sales s where s.id = new.sale_id));
   end if;
   return new;
 end
+$function$;
+
+-- sales_carryover_guard() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.sales_carryover_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_carryover boolean;
+begin
+  select m.kind = 'carryover' into v_carryover
+    from public.memberships m
+   where m.id = new.membership_id;
+  v_carryover := coalesce(v_carryover, false);
+
+  if tg_op = 'UPDATE'
+     and new.membership_id is not distinct from old.membership_id
+     and new.sale_kind is not distinct from old.sale_kind then
+    return new;
+  end if;
+
+  if v_carryover and new.sale_kind is distinct from 'carryover' then
+    raise exception 'Абонемент переноса выдаётся только продажей типа «Перенос»'
+      using errcode = '23514';
+  end if;
+  if not v_carryover and new.sale_kind = 'carryover' then
+    raise exception 'Продажа типа «Перенос» — только абонемента переноса из «Номенклатур»'
+      using errcode = '23514';
+  end if;
+  if v_carryover then
+    if not exists (
+      select 1 from public.studios s where s.id = new.studio_id and s.format = 'packages'
+    ) then
+      raise exception 'Абонемент переноса — только в пакетных клубах' using errcode = '23514';
+    end if;
+    new.list_price := 0;
+    new.discount_amount := 0;
+  end if;
+  return new;
+end;
 $function$;
 
 -- sales_client_insert_guard() — выдана: anon, authenticated, service_role
@@ -27311,7 +28941,7 @@ begin
   new.trainer_name := null;
   new.sale_kind := null;
   new.membership_note := null;
-  new.sold_at := (now() at time zone 'Asia/Tbilisi')::date;
+  new.sold_at := public.studio_today(new.studio_id);
   return new;
 end;
 $function$;
@@ -27353,6 +28983,29 @@ begin
 end;
 $function$;
 
+-- sales_notes_to_comments() — выдана: —
+CREATE OR REPLACE FUNCTION public.sales_notes_to_comments()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if nullif(btrim(new.comment), '') is not null
+     and (tg_op = 'INSERT' or btrim(new.comment) is distinct from btrim(coalesce(old.comment, ''))) then
+    insert into public.client_comments (client_id, sale_id, kind, body, author_id)
+    values (new.client_id, new.id, 'sale', left(btrim(new.comment), 4000), auth.uid());
+  end if;
+  if nullif(btrim(new.membership_note), '') is not null
+     and (tg_op = 'INSERT'
+          or btrim(new.membership_note) is distinct from btrim(coalesce(old.membership_note, ''))) then
+    insert into public.client_comments (client_id, sale_id, kind, body, author_id)
+    values (new.client_id, new.id, 'note', left(btrim(new.membership_note), 4000), auth.uid());
+  end if;
+  return new;
+end;
+$function$;
+
 -- schedule_bookings_booked_by() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.schedule_bookings_booked_by()
  RETURNS trigger
@@ -27363,6 +29016,31 @@ begin
   if new.status = 'booked' and (tg_op = 'INSERT' or old.status is distinct from 'booked') then
     new.booked_by := auth.uid();
     new.booked_at := now();
+  end if;
+  return new;
+end;
+$function$;
+
+-- schedule_bookings_cancelled_by_biu() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.schedule_bookings_cancelled_by_biu()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if new.status::text <> 'cancelled' then
+    new.cancelled_by := null;
+    new.cancelled_by_kind := null;
+  elsif tg_op = 'UPDATE' and old.status::text = 'cancelled' then
+    -- Уже отменена: значение не меняется (и не подделывается).
+    new.cancelled_by := old.cancelled_by;
+    new.cancelled_by_kind := old.cancelled_by_kind;
+  else
+    new.cancelled_by := v_uid;
+    new.cancelled_by_kind :=
+      case when v_uid is not null and v_uid = new.user_id then 'client' else 'admin' end;
   end if;
   return new;
 end;
@@ -27431,8 +29109,8 @@ begin
 
   select se.kind, se.starts_at into v_kind, v_starts
     from public.schedule_entries se where se.id = new.entry_id;
-  v_date := coalesce((v_starts at time zone 'Asia/Tbilisi')::date,
-                     (now() at time zone 'Asia/Tbilisi')::date);
+  v_date := coalesce((v_starts at time zone public.studio_tz(new.studio_id))::date,
+                     (now() at time zone public.studio_tz(new.studio_id))::date);
 
   -- Срок продления, по которому ещё не ходили, не кончается (ends_at null);
   -- у начатого — обычная проверка конца срока.
@@ -27719,6 +29397,39 @@ begin
 end;
 $function$;
 
+-- schedule_entries_trainer_cancel_push() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.schedule_entries_trainer_cancel_push()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r record;
+begin
+  if new.cancelled_at is not null and old.cancelled_at is null and new.starts_at > now() then
+    for r in select et.trainer_id from public.schedule_entry_trainers et where et.entry_id = new.id loop
+      perform public.trainer_push('trainer_class_cancelled', r.trainer_id, new.id,
+                                  new.id::text || ':' || new.cancelled_at::text);
+    end loop;
+  end if;
+  return null;
+end;
+$function$;
+
+-- schedule_entries_waitlist_spot_push() — выдана: —
+CREATE OR REPLACE FUNCTION public.schedule_entries_waitlist_spot_push()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.waitlist_spot_push(new.id);
+  return null;
+end;
+$function$;
+
 -- schedule_entry_effective_capacity(_entry_id uuid) — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.schedule_entry_effective_capacity(_entry_id uuid)
  RETURNS integer
@@ -27730,6 +29441,30 @@ AS $function$
   from public.schedule_entries se
   join public.workouts w on w.id = se.workout_id
   where se.id = _entry_id
+$function$;
+
+-- schedule_entry_substitutions_trainer_push() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.schedule_entry_substitutions_trainer_push()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_ref text := new.entry_id::text || ':' || new.replaced_trainer_id::text || ':' || new.trainer_id::text;
+begin
+  if not exists (
+    select 1 from public.schedule_entries e
+     where e.id = new.entry_id and e.starts_at > now() and e.cancelled_at is null
+  ) then
+    return null;
+  end if;
+  perform public.trainer_push('trainer_replaced', new.replaced_trainer_id, new.entry_id, v_ref,
+                              public.trainer_name_vars(new.trainer_id, 'substitute'));
+  perform public.trainer_push('trainer_substitute', new.trainer_id, new.entry_id, v_ref,
+                              public.trainer_name_vars(new.replaced_trainer_id, 'replaced'));
+  return null;
+end;
 $function$;
 
 -- scripts_author_name() — выдана: authenticated, service_role
@@ -28391,6 +30126,139 @@ AS $function$
   select exists (select 1 from unnest(_studio_ids) s where public.is_trainer(_user_id, s))
 $function$;
 
+-- staff_payouts_for(p_trainer uuid, p_shift integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.staff_payouts_for(p_trainer uuid, p_shift integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid := p_trainer;
+  v_shift integer := least(greatest(coalesce(p_shift, 0), -24), 0);
+  v_format text;
+  v_from date;
+  v_to date;
+  v_pay date;
+  v_lessons jsonb;
+  v_lessons_total numeric;
+  v_lessons_count integer;
+  v_shifts numeric;
+  v_sales numeric;
+  v_trial numeric;
+  v_trial_count integer;
+  v_adjustments jsonb;
+  v_adjust_total numeric;
+  v_upcoming integer;
+  v_paid jsonb;
+  v_sales_bonus numeric;
+  v_extras jsonb;
+  v_percent numeric;
+begin
+  if v_trainer is null then
+    return null;
+  end if;
+
+  v_format := public.payroll_pay_format(v_trainer);
+  select coalesce(r.sales_percent, 5) into v_percent
+    from public.trainer_pay_rates r where r.trainer_id = v_trainer;
+  v_percent := coalesce(v_percent, 5);
+
+  select p.period_from, p.period_to, p.pay_on into v_from, v_to, v_pay
+    from public.trainer_payout_period(v_format, v_shift) p;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'entry_id', l.entry_id,
+           'starts_at', l.starts_at,
+           'ends_at', l.ends_at,
+           'kind', l.kind,
+           'title', l.title,
+           'studio_id', l.studio_id,
+           'workout', case when w.id is null then null else jsonb_build_object(
+             'id', w.id, 'name', w.name, 'color', w.color, 'translations', w.translations) end,
+           'people', l.people,
+           'unmarked', (select count(*)::integer from public.schedule_bookings b
+                         where b.entry_id = l.entry_id and b.status = 'booked'),
+           'amount', l.amount
+         ) order by l.starts_at desc, l.entry_id), '[]'::jsonb),
+         coalesce(sum(l.amount), 0), count(*)::integer
+    into v_lessons, v_lessons_total, v_lessons_count
+    from public.payroll_lesson_rows(v_from, v_to, array[v_trainer]) l
+    left join public.workouts w on w.id = l.workout_id;
+
+  select coalesce(sum(x.amount) filter (where x.kind = 'shift'), 0),
+         coalesce(sum(x.amount) filter (where x.kind = 'sale'), 0),
+         coalesce(sum(x.amount) filter (where x.kind = 'trial_bonus'), 0),
+         coalesce(sum(x.units) filter (where x.kind = 'trial_bonus'), 0)::integer
+    into v_shifts, v_sales, v_trial, v_trial_count
+    from public.payroll_lines_for(v_from, v_to, array[v_trainer]) x;
+  -- Процент сотрудника от поступивших платежей (по умолчанию 5 %) — как в
+  -- «Зарплатах» админки.
+  v_sales_bonus := round(v_sales * v_percent / 100, 2);
+
+  -- То же по дням: смены, платежи по продажам (бонус — 5 % от суммы дня),
+  -- абонементы после пробного. Занятия дня — в lessons.
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'date', d.work_date, 'kind', d.kind, 'units', d.units, 'amount', d.amount,
+           'bonus', case when d.kind = 'sale' then round(d.amount * v_percent / 100, 2) else d.amount end
+         ) order by d.work_date, d.kind), '[]'::jsonb)
+    into v_extras
+    from (
+      select x.work_date, x.kind, sum(x.units)::integer as units, sum(x.amount) as amount
+        from public.payroll_lines_for(v_from, v_to, array[v_trainer]) x
+       where x.kind in ('shift', 'sale', 'trial_bonus')
+       group by x.work_date, x.kind
+    ) d;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'kind', a.kind, 'amount', a.amount, 'reason', a.reason, 'adjusted_on', a.adjusted_on
+         ) order by a.adjusted_on, a.created_at), '[]'::jsonb),
+         coalesce(sum(case when a.kind = 'deduction' then -a.amount else a.amount end), 0)
+    into v_adjustments, v_adjust_total
+    from public.payroll_adjustments a
+   where a.trainer_id = v_trainer and a.adjusted_on between v_from and v_to;
+
+  -- Сколько занятий ещё впереди до конца периода (диагностики не оплачиваются).
+  select count(*)::integer into v_upcoming
+    from public.schedule_entries e
+    join public.studios s on s.id = e.studio_id and s.format = 'packages'
+    join public.schedule_entry_trainers et on et.entry_id = e.id
+   where et.trainer_id = v_trainer
+     and e.cancelled_at is null
+     and e.kind <> 'diagnostic'
+     and coalesce(e.ends_at, e.starts_at) > now()
+     and (e.starts_at at time zone s.timezone)::date between v_from and v_to;
+
+  select jsonb_build_object('amount', p.amount, 'paid_at', p.paid_at) into v_paid
+    from public.payroll_payouts p
+   where p.trainer_id = v_trainer and p.period_start = v_from and p.period_end = v_to;
+
+  return jsonb_build_object(
+    'format', v_format,
+    'sales_percent', v_percent,
+    'shift', v_shift,
+    'period_from', v_from,
+    'period_to', v_to,
+    'pay_on', v_pay,
+    'today', (now() at time zone public.network_tz())::date,
+    'lessons', v_lessons,
+    'lessons_count', v_lessons_count,
+    'lessons_total', v_lessons_total,
+    'shifts_total', v_shifts,
+    'sales_total', v_sales,
+    'sales_bonus', v_sales_bonus,
+    'trial_bonus', v_trial,
+    'trial_count', v_trial_count,
+    'adjustments', v_adjustments,
+    'extras', v_extras,
+    'adjustments_total', v_adjust_total,
+    'total', v_lessons_total + v_shifts + v_sales_bonus + v_trial + v_adjust_total,
+    'upcoming_count', v_upcoming,
+    'paid', v_paid
+  );
+end;
+$function$;
+
 -- staff_profile_home_studio() — выдана: —
 CREATE OR REPLACE FUNCTION public.staff_profile_home_studio()
  RETURNS trigger
@@ -28413,6 +30281,40 @@ begin
   end if;
   return new;
 end;
+$function$;
+
+-- staff_sale_payments_json(p_trainer uuid, p_from date, p_to date, p_percent numeric) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.staff_sale_payments_json(p_trainer uuid, p_from date, p_to date, p_percent numeric)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'paid_on', r.paid_on,
+           'sale_id', r.sale_id,
+           'studio_id', r.studio_id,
+           'client_name', coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''),
+                                   nullif(btrim(c.full_name), ''), 'Без имени'),
+           'membership', case when m.id is null then null else jsonb_build_object(
+             'name', m.name, 'translations', m.translations) end,
+           'amount', r.amount,
+           'bonus', round(r.amount * p_percent / 100, 2),
+           'as_seller', r.as_seller,
+           'as_trainer', r.as_trainer,
+           'installment_no', case when r.installment_id is not null then (
+             select count(*)::integer from public.sale_installments i2
+              where i2.sale_id = s.id and (i2.due_date, i2.id) <= (i.due_date, i.id)) end,
+           'installments_total', case when r.installment_id is not null then (
+             select count(*)::integer from public.sale_installments i2 where i2.sale_id = s.id) end,
+           'refunded', exists (select 1 from public.refunds rf where rf.sale_id = s.id)
+         ) order by r.paid_on desc, s.created_at desc), '[]'::jsonb)
+    from public.payroll_sale_payment_rows(p_from, p_to) r
+    join public.sales s on s.id = r.sale_id
+    left join public.clients c on c.id = s.client_id
+    left join public.memberships m on m.id = s.membership_id
+    left join public.sale_installments i on i.id = r.installment_id
+   where r.trainer_id = p_trainer
 $function$;
 
 -- storage_file_referenced(p_bucket text, p_name text) — выдана: service_role
@@ -28584,6 +30486,35 @@ begin
 end;
 $function$;
 
+-- studio_pay_scheme_workouts_bi() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.studio_pay_scheme_workouts_bi()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  select s.studio_id into new.studio_id from public.studio_pay_schemes s where s.id = new.scheme_id;
+  return new;
+end;
+$function$;
+
+-- studio_today(p_studio uuid) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.studio_today(p_studio uuid)
+ RETURNS date
+ LANGUAGE sql
+ STABLE
+AS $function$ select (now() at time zone public.studio_tz(p_studio))::date $function$;
+
+-- studio_tz(p_studio uuid) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.studio_tz(p_studio uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+AS $function$
+  select coalesce((select s.timezone from public.studios s where s.id = p_studio),
+                  public.network_tz())
+$function$;
+
 -- studios_access_mark() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.studios_access_mark()
  RETURNS trigger
@@ -28697,6 +30628,22 @@ AS $function$
        and a.format = 'packages'
        and b.format = 'packages'
   )
+$function$;
+
+-- studios_timezone_check() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.studios_timezone_check()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.timezone is null
+     or not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = new.timezone) then
+    raise exception 'Неизвестный часовой пояс клуба: %', coalesce(new.timezone, 'пусто')
+      using errcode = '22023';
+  end if;
+  return new;
+end;
 $function$;
 
 -- submit_nps_response(p_survey_type text, p_occasion text, p_score integer, p_comment text, p_language text) — выдана: authenticated
@@ -32219,6 +34166,557 @@ begin
 end;
 $function$;
 
+-- trainer_add_comment(p_client uuid, p_body text) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_add_comment(p_client uuid, p_body text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid;
+  v_id uuid;
+begin
+  v_trainer := public.trainer_check_client(p_client);
+  if length(btrim(coalesce(p_body, ''))) not between 1 and 4000 then
+    raise exception 'comment_length' using errcode = '22023';
+  end if;
+  insert into public.trainer_comments (client_id, trainer_id, author_id, author_name, body)
+  select p_client, v_trainer, auth.uid(), t.full_name, btrim(p_body)
+    from public.trainers t where t.id = v_trainer
+  returning id into v_id;
+  return v_id;
+end;
+$function$;
+
+-- trainer_app_me() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_app_me()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+           'trainer_id', t.id,
+           'full_name', t.full_name,
+           'photo_url', t.photo_url,
+           'translations', t.translations)
+    from public.trainers t
+   where t.id = public.app_trainer_of(auth.uid())
+$function$;
+
+-- trainer_check_client(p_client uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.trainer_check_client(p_client uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid := public.app_trainer_of(auth.uid());
+begin
+  if v_trainer is null or not exists (
+    select 1
+      from public.schedule_bookings b
+      join public.schedule_entry_trainers et on et.entry_id = b.entry_id
+     where b.client_id = p_client
+       and et.trainer_id = v_trainer
+       and b.status <> 'cancelled'
+  ) then
+    raise exception 'trainer_only' using errcode = '42501';
+  end if;
+  return v_trainer;
+end;
+$function$;
+
+-- trainer_check_entry(p_entry uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.trainer_check_entry(p_entry uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid := public.app_trainer_of(auth.uid());
+begin
+  if v_trainer is null or not exists (
+    select 1 from public.schedule_entry_trainers et
+     where et.entry_id = p_entry and et.trainer_id = v_trainer
+  ) then
+    raise exception 'trainer_only' using errcode = '42501';
+  end if;
+  return v_trainer;
+end;
+$function$;
+
+-- trainer_client_comments(p_client uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_client_comments(p_client uuid)
+ RETURNS TABLE(id uuid, body text, author_name text, trainer_id uuid, created_at timestamp with time zone, mine boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid;
+begin
+  v_trainer := public.trainer_check_client(p_client);
+  return query
+  select tc.id, tc.body, tc.author_name, tc.trainer_id, tc.created_at, tc.trainer_id = v_trainer
+    from public.trainer_comments tc
+   where tc.client_id = p_client
+   order by tc.created_at desc
+   limit 200;
+end;
+$function$;
+
+-- trainer_client_profile(p_client uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_client_profile(p_client uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v jsonb;
+begin
+  perform public.trainer_check_client(p_client);
+  select jsonb_build_object(
+           'client_id', c.id,
+           'first_name', c.first_name,
+           'last_name', c.last_name,
+           'full_name', c.full_name,
+           'photo_url', c.photo_url,
+           'profile', case when p.user_id is null then null else jsonb_build_object(
+             'primary_goal', p.primary_goal,
+             'goal_other', p.goal_other,
+             'goal_motivation', p.goal_motivation,
+             'target_timeframe', p.target_timeframe,
+             'desired_frequency', p.desired_frequency,
+             'experience_level', p.experience_level,
+             'current_weekly_activity', p.current_weekly_activity,
+             'health_flags', p.health_flags,
+             'health_notes', p.health_notes,
+             'preferred_times', p.preferred_times,
+             'weight_kg', p.weight_kg,
+             'birth_date', p.birth_date,
+             'birth_year', p.birth_year,
+             'onboarding_completed_at', p.onboarding_completed_at) end)
+    into v
+    from public.clients c
+    left join public.member_profiles p on p.user_id = c.user_id
+   where c.id = p_client;
+  return v;
+end;
+$function$;
+
+-- trainer_day_admins(p_days date[]) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_day_admins(p_days date[])
+ RETURNS TABLE(shift_date date, studio_id uuid, trainer_id uuid, full_name text, photo_url text, telegram text, translations jsonb)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with me as (
+    select public.app_trainer_of(auth.uid()) as trainer_id
+  ),
+  days as (
+    select distinct d
+      from unnest(coalesce(p_days, '{}'::date[])) with ordinality as u(d, n)
+     where n <= 60 and d is not null
+  ),
+  work as (
+    select distinct (e.starts_at at time zone public.studio_tz(e.studio_id))::date as day, e.studio_id
+      from me
+      join public.schedule_entry_trainers et on et.trainer_id = me.trainer_id
+      join public.schedule_entries e on e.id = et.entry_id and e.cancelled_at is null
+     where me.trainer_id is not null
+       and (e.starts_at at time zone public.studio_tz(e.studio_id))::date in (select d from days)
+  )
+  select s.shift_date, s.studio_id, t.id, t.full_name, t.photo_url,
+         nullif(btrim(t.telegram), ''), t.translations
+    from work w
+    join public.admin_shifts s on s.studio_id = w.studio_id and s.shift_date = w.day
+    join public.studios st on st.id = s.studio_id and st.format = 'packages'
+    join public.trainers t on t.id = s.trainer_id
+   order by s.shift_date, s.studio_id, t.full_name, t.id
+$function$;
+
+-- trainer_diagnostic_form(p_entry uuid, p_client uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_diagnostic_form(p_entry uuid, p_client uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_entry public.schedule_entries;
+  v_client public.clients;
+  v_mine public.body_diagnostics;
+  v_prev public.body_diagnostics;
+  v_birth date;
+  v_studio text;
+begin
+  perform public.trainer_check_entry(p_entry);
+  select * into v_entry from public.schedule_entries where id = p_entry;
+  if v_entry.kind is distinct from 'diagnostic' or not public.body_diag_booked(p_entry, p_client) then
+    raise exception 'not_a_diagnostic' using errcode = '22023';
+  end if;
+  select * into v_client from public.clients where id = p_client;
+  select * into v_mine from public.body_diagnostics where entry_id = p_entry and client_id = p_client;
+  select * into v_prev from public.body_diagnostics
+   where client_id = p_client and (v_mine.id is null or id <> v_mine.id)
+     and diagnostic_date <= (v_entry.starts_at at time zone public.studio_tz(v_entry.studio_id))::date
+   order by diagnostic_date desc, created_at desc
+   limit 1;
+  select mp.birth_date into v_birth
+    from public.member_profiles mp
+   where v_client.user_id is not null and mp.user_id = v_client.user_id;
+  select s.name into v_studio from public.studios s where s.id = v_entry.studio_id;
+
+  return jsonb_build_object(
+    'entry', jsonb_build_object(
+      'id', v_entry.id,
+      'studio_id', v_entry.studio_id,
+      'studio_name', v_studio,
+      'starts_at', v_entry.starts_at,
+      'ends_at', v_entry.ends_at,
+      'date', (v_entry.starts_at at time zone public.studio_tz(v_entry.studio_id))::date,
+      'editable', v_entry.cancelled_at is null and now() <= v_entry.ends_at + interval '14 days'),
+    'client', jsonb_build_object(
+      'id', v_client.id,
+      'name', coalesce(nullif(btrim(concat_ws(' ', v_client.first_name, v_client.last_name)), ''), v_client.full_name),
+      'phone', v_client.phone,
+      'birth_date', coalesce(v_birth, v_client.birthday::date)),
+    'diagnostic', case when v_mine.id is null then null else public.body_diag_json(v_mine) end,
+    'previous', case when v_prev.id is null then null else public.body_diag_json(v_prev) end);
+end;
+$function$;
+
+-- trainer_diagnostics_state(p_ids uuid[]) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_diagnostics_state(p_ids uuid[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'entry_id', e.id,
+           'editable', e.cancelled_at is null and now() <= e.ends_at + interval '14 days',
+           'clients', (
+             select coalesce(jsonb_agg(jsonb_build_object(
+                      'client_id', c.id,
+                      'name', coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''), c.full_name),
+                      'diagnostic_id', d.id,
+                      'updated_at', d.updated_at)
+                    order by c.last_name, c.first_name), '[]'::jsonb)
+               from public.schedule_bookings b
+               join public.clients c on c.id = b.client_id
+               left join public.body_diagnostics d on d.entry_id = e.id and d.client_id = c.id
+              where b.entry_id = e.id
+                and b.status in ('booked', 'attended', 'no_show'))
+         ) order by e.starts_at), '[]'::jsonb)
+    from public.schedule_entries e
+   where e.id = any (coalesce(p_ids, '{}'::uuid[]))
+     and e.kind = 'diagnostic'
+     and exists (select 1 from public.schedule_entry_trainers et
+                  where et.entry_id = e.id
+                    and et.trainer_id = public.app_trainer_of(auth.uid()))
+$function$;
+
+-- trainer_diagnostics_todo() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_diagnostics_todo()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select e.id
+    from public.schedule_entries e
+    join public.schedule_entry_trainers et on et.entry_id = e.id
+   where et.trainer_id = public.app_trainer_of(auth.uid())
+     and e.kind = 'diagnostic'
+     and e.cancelled_at is null
+     and e.ends_at <= now()
+     and e.ends_at > now() - interval '7 days'
+     and exists (
+       select 1 from public.schedule_bookings b
+        where b.entry_id = e.id
+          and b.status in ('booked', 'attended')
+          and b.client_id is not null
+          and not exists (select 1 from public.body_diagnostics d
+                           where d.entry_id = e.id and d.client_id = b.client_id))
+   order by e.starts_at desc
+   limit 20
+$function$;
+
+-- trainer_entries_view(p_ids uuid[]) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_entries_view(p_ids uuid[])
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(
+           jsonb_build_object(
+             'id', e.id,
+             'studio_id', e.studio_id,
+             'kind', e.kind,
+             'title', e.title,
+             'starts_at', e.starts_at,
+             'ends_at', e.ends_at,
+             'capacity', e.capacity,
+             'booked_count', e.booked_count,
+             'workout', case when w.id is null then null else jsonb_build_object(
+               'id', w.id,
+               'name', w.name,
+               'color', w.color,
+               'description', w.description,
+               'photo_url', w.photo_url,
+               'capacity', w.capacity,
+               'translations', w.translations) end,
+             'trainers', (
+               select coalesce(jsonb_agg(jsonb_build_object('trainer', jsonb_build_object(
+                        'id', t.id,
+                        'full_name', t.full_name,
+                        'photo_url', t.photo_url,
+                        'rating_avg', t.rating_avg,
+                        'rating_count', t.rating_count,
+                        'translations', t.translations)) order by t.full_name), '[]'::jsonb)
+                 from public.schedule_entry_trainers et2
+                 join public.trainers t on t.id = et2.trainer_id
+                where et2.entry_id = e.id),
+             'clients', case when e.kind in ('personal', 'diagnostic') then (
+               select coalesce(jsonb_agg(
+                        coalesce(nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''), c.full_name)
+                        order by c.last_name, c.first_name), '[]'::jsonb)
+                 from public.schedule_bookings b
+                 join public.clients c on c.id = b.client_id
+                where b.entry_id = e.id
+                  and b.status in ('booked', 'attended', 'no_show')) end)
+           order by e.starts_at, e.id), '[]'::jsonb)
+    from public.schedule_entries e
+    left join public.workouts w on w.id = e.workout_id
+   where e.id = any (coalesce(p_ids, '{}'::uuid[]))
+     and exists (
+       select 1 from public.schedule_entry_trainers et
+        where et.entry_id = e.id
+          and et.trainer_id = public.app_trainer_of(auth.uid()))
+$function$;
+
+-- trainer_entry_clients(p_entry uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_entry_clients(p_entry uuid)
+ RETURNS TABLE(client_id uuid, first_name text, last_name text, full_name text, photo_url text, status text, is_trial boolean, primary_goal text, goal_other text, has_restrictions boolean, comments_count integer, last_comment_at timestamp with time zone, last_comment_author text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.trainer_check_entry(p_entry);
+  return query
+  with rows as (
+    select c.id, c.first_name, c.last_name, c.full_name, c.photo_url, b.status::text as status,
+           (coalesce(
+              (select m.kind from public.client_memberships cm
+                 join public.memberships m on m.id = cm.membership_id
+                where cm.id = b.charged_membership_id),
+              (select m.kind from public.client_memberships cm
+                 join public.memberships m on m.id = cm.membership_id
+                where cm.client_id = c.id
+                  and cm.status in ('active', 'frozen')
+                  and coalesce(cm.balance_kind, 'group') = 'group'
+                order by cm.started_at nulls last, cm.created_at
+                limit 1)
+            ) = 'trial') as trial,
+           p.primary_goal::text as goal, p.goal_other,
+           public.trainer_has_restrictions(p.health_flags, p.health_notes) as restr
+      from public.schedule_bookings b
+      join public.clients c on c.id = b.client_id
+      left join public.member_profiles p on p.user_id = c.user_id
+     where b.entry_id = p_entry
+       and b.status in ('booked', 'attended', 'no_show')
+  )
+  select r.id, r.first_name, r.last_name, r.full_name, r.photo_url, r.status,
+         coalesce(r.trial, false), r.goal, r.goal_other, coalesce(r.restr, false),
+         (select count(*)::int from public.trainer_comments tc where tc.client_id = r.id),
+         lc.created_at, lc.author_name
+    from rows r
+    left join lateral (
+      select tc.created_at, tc.author_name from public.trainer_comments tc
+       where tc.client_id = r.id order by tc.created_at desc limit 1
+    ) lc on true
+   order by coalesce(r.trial, false) desc,
+            coalesce(r.last_name, r.full_name, ''), coalesce(r.first_name, '');
+end;
+$function$;
+
+-- trainer_has_restrictions(p_flags text[], p_notes text) — выдана: —
+CREATE OR REPLACE FUNCTION public.trainer_has_restrictions(p_flags text[], p_notes text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select exists (select 1 from unnest(coalesce(p_flags, '{}'::text[])) f where f <> 'none')
+      or coalesce(btrim(p_notes), '') <> ''
+$function$;
+
+-- trainer_my_entries(p_offset integer, p_limit integer) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_my_entries(p_offset integer DEFAULT 0, p_limit integer DEFAULT 6)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select e.id
+    from public.schedule_entries e
+    join public.schedule_entry_trainers et on et.entry_id = e.id
+   where et.trainer_id = public.app_trainer_of(auth.uid())
+     and e.cancelled_at is null
+     and e.ends_at > now()
+   order by e.starts_at, e.id
+  offset greatest(coalesce(p_offset, 0), 0)
+   limit least(greatest(coalesce(p_limit, 6), 1), 50)
+$function$;
+
+-- trainer_name_vars(p_trainer uuid, p_var text) — выдана: —
+CREATE OR REPLACE FUNCTION public.trainer_name_vars(p_trainer uuid, p_var text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+           'ru', jsonb_build_object(p_var, coalesce(t.full_name, '')),
+           'en', jsonb_build_object(p_var, public.push_tr(t.translations, 'full_name', 'en', coalesce(t.full_name, ''))),
+           'ka', jsonb_build_object(p_var, public.push_tr(t.translations, 'full_name', 'ka', coalesce(t.full_name, ''))))
+    from public.trainers t where t.id = p_trainer
+$function$;
+
+-- trainer_pay_scheme_workouts_bi() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_pay_scheme_workouts_bi()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  select s.trainer_id into new.trainer_id from public.trainer_pay_schemes s where s.id = new.scheme_id;
+  return new;
+end;
+$function$;
+
+-- trainer_payout_period(p_format text, p_shift integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.trainer_payout_period(p_format text, p_shift integer DEFAULT 0)
+ RETURNS TABLE(period_from date, period_to date, pay_on date)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_today date := (now() at time zone public.network_tz())::date;
+  v_day integer := extract(day from v_today)::integer;
+  v_month date := date_trunc('month', v_today)::date;
+  v_half integer;   -- 0 — первый период месяца, 1 — второй
+  v_idx integer;    -- периоды подряд: месяц × 2 + половина
+begin
+  if p_format = 'progressive' then
+    -- 26–10 (выплата 11-го) и 11–25 (26-го); с 26-го идёт период следующего месяца.
+    if v_day >= 26 then
+      v_month := (v_month + interval '1 month')::date;
+      v_half := 0;
+    else
+      v_half := case when v_day <= 10 then 0 else 1 end;
+    end if;
+  else
+    v_half := case when v_day <= 19 then 0 else 1 end;
+  end if;
+
+  v_idx := (extract(year from v_month)::integer * 12 + extract(month from v_month)::integer - 1) * 2
+           + v_half + coalesce(p_shift, 0);
+  v_month := make_date(v_idx / 24, (v_idx / 2) % 12 + 1, 1);
+  v_half := v_idx % 2;
+
+  if p_format = 'progressive' then
+    if v_half = 0 then
+      return query select (v_month - interval '1 month')::date + 25, v_month + 9, v_month + 10;
+    else
+      return query select v_month + 10, v_month + 24, v_month + 25;
+    end if;
+  elsif v_half = 0 then
+    return query select v_month, v_month + 18, v_month + 19;
+  else
+    return query select v_month + 19, (v_month + interval '1 month')::date - 1,
+                        (v_month + interval '1 month')::date;
+  end if;
+end;
+$function$;
+
+-- trainer_payouts(p_shift integer) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_payouts(p_shift integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid := public.app_trainer_of(auth.uid());
+  v_base jsonb;
+  v_rates jsonb;
+begin
+  if v_trainer is null then
+    return null;
+  end if;
+  v_base := public.staff_payouts_for(v_trainer, p_shift);
+
+  select jsonb_build_object(
+           'group', case when r.group_training_enabled then coalesce(r.group_training_rate, 0) end,
+           'personal', case when r.personal_training_enabled then coalesce(r.personal_training_rate, 0) end,
+           'trial_sale_bonus', case when r.pay_format = 'progressive' then r.trial_sale_bonus end)
+    into v_rates
+    from public.trainer_pay_rates r where r.trainer_id = v_trainer;
+
+  return v_base || jsonb_build_object(
+    'rates', coalesce(v_rates, jsonb_build_object('group', null, 'personal', null, 'trial_sale_bonus', null)),
+    'sale_payments', public.staff_sale_payments_json(
+      v_trainer, (v_base ->> 'period_from')::date, (v_base ->> 'period_to')::date,
+      (v_base ->> 'sales_percent')::numeric)
+  );
+end;
+$function$;
+
+-- trainer_push(p_key text, p_trainer uuid, p_entry uuid, p_ref text, p_extra jsonb) — выдана: —
+CREATE OR REPLACE FUNCTION public.trainer_push(p_key text, p_trainer uuid, p_entry uuid, p_ref text, p_extra jsonb DEFAULT '{}'::jsonb)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trigger public.push_triggers;
+  v_studio uuid;
+  v_vars jsonb;
+  v_sent boolean := false;
+  u record;
+  l text;
+begin
+  select * into v_trigger from public.push_triggers
+   where format = 'packages' and key = p_key and enabled;
+  if not found then
+    return false;
+  end if;
+  select e.studio_id into v_studio from public.schedule_entries e where e.id = p_entry;
+  for u in select * from public.app_trainer_user(p_trainer) loop
+    v_vars := public.push_trigger_vars(u.client_id, v_studio, p_entry, null, null, '{}'::jsonb, now());
+    -- Имена тренеров — на языке приложения (переводы справочника).
+    foreach l in array array['ru', 'en', 'ka'] loop
+      v_vars := jsonb_set(v_vars, array[l], (v_vars -> l) || coalesce(p_extra -> l, '{}'::jsonb));
+    end loop;
+    if public.push_trigger_send(v_trigger, u.user_id, v_studio, p_ref, v_vars) then
+      v_sent := true;
+    end if;
+  end loop;
+  return v_sent;
+end;
+$function$;
+
 -- trainer_reviews_refresh_rating() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.trainer_reviews_refresh_rating()
  RETURNS trigger
@@ -32249,6 +34747,165 @@ begin
   new.updated_at := now();
   return new;
 end;
+$function$;
+
+-- trainer_save_diagnostic(p_entry uuid, p_client uuid, p_data jsonb) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_save_diagnostic(p_entry uuid, p_client uuid, p_data jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_trainer uuid := public.trainer_check_entry(p_entry);
+  v_entry public.schedule_entries;
+  v_trainer_name text;
+  v_id uuid;
+  v_photos text[];
+  v_skip boolean := coalesce((p_data ->> 'measure_skipped')::boolean, false);
+  v_none boolean := coalesce((p_data ->> 'no_restrictions')::boolean, false);
+  v_bend text := nullif(btrim(p_data ->> 'forward_bend'), '');
+  p jsonb := coalesce(p_data, '{}'::jsonb);
+begin
+  select * into v_entry from public.schedule_entries where id = p_entry;
+  if v_entry.kind is distinct from 'diagnostic' or not public.body_diag_booked(p_entry, p_client) then
+    raise exception 'not_a_diagnostic' using errcode = '22023';
+  end if;
+  if v_entry.cancelled_at is not null or now() > v_entry.ends_at + interval '14 days' then
+    raise exception 'diagnostic_closed' using errcode = '22023';
+  end if;
+
+  -- Обязательные поля — как в форме.
+  if p ->> 'activity_level' is null then
+    raise exception 'diagnostic_required:activity' using errcode = '22023';
+  end if;
+  if not v_none and jsonb_array_length(coalesce(p -> 'restrictions', '[]')) = 0
+     and coalesce(btrim(p ->> 'restrictions_other'), '') = '' then
+    raise exception 'diagnostic_required:restrictions' using errcode = '22023';
+  end if;
+  if jsonb_array_length(coalesce(p -> 'goals', '[]')) = 0 then
+    raise exception 'diagnostic_required:goals' using errcode = '22023';
+  end if;
+  if coalesce(btrim(p ->> 'priority_today'), '') = '' then
+    raise exception 'diagnostic_required:priority' using errcode = '22023';
+  end if;
+  if coalesce(p ->> 'balance_test', '') = '' then
+    raise exception 'diagnostic_required:balance' using errcode = '22023';
+  end if;
+  if p ->> 'stage' is null then
+    raise exception 'diagnostic_required:stage' using errcode = '22023';
+  end if;
+  if coalesce(btrim(p ->> 'rec_trainings'), '') = '' then
+    raise exception 'diagnostic_required:rec_trainings' using errcode = '22023';
+  end if;
+  if jsonb_array_length(coalesce(p -> 'rec_directions', '[]')) = 0
+     and coalesce(btrim(p ->> 'rec_focus'), '') = '' then
+    raise exception 'diagnostic_required:rec_focus' using errcode = '22023';
+  end if;
+
+  -- Фото — только из папки этого клиента.
+  select coalesce(array_agg(x), '{}') into v_photos
+    from jsonb_array_elements_text(coalesce(p -> 'photo_paths', '[]')) x;
+  if exists (select 1 from unnest(v_photos) x where x not like p_client::text || '/%' or x like '%..%') then
+    raise exception 'diagnostic_bad_photo' using errcode = '22023';
+  end if;
+
+  select full_name into v_trainer_name from public.trainers where id = v_trainer;
+
+  insert into public.body_diagnostics as d (
+    client_id, entry_id, studio_id, trainer_id, trainer_name, diagnostic_date,
+    birth_date, activity_level, emotional_level, emotional_comment, directions,
+    no_restrictions, restrictions, restrictions_other, goals, priority_today,
+    measure_skipped, chest_cm, waist_cm, hips_cm, weight_kg,
+    balance_test, balance_comment, forward_bend, forward_bend_cm, forward_bend_comment,
+    split_right_cm, split_left_cm, split_middle_cm, photo_paths,
+    stage, rec_trainings, rec_directions, rec_focus, created_by)
+  values (
+    p_client, p_entry, v_entry.studio_id, v_trainer, v_trainer_name,
+    (v_entry.starts_at at time zone public.studio_tz(v_entry.studio_id))::date,
+    nullif(p ->> 'birth_date', '')::date,
+    (p ->> 'activity_level')::smallint,
+    nullif(p ->> 'emotional_level', '')::smallint,
+    nullif(btrim(p ->> 'emotional_comment'), ''),
+    array(select jsonb_array_elements_text(coalesce(p -> 'directions', '[]'))),
+    v_none,
+    case when v_none then '{}'::text[]
+         else array(select jsonb_array_elements_text(coalesce(p -> 'restrictions', '[]'))) end,
+    case when v_none then null else nullif(btrim(p ->> 'restrictions_other'), '') end,
+    array(select jsonb_array_elements_text(coalesce(p -> 'goals', '[]'))),
+    btrim(p ->> 'priority_today'),
+    v_skip,
+    case when v_skip then null else nullif(p ->> 'chest_cm', '')::numeric end,
+    case when v_skip then null else nullif(p ->> 'waist_cm', '')::numeric end,
+    case when v_skip then null else nullif(p ->> 'hips_cm', '')::numeric end,
+    case when v_skip then null else nullif(p ->> 'weight_kg', '')::numeric end,
+    p ->> 'balance_test',
+    nullif(btrim(p ->> 'balance_comment'), ''),
+    v_bend,
+    case when v_bend = 'До пола не достаёт' then nullif(p ->> 'forward_bend_cm', '')::numeric end,
+    nullif(btrim(p ->> 'forward_bend_comment'), ''),
+    nullif(p ->> 'split_right_cm', '')::numeric,
+    nullif(p ->> 'split_left_cm', '')::numeric,
+    nullif(p ->> 'split_middle_cm', '')::numeric,
+    v_photos,
+    (p ->> 'stage')::smallint,
+    btrim(p ->> 'rec_trainings'),
+    array(select jsonb_array_elements_text(coalesce(p -> 'rec_directions', '[]'))),
+    nullif(btrim(p ->> 'rec_focus'), ''),
+    auth.uid())
+  on conflict (entry_id, client_id) where entry_id is not null do update set
+    trainer_id = excluded.trainer_id,
+    trainer_name = excluded.trainer_name,
+    diagnostic_date = excluded.diagnostic_date,
+    birth_date = excluded.birth_date,
+    activity_level = excluded.activity_level,
+    emotional_level = excluded.emotional_level,
+    emotional_comment = excluded.emotional_comment,
+    directions = excluded.directions,
+    no_restrictions = excluded.no_restrictions,
+    restrictions = excluded.restrictions,
+    restrictions_other = excluded.restrictions_other,
+    goals = excluded.goals,
+    priority_today = excluded.priority_today,
+    measure_skipped = excluded.measure_skipped,
+    chest_cm = excluded.chest_cm,
+    waist_cm = excluded.waist_cm,
+    hips_cm = excluded.hips_cm,
+    weight_kg = excluded.weight_kg,
+    balance_test = excluded.balance_test,
+    balance_comment = excluded.balance_comment,
+    forward_bend = excluded.forward_bend,
+    forward_bend_cm = excluded.forward_bend_cm,
+    forward_bend_comment = excluded.forward_bend_comment,
+    split_right_cm = excluded.split_right_cm,
+    split_left_cm = excluded.split_left_cm,
+    split_middle_cm = excluded.split_middle_cm,
+    photo_paths = excluded.photo_paths,
+    stage = excluded.stage,
+    rec_trainings = excluded.rec_trainings,
+    rec_directions = excluded.rec_directions,
+    rec_focus = excluded.rec_focus,
+    updated_at = now()
+  returning d.id into v_id;
+  return v_id;
+end;
+$function$;
+
+-- trainer_studio_admins_today(p_studio uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.trainer_studio_admins_today(p_studio uuid)
+ RETURNS TABLE(trainer_id uuid, full_name text, photo_url text, telegram text, translations jsonb)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select t.id, t.full_name, t.photo_url, nullif(btrim(t.telegram), ''), t.translations
+    from public.admin_shifts s
+    join public.trainers t on t.id = s.trainer_id
+    join public.studios st on st.id = s.studio_id and st.format = 'packages'
+   where s.studio_id = p_studio
+     and s.shift_date = public.workday_today_in(p_studio)
+     and public.app_trainer_of(auth.uid()) is not null
+   order by t.full_name, t.id
 $function$;
 
 -- trainers_rating_calc() — выдана: anon, authenticated, service_role
@@ -32337,7 +34994,7 @@ begin
   -- Действующий с прошедшим сроком «Абонементы» показывают истёкшим
   -- (client_packages_list.membership_state) — передавать нечего.
   if v_cm.status not in ('active', 'frozen', 'pending')
-     or (v_cm.status = 'active' and v_cm.ends_at < (now() at time zone 'Asia/Tbilisi')::date) then
+     or (v_cm.status = 'active' and v_cm.ends_at < public.studio_today(v_cm.studio_id)) then
     raise exception 'Переоформить можно только действующий, замороженный или ожидающий абонемент';
   end if;
 
@@ -32531,6 +35188,83 @@ begin
 end;
 $function$;
 
+-- waitlist_spot_push(p_entry uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.waitlist_spot_push(p_entry uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_entry public.schedule_entries%rowtype;
+  v_format text;
+  v_closed boolean;
+  v_capacity int;
+  v_trigger public.push_triggers;
+  v_ref text := p_entry::text || ':' || txid_current()::text;
+  v_sent integer := 0;
+  r record;
+begin
+  select * into v_entry from public.schedule_entries where id = p_entry;
+  if not found
+     or v_entry.kind is distinct from 'group'
+     or v_entry.cancelled_at is not null
+     or v_entry.starts_at <= now() + interval '15 minutes' then
+    return 0;
+  end if;
+
+  select s.format, s.booking_closed into v_format, v_closed
+    from public.studios s where s.id = v_entry.studio_id;
+  if v_format is null or coalesce(v_closed, false) then
+    return 0;
+  end if;
+
+  -- Вместимость — как в book_schedule_entry (пусто/0 — без лимита).
+  v_capacity := nullif(coalesce(
+    v_entry.capacity,
+    (select w.capacity from public.workouts w where w.id = v_entry.workout_id),
+    0
+  ), 0);
+  if v_capacity is null or v_entry.booked_count >= v_capacity then
+    return 0;
+  end if;
+
+  select * into v_trigger from public.push_triggers
+   where format = v_format and key = 'waitlist_spot_open' and enabled;
+  if not found then
+    return 0;
+  end if;
+
+  for r in
+    select distinct b.user_id
+      from public.schedule_bookings b
+     where b.entry_id = p_entry
+       and b.status = 'waitlist'
+       and b.user_id is not null
+       and not exists (
+         select 1 from public.push_trigger_log l
+          where l.trigger_key = 'waitlist_spot_open'
+            and l.user_id = b.user_id
+            and l.ref like p_entry::text || ':%'
+            and l.created_at > now() - interval '10 minutes'
+       )
+  loop
+    if public.push_trigger_send(
+         v_trigger, r.user_id, v_entry.studio_id, v_ref,
+         public.push_trigger_vars(
+           (select c.id from public.clients c
+             where c.user_id = r.user_id
+             order by (c.studio_id = v_entry.studio_id) desc, c.created_at
+             limit 1),
+           v_entry.studio_id, p_entry, null, null, '{}'::jsonb, now())
+       ) then
+      v_sent := v_sent + 1;
+    end if;
+  end loop;
+  return v_sent;
+end;
+$function$;
+
 -- wipe_client_app_account(_user_id uuid) — выдана: —
 CREATE OR REPLACE FUNCTION public.wipe_client_app_account(_user_id uuid)
  RETURNS text
@@ -32559,6 +35293,7 @@ begin
 
   delete from public.member_profiles where user_id = _user_id;
   delete from public.trainer_reviews where user_id = _user_id;
+  delete from public.client_trainer_comments where user_id = _user_id;
 
   if public.client_account_is_staff(_user_id) then
     return 'staff';
@@ -32664,6 +35399,27 @@ AS $function$
                   extract(isodow from p_day) in (6, 7))
 $function$;
 
+-- workday_admins_today(p_studio uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.workday_admins_today(p_studio uuid)
+ RETURNS TABLE(trainer_id uuid, full_name text, photo_url text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not (p_studio = any (public.auth_staff_studio_ids())) then
+    raise exception 'workday_forbidden' using errcode = '42501';
+  end if;
+  return query
+    select t.id, t.full_name, t.photo_url
+      from public.admin_shifts s
+      join public.trainers t on t.id = s.trainer_id
+     where s.studio_id = p_studio
+       and s.shift_date = public.workday_today_in(p_studio)
+     order by t.full_name, t.id;
+end;
+$function$;
+
 -- workday_checks_bi() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.workday_checks_bi()
  RETURNS trigger
@@ -32676,8 +35432,8 @@ begin
   if new.studio_id is null then
     raise exception 'workday_item_not_found' using errcode = '23503';
   end if;
-  new.day := coalesce(new.day, public.workday_today());
-  if new.day <> public.workday_today() then
+  new.day := coalesce(new.day, public.workday_today_in(new.studio_id));
+  if new.day <> public.workday_today_in(new.studio_id) then
     raise exception 'workday_not_today' using errcode = '23514';
   end if;
   new.checked_by := auth.uid();
@@ -32713,8 +35469,9 @@ begin
     insert into public.workday_sections (studio_id, title, sort_order)
     values (p_to, s.title, s.sort_order)
     returning id into v_new;
-    insert into public.workday_items (studio_id, section_id, title, details, due_time, sort_order)
-    select p_to, v_new, i.title, i.details, i.due_time, i.sort_order
+    insert into public.workday_items
+      (studio_id, section_id, title, details, details_expanded, start_time, due_time, sort_order)
+    select p_to, v_new, i.title, i.details, i.details_expanded, i.start_time, i.due_time, i.sort_order
       from public.workday_items i
      where i.section_id = s.id;
     get diagnostics v_added = row_count;
@@ -32808,7 +35565,17 @@ CREATE OR REPLACE FUNCTION public.workday_today()
  STABLE
  SET search_path TO 'public'
 AS $function$
-  select (now() at time zone 'Asia/Tbilisi')::date
+  select (now() at time zone public.network_tz())::date
+$function$;
+
+-- workday_today_in(p_studio uuid) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.workday_today_in(p_studio uuid)
+ RETURNS date
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select public.studio_today(p_studio)
 $function$;
 
 -- workout_capacity_in(_workout_id uuid, _studio_id uuid) — выдана: authenticated, service_role

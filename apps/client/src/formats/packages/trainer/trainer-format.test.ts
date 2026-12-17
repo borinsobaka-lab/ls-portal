@@ -68,8 +68,8 @@ describe("тренер: подписи", () => {
     expect(payoutPeriodLabel("2026-11-11", "2026-11-25", t)).toBe("11–25 ноября");
     expect(payoutPeriodLabel("2026-10-26", "2026-11-10", t)).toBe("26 октября – 10 ноября");
     expect(payoutPeriodLabel("2026-12-26", "2027-01-10", t)).toBe("26 декабря – 10 января");
-    expect(payoutMoney(240, t)).toBe("240 ₾");
-    expect(payoutMoney(235.9, t)).toBe("235,9 ₾");
+    expect(payoutMoney(240, t)).toBe("240 ₽");
+    expect(payoutMoney(235.9, t)).toBe("235,9 ₽");
     expect(daysBetween("2026-11-24", "2026-11-26")).toBe(2);
     expect(payoutIn("2026-11-26", "2026-11-26", t)).toBe("сегодня");
     expect(payoutIn("2026-11-25", "2026-11-26", t)).toBe("завтра");
@@ -77,10 +77,10 @@ describe("тренер: подписи", () => {
     expect(payoutIn("2026-11-27", "2026-11-26", t)).toBeNull();
   });
 
-  test("выплаты по дням: занятия, бонусы, вычеты — свежие сверху, день по Тбилиси", () => {
+  test("выплаты по дням: занятия, бонусы, вычеты — свежие сверху, день по часам студии", () => {
     const days = payoutDays(
       [
-        // 22:30 UTC 23-го — это уже 02:30 24-го по Тбилиси.
+        // 22:30 UTC 23-го — это уже 01:30 24-го по Москве.
         { starts_at: "2026-11-23T22:30:00Z", amount: 30 },
         { starts_at: "2026-11-24T06:00:00Z", amount: 47 },
         { starts_at: "2026-11-22T06:00:00Z", amount: 15 },

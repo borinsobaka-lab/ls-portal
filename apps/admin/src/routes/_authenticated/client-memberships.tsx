@@ -1886,7 +1886,7 @@ function PaymentsEditForm({
                   <span className="w-5 shrink-0 pb-2.5 text-sm text-muted-foreground">
                     {i + 1}.
                   </span>
-                  <FormField label="Сумма, ₾" tip={TIPS.paymentAmount} required className="flex-1">
+                  <FormField label="Сумма, ₽" tip={TIPS.paymentAmount} required className="flex-1">
                     <Input
                       type="number"
                       min={0}

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { diagnosticsBalance } from "./balance";
 import { staffHasRating, staffOrder, staffRole, staffRoleLabel } from "./staff-roles";
 import { chunks, groupSubstitutions, replacedOf } from "./substitutions";
-import { isOverdue, paymentsBySale, tbilisiToday } from "./upcoming-payments";
+import { isOverdue, paymentsBySale, studioToday } from "./upcoming-payments";
 import { startsIn, startsInParts } from "./starts-in";
 
 describe("вкладки «Студии»: роли сотрудников", () => {
@@ -65,11 +65,11 @@ describe("следующие платежи у абонемента", () => {
     expect(bySale.get("s2")).toEqual([{ amount: 80, due_date: "2026-11-01" }]);
   });
 
-  test("просрочен — только когда дата прошла; «сегодня» — по Тбилиси", () => {
+  test("просрочен — только когда дата прошла; «сегодня» — по часам студии", () => {
     expect(isOverdue({ amount: 1, due_date: "2026-10-12" }, "2026-10-13")).toBe(true);
     expect(isOverdue({ amount: 1, due_date: "2026-10-13" }, "2026-10-13")).toBe(false);
-    // 21:00 UTC — в Тбилиси (UTC+4) уже следующий день.
-    expect(tbilisiToday(new Date("2026-10-13T21:00:00Z"))).toBe("2026-10-14");
+    // 21:00 UTC — в Москве (UTC+3) уже следующий день.
+    expect(studioToday(new Date("2026-10-13T21:00:00Z"))).toBe("2026-10-14");
   });
 });
 

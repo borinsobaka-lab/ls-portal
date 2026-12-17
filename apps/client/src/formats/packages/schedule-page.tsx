@@ -42,11 +42,13 @@ import {
   SCHEDULE_DAYS,
   SCHEDULE_DAYS_BEFORE,
   addDays,
+  clubTodayStart,
   packMyBookingsQuery,
   packScheduleQuery,
   startOfDay,
   type MyScheduleBookings,
 } from "./queries";
+import { clubWall, useAppTimeZone } from "@/lib/club-time";
 
 /**
  * «Расписание» пакетного приложения (до 2026-10-11 — «Бронь», общий экран с
@@ -81,7 +83,9 @@ export function PackagesSchedulePage() {
   const t = useT();
   const loc = useLocalize();
   const navigate = useNavigate();
-  const today = useMemo(() => startOfDay(new Date()), []);
+  // Дни и «сегодня» — по часам студии, не телефона (src/lib/club-time.ts).
+  const tz = useAppTimeZone();
+  const today = useMemo(() => clubTodayStart(tz), [tz]);
   const days = useMemo(
     () => Array.from({ length: SCHEDULE_DAYS }, (_, i) => addDays(today, i - SCHEDULE_DAYS_BEFORE)),
     [today],
@@ -351,14 +355,14 @@ export function PackagesSchedulePage() {
     () =>
       days.map((day) =>
         entries.filter((e) => {
-          if (startOfDay(new Date(e.starts_at)).getTime() !== day.getTime()) return false;
+          if (startOfDay(clubWall(e.starts_at, tz)).getTime() !== day.getTime()) return false;
           if (workoutFilter && e.workout?.id !== workoutFilter) return false;
           if (trainerFilter && !entryTrainers(e).some((tr) => tr.id === trainerFilter))
             return false;
           return true;
         }),
       ),
-    [days, entries, workoutFilter, trainerFilter],
+    [days, entries, workoutFilter, trainerFilter, tz],
   );
 
   const workoutLabel = workoutOptions.find((o) => o.id === workoutFilter)?.label;

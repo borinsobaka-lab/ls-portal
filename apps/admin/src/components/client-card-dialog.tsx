@@ -42,6 +42,7 @@ import { ClientCommentsCard } from "@/components/client-comments";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { useWorkStudioId } from "@/hooks/use-catalog-studios";
 import { useStudios } from "@/hooks/use-studios";
+import { studioTimeZone, studioToday } from "@/lib/studio-time";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { ClubStatusBadge } from "@/components/club-status-badge";
 import { BookingStatusBadge } from "@/components/booking-status-badge";
@@ -57,7 +58,6 @@ import {
   formatMoney,
   genderLabel,
   initials,
-  todayISO,
 } from "@/lib/format";
 import { saleSourceLabel, type SaleKind } from "@/lib/payments";
 import { unwrap } from "@/lib/query";
@@ -313,6 +313,7 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
   const studioId = useWorkStudioId(cardStudioId);
   const { data: studios } = useStudios();
   const studio = studios?.find((s) => s.id === studioId) ?? null;
+  const tz = studioTimeZone(studio);
   const otherStudio = !!studio && studio.id !== activeStudioId;
   const userId = client.user_id ?? null;
 
@@ -395,10 +396,10 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
     setSaleOpen(true);
   };
 
-  // Локальная дата, как в computeClubStatus/effectiveStatus: UTC-дата
-  // первые часы суток (Тбилиси, UTC+4) — ещё вчерашняя, и истёкший
-  // вчера абонемент показывался бы активным.
-  const today = todayISO();
+  // «Сегодня» — по часам клуба, как в базе (studio_today): иначе у
+  // сотрудника в другом поясе истёкший вчера абонемент показывался бы
+  // активным.
+  const today = studioToday(tz);
   // Замороженный абонемент тоже показываем как текущий.
   const active =
     memberships.find(

@@ -2966,6 +2966,31 @@ CREATE INDEX app_activity_days_day_idx ON public.app_activity_days USING btree (
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица app_admin_links
+create table app_admin_links (
+  client_id uuid not null,
+  trainer_id uuid not null,
+  created_by uuid,
+  created_at timestamp with time zone default now() not null,
+  constraint app_admin_links_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  constraint app_admin_links_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint app_admin_links_pkey PRIMARY KEY (client_id),
+  constraint app_admin_links_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE CASCADE
+);
+CREATE INDEX app_admin_links_trainer_idx ON public.app_admin_links USING btree (trainer_id);
+-- RLS: включена
+create policy "app_admin_links staff" on app_admin_links for all to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM clients c
+  WHERE c.id = app_admin_links.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))))
+  with check ((EXISTS ( SELECT 1
+   FROM clients c
+  WHERE c.id = app_admin_links.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))));
+CREATE TRIGGER app_admin_links_biu BEFORE INSERT OR UPDATE ON app_admin_links FOR EACH ROW EXECUTE FUNCTION app_admin_links_biu();
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
 -- Таблица app_devices
 create table app_devices (
   id uuid default gen_random_uuid() not null,
@@ -3031,6 +3056,31 @@ create policy "app_install_settings write" on app_install_settings for all to au
 -- права authenticated: delete, insert, select, update
 
 -- ======================================================================
+-- Таблица app_trainer_links
+create table app_trainer_links (
+  client_id uuid not null,
+  trainer_id uuid not null,
+  created_by uuid,
+  created_at timestamp with time zone default now() not null,
+  constraint app_trainer_links_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  constraint app_trainer_links_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint app_trainer_links_pkey PRIMARY KEY (client_id),
+  constraint app_trainer_links_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE CASCADE
+);
+CREATE INDEX app_trainer_links_trainer_idx ON public.app_trainer_links USING btree (trainer_id);
+-- RLS: включена
+create policy "app_trainer_links staff" on app_trainer_links for all to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM clients c
+  WHERE c.id = app_trainer_links.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))))
+  with check ((EXISTS ( SELECT 1
+   FROM clients c
+  WHERE c.id = app_trainer_links.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))));
+CREATE TRIGGER app_trainer_links_biu BEFORE INSERT OR UPDATE ON app_trainer_links FOR EACH ROW EXECUTE FUNCTION app_trainer_links_biu();
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
 -- Таблица assistant_messages
 create table assistant_messages (
   thread_id uuid not null,
@@ -3085,6 +3135,85 @@ create policy "assistant threads own update" on assistant_threads for update to 
   with check (user_id = (( SELECT auth.uid() AS uid)));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
+
+-- ======================================================================
+-- Таблица body_diagnostics
+create table body_diagnostics (
+  id uuid default gen_random_uuid() not null,
+  client_id uuid not null,
+  entry_id uuid,
+  studio_id uuid,
+  trainer_id uuid,
+  trainer_name text,
+  diagnostic_date date not null,
+  birth_date date,
+  activity_level smallint,
+  emotional_level smallint,
+  emotional_comment text,
+  directions text[] default '{}'::text[] not null,
+  no_restrictions boolean default false not null,
+  restrictions text[] default '{}'::text[] not null,
+  restrictions_other text,
+  goals text[] default '{}'::text[] not null,
+  priority_today text,
+  measure_skipped boolean default false not null,
+  chest_cm numeric(5,1),
+  waist_cm numeric(5,1),
+  hips_cm numeric(5,1),
+  weight_kg numeric(5,1),
+  balance_test text,
+  balance_comment text,
+  forward_bend text,
+  forward_bend_cm numeric(4,1),
+  forward_bend_comment text,
+  split_right_cm numeric(4,1),
+  split_left_cm numeric(4,1),
+  split_middle_cm numeric(4,1),
+  photo_paths text[] default '{}'::text[] not null,
+  stage smallint,
+  rec_trainings text,
+  rec_directions text[] default '{}'::text[] not null,
+  rec_focus text,
+  created_by uuid,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint body_diagnostics_activity_level_check CHECK (activity_level >= 0 AND activity_level <= 10),
+  constraint body_diagnostics_balance_comment_check CHECK (char_length(balance_comment) <= 2000),
+  constraint body_diagnostics_balance_test_check CHECK (balance_test = ANY (ARRAY['Устойчиво'::text, 'Покачивания'::text, 'Риск падения'::text])),
+  constraint body_diagnostics_chest_cm_check CHECK (chest_cm >= 30::numeric AND chest_cm <= 250::numeric),
+  constraint body_diagnostics_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  constraint body_diagnostics_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint body_diagnostics_emotional_comment_check CHECK (char_length(emotional_comment) <= 2000),
+  constraint body_diagnostics_emotional_level_check CHECK (emotional_level >= 1 AND emotional_level <= 10),
+  constraint body_diagnostics_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES schedule_entries(id) ON DELETE SET NULL,
+  constraint body_diagnostics_forward_bend_check CHECK (forward_bend = ANY (ARRAY['Ладони на полу'::text, 'Пальцы касаются пола'::text, 'До пола не достаёт'::text])),
+  constraint body_diagnostics_forward_bend_cm_check CHECK (forward_bend_cm >= 0::numeric AND forward_bend_cm <= 100::numeric),
+  constraint body_diagnostics_forward_bend_comment_check CHECK (char_length(forward_bend_comment) <= 2000),
+  constraint body_diagnostics_hips_cm_check CHECK (hips_cm >= 30::numeric AND hips_cm <= 250::numeric),
+  constraint body_diagnostics_photo_paths_check CHECK (cardinality(photo_paths) <= 5),
+  constraint body_diagnostics_pkey PRIMARY KEY (id),
+  constraint body_diagnostics_priority_today_check CHECK (char_length(priority_today) <= 2000),
+  constraint body_diagnostics_rec_focus_check CHECK (char_length(rec_focus) <= 3000),
+  constraint body_diagnostics_rec_trainings_check CHECK (char_length(rec_trainings) <= 3000),
+  constraint body_diagnostics_restrictions_other_check CHECK (char_length(restrictions_other) <= 2000),
+  constraint body_diagnostics_split_left_cm_check CHECK (split_left_cm >= 0::numeric AND split_left_cm <= 100::numeric),
+  constraint body_diagnostics_split_middle_cm_check CHECK (split_middle_cm >= 0::numeric AND split_middle_cm <= 100::numeric),
+  constraint body_diagnostics_split_right_cm_check CHECK (split_right_cm >= 0::numeric AND split_right_cm <= 100::numeric),
+  constraint body_diagnostics_stage_check CHECK (stage >= 1 AND stage <= 3),
+  constraint body_diagnostics_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE SET NULL,
+  constraint body_diagnostics_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE SET NULL,
+  constraint body_diagnostics_waist_cm_check CHECK (waist_cm >= 30::numeric AND waist_cm <= 250::numeric),
+  constraint body_diagnostics_weight_kg_check CHECK (weight_kg >= 25::numeric AND weight_kg <= 300::numeric)
+);
+CREATE INDEX body_diagnostics_client_idx ON public.body_diagnostics USING btree (client_id, diagnostic_date);
+CREATE UNIQUE INDEX body_diagnostics_entry_client_uidx ON public.body_diagnostics USING btree (entry_id, client_id) WHERE (entry_id IS NOT NULL);
+-- RLS: включена
+create policy "body_diagnostics staff read" on body_diagnostics for select to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM clients c
+  WHERE c.id = body_diagnostics.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))));
+-- права anon: нет
+-- права authenticated: select
 
 -- ======================================================================
 -- Таблица bookings
@@ -3148,10 +3277,13 @@ create table bookings_log (
   client_id uuid,
   no_show_excused boolean,
   no_show_comment text,
+  cancelled_by uuid,
+  cancelled_by_kind text,
   constraint bookings_log_booking_id_fkey FOREIGN KEY (booking_id) REFERENCES schedule_bookings(id) ON DELETE SET NULL,
   constraint bookings_log_booking_id_key UNIQUE (booking_id),
+  constraint bookings_log_cancelled_by_kind_check CHECK (cancelled_by_kind IS NULL OR (cancelled_by_kind = ANY (ARRAY['client'::text, 'admin'::text]))),
   constraint bookings_log_pkey PRIMARY KEY (id),
-  constraint bookings_log_status_check CHECK (status = ANY (ARRAY['booked'::text, 'completed'::text, 'cancelled'::text, 'attended'::text, 'no_show'::text, 'rejected'::text])),
+  constraint bookings_log_status_check CHECK (status = ANY (ARRAY['booked'::text, 'waitlist'::text, 'attended'::text, 'no_show'::text, 'cancelled'::text, 'completed'::text, 'rejected'::text])) NOT VALID,
   constraint bookings_log_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE
 );
 CREATE INDEX bookings_log_client_idx ON public.bookings_log USING btree (client_id);
@@ -3171,6 +3303,75 @@ create policy "bookings_log self read" on bookings_log for select to authenticat
   using (user_id = (( SELECT auth.uid() AS uid)));
 create policy "bookings_log trainer read" on bookings_log for select to authenticated
   using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
+CREATE TRIGGER bookings_log_cancelled_by_biu BEFORE INSERT OR UPDATE ON bookings_log FOR EACH ROW EXECUTE FUNCTION bookings_log_cancelled_by_biu();
+-- права anon: нет
+-- права authenticated: select
+
+-- ======================================================================
+-- Вью bookings_log_full
+-- настройки: security_invoker=true
+create view bookings_log_full as
+ SELECT bl.id::text AS id,
+    bl.studio_id,
+    bl.booking_id,
+    bl.entry_id,
+    bl.user_id,
+    bl.client_first_name,
+    bl.client_last_name,
+    bl.client_full_name,
+    bl.client_phone,
+    bl.client_email,
+    bl.workout_name,
+    bl.workout_type,
+    bl.starts_at,
+    bl.ends_at,
+    bl.status,
+    bl.booked_at,
+    bl.cancelled_at,
+    bl.completed_at,
+    bl.cancel_reason,
+    bl.cancelled_lead_minutes,
+    bl.met_value,
+    bl.weight_at_time,
+    bl.duration_min,
+    bl.calories,
+    concat_ws(' '::text, bl.client_full_name, bl.client_first_name, bl.client_last_name, bl.client_phone, bl.client_email, bl.workout_name) AS search_text,
+    bl.cancelled_by_kind
+   FROM bookings_log bl
+UNION ALL
+ SELECT 'schedule-booking-'::text || sb.id::text AS id,
+    sb.studio_id,
+    sb.id AS booking_id,
+    sb.entry_id,
+    sb.user_id,
+    c.first_name AS client_first_name,
+    c.last_name AS client_last_name,
+    COALESCE(c.full_name, NULLIF(TRIM(BOTH FROM concat_ws(' '::text, c.first_name, c.last_name)), ''::text)) AS client_full_name,
+    c.phone AS client_phone,
+    c.email AS client_email,
+    w.name AS workout_name,
+    w.type AS workout_type,
+    se.starts_at,
+    se.ends_at,
+    sb.status::text AS status,
+    sb.created_at AS booked_at,
+    sb.cancelled_at,
+    NULL::timestamp with time zone AS completed_at,
+    sb.cancel_reason,
+    sb.cancelled_lead_minutes,
+    NULL::numeric(4,2) AS met_value,
+    NULL::numeric(5,1) AS weight_at_time,
+    NULL::integer AS duration_min,
+    NULL::integer AS calories,
+    concat_ws(' '::text, COALESCE(c.full_name, NULLIF(TRIM(BOTH FROM concat_ws(' '::text, c.first_name, c.last_name)), ''::text)), c.first_name, c.last_name, c.phone, c.email, w.name) AS search_text,
+    sb.cancelled_by_kind
+   FROM schedule_bookings sb
+     JOIN schedule_entries se ON se.id = sb.entry_id
+     LEFT JOIN workouts w ON w.id = se.workout_id
+     LEFT JOIN clients c ON c.user_id = sb.user_id AND c.studio_id = sb.studio_id
+  WHERE NOT (EXISTS ( SELECT 1
+           FROM bookings_log bl2
+          WHERE bl2.booking_id = sb.id));
 -- права anon: нет
 -- права authenticated: select
 
@@ -3813,6 +4014,47 @@ create policy "class_types trainer write" on class_types for all to authenticate
 -- права authenticated: delete, insert, select, update
 
 -- ======================================================================
+-- Таблица client_comments
+create table client_comments (
+  id uuid default gen_random_uuid() not null,
+  client_id uuid not null,
+  sale_id uuid,
+  studio_id uuid not null,
+  kind text default 'note'::text not null,
+  body text not null,
+  author_id uuid,
+  author_name text,
+  created_at timestamp with time zone default now() not null,
+  edited_at timestamp with time zone,
+  constraint client_comments_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint client_comments_body_check CHECK (length(btrim(body)) >= 1 AND length(btrim(body)) <= 4000),
+  constraint client_comments_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  constraint client_comments_kind_check CHECK (kind = ANY (ARRAY['note'::text, 'sale'::text, 'imported'::text])),
+  constraint client_comments_pkey PRIMARY KEY (id),
+  constraint client_comments_sale_id_fkey FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE SET NULL,
+  constraint client_comments_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE
+);
+CREATE INDEX client_comments_client_idx ON public.client_comments USING btree (client_id, created_at DESC);
+CREATE INDEX client_comments_sale_idx ON public.client_comments USING btree (sale_id) WHERE (sale_id IS NOT NULL);
+CREATE INDEX client_comments_studio_idx ON public.client_comments USING btree (studio_id);
+-- RLS: включена
+create policy "client_comments author delete" on client_comments for delete to authenticated
+  using ((author_id = (( SELECT auth.uid() AS uid)) OR author_id IS NULL) AND (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])));
+create policy "client_comments author update" on client_comments for update to authenticated
+  using (author_id = (( SELECT auth.uid() AS uid)) AND (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))
+  with check (author_id = (( SELECT auth.uid() AS uid)));
+create policy "client_comments ownerless update" on client_comments for update to authenticated
+  using (author_id IS NULL AND (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))
+  with check (author_id IS NULL);
+create policy "client_comments staff insert" on client_comments for insert to authenticated
+  with check ((studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])) AND author_id = (( SELECT auth.uid() AS uid)));
+create policy "client_comments staff read" on client_comments for select to authenticated
+  using (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[]));
+CREATE TRIGGER client_comments_biu BEFORE INSERT OR UPDATE ON client_comments FOR EACH ROW EXECUTE FUNCTION client_comments_biu();
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
 -- Таблица client_memberships
 create table client_memberships (
   id uuid default gen_random_uuid() not null,
@@ -3870,6 +4112,7 @@ create policy "client_memberships trainer write" on client_memberships for all t
   using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 CREATE TRIGGER client_memberships_after_delete AFTER DELETE ON client_memberships FOR EACH ROW EXECUTE FUNCTION client_memberships_after_delete();
+CREATE TRIGGER client_memberships_awaiting_no_end_biu BEFORE INSERT OR UPDATE OF ends_at, started_at, starts_on_first_visit ON client_memberships FOR EACH ROW EXECUTE FUNCTION client_memberships_awaiting_no_end();
 CREATE TRIGGER client_memberships_packages_fill_bi BEFORE INSERT ON client_memberships FOR EACH ROW EXECUTE FUNCTION client_memberships_packages_fill();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -3910,8 +4153,8 @@ create view client_packages_list as
         CASE
             WHEN cm.status = 'refunded'::text OR pay.refunded_count > 0 THEN 'refunded'::text
             WHEN pay.unpaid_count = 0 THEN 'paid'::text
-            WHEN pay.next_due_date < (now() AT TIME ZONE 'Asia/Tbilisi'::text)::date THEN 'overdue'::text
-            WHEN pay.next_due_date <= ((now() AT TIME ZONE 'Asia/Tbilisi'::text)::date + 2) THEN 'soon'::text
+            WHEN pay.next_due_date < (now() AT TIME ZONE st.timezone)::date THEN 'overdue'::text
+            WHEN pay.next_due_date <= ((now() AT TIME ZONE st.timezone)::date + 2) THEN 'soon'::text
             ELSE 'pending'::text
         END AS payment_state,
     cm.started_at AS membership_started_at,
@@ -3932,7 +4175,7 @@ create view client_packages_list as
         CASE
             WHEN cm.status IS NULL THEN NULL::text
             WHEN cm.status = 'active'::text AND COALESCE(cm.starts_on_first_visit, false) AND cm.started_at IS NULL THEN 'awaiting'::text
-            WHEN cm.status = 'active'::text AND cm.ends_at < (now() AT TIME ZONE 'Asia/Tbilisi'::text)::date THEN 'expired'::text
+            WHEN cm.status = 'active'::text AND cm.ends_at < (now() AT TIME ZONE st.timezone)::date THEN 'expired'::text
             ELSE cm.status
         END AS membership_state,
     st.name AS studio_name,
@@ -4029,6 +4272,50 @@ create view client_stats_30d_mv as
 -- права authenticated: select
 
 -- ======================================================================
+-- Таблица client_trainer_comments
+create table client_trainer_comments (
+  id uuid default gen_random_uuid() not null,
+  trainer_id uuid not null,
+  studio_id uuid,
+  user_id uuid,
+  is_anonymous boolean default false not null,
+  author_name text,
+  author_public text,
+  message text not null,
+  status text default 'pending'::text not null,
+  moderated_by uuid,
+  moderated_by_name text,
+  moderated_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null,
+  constraint client_trainer_comments_anonymous_check CHECK (NOT is_anonymous OR author_name IS NULL AND author_public IS NULL),
+  constraint client_trainer_comments_lengths_check CHECK (char_length(btrim(message)) >= 1 AND char_length(btrim(message)) <= 2000 AND COALESCE(char_length(author_name), 0) <= 200 AND COALESCE(char_length(author_public), 0) <= 200 AND COALESCE(char_length(moderated_by_name), 0) <= 200),
+  constraint client_trainer_comments_moderated_by_fkey FOREIGN KEY (moderated_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint client_trainer_comments_pkey PRIMARY KEY (id),
+  constraint client_trainer_comments_status_check CHECK (status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])),
+  constraint client_trainer_comments_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE SET NULL,
+  constraint client_trainer_comments_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE CASCADE,
+  constraint client_trainer_comments_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX client_trainer_comments_status_idx ON public.client_trainer_comments USING btree (status, created_at DESC);
+CREATE INDEX client_trainer_comments_studio_idx ON public.client_trainer_comments USING btree (studio_id);
+CREATE INDEX client_trainer_comments_trainer_idx ON public.client_trainer_comments USING btree (trainer_id, status, created_at DESC);
+CREATE INDEX client_trainer_comments_user_idx ON public.client_trainer_comments USING btree (user_id);
+-- RLS: включена
+create policy "client_trainer_comments client insert" on client_trainer_comments for insert to authenticated
+  with check (user_id = auth.uid() AND status = 'pending'::text AND client_can_rate_trainer(trainer_id));
+create policy "client_trainer_comments own or staff select" on client_trainer_comments for select to authenticated
+  using (user_id = auth.uid() OR is_staff(auth.uid()));
+create policy "client_trainer_comments staff delete" on client_trainer_comments for delete to authenticated
+  using (is_staff(auth.uid()));
+create policy "client_trainer_comments staff update" on client_trainer_comments for update to authenticated
+  using (is_staff(auth.uid()))
+  with check (is_staff(auth.uid()));
+CREATE TRIGGER client_trainer_comments_insert_guard_bi BEFORE INSERT ON client_trainer_comments FOR EACH ROW EXECUTE FUNCTION client_trainer_comments_insert_guard();
+CREATE TRIGGER client_trainer_comments_update_guard_bu BEFORE UPDATE ON client_trainer_comments FOR EACH ROW EXECUTE FUNCTION client_trainer_comments_update_guard();
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
 -- Таблица client_weights
 create table client_weights (
   id uuid default gen_random_uuid() not null,
@@ -4091,6 +4378,8 @@ CREATE INDEX clients_email_norm_idx ON public.clients USING btree (lower(btrim(e
 CREATE INDEX clients_email_trgm_idx ON public.clients USING gin (email gin_trgm_ops);
 CREATE INDEX clients_email_unlinked_idx ON public.clients USING btree (lower(TRIM(BOTH FROM email))) WHERE ((user_id IS NULL) AND (email IS NOT NULL));
 CREATE UNIQUE INDEX clients_onec_ref_key ON public.clients USING btree (onec_ref) WHERE (onec_ref IS NOT NULL);
+CREATE INDEX clients_phone2_key_idx ON public.clients USING btree (client_phone_key(phone2)) WHERE (phone2 IS NOT NULL);
+CREATE INDEX clients_phone_key_idx ON public.clients USING btree (client_phone_key(phone)) WHERE (phone IS NOT NULL);
 CREATE INDEX clients_phone_trgm_idx ON public.clients USING gin (phone gin_trgm_ops);
 CREATE INDEX clients_search_name_trgm_idx ON public.clients USING gin ((((((COALESCE(last_name, ''::text) || ' '::text) || COALESCE(first_name, ''::text)) || ' '::text) || COALESCE(full_name, ''::text))) gin_trgm_ops);
 CREATE INDEX clients_studio_created_idx ON public.clients USING btree (studio_id, created_at DESC);
@@ -4106,9 +4395,13 @@ create policy "clients trainer write" on clients for all to authenticated
   using (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[]));
 CREATE TRIGGER clients_app_activity_cleanup_ad AFTER DELETE ON clients FOR EACH ROW EXECUTE FUNCTION clients_app_activity_cleanup();
+CREATE TRIGGER clients_comments_studio_au AFTER UPDATE OF studio_id ON clients FOR EACH ROW WHEN (old.studio_id IS DISTINCT FROM new.studio_id) EXECUTE FUNCTION client_comments_follow_client();
+CREATE TRIGGER clients_contact_account_sync_au AFTER UPDATE OF email, phone, phone2 ON clients FOR EACH ROW EXECUTE FUNCTION clients_contact_account_sync();
+CREATE TRIGGER clients_contacts_unique_guard_biu BEFORE INSERT OR UPDATE OF email, phone, phone2, studio_id ON clients FOR EACH ROW EXECUTE FUNCTION clients_contacts_unique_guard();
 CREATE TRIGGER clients_guard_self_update BEFORE UPDATE ON clients FOR EACH ROW EXECUTE FUNCTION clients_guard_self_update();
 CREATE TRIGGER clients_link_bookings_au AFTER UPDATE OF user_id ON clients FOR EACH ROW EXECUTE FUNCTION clients_link_bookings();
 CREATE TRIGGER clients_network_unique_guard_biu BEFORE INSERT OR UPDATE OF email, studio_id, user_id ON clients FOR EACH ROW EXECUTE FUNCTION clients_network_unique_guard();
+CREATE TRIGGER clients_notes_to_comments_aiu AFTER INSERT OR UPDATE OF notes ON clients FOR EACH ROW EXECUTE FUNCTION clients_notes_to_comments();
 CREATE TRIGGER clients_nps_anonymize_bd BEFORE DELETE ON clients FOR EACH ROW EXECUTE FUNCTION nps_responses_anonymize_client();
 CREATE TRIGGER clients_push_cleanup_ad AFTER DELETE ON clients FOR EACH ROW EXECUTE FUNCTION clients_push_cleanup();
 CREATE TRIGGER clients_source_guard_biu BEFORE INSERT OR UPDATE ON clients FOR EACH ROW EXECUTE FUNCTION clients_source_guard();
@@ -4890,12 +5183,19 @@ create table memberships (
   gift_text text,
   translations jsonb default '{}'::jsonb not null,
   diagnostics_count integer default 0 not null,
+  full_price numeric(10,2),
+  savings_amount numeric(10,2),
+  price_per_class numeric(10,2),
+  constraint memberships_carryover_terms_check CHECK (kind <> 'carryover'::text OR price = 0::numeric AND max_payments = 1 AND NOT is_active AND visits_count IS NULL AND duration_days IS NULL AND personal_count = 0 AND diagnostics_count = 0),
   constraint memberships_diagnostics_count_check CHECK (diagnostics_count >= 0),
   constraint memberships_freeze_days_allowed_check CHECK (freeze_days_allowed >= 0),
-  constraint memberships_kind_check CHECK (kind = ANY (ARRAY['package'::text, 'trial'::text, 'personal'::text, 'single'::text])),
+  constraint memberships_full_price_check CHECK (full_price IS NULL OR full_price >= 0::numeric),
+  constraint memberships_kind_check CHECK (kind = ANY (ARRAY['package'::text, 'trial'::text, 'personal'::text, 'single'::text, 'carryover'::text])),
   constraint memberships_max_payments_check CHECK (max_payments >= 1 AND max_payments <= 12),
   constraint memberships_personal_count_check CHECK (personal_count >= 0),
   constraint memberships_pkey PRIMARY KEY (id),
+  constraint memberships_price_per_class_check CHECK (price_per_class IS NULL OR price_per_class >= 0::numeric),
+  constraint memberships_savings_amount_check CHECK (savings_amount IS NULL OR savings_amount >= 0::numeric),
   constraint memberships_single_terms_check CHECK (kind <> 'single'::text OR visits_count = 1 AND personal_count = 0 AND diagnostics_count = 0 AND duration_days = 30 AND max_payments = 1),
   constraint memberships_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
   constraint memberships_tag_style_check CHECK (tag_style IS NULL OR (tag_style = ANY (ARRAY['soft'::text, 'bright'::text]))),
@@ -4909,11 +5209,14 @@ CREATE INDEX memberships_studio_sort_idx ON public.memberships USING btree (stud
 -- RLS: включена
 create policy "memberships client browse" on memberships for select to authenticated
   using (is_active AND (studio_id = ANY ((( SELECT auth_browse_studio_ids() AS auth_browse_studio_ids))::uuid[])));
+create policy "memberships client held" on memberships for select to authenticated
+  using (id = ANY ((( SELECT auth_held_membership_ids() AS auth_held_membership_ids))::uuid[]));
 create policy "memberships studio select" on memberships for select to authenticated
   using (studio_id = (( SELECT current_studio_id(auth.uid()) AS current_studio_id)));
 create policy "memberships trainer write" on memberships for all to authenticated
   using (studio_id = ANY ((( SELECT auth_catalog_studio_ids() AS auth_catalog_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_catalog_studio_ids() AS auth_catalog_studio_ids))::uuid[]));
+CREATE TRIGGER memberships_carryover_kind_guard_bu BEFORE UPDATE OF kind ON memberships FOR EACH ROW EXECUTE FUNCTION memberships_carryover_kind_guard();
 CREATE TRIGGER trg_memberships_packages_no_autorenew BEFORE INSERT OR UPDATE ON memberships FOR EACH ROW EXECUTE FUNCTION memberships_packages_no_autorenew();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -5494,6 +5797,23 @@ create table people_birthdays (
   constraint people_birthdays_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint people_birthdays_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица phone_login_attempts
+create table phone_login_attempts (
+  id bigint default nextval('phone_login_attempts_id_seq'::regclass) not null,
+  phone text not null,
+  ip text,
+  kind text not null,
+  created_at timestamp with time zone default now() not null,
+  constraint phone_login_attempts_kind_check CHECK (kind = ANY (ARRAY['send'::text, 'check'::text])),
+  constraint phone_login_attempts_pkey PRIMARY KEY (id)
+);
+CREATE INDEX phone_login_attempts_ip_idx ON public.phone_login_attempts USING btree (ip, kind, created_at DESC);
+CREATE INDEX phone_login_attempts_phone_idx ON public.phone_login_attempts USING btree (phone, kind, created_at DESC);
 -- RLS: включена
 -- права anon: нет
 -- права authenticated: нет
@@ -6172,8 +6492,14 @@ create table sales (
   transferred_from_name text,
   transferred_at timestamp with time zone,
   transferred_by uuid,
+  carryover_visits integer,
+  carryover_personal integer,
+  carryover_diagnostics integer,
+  carryover_starts_on date,
+  carryover_ends_on date,
   constraint sales_acquirer_fee_check CHECK (acquirer_fee >= 0::numeric),
   constraint sales_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint sales_carryover_terms_check CHECK (sale_kind IS DISTINCT FROM 'carryover'::text OR carryover_visits >= 0 AND carryover_personal >= 0 AND carryover_diagnostics >= 0 AND (carryover_visits + carryover_personal + carryover_diagnostics) > 0 AND carryover_starts_on IS NOT NULL AND carryover_ends_on IS NOT NULL AND carryover_ends_on >= carryover_starts_on),
   constraint sales_check CHECK (down_payment_amount >= 0::numeric AND down_payment_amount <= total_amount),
   constraint sales_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
   constraint sales_discount_amount_check CHECK (discount_amount >= 0::numeric),
@@ -6182,7 +6508,7 @@ create table sales (
   constraint sales_pkey PRIMARY KEY (id),
   constraint sales_promo_code_id_fkey FOREIGN KEY (promo_code_id) REFERENCES promo_codes(id) ON DELETE SET NULL,
   constraint sales_remaining_installments_check CHECK (remaining_installments >= 0),
-  constraint sales_sale_kind_check CHECK (sale_kind IS NULL OR (sale_kind = ANY (ARRAY['new'::text, 'trial'::text, 'upsell'::text, 'renewal'::text]))),
+  constraint sales_sale_kind_check CHECK (sale_kind IS NULL OR (sale_kind = ANY (ARRAY['new'::text, 'trial'::text, 'upsell'::text, 'renewal'::text, 'carryover'::text]))),
   constraint sales_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES trainers(id) ON DELETE SET NULL,
   constraint sales_source_check CHECK (source = ANY (ARRAY['admin'::text, 'mobile'::text])),
   constraint sales_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
@@ -6211,12 +6537,19 @@ create policy "sales network read" on sales for select to authenticated
 create policy "sales network update" on sales for update to authenticated
   using (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[]));
+create policy "sales packages delete superadmin" on sales as restrictive for delete to authenticated
+  using (NOT (EXISTS ( SELECT 1
+   FROM studios st
+  WHERE st.id = sales.studio_id AND st.format = 'packages'::text)) OR ('portal.admin'::text = ANY ((( SELECT auth_access_rights() AS auth_access_rights))::text[])) OR NOT ( SELECT access_is_managed(auth.uid()) AS access_is_managed) AND (studio_id = ANY ((( SELECT auth_owner_studio_ids() AS auth_owner_studio_ids))::uuid[])) OR admin_id = (( SELECT auth.uid() AS uid)) AND created_at > (now() - '00:15:00'::interval));
 create policy "sales studio rw" on sales for all to authenticated
   using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
+CREATE TRIGGER sales_carryover_guard_biu BEFORE INSERT OR UPDATE OF membership_id, sale_kind ON sales FOR EACH ROW EXECUTE FUNCTION sales_carryover_guard();
 CREATE TRIGGER sales_client_insert_guard_bi BEFORE INSERT ON sales FOR EACH ROW EXECUTE FUNCTION sales_client_insert_guard();
+CREATE TRIGGER sales_comments_client_au AFTER UPDATE OF client_id ON sales FOR EACH ROW WHEN (old.client_id IS DISTINCT FROM new.client_id) EXECUTE FUNCTION client_comments_follow_sale();
 CREATE TRIGGER sales_delete_client_memberships BEFORE DELETE ON sales FOR EACH ROW EXECUTE FUNCTION sales_delete_client_memberships();
 CREATE TRIGGER sales_network_update_guard_bu BEFORE UPDATE ON sales FOR EACH ROW EXECUTE FUNCTION sales_network_update_guard();
+CREATE TRIGGER sales_notes_to_comments_aiu AFTER INSERT OR UPDATE OF comment, membership_note ON sales FOR EACH ROW EXECUTE FUNCTION sales_notes_to_comments();
 CREATE TRIGGER trg_activate_membership_from_sale AFTER INSERT ON sales FOR EACH ROW EXECUTE FUNCTION activate_membership_from_sale();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -6287,6 +6620,11 @@ create table schedule_bookings (
   no_show_comment text,
   booked_by uuid,
   booked_at timestamp with time zone,
+  cancel_reason text,
+  cancelled_lead_minutes integer,
+  cancelled_by uuid,
+  cancelled_by_kind text,
+  constraint schedule_bookings_cancelled_by_kind_check CHECK (cancelled_by_kind IS NULL OR (cancelled_by_kind = ANY (ARRAY['client'::text, 'admin'::text]))),
   constraint schedule_bookings_charged_balance_check CHECK (charged_balance IS NULL OR (charged_balance = ANY (ARRAY['visits'::text, 'personal'::text, 'diagnostic'::text]))),
   constraint schedule_bookings_charged_membership_id_fkey FOREIGN KEY (charged_membership_id) REFERENCES client_memberships(id) ON DELETE SET NULL,
   constraint schedule_bookings_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
@@ -6312,6 +6650,7 @@ create policy "schedule_bookings trainer write" on schedule_bookings for all to 
   using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 CREATE TRIGGER schedule_bookings_booked_by_biu BEFORE INSERT OR UPDATE OF status ON schedule_bookings FOR EACH ROW EXECUTE FUNCTION schedule_bookings_booked_by();
+CREATE TRIGGER schedule_bookings_cancelled_by_biu BEFORE INSERT OR UPDATE ON schedule_bookings FOR EACH ROW EXECUTE FUNCTION schedule_bookings_cancelled_by_biu();
 CREATE TRIGGER schedule_bookings_entry_not_cancelled_biu BEFORE INSERT OR UPDATE OF status ON schedule_bookings FOR EACH ROW EXECUTE FUNCTION schedule_bookings_entry_not_cancelled();
 CREATE TRIGGER schedule_bookings_group_only_bi BEFORE INSERT ON schedule_bookings FOR EACH ROW EXECUTE FUNCTION schedule_bookings_group_only();
 CREATE TRIGGER schedule_bookings_last_visit_client AFTER UPDATE ON schedule_bookings FOR EACH ROW EXECUTE FUNCTION update_last_visit_by_client();
@@ -6375,6 +6714,7 @@ create table schedule_entries (
   constraint schedule_entries_pkey PRIMARY KEY (id),
   constraint schedule_entries_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
   constraint schedule_entries_waitlist_count_check CHECK (waitlist_count >= 0),
+  constraint schedule_entries_waitlist_spot_push_au TRIGGER DEFERRABLE INITIALLY DEFERRED,
   constraint schedule_entries_workout_id_fkey FOREIGN KEY (workout_id) REFERENCES workouts(id) ON DELETE CASCADE
 );
 CREATE INDEX schedule_entries_starts_idx ON public.schedule_entries USING btree (starts_at);
@@ -6392,6 +6732,8 @@ create policy "schedule trainer write" on schedule_entries for all to authentica
   with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 CREATE TRIGGER schedule_entries_cancel_log_ad AFTER DELETE ON schedule_entries FOR EACH ROW EXECUTE FUNCTION bookings_log_cancel_on_entry_delete();
 CREATE TRIGGER schedule_entries_fill_capacity_bi BEFORE INSERT ON schedule_entries FOR EACH ROW EXECUTE FUNCTION schedule_entries_fill_capacity();
+CREATE TRIGGER schedule_entries_trainer_cancel_push_au AFTER UPDATE OF cancelled_at ON schedule_entries FOR EACH ROW EXECUTE FUNCTION schedule_entries_trainer_cancel_push();
+CREATE CONSTRAINT TRIGGER schedule_entries_waitlist_spot_push_au AFTER UPDATE OF booked_count, capacity ON schedule_entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (new.booked_count < old.booked_count OR new.capacity IS DISTINCT FROM old.capacity) EXECUTE FUNCTION schedule_entries_waitlist_spot_push();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -6423,6 +6765,7 @@ create policy "subs trainer write" on schedule_entry_substitutions for all to au
   with check ((EXISTS ( SELECT 1
    FROM schedule_entries e
   WHERE e.id = schedule_entry_substitutions.entry_id AND (e.studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])))));
+CREATE TRIGGER schedule_entry_substitutions_trainer_push_ai AFTER INSERT ON schedule_entry_substitutions FOR EACH ROW EXECUTE FUNCTION schedule_entry_substitutions_trainer_push();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -6781,6 +7124,70 @@ CREATE TRIGGER studio_owners_access_mark_aiud AFTER INSERT OR DELETE ON studio_o
 -- права authenticated: select
 
 -- ======================================================================
+-- Таблица studio_pay_scheme_workouts
+create table studio_pay_scheme_workouts (
+  studio_id uuid not null,
+  workout_id uuid not null,
+  scheme_id uuid not null,
+  constraint studio_pay_scheme_workouts_pkey PRIMARY KEY (studio_id, workout_id),
+  constraint studio_pay_scheme_workouts_scheme_id_fkey FOREIGN KEY (scheme_id) REFERENCES studio_pay_schemes(id) ON DELETE CASCADE,
+  constraint studio_pay_scheme_workouts_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
+  constraint studio_pay_scheme_workouts_workout_id_fkey FOREIGN KEY (workout_id) REFERENCES workouts(id) ON DELETE CASCADE
+);
+CREATE INDEX studio_pay_scheme_workouts_scheme_idx ON public.studio_pay_scheme_workouts USING btree (scheme_id);
+-- RLS: включена
+create policy "studio_pay_scheme_workouts staff" on studio_pay_scheme_workouts for all to authenticated
+  using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section))
+  with check ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section));
+CREATE TRIGGER studio_pay_scheme_workouts_biu BEFORE INSERT OR UPDATE ON studio_pay_scheme_workouts FOR EACH ROW EXECUTE FUNCTION studio_pay_scheme_workouts_bi();
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
+-- Таблица studio_pay_schemes
+create table studio_pay_schemes (
+  id uuid default gen_random_uuid() not null,
+  studio_id uuid not null,
+  name text not null,
+  is_default boolean default false not null,
+  min_amount numeric(10,2) default 0 not null,
+  min_up_to integer default 0 not null,
+  per_person numeric(10,2) default 0 not null,
+  bonuses jsonb default '[]'::jsonb not null,
+  sort_order integer default 0 not null,
+  created_at timestamp with time zone default now() not null,
+  constraint studio_pay_schemes_pkey PRIMARY KEY (id),
+  constraint studio_pay_schemes_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
+  constraint studio_pay_schemes_values_check CHECK (length(btrim(name)) >= 1 AND length(btrim(name)) <= 60 AND min_amount >= 0::numeric AND per_person >= 0::numeric AND min_up_to >= 0 AND min_up_to <= 100 AND jsonb_typeof(bonuses) = 'array'::text)
+);
+CREATE UNIQUE INDEX studio_pay_schemes_one_default ON public.studio_pay_schemes USING btree (studio_id) WHERE is_default;
+CREATE INDEX studio_pay_schemes_studio_idx ON public.studio_pay_schemes USING btree (studio_id);
+-- RLS: включена
+create policy "studio_pay_schemes staff" on studio_pay_schemes for all to authenticated
+  using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section))
+  with check ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section));
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
+-- Таблица studio_pay_settings
+create table studio_pay_settings (
+  studio_id uuid not null,
+  per_person boolean default false not null,
+  trial_sale_bonus numeric(10,2),
+  updated_at timestamp with time zone default now() not null,
+  constraint studio_pay_settings_bonus_check CHECK (trial_sale_bonus IS NULL OR trial_sale_bonus >= 0::numeric),
+  constraint studio_pay_settings_pkey PRIMARY KEY (studio_id),
+  constraint studio_pay_settings_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE
+);
+-- RLS: включена
+create policy "studio_pay_settings staff" on studio_pay_settings for all to authenticated
+  using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section))
+  with check ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section));
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
 -- Таблица studios
 create table studios (
   id uuid default gen_random_uuid() not null,
@@ -6796,10 +7203,15 @@ create table studios (
   brand_id uuid,
   ownership text default 'own'::text not null,
   city text,
+  google_maps_url text,
+  yandex_maps_url text,
+  booking_closed boolean default false not null,
+  timezone text default 'Europe/Moscow'::text not null,
   constraint studios_brand_color_check CHECK (brand_color ~ '^#[0-9a-fA-F]{6}$'::text),
   constraint studios_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES org_brands(id) ON DELETE SET NULL,
   constraint studios_city_check CHECK (city IS NULL OR char_length(city) <= 80),
   constraint studios_format_check CHECK (format = ANY (ARRAY['subscription'::text, 'packages'::text])),
+  constraint studios_map_urls_check CHECK ((google_maps_url IS NULL OR google_maps_url ~ '^https://\S+$'::text) AND (yandex_maps_url IS NULL OR yandex_maps_url ~ '^https://\S+$'::text)),
   constraint studios_ownership_check CHECK (ownership = ANY (ARRAY['own'::text, 'franchise'::text])),
   constraint studios_pkey PRIMARY KEY (id),
   constraint studios_slug_key UNIQUE (slug),
@@ -6816,8 +7228,9 @@ CREATE TRIGGER studios_access_mark_aiud AFTER INSERT OR DELETE OR UPDATE ON stud
 CREATE TRIGGER studios_app_content_cleanup AFTER DELETE ON studios FOR EACH ROW EXECUTE FUNCTION studios_app_content_cleanup();
 CREATE TRIGGER studios_files_purge_aud AFTER DELETE OR UPDATE OF logo_url, photo_url ON studios FOR EACH ROW EXECUTE FUNCTION studios_files_purge_aud();
 CREATE TRIGGER studios_packages_catalog_rehome_bd BEFORE DELETE ON studios FOR EACH ROW EXECUTE FUNCTION studios_packages_catalog_rehome();
--- права anon: select (id, name, slug, created_at, format, brand_color, logo_url, address, translations, photo_url, brand_id, ownership, city)
--- права authenticated: select (id, name, slug, created_at, format, brand_color, logo_url, address, translations, photo_url, brand_id, ownership, city)
+CREATE TRIGGER studios_timezone_check_biu BEFORE INSERT OR UPDATE OF timezone ON studios FOR EACH ROW EXECUTE FUNCTION studios_timezone_check();
+-- права anon: select (id, name, slug, created_at, format, brand_color, logo_url, address, translations, photo_url, brand_id, ownership, city, google_maps_url, yandex_maps_url, booking_closed, timezone)
+-- права authenticated: select (id, name, slug, created_at, format, brand_color, logo_url, address, translations, photo_url, brand_id, ownership, city, google_maps_url, yandex_maps_url, booking_closed, timezone)
 
 -- ======================================================================
 -- Таблица task_checklist_items
@@ -7277,6 +7690,31 @@ create policy "trainer_bank_details staff" on trainer_bank_details for all to au
 -- права authenticated: delete, insert, select, update
 
 -- ======================================================================
+-- Таблица trainer_comments
+create table trainer_comments (
+  id uuid default gen_random_uuid() not null,
+  client_id uuid not null,
+  trainer_id uuid,
+  author_id uuid,
+  author_name text,
+  body text not null,
+  created_at timestamp with time zone default now() not null,
+  constraint trainer_comments_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint trainer_comments_body_check CHECK (length(btrim(body)) >= 1 AND length(btrim(body)) <= 4000),
+  constraint trainer_comments_client_id_fkey FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  constraint trainer_comments_pkey PRIMARY KEY (id),
+  constraint trainer_comments_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE SET NULL
+);
+CREATE INDEX trainer_comments_client_idx ON public.trainer_comments USING btree (client_id, created_at DESC);
+-- RLS: включена
+create policy "trainer_comments staff read" on trainer_comments for select to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM clients c
+  WHERE c.id = trainer_comments.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))));
+-- права anon: нет
+-- права authenticated: select
+
+-- ======================================================================
 -- Таблица trainer_pay_rates
 create table trainer_pay_rates (
   trainer_id uuid not null,
@@ -7287,16 +7725,67 @@ create table trainer_pay_rates (
   personal_training_enabled boolean default false not null,
   personal_training_rate numeric(10,2),
   updated_at timestamp with time zone default now() not null,
+  pay_format text default 'classic'::text not null,
+  trial_sale_bonus numeric(10,2),
+  sales_percent numeric(5,2),
   constraint trainer_pay_rates_admin_shift_rate_check CHECK (admin_shift_rate >= 0::numeric),
+  constraint trainer_pay_rates_format_check CHECK ((pay_format = ANY (ARRAY['classic'::text, 'progressive'::text])) AND (trial_sale_bonus IS NULL OR trial_sale_bonus >= 0::numeric)),
   constraint trainer_pay_rates_group_training_rate_check CHECK (group_training_rate >= 0::numeric),
   constraint trainer_pay_rates_personal_training_rate_check CHECK (personal_training_rate >= 0::numeric),
   constraint trainer_pay_rates_pkey PRIMARY KEY (trainer_id),
+  constraint trainer_pay_rates_sales_percent_check CHECK (sales_percent IS NULL OR sales_percent >= 0::numeric AND sales_percent <= 100::numeric),
   constraint trainer_pay_rates_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE CASCADE
 );
 -- RLS: включена
 create policy "trainer_pay_rates staff" on trainer_pay_rates for all to authenticated
   using (can_manage_employee(auth.uid(), trainer_id))
   with check (can_manage_employee(auth.uid(), trainer_id));
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
+-- Таблица trainer_pay_scheme_workouts
+create table trainer_pay_scheme_workouts (
+  trainer_id uuid not null,
+  workout_id uuid not null,
+  scheme_id uuid not null,
+  constraint trainer_pay_scheme_workouts_pkey PRIMARY KEY (trainer_id, workout_id),
+  constraint trainer_pay_scheme_workouts_scheme_id_fkey FOREIGN KEY (scheme_id) REFERENCES trainer_pay_schemes(id) ON DELETE CASCADE,
+  constraint trainer_pay_scheme_workouts_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE CASCADE,
+  constraint trainer_pay_scheme_workouts_workout_id_fkey FOREIGN KEY (workout_id) REFERENCES workouts(id) ON DELETE CASCADE
+);
+CREATE INDEX trainer_pay_scheme_workouts_scheme_idx ON public.trainer_pay_scheme_workouts USING btree (scheme_id);
+-- RLS: включена
+create policy "trainer_pay_scheme_workouts staff" on trainer_pay_scheme_workouts for all to authenticated
+  using (can_manage_employee(( SELECT auth.uid() AS uid), trainer_id))
+  with check (can_manage_employee(( SELECT auth.uid() AS uid), trainer_id));
+CREATE TRIGGER trainer_pay_scheme_workouts_biu BEFORE INSERT OR UPDATE ON trainer_pay_scheme_workouts FOR EACH ROW EXECUTE FUNCTION trainer_pay_scheme_workouts_bi();
+-- права anon: нет
+-- права authenticated: delete, insert, select, update
+
+-- ======================================================================
+-- Таблица trainer_pay_schemes
+create table trainer_pay_schemes (
+  id uuid default gen_random_uuid() not null,
+  trainer_id uuid not null,
+  name text not null,
+  is_default boolean default false not null,
+  min_amount numeric(10,2) default 0 not null,
+  min_up_to integer default 0 not null,
+  per_person numeric(10,2) default 0 not null,
+  bonuses jsonb default '[]'::jsonb not null,
+  sort_order integer default 0 not null,
+  created_at timestamp with time zone default now() not null,
+  constraint trainer_pay_schemes_pkey PRIMARY KEY (id),
+  constraint trainer_pay_schemes_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers(id) ON DELETE CASCADE,
+  constraint trainer_pay_schemes_values_check CHECK (length(btrim(name)) >= 1 AND length(btrim(name)) <= 60 AND min_amount >= 0::numeric AND per_person >= 0::numeric AND min_up_to >= 0 AND min_up_to <= 100 AND jsonb_typeof(bonuses) = 'array'::text)
+);
+CREATE UNIQUE INDEX trainer_pay_schemes_one_default ON public.trainer_pay_schemes USING btree (trainer_id) WHERE is_default;
+CREATE INDEX trainer_pay_schemes_trainer_idx ON public.trainer_pay_schemes USING btree (trainer_id);
+-- RLS: включена
+create policy "trainer_pay_schemes staff" on trainer_pay_schemes for all to authenticated
+  using (can_manage_employee(( SELECT auth.uid() AS uid), trainer_id))
+  with check (can_manage_employee(( SELECT auth.uid() AS uid), trainer_id));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -7468,7 +7957,7 @@ create table workday_checks (
 CREATE INDEX workday_checks_studio_day_idx ON public.workday_checks USING btree (studio_id, day);
 -- RLS: включена
 create policy "workday_checks staff delete today" on workday_checks for delete to authenticated
-  using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND day = (( SELECT workday_today() AS workday_today)));
+  using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND day = workday_today_in(studio_id));
 create policy "workday_checks staff insert" on workday_checks for insert to authenticated
   with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 create policy "workday_checks staff read" on workday_checks for select to authenticated
@@ -7490,10 +7979,13 @@ create table workday_items (
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
   updated_by uuid,
+  start_time time without time zone,
+  details_expanded boolean default false not null,
   constraint workday_items_details_check CHECK (details IS NULL OR char_length(details) <= 10000),
   constraint workday_items_pkey PRIMARY KEY (id),
   constraint workday_items_section_id_fkey FOREIGN KEY (section_id) REFERENCES workday_sections(id) ON DELETE CASCADE,
   constraint workday_items_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
+  constraint workday_items_time_range_check CHECK (start_time IS NULL OR due_time IS NOT NULL AND start_time <= due_time),
   constraint workday_items_title_check CHECK (char_length(btrim(title)) >= 1 AND char_length(btrim(title)) <= 500),
   constraint workday_items_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES auth.users(id) ON DELETE SET NULL
 );

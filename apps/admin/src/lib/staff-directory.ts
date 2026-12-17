@@ -122,7 +122,7 @@ export type PayRates = {
   personal_training_rate: number | null;
   /** Формат оплаты тренера; у строки, заведённой до 2026-11-24, — classic. */
   pay_format: PayFormat;
-  /** Прогрессивная ставка: ₾ тренеру пробного за купленный абонемент; null — 5 % при продаже. */
+  /** Прогрессивная ставка: ₽ тренеру пробного за купленный абонемент; null — 5 % при продаже. */
   trial_sale_bonus: number | null;
   /** Свой процент бонуса с продаж; null — 5 %, как у всех. */
   sales_percent: number | null;

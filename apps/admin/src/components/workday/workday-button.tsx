@@ -21,7 +21,7 @@ const WorkdayPanel = lazy(() => loadPanel().then((m) => ({ default: m.WorkdayPan
  */
 export function WorkdayButton({ className }: { className?: string }) {
   const { studios, studio } = useWorkdayStudio();
-  const { summary } = useWorkdayGroups(studio?.id ?? null);
+  const { summary } = useWorkdayGroups(studio);
   const [open, setOpen] = useState(false);
   if (!studio) return null;
 

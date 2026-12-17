@@ -44,6 +44,7 @@ import { formatRating } from "@/formats/packages/trainer-rating";
 import { TrainerEntryClients } from "@/formats/packages/trainer/entry-clients";
 import { UnderlineTabs } from "@/components/underline-tabs";
 import { useLocalize, useT, type Translator } from "@/i18n";
+import { clubWall } from "@/lib/club-time";
 
 export type WorkoutDrawerData = {
   id: string;
@@ -84,9 +85,9 @@ function initialsOf(name: string) {
     .toUpperCase();
 }
 
-/** «Пн, 13 октября · 19:00–20:00 · 60 мин». */
+/** «Пн, 13 октября · 19:00–20:00 · 60 мин» — по часам студии (src/lib/club-time.ts). */
 function whenLabel(startsAt: string, endsAt: string | null | undefined, t: Translator) {
-  const start = new Date(startsAt);
+  const start = clubWall(startsAt);
   const raw = t.date(start, {
     weekday: "short",
     day: "numeric",
@@ -95,7 +96,7 @@ function whenLabel(startsAt: string, endsAt: string | null | undefined, t: Trans
   const day = t.capitalize(raw);
   const time = (d: Date) => t.time(d);
   if (!endsAt) return `${day} · ${time(start)}`;
-  const end = new Date(endsAt);
+  const end = clubWall(endsAt);
   const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
   return `${day} · ${time(start)}–${time(end)}${minutes > 0 ? ` · ${t("{n} мин", { n: minutes })}` : ""}`;
 }

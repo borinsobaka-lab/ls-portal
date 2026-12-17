@@ -704,7 +704,7 @@ function EditProfileSheet({
             autoComplete="given-name"
           />
 
-          {/* Флаг и код страны (по умолчанию +995) и маска номера — PhoneInput. */}
+          {/* Флаг и код страны (по умолчанию +7) и маска номера — PhoneInput. */}
           <PhoneInput
             label={t("Телефон")}
             id="phone"

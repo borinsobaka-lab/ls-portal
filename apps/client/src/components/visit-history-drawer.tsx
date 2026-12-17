@@ -1,3 +1,4 @@
+import { clubWall } from "@/lib/club-time";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Drawer as DrawerPrimitive } from "vaul";
@@ -166,7 +167,7 @@ function VisitCard({ visit: v }: { visit: VisitRow }) {
     : (workout?.name ?? v.workout_name ?? t("Тренировка"));
   const trainerNames = v.trainers.map((tr) => loc(tr).full_name).filter((n): n is string => !!n);
   const minutes = visitMinutes(v);
-  const start = new Date(v.starts_at);
+  const start = clubWall(v.starts_at);
   // Полоска слева — как в карточках записей: пакетное — цвет тренировки,
   // подписочное — цвет типа.
   const hex = v.workout?.color?.trim();

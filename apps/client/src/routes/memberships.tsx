@@ -1,3 +1,4 @@
+import { clubToday } from "@/lib/club-time";
 import { createFileRoute } from "@tanstack/react-router";
 import { settlePackageMemberships } from "@/lib/packages-memberships";
 import { APP_BRAND } from "@/lib/terms";
@@ -148,19 +149,9 @@ async function fetchActiveMembership(clientId: string) {
     )
     .eq("client_id", clientId)
     .in("status", ["active", "frozen"])
-    .or(`ends_at.is.null,ends_at.gte.${tbilisiDateISO()},status.eq.frozen`);
+    .or(`ends_at.is.null,ends_at.gte.${clubToday()},status.eq.frozen`);
   if (isPackages) query = query.order("balance_kind", { ascending: true });
   return query.order("ends_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
-}
-
-/** Сегодняшняя дата YYYY-MM-DD по Тбилиси — как считает база (ends_at — date). */
-function tbilisiDateISO() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tbilisi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
 }
 
 /** «12 октября 2026». Дату без времени (YYYY-MM-DD) читаем как местную:
@@ -785,7 +776,7 @@ function MembershipCard({
           <h3 className="text-xl font-semibold leading-tight">{membership.name}</h3>
           <div className="mt-4 flex items-baseline gap-2">
             <span className="text-4xl font-black tracking-tight">
-              {t.number(Number(membership.price))} ₾
+              {t.number(Number(membership.price))} ₽
             </span>
             <span className="text-sm text-muted-foreground">
               {formatPeriod(membership.duration_days, t)}
@@ -918,7 +909,7 @@ function CheckoutSheet({
                 </div>
               </div>
               <div className="text-lg font-black shrink-0">
-                {t.number(Number(membership.price))} ₾
+                {t.number(Number(membership.price))} ₽
               </div>
             </div>
 
@@ -969,7 +960,7 @@ function CheckoutSheet({
             </div>
             {promoApplied && (
               <div className="mt-1 text-xs text-emerald-600">
-                {t("Скидка −{sum} ₾", { sum: t.number(promoApplied.discount) })}
+                {t("Скидка −{sum} ₽", { sum: t.number(promoApplied.discount) })}
               </div>
             )}
 
@@ -1003,7 +994,7 @@ function CheckoutSheet({
             {/* Total + Pay */}
             <div className="mt-5 flex items-end justify-between">
               <div className="text-xs text-muted-foreground">{t("К оплате")}</div>
-              <div className="text-2xl font-black tabular-nums">{t.number(total)} ₾</div>
+              <div className="text-2xl font-black tabular-nums">{t.number(total)} ₽</div>
             </div>
 
             <Button
@@ -1014,8 +1005,8 @@ function CheckoutSheet({
               {purchasing
                 ? t("Оплачиваем…")
                 : hasActive
-                  ? t("Оплатить и перейти · {sum} ₾", { sum: t.number(total) })
-                  : t("Оплатить · {sum} ₾", { sum: t.number(total) })}
+                  ? t("Оплатить и перейти · {sum} ₽", { sum: t.number(total) })
+                  : t("Оплатить · {sum} ₽", { sum: t.number(total) })}
             </Button>
 
             <div className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">

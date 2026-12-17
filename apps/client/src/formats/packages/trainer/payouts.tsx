@@ -1,3 +1,4 @@
+import { clubWall } from "@/lib/club-time";
 import { useState } from "react";
 import { useQuery, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 import { AltArrowLeft, AltArrowRight, CheckCircle, UsersGroupRounded } from "@solar-icons/react";
@@ -240,7 +241,7 @@ function Summary({ data }: { data: Payouts | AdminPayouts }) {
   const rows: { label: string; amount: number }[] = [];
   const rates = data.rates;
   if (rates) {
-    // Тренеру — по видам занятий: у фиксированной ставки видно «12 × 30 ₾».
+    // Тренеру — по видам занятий: у фиксированной ставки видно «12 × 30 ₽».
     for (const k of lessonKinds(data.lessons)) {
       const fixed =
         k.kind === "group" ? rates.group : k.kind === "personal" ? rates.personal : null;
@@ -461,7 +462,7 @@ function lessonKinds(lessons: PayoutLesson[]) {
   return out.filter((k) => k.count > 0);
 }
 
-/** «240 ₾», вычет — «−20 ₾». */
+/** «240 ₽», вычет — «−20 ₽». */
 function signedMoney(amount: number, t: ReturnType<typeof useT>) {
   return `${amount < 0 ? "−" : ""}${payoutMoney(Math.abs(amount), t)}`;
 }
@@ -644,7 +645,7 @@ function LessonRow({ lesson: l, onOpen }: { lesson: PayoutLesson; onOpen: () => 
       className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition active:bg-muted"
     >
       <div className="w-14 shrink-0 text-sm tabular-nums text-muted-foreground">
-        {t.time(l.starts_at)}
+        {t.time(clubWall(l.starts_at))}
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">{name}</div>
@@ -691,8 +692,8 @@ function LessonDrawer({ lesson, onClose }: { lesson: PayoutLesson | null; onClos
   if (!l) return null;
   const studio = loc(studios.find((s) => s.id === l.studio_id))?.name ?? null;
   const when = `${t.capitalize(
-    t.date(l.starts_at, { weekday: "long", day: "numeric", month: "long" }),
-  )}, ${t.time(l.starts_at)}`;
+    t.date(clubWall(l.starts_at), { weekday: "long", day: "numeric", month: "long" }),
+  )}, ${t.time(clubWall(l.starts_at))}`;
 
   return (
     <BottomDrawer

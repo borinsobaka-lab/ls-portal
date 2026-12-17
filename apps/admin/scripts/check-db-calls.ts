@@ -54,7 +54,6 @@ function isServerFile(path: string): boolean {
  * новой миграцией и убрать строку отсюда. Новое сюда не добавлять.
  */
 const KNOWN: Record<string, string> = {
-  "table:bookings_log_full": "вью «Истории записей» не создаётся: db/bookings_log_full_reason.sql",
   "args:cancel_schedule_booking_admin": "версия с причиной отмены — db/booking_hygiene.sql",
 };
 const knownHit = new Set<string>();

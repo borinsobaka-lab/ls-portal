@@ -72,7 +72,7 @@ export function percentLabel(rate: number): string {
 
 const PAY_FORMAT = new Intl.NumberFormat("ru-RU", {
   style: "currency",
-  currency: "GEL",
+  currency: "RUB",
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 });

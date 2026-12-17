@@ -5,7 +5,6 @@ import {
   balanceFor,
   entryBalance,
   isCharged,
-  tbilisiDate,
   type BalanceRow,
 } from "./booking-coverage";
 
@@ -76,11 +75,6 @@ describe("остаток на дату занятия", () => {
   test("без счётчика — безлимит; отрицательный остаток — ноль", () => {
     expect(balanceFor([row({ visits_left: null })], "visits", "2026-10-20")).toBe(Infinity);
     expect(balanceFor([row({ visits_left: -1 })], "visits", "2026-10-20")).toBe(0);
-  });
-
-  test("дата занятия — по Тбилиси (UTC+4): 21:30 UTC — уже следующий день", () => {
-    expect(tbilisiDate("2026-10-20T21:30:00Z")).toBe("2026-10-21");
-    expect(tbilisiDate("2026-10-20T19:59:00Z")).toBe("2026-10-20");
   });
 });
 

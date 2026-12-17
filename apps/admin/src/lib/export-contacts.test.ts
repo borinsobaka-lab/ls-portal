@@ -63,6 +63,8 @@ describe("контакты", () => {
     expect(normalizePhone("555 12 34 56")).toBe("+995555123456");
     expect(normalizePhone("0555123456")).toBe("+995555123456");
     expect(normalizePhone("+7 916 123-45-67")).toBe("+79161234567");
+    expect(normalizePhone("8 916 123-45-67")).toBe("+79161234567");
+    expect(normalizePhone("916 123 45 67")).toBe("+79161234567");
     expect(normalizePhone("123")).toBeNull();
     const list = phoneList([
       { id: "1", email: null, phone: "+995555123456", phone2: "555 12 34 56" },

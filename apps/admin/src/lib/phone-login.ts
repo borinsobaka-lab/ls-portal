@@ -20,15 +20,18 @@ export type PhoneLoginError =
   | "not_configured"
   | "server_error";
 
-/** Номер в E.164 («+995591099719») из того, что прислало приложение, или null. */
+/** Номер в E.164 («+79161234567») из того, что прислало приложение, или null. */
 export function normalizePhone(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   let digits = trimmed.replace(/\D/g, "");
   if (trimmed.startsWith("00")) digits = digits.slice(2);
-  // Грузинский мобильный без кода страны (5XX XX XX XX).
-  if (!trimmed.startsWith("+") && !trimmed.startsWith("00") && /^5\d{8}$/.test(digits)) {
-    digits = `995${digits}`;
+  if (!trimmed.startsWith("+") && !trimmed.startsWith("00")) {
+    // Российский номер через «8» (8 916 …) или без кода страны (916 …).
+    if (/^8\d{10}$/.test(digits)) digits = `7${digits.slice(1)}`;
+    else if (/^9\d{9}$/.test(digits)) digits = `7${digits}`;
+    // Грузинский мобильный без кода страны (5XX XX XX XX) — карточки Base40.
+    else if (/^5\d{8}$/.test(digits)) digits = `995${digits}`;
   }
   if (digits.length < 8 || digits.length > 15 || digits.startsWith("0")) return null;
   return `+${digits}`;

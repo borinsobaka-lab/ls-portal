@@ -320,7 +320,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
       <section className="space-y-4 rounded-lg border bg-background p-6">
         <SectionTitle
           title="Instagram"
-          text="Шесть последних фото профиля @ladystretch_tbilisi. Без фото в приложении — плашка со ссылкой на профиль, без сетки."
+          text="Шесть последних фото профиля Instagram из раздела «О нас». Без фото в приложении — плашка со ссылкой на профиль, без сетки."
         />
         <FormField
           label="Подписчиков в Instagram"

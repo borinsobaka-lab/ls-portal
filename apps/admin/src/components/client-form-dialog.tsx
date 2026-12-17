@@ -89,7 +89,7 @@ export function ClientDialog(props: ClientDialogProps) {
  */
 type ContactConflict = {
   field: "email" | "phone";
-  /** Почта в нижнем регистре или номер цифрами (с 995 у грузинского мобильного). */
+  /** Почта в нижнем регистре или номер цифрами (как client_phone_key в базе). */
   value: string;
   client_id: string;
   full_name: string | null;
@@ -100,6 +100,8 @@ type ContactConflict = {
 function phoneKey(raw: string | null): string | null {
   const d = (raw ?? "").replace(/\D/g, "");
   if (d.length < 6) return null;
+  if (d.length === 11 && d.startsWith("8")) return `7${d.slice(1)}`;
+  if (d.length === 10 && d.startsWith("9")) return `7${d}`;
   return d.length === 9 && d.startsWith("5") ? `995${d}` : d;
 }
 

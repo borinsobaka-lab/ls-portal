@@ -328,7 +328,7 @@ export function CarryoverForm({
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField label="Долг, ₾" tip={TIPS.debt} optional>
+              <FormField label="Долг, ₽" tip={TIPS.debt} optional>
                 <Input
                   type="number"
                   min={0}

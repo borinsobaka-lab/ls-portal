@@ -61,7 +61,7 @@ const CLASS_VARS: TriggerVars = {
 const SEND_HOUR: TriggerParamDef = {
   key: "send_hour",
   label: "Время отправки",
-  tip: "Во сколько по Тбилиси уходит уведомление в день срабатывания (с 08:00 до 21:00).",
+  tip: "Во сколько по часам клуба клиента уходит уведомление в день срабатывания (с 08:00 до 21:00).",
   min: 8,
   max: 21,
 };
@@ -254,7 +254,7 @@ export const PUSH_TRIGGERS: TriggerDef[] = [
     ],
     vars: {
       ...NAME,
-      amount: "сумма платежа (число, без ₾)",
+      amount: "сумма платежа (число, без ₽)",
       date: "дата платежа (ДД.ММ)",
       membership: "абонемент",
       ...CLUB,
@@ -270,7 +270,7 @@ export const PUSH_TRIGGERS: TriggerDef[] = [
     params: [{ key: "days", label: "Через сколько дней после даты", min: 1, max: 30 }, SEND_HOUR],
     vars: {
       ...NAME,
-      amount: "сумма платежа (число, без ₾)",
+      amount: "сумма платежа (число, без ₽)",
       date: "дата платежа (ДД.ММ)",
       membership: "абонемент",
       ...CLUB,

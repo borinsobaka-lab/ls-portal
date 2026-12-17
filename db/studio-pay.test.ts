@@ -33,7 +33,7 @@ describe.skipIf(!url)("оплата групповых по числу люде�
       await db.begin(async (tx) => {
         // Зарплаты считают дни по Тбилиси: current_date в сценариях — тот же день
         // (иначе вечером по UTC «сегодняшние» занятия уходили в завтра).
-        await tx`set local time zone 'Asia/Tbilisi'`;
+        await tx`set local time zone 'Europe/Moscow'`;
         await fn(tx as unknown as Tx);
         throw new Rollback();
       });

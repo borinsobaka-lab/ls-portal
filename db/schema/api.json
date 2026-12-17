@@ -1203,6 +1203,16 @@
     "definer": true
    }
   ],
+  "admin_app_me": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "admin_book_client": [
    {
     "args": [
@@ -1217,6 +1227,36 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "admin_my_shifts": [
+   {
+    "args": [
+     {
+      "name": "p_days",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "admin_payouts": [
+   {
+    "args": [
+     {
+      "name": "p_shift",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }
@@ -6144,6 +6184,31 @@
     "definer": true
    }
   ],
+  "app_admin_links_biu": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "app_admin_of": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "app_content_studios_guard": [
    {
     "args": [],
@@ -6204,6 +6269,45 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "app_trainer_links_biu": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "app_trainer_of": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "app_trainer_user": [
+   {
+    "args": [
+     {
+      "name": "p_trainer",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
     ],
     "definer": true
    }
@@ -6327,6 +6431,16 @@
     "definer": true
    }
   ],
+  "auth_held_membership_ids": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "auth_kb_access_node_ids": [
    {
     "args": [],
@@ -6407,6 +6521,72 @@
     "definer": true
    }
   ],
+  "body_diag_booked": [
+   {
+    "args": [
+     {
+      "name": "p_entry",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "body_diag_json": [
+   {
+    "args": [
+     {
+      "name": "d",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "body_diag_photo_readable": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "body_diag_trainer_of_client": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "book_schedule_entry": [
    {
     "args": [
@@ -6429,6 +6609,13 @@
      "authenticated",
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "bookings_log_cancelled_by_biu": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -9128,6 +9315,22 @@
     "definer": true
    }
   ],
+  "client_account_contact_sync": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_prefer",
+      "required": false
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "client_account_is_staff": [
    {
     "args": [
@@ -9196,6 +9399,96 @@
     "definer": true
    }
   ],
+  "client_comment_stats": [
+   {
+    "args": [
+     {
+      "name": "p_client_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "client_comments_biu": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "client_comments_follow_client": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "client_comments_follow_sale": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "client_contact_check": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_email",
+      "required": true
+     },
+     {
+      "name": "p_phone",
+      "required": true
+     },
+     {
+      "name": "p_phone2",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "client_contact_conflicts": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_email",
+      "required": true
+     },
+     {
+      "name": "p_phones",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "client_has_entry_booking": [
    {
     "args": [
@@ -9210,11 +9503,37 @@
     "definer": true
    }
   ],
+  "client_languages": [
+   {
+    "args": [
+     {
+      "name": "p_studio_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "client_memberships_after_delete": [
    {
     "args": [],
     "roles": [],
     "definer": true
+   }
+  ],
+  "client_memberships_awaiting_no_end": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "client_memberships_packages_fill": [
@@ -9226,6 +9545,22 @@
      "service_role"
     ],
     "definer": true
+   }
+  ],
+  "client_phone_key": [
+   {
+    "args": [
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "client_requests_guard": [
@@ -9259,11 +9594,125 @@
     "definer": true
    }
   ],
+  "client_trainer_comment_counts": [
+   {
+    "args": [
+     {
+      "name": "_trainer_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "client_trainer_comment_public_name": [
+   {
+    "args": [
+     {
+      "name": "_first",
+      "required": true
+     },
+     {
+      "name": "_last",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "client_trainer_comments_insert_guard": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "client_trainer_comments_published": [
+   {
+    "args": [
+     {
+      "name": "_trainer_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "client_trainer_comments_update_guard": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "client_unlink_account": [
+   {
+    "args": [
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "client_user_tz": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "clients_app_activity_cleanup": [
    {
     "args": [],
     "roles": [],
     "definer": true
+   }
+  ],
+  "clients_contact_account_sync": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "clients_contacts_unique_guard": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": false
    }
   ],
   "clients_guard_self_update": [
@@ -9296,6 +9745,13 @@
      "authenticated",
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "clients_notes_to_comments": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -10832,6 +11288,17 @@
     "definer": true
    }
   ],
+  "memberships_carryover_kind_guard": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "memberships_packages_no_autorenew": [
    {
     "args": [],
@@ -11113,6 +11580,16 @@
     "definer": true
    }
   ],
+  "my_body_diagnostics": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "my_nps_survey": [
    {
     "args": [],
@@ -11165,6 +11642,17 @@
      "authenticated"
     ],
     "definer": true
+   }
+  ],
+  "network_tz": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "notif_broadcast": [
@@ -11884,6 +12372,38 @@
     "definer": true
    }
   ],
+  "pay_scheme_amount": [
+   {
+    "args": [
+     {
+      "name": "p_min_amount",
+      "required": true
+     },
+     {
+      "name": "p_min_up_to",
+      "required": true
+     },
+     {
+      "name": "p_per_person",
+      "required": true
+     },
+     {
+      "name": "p_bonuses",
+      "required": true
+     },
+     {
+      "name": "p_people",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "payroll_actor_name": [
    {
     "args": [],
@@ -11899,6 +12419,70 @@
     "args": [],
     "roles": [
      "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "payroll_lesson_clients": [
+   {
+    "args": [
+     {
+      "name": "_trainer_id",
+      "required": true
+     },
+     {
+      "name": "_entry_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "payroll_lesson_rows": [
+   {
+    "args": [
+     {
+      "name": "_from",
+      "required": true
+     },
+     {
+      "name": "_to",
+      "required": true
+     },
+     {
+      "name": "_trainers",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "payroll_lessons": [
+   {
+    "args": [
+     {
+      "name": "_trainer_id",
+      "required": true
+     },
+     {
+      "name": "_from",
+      "required": true
+     },
+     {
+      "name": "_to",
+      "required": true
+     }
+    ],
+    "roles": [
      "authenticated",
      "service_role"
     ],
@@ -11924,11 +12508,88 @@
     "definer": true
    }
   ],
+  "payroll_lines_for": [
+   {
+    "args": [
+     {
+      "name": "_from",
+      "required": true
+     },
+     {
+      "name": "_to",
+      "required": true
+     },
+     {
+      "name": "_trainers",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "payroll_pay_format": [
+   {
+    "args": [
+     {
+      "name": "_trainer_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "payroll_payouts_stamp": [
    {
     "args": [],
     "roles": [
      "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "payroll_sale_payment_rows": [
+   {
+    "args": [
+     {
+      "name": "_from",
+      "required": true
+     },
+     {
+      "name": "_to",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "payroll_sale_payments": [
+   {
+    "args": [
+     {
+      "name": "_trainer_id",
+      "required": true
+     },
+     {
+      "name": "_from",
+      "required": true
+     },
+     {
+      "name": "_to",
+      "required": true
+     }
+    ],
+    "roles": [
      "authenticated",
      "service_role"
     ],
@@ -12142,6 +12803,142 @@
     ],
     "roles": [
      "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "phone_login_account": [
+   {
+    "args": [
+     {
+      "name": "p_email",
+      "required": true
+     },
+     {
+      "name": "p_phone",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "phone_login_clear_password": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "phone_login_digits": [
+   {
+    "args": [
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "phone_login_is_staff": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "phone_login_link_client": [
+   {
+    "args": [
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "phone_login_lookup": [
+   {
+    "args": [
+     {
+      "name": "p_phone",
+      "required": true
+     },
+     {
+      "name": "p_format",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "phone_login_same": [
+   {
+    "args": [
+     {
+      "name": "p_card",
+      "required": true
+     },
+     {
+      "name": "p_account",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "phone_login_throttle": [
+   {
+    "args": [
+     {
+      "name": "p_phone",
+      "required": true
+     },
+     {
+      "name": "p_ip",
+      "required": true
+     },
+     {
+      "name": "p_kind",
+      "required": true
+     }
+    ],
+    "roles": [
      "service_role"
     ],
     "definer": true
@@ -12822,6 +13619,10 @@
      {
       "name": "p_hours",
       "required": true
+     },
+     {
+      "name": "p_tz",
+      "required": false
      }
     ],
     "roles": [
@@ -12952,6 +13753,10 @@
      {
       "name": "p_now",
       "required": false
+     },
+     {
+      "name": "p_tz",
+      "required": false
      }
     ],
     "roles": [
@@ -13080,6 +13885,17 @@
     "definer": false
    }
   ],
+  "sales_carryover_guard": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "sales_client_insert_guard": [
    {
     "args": [],
@@ -13109,7 +13925,25 @@
     "definer": true
    }
   ],
+  "sales_notes_to_comments": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "schedule_bookings_booked_by": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "schedule_bookings_cancelled_by_biu": [
    {
     "args": [],
     "roles": [
@@ -13219,6 +14053,24 @@
     "definer": true
    }
   ],
+  "schedule_entries_trainer_cancel_push": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "schedule_entries_waitlist_spot_push": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "schedule_entry_effective_capacity": [
    {
     "args": [
@@ -13227,6 +14079,17 @@
       "required": true
      }
     ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "schedule_entry_substitutions_trainer_push": [
+   {
+    "args": [],
     "roles": [
      "anon",
      "authenticated",
@@ -13569,10 +14432,54 @@
     "definer": true
    }
   ],
+  "staff_payouts_for": [
+   {
+    "args": [
+     {
+      "name": "p_trainer",
+      "required": true
+     },
+     {
+      "name": "p_shift",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "staff_profile_home_studio": [
    {
     "args": [],
     "roles": [],
+    "definer": true
+   }
+  ],
+  "staff_sale_payments_json": [
+   {
+    "args": [
+     {
+      "name": "p_trainer",
+      "required": true
+     },
+     {
+      "name": "p_from",
+      "required": true
+     },
+     {
+      "name": "p_to",
+      "required": true
+     },
+     {
+      "name": "p_percent",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
     "definer": true
    }
   ],
@@ -13687,6 +14594,49 @@
     "definer": true
    }
   ],
+  "studio_pay_scheme_workouts_bi": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "studio_today": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "studio_tz": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "studios_access_mark": [
    {
     "args": [],
@@ -13743,6 +14693,17 @@
      "authenticated"
     ],
     "definer": true
+   }
+  ],
+  "studios_timezone_check": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "submit_nps_response": [
@@ -15537,6 +16498,301 @@
     "definer": false
    }
   ],
+  "trainer_add_comment": [
+   {
+    "args": [
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_body",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_app_me": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_check_client": [
+   {
+    "args": [
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "trainer_check_entry": [
+   {
+    "args": [
+     {
+      "name": "p_entry",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "trainer_client_comments": [
+   {
+    "args": [
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_client_profile": [
+   {
+    "args": [
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_day_admins": [
+   {
+    "args": [
+     {
+      "name": "p_days",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_diagnostic_form": [
+   {
+    "args": [
+     {
+      "name": "p_entry",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_diagnostics_state": [
+   {
+    "args": [
+     {
+      "name": "p_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_diagnostics_todo": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_entries_view": [
+   {
+    "args": [
+     {
+      "name": "p_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_entry_clients": [
+   {
+    "args": [
+     {
+      "name": "p_entry",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_has_restrictions": [
+   {
+    "args": [
+     {
+      "name": "p_flags",
+      "required": true
+     },
+     {
+      "name": "p_notes",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "trainer_my_entries": [
+   {
+    "args": [
+     {
+      "name": "p_offset",
+      "required": false
+     },
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_name_vars": [
+   {
+    "args": [
+     {
+      "name": "p_trainer",
+      "required": true
+     },
+     {
+      "name": "p_var",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "trainer_pay_scheme_workouts_bi": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "trainer_payout_period": [
+   {
+    "args": [
+     {
+      "name": "p_format",
+      "required": true
+     },
+     {
+      "name": "p_shift",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "trainer_payouts": [
+   {
+    "args": [
+     {
+      "name": "p_shift",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_push": [
+   {
+    "args": [
+     {
+      "name": "p_key",
+      "required": true
+     },
+     {
+      "name": "p_trainer",
+      "required": true
+     },
+     {
+      "name": "p_entry",
+      "required": true
+     },
+     {
+      "name": "p_ref",
+      "required": true
+     },
+     {
+      "name": "p_extra",
+      "required": false
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "trainer_reviews_refresh_rating": [
    {
     "args": [],
@@ -15557,6 +16813,44 @@
      "service_role"
     ],
     "definer": false
+   }
+  ],
+  "trainer_save_diagnostic": [
+   {
+    "args": [
+     {
+      "name": "p_entry",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_data",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "trainer_studio_admins_today": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
    }
   ],
   "trainers_rating_calc": [
@@ -15662,6 +16956,18 @@
     "definer": true
    }
   ],
+  "waitlist_spot_push": [
+   {
+    "args": [
+     {
+      "name": "p_entry",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "wipe_client_app_account": [
    {
     "args": [
@@ -15755,6 +17061,21 @@
     "definer": true
    }
   ],
+  "workday_admins_today": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "workday_checks_bi": [
    {
     "args": [],
@@ -15831,6 +17152,22 @@
   "workday_today": [
    {
     "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "workday_today_in": [
+   {
+    "args": [
+     {
+      "name": "p_studio",
+      "required": true
+     }
+    ],
     "roles": [
      "anon",
      "authenticated",
@@ -17708,6 +19045,15 @@
     "last_at"
    ]
   },
+  "app_admin_links": {
+   "view": false,
+   "columns": [
+    "client_id",
+    "trainer_id",
+    "created_by",
+    "created_at"
+   ]
+  },
   "app_devices": {
    "view": false,
    "columns": [
@@ -17746,6 +19092,15 @@
     "sign_in_closed"
    ]
   },
+  "app_trainer_links": {
+   "view": false,
+   "columns": [
+    "client_id",
+    "trainer_id",
+    "created_by",
+    "created_at"
+   ]
+  },
   "assistant_messages": {
    "view": false,
    "columns": [
@@ -17764,6 +19119,49 @@
     "user_id",
     "studio_id",
     "title",
+    "created_at",
+    "updated_at"
+   ]
+  },
+  "body_diagnostics": {
+   "view": false,
+   "columns": [
+    "id",
+    "client_id",
+    "entry_id",
+    "studio_id",
+    "trainer_id",
+    "trainer_name",
+    "diagnostic_date",
+    "birth_date",
+    "activity_level",
+    "emotional_level",
+    "emotional_comment",
+    "directions",
+    "no_restrictions",
+    "restrictions",
+    "restrictions_other",
+    "goals",
+    "priority_today",
+    "measure_skipped",
+    "chest_cm",
+    "waist_cm",
+    "hips_cm",
+    "weight_kg",
+    "balance_test",
+    "balance_comment",
+    "forward_bend",
+    "forward_bend_cm",
+    "forward_bend_comment",
+    "split_right_cm",
+    "split_left_cm",
+    "split_middle_cm",
+    "photo_paths",
+    "stage",
+    "rec_trainings",
+    "rec_directions",
+    "rec_focus",
+    "created_by",
     "created_at",
     "updated_at"
    ]
@@ -17810,7 +19208,40 @@
     "cancelled_lead_minutes",
     "client_id",
     "no_show_excused",
-    "no_show_comment"
+    "no_show_comment",
+    "cancelled_by",
+    "cancelled_by_kind"
+   ]
+  },
+  "bookings_log_full": {
+   "view": true,
+   "columns": [
+    "id",
+    "studio_id",
+    "booking_id",
+    "entry_id",
+    "user_id",
+    "client_first_name",
+    "client_last_name",
+    "client_full_name",
+    "client_phone",
+    "client_email",
+    "workout_name",
+    "workout_type",
+    "starts_at",
+    "ends_at",
+    "status",
+    "booked_at",
+    "cancelled_at",
+    "completed_at",
+    "cancel_reason",
+    "cancelled_lead_minutes",
+    "met_value",
+    "weight_at_time",
+    "duration_min",
+    "calories",
+    "search_text",
+    "cancelled_by_kind"
    ]
   },
   "cal_attendees": {
@@ -18182,6 +19613,21 @@
     "created_at"
    ]
   },
+  "client_comments": {
+   "view": false,
+   "columns": [
+    "id",
+    "client_id",
+    "sale_id",
+    "studio_id",
+    "kind",
+    "body",
+    "author_id",
+    "author_name",
+    "created_at",
+    "edited_at"
+   ]
+  },
   "client_memberships": {
    "view": false,
    "columns": [
@@ -18280,6 +19726,24 @@
     "visits_percentile",
     "calories_percentile",
     "cohort_size"
+   ]
+  },
+  "client_trainer_comments": {
+   "view": false,
+   "columns": [
+    "id",
+    "trainer_id",
+    "studio_id",
+    "user_id",
+    "is_anonymous",
+    "author_name",
+    "author_public",
+    "message",
+    "status",
+    "moderated_by",
+    "moderated_by_name",
+    "moderated_at",
+    "created_at"
    ]
   },
   "client_weights": {
@@ -18724,7 +20188,10 @@
     "tag_style",
     "gift_text",
     "translations",
-    "diagnostics_count"
+    "diagnostics_count",
+    "full_price",
+    "savings_amount",
+    "price_per_class"
    ]
   },
   "messenger_accounts": {
@@ -19040,6 +20507,16 @@
     "show_year",
     "updated_by",
     "updated_at"
+   ]
+  },
+  "phone_login_attempts": {
+   "view": false,
+   "columns": [
+    "id",
+    "phone",
+    "ip",
+    "kind",
+    "created_at"
    ]
   },
   "portal_bug_reports": {
@@ -19421,7 +20898,12 @@
     "transferred_from_client_id",
     "transferred_from_name",
     "transferred_at",
-    "transferred_by"
+    "transferred_by",
+    "carryover_visits",
+    "carryover_personal",
+    "carryover_diagnostics",
+    "carryover_starts_on",
+    "carryover_ends_on"
    ]
   },
   "sales_list": {
@@ -19476,7 +20958,11 @@
     "no_show_excused",
     "no_show_comment",
     "booked_by",
-    "booked_at"
+    "booked_at",
+    "cancel_reason",
+    "cancelled_lead_minutes",
+    "cancelled_by",
+    "cancelled_by_kind"
    ]
   },
   "schedule_days": {
@@ -19692,6 +21178,38 @@
     "created_by"
    ]
   },
+  "studio_pay_scheme_workouts": {
+   "view": false,
+   "columns": [
+    "studio_id",
+    "workout_id",
+    "scheme_id"
+   ]
+  },
+  "studio_pay_schemes": {
+   "view": false,
+   "columns": [
+    "id",
+    "studio_id",
+    "name",
+    "is_default",
+    "min_amount",
+    "min_up_to",
+    "per_person",
+    "bonuses",
+    "sort_order",
+    "created_at"
+   ]
+  },
+  "studio_pay_settings": {
+   "view": false,
+   "columns": [
+    "studio_id",
+    "per_person",
+    "trial_sale_bonus",
+    "updated_at"
+   ]
+  },
   "studios": {
    "view": false,
    "columns": [
@@ -19707,7 +21225,11 @@
     "photo_url",
     "brand_id",
     "ownership",
-    "city"
+    "city",
+    "google_maps_url",
+    "yandex_maps_url",
+    "booking_closed",
+    "timezone"
    ]
   },
   "task_checklist_items": {
@@ -19968,6 +21490,18 @@
     "updated_at"
    ]
   },
+  "trainer_comments": {
+   "view": false,
+   "columns": [
+    "id",
+    "client_id",
+    "trainer_id",
+    "author_id",
+    "author_name",
+    "body",
+    "created_at"
+   ]
+  },
   "trainer_pay_rates": {
    "view": false,
    "columns": [
@@ -19978,7 +21512,33 @@
     "group_training_rate",
     "personal_training_enabled",
     "personal_training_rate",
-    "updated_at"
+    "updated_at",
+    "pay_format",
+    "trial_sale_bonus",
+    "sales_percent"
+   ]
+  },
+  "trainer_pay_scheme_workouts": {
+   "view": false,
+   "columns": [
+    "trainer_id",
+    "workout_id",
+    "scheme_id"
+   ]
+  },
+  "trainer_pay_schemes": {
+   "view": false,
+   "columns": [
+    "id",
+    "trainer_id",
+    "name",
+    "is_default",
+    "min_amount",
+    "min_up_to",
+    "per_person",
+    "bonuses",
+    "sort_order",
+    "created_at"
    ]
   },
   "trainer_reviews": {
@@ -20072,7 +21632,9 @@
     "sort_order",
     "created_at",
     "updated_at",
-    "updated_by"
+    "updated_by",
+    "start_time",
+    "details_expanded"
    ]
   },
   "workday_sections": {

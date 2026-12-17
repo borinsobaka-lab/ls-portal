@@ -152,7 +152,7 @@ describe.skipIf(!url)("пакетные клубы (база)", () => {
   /** Дата начала занятия по Тбилиси (с неё считается срок). */
   async function tbilisiDate(tx: Tx, entryId: string) {
     const [{ d }] = await tx`
-      select ((starts_at at time zone 'Asia/Tbilisi')::date)::text as d
+      select ((starts_at at time zone 'Europe/Moscow')::date)::text as d
         from schedule_entries where id = ${entryId}`;
     return d as string;
   }

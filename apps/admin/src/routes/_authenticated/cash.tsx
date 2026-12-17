@@ -484,7 +484,7 @@ function CashOperationForm({
             </SelectContent>
           </Select>
         </FormField>
-        <FormField label="Сумма, ₾" tip={TIPS.amount} required>
+        <FormField label="Сумма, ₽" tip={TIPS.amount} required>
           <Input
             type="number"
             min={0}

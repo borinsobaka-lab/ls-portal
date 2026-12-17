@@ -45,6 +45,26 @@ import { DEFAULT_BRAND_COLOR, isBrandColor } from "@/lib/studio-formats";
 import { StudiosPageSkeleton } from "@/components/page-skeletons";
 import { DeleteStudioForm } from "@/components/studio-delete-form";
 import { normalizeMapUrl } from "@/lib/map-links";
+import {
+  DEFAULT_TIME_ZONE,
+  RUSSIAN_TIME_ZONES,
+  studioTimeZone,
+  timeZoneLabel,
+} from "@/lib/studio-time";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+/** Пояса России; заданный не из списка — тоже в списке, чтобы не потерять. */
+function timeZoneOptions(current: string) {
+  return RUSSIAN_TIME_ZONES.some((z) => z.value === current)
+    ? RUSSIAN_TIME_ZONES
+    : [...RUSSIAN_TIME_ZONES, { value: current, label: timeZoneLabel(current) }];
+}
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -53,6 +73,8 @@ const TIPS = {
   address: "Клиенты видят его в приложении под названием клуба — на главной и в выборе клуба.",
   photo:
     "Маленькая картинка слева от названия клуба в приложении клиентов, когда они выбирают студию («Сменить студию» на главной).",
+  timezone:
+    "По нему в портале и приложении показываются расписание, «сегодня», сроки абонементов и время уведомлений клиентам — где бы ни был сотрудник.",
   bookingClosed:
     "Расписание и тренировки клуба в приложении видны, но записаться нельзя: тренировки не нажимаются, свободные места не показываются, вместо них — «Запись пока закрыта». Администратор записывает клиентов из админки как обычно. Например, пока клуб готовится к открытию.",
   maps: "Ссылка из карт: откройте клуб в Google Картах или Яндекс Картах → «Поделиться» → «Скопировать ссылку». В приложении клиентов в выборе студии — кнопка «Показать на карте». Пусто — кнопки нет.",
@@ -177,6 +199,9 @@ function StudiosPage() {
                             Запись закрыта
                           </Badge>
                         )}
+                        <div className="text-xs font-normal text-muted-foreground">
+                          {timeZoneLabel(studioTimeZone(s))}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <LogoPreview value={s.logo_url} name={s.name} compact />
@@ -283,6 +308,7 @@ function StudioForm({
   const [googleMaps, setGoogleMaps] = useState(item?.google_maps_url ?? "");
   const [yandexMaps, setYandexMaps] = useState(item?.yandex_maps_url ?? "");
   const [bookingClosed, setBookingClosed] = useState(item?.booking_closed ?? false);
+  const [timezone, setTimezone] = useState(studioTimeZone(item));
   const tr = useContentTranslations(item?.translations);
   const [saving, setSaving] = useState(false);
 
@@ -326,6 +352,7 @@ function StudioForm({
             photo_url: photo,
             ...maps,
             booking_closed: bookingClosed,
+            timezone,
             translations,
           })
           .eq("id", item.id));
@@ -343,6 +370,7 @@ function StudioForm({
         if (
           !error &&
           (addressValue ||
+            timezone !== DEFAULT_TIME_ZONE ||
             photo ||
             maps.google_maps_url ||
             maps.yandex_maps_url ||
@@ -357,6 +385,7 @@ function StudioForm({
               photo_url: photo,
               ...maps,
               booking_closed: bookingClosed,
+              timezone,
               translations,
             })
             .eq("id", created.data as string));
@@ -401,7 +430,22 @@ function StudioForm({
               optional
               tip={TIPS.address}
             >
-              <Input {...tr.input("address", address, setAddress, "Тбилиси, ул. Палиашвили, 40")} />
+              <Input {...tr.input("address", address, setAddress, "Москва, ул. Тверская, 1")} />
+            </FormField>
+
+            <FormField label="Часовой пояс" required tip={TIPS.timezone}>
+              <Select value={timezone} onValueChange={setTimezone}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {timeZoneOptions(timezone).map((z) => (
+                    <SelectItem key={z.value} value={z.value}>
+                      {z.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FormField>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -33,7 +33,7 @@ describe.skipIf(!url)("NPS-опросы (база)", () => {
       await db.begin(async (tx) => {
         // «Сегодня» базы (current_date) — по Тбилиси, как в nps_pending_survey:
         // иначе поздним вечером по UTC даты сценариев сдвигались на день.
-        await tx`set local timezone = 'Asia/Tbilisi'`;
+        await tx`set local timezone = 'Europe/Moscow'`;
         await fn(tx as unknown as Tx);
         throw new Rollback();
       });

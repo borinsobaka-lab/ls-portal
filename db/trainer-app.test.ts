@@ -336,9 +336,9 @@ describe.skipIf(!url)("тренер в приложении (база)", () => {
       const cancelled = await entry(tx, s, 72);
       await tx`update schedule_entries set cancelled_at = now() where id = ${cancelled}`;
       const [{ d: day }] =
-        await tx`select ((starts_at at time zone 'Asia/Tbilisi')::date)::text as d from schedule_entries where id = ${e}`;
+        await tx`select ((starts_at at time zone 'Europe/Moscow')::date)::text as d from schedule_entries where id = ${e}`;
       const [{ d: cday }] =
-        await tx`select ((starts_at at time zone 'Asia/Tbilisi')::date)::text as d from schedule_entries where id = ${cancelled}`;
+        await tx`select ((starts_at at time zone 'Europe/Moscow')::date)::text as d from schedule_entries where id = ${cancelled}`;
       await tx`insert into admin_shifts (studio_id, trainer_id, shift_date)
                values (${s.studio}, ${adm}, ${day}::date),
                       (${other}, ${adm2}, ${day}::date),
@@ -537,7 +537,7 @@ describe.skipIf(!url)("тренер в приложении (база)", () => {
         await entry(tx, s, -4, s.other);
         await tx`
           insert into payroll_adjustments (trainer_id, kind, amount, adjusted_on, reason)
-          values (${s.trainer}, 'deduction', 5, (now() at time zone 'Asia/Tbilisi')::date, 'Опоздание')`;
+          values (${s.trainer}, 'deduction', 5, (now() at time zone 'Europe/Moscow')::date, 'Опоздание')`;
 
         const p = (await payouts(tx, s))!;
         expect(p.format).toBe("progressive");
@@ -602,7 +602,7 @@ describe.skipIf(!url)("тренер в приложении (база)", () => {
           values (${s.studio}, 'Пакет 8', 'package', 8, 30, 200) returning id`;
         await tx`
           insert into sales (studio_id, client_id, membership_id, total_amount, sold_at, sale_kind, trainer_id)
-          values (${s.studio}, ${buyer.id}, ${m}, 200, (now() at time zone 'Asia/Tbilisi')::date, 'new', ${s.trainer})`;
+          values (${s.studio}, ${buyer.id}, ${m}, 200, (now() at time zone 'Europe/Moscow')::date, 'new', ${s.trainer})`;
 
         const p = (await payouts(tx, s))!;
         expect(p.format).toBe("classic");
@@ -635,7 +635,7 @@ describe.skipIf(!url)("тренер в приложении (база)", () => {
           values (${s.studio}, 'Пакет 8', 'package', 8, 30, 200) returning id`;
         await tx`
           insert into sales (studio_id, client_id, membership_id, total_amount, sold_at, sale_kind, seller_id)
-          values (${s.studio}, ${buyer.id}, ${m}, 200, (now() at time zone 'Asia/Tbilisi')::date, 'new', ${s.trainer})`;
+          values (${s.studio}, ${buyer.id}, ${m}, 200, (now() at time zone 'Europe/Moscow')::date, 'new', ${s.trainer})`;
 
         const p = (await payouts(tx, s))!;
         expect(p.format).toBe("progressive");

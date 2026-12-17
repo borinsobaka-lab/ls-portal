@@ -1,18 +1,20 @@
 /**
  * Номер телефона: код страны + национальный номер (решение владельца
- * 2026-10-13 — маска, чтобы не ошибиться). По умолчанию Грузия, +995: маска
- * «___ __ __ __» (9 цифр). Код можно стереть и ввести другой — тогда маски
- * нет, только цифры (по E.164 — не больше 15 вместе с кодом).
+ * 2026-10-13 — маска, чтобы не ошибиться). По умолчанию Россия, +7: маска
+ * «___ ___ __ __» (10 цифр; копия для России, 2026-12-17). Код можно стереть
+ * и ввести другой — тогда маска своя или её нет, только цифры (по E.164 — не
+ * больше 15 вместе с кодом).
  *
- * В базе номер хранится строкой как раньше (clients.phone): «+995 555 12 34 56».
+ * В базе номер хранится строкой как раньше (clients.phone): «+7 916 123 45 67».
  * Чистая логика без React — проверяется в phone.test.ts; поле —
  * components/ui/phone-input.tsx.
  */
 
-export const DEFAULT_DIAL_CODE = "995";
+export const DEFAULT_DIAL_CODE = "7";
 
 /** Маски национального номера по коду страны (X — цифра). */
 const MASKS: Record<string, string> = {
+  "7": "XXX XXX XX XX",
   "995": "XXX XX XX XX",
 };
 
@@ -85,8 +87,9 @@ function knownCodePrefix(digits: string): string | null {
 }
 
 /**
- * Разбор сохранённого или вставленного номера. Грузинский без кода
- * («555123456», «0555…») — тоже Грузия. Неизвестный формат не теряется:
+ * Разбор сохранённого или вставленного номера. Российский через «8» или без
+ * кода («89161234567», «9161234567») — Россия; грузинский без кода
+ * («555123456», «0555…») — Грузия. Неизвестный формат не теряется:
  * все цифры уходят в номер, код пустой — клиент поправит.
  */
 export function parsePhone(raw: string | null | undefined): PhoneParts {
@@ -101,14 +104,22 @@ export function parsePhone(raw: string | null | undefined): PhoneParts {
     if (code) return { code, national: intl.slice(code.length) };
     return { code: "", national: intl.slice(0, MAX_DIGITS) };
   }
+  // 89161234567 / 79161234567 — российский через «8» или с кодом без «+».
+  if (digits.length === 11 && (digits.startsWith("8") || digits.startsWith("7"))) {
+    return { code: "7", national: digits.slice(1) };
+  }
+  // 9161234567 — российский мобильный без кода.
+  if (digits.length === 10 && digits.startsWith("9")) {
+    return { code: "7", national: digits };
+  }
   // 995555123456 — грузинский с кодом без «+».
-  if (digits.startsWith(DEFAULT_DIAL_CODE) && digits.length === 12) {
-    return { code: DEFAULT_DIAL_CODE, national: digits.slice(3) };
+  if (digits.startsWith("995") && digits.length === 12) {
+    return { code: "995", national: digits.slice(3) };
   }
   // 555123456 / 0555123456 — грузинский мобильный без кода.
   const local = digits.replace(/^0/, "");
   if (local.length === 9 && local.startsWith("5")) {
-    return { code: DEFAULT_DIAL_CODE, national: local };
+    return { code: "995", national: local };
   }
   return { code: "", national: digits.slice(0, MAX_DIGITS) };
 }
@@ -134,7 +145,7 @@ export function maskRemainder(code: string, national: string): string {
   return mask.slice(formatNational(code, national).length).replace(/X/g, "_");
 }
 
-/** Строка для базы: «+995 555 12 34 56»; без номера — пусто. */
+/** Строка для базы: «+7 916 123 45 67»; без номера — пусто. */
 export function formatPhone({ code, national }: PhoneParts): string {
   if (!national) return "";
   const body = formatNational(code, national);
@@ -152,11 +163,20 @@ export function isValidPhone(raw: string | null | undefined): boolean {
 
 /**
  * Ввод в поле номера. Автоподстановка телефона или вставка часто приносят
- * номер целиком («+995 591…», «995591…») — тогда код тоже берётся из него.
+ * номер целиком («+7 916…», «8 916…») — тогда код тоже берётся из него.
  */
 export function applyNationalInput(code: string, input: string): PhoneParts {
   const digits = digitsOf(input);
   const max = nationalMaxLength(code);
+  // «8 916 …» при коде +7 — привычная запись российского номера.
+  if (
+    code === "7" &&
+    !input.trim().startsWith("+") &&
+    digits.length === 11 &&
+    digits.startsWith("8")
+  ) {
+    return { code, national: digits.slice(1) };
+  }
   const looksFull = input.trim().startsWith("+") || digits.length > max;
   if (looksFull) {
     const parsed = parsePhone(input.trim().startsWith("+") ? input : `+${digits}`);

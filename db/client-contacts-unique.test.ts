@@ -4,7 +4,8 @@
  * клубов общая, у подписочного клуба своя; номер в разной записи — один;
  * прежние совпадения не мешают править карточку; сам клиент, сервер и
  * функции владельца базы не останавливаются; подсказка формы
- * client_contact_check — только сотруднику.
+ * client_contact_check — только сотруднику. Российский номер через «8» и без
+ * кода — тот же, что +7 (2026-12-17_zzzzz_club_42_phone_russia.sql).
  *
  * Нужна база с полной схемой:
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
@@ -114,6 +115,27 @@ describe.skipIf(!url)("одинаковые почта и телефон кли�
       );
       expect(await failure(tx, () => client(tx, b, { phone2: "995591099719" }))).not.toBeNull();
       expect(await failure(tx, () => client(tx, b, { phone: "+995555112233" }))).toBeNull();
+    }));
+
+  test("российский номер: «8…», без кода и «+7…» — один номер (club_42)", () =>
+    scenario(async (tx) => {
+      const a = await studio(tx);
+      const b = await studio(tx);
+      const admin = await staff(tx, b);
+      await client(tx, a, { phone: "+79161234567" });
+
+      await as(tx, admin);
+      expect(await failure(tx, () => client(tx, b, { phone: "8 916 123-45-67" }))).toContain(
+        "Телефон +79161234567",
+      );
+      expect(await failure(tx, () => client(tx, b, { phone2: "916 123 45 67" }))).not.toBeNull();
+      expect(await failure(tx, () => client(tx, b, { phone: "+79161234568" }))).toBeNull();
+      await tx`reset role`;
+      const [{ same, other }] = await tx`
+        select phone_login_same('89161234567', '+79161234567') as same,
+               phone_login_same('+79161234567', '+79161234568') as other`;
+      expect(same).toBe(true);
+      expect(other).toBe(false);
     }));
 
   test("подписочный клуб — своя база, другой формат — не мешает", () =>

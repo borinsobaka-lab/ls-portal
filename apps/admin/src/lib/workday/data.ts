@@ -5,9 +5,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { setActiveStudioId, useActiveStudioId } from "@/hooks/use-active-studio";
 import { useStudios, type Studio } from "@/hooks/use-studios";
 import { unwrap } from "@/lib/query";
+import { studioTimeZone } from "@/lib/studio-time";
 import {
   groupWorkday,
-  tbilisiNow,
+  studioNow,
   workdaySummary,
   type WorkdayCheck,
   type WorkdayData,
@@ -63,7 +64,7 @@ export type WorkdayAdmin = { trainer_id: string; full_name: string; photo_url: s
 
 /**
  * Кто сегодня на смене в клубе — администраторы из «Графика» (admin_shifts)
- * на день по Тбилиси; RPC — смены читают только с разделом «Сотрудники».
+ * на день клуба; RPC — смены читают только с разделом «Сотрудники».
  */
 export function useWorkdayAdmins(studioId: string | null, day: string) {
   return useQuery({
@@ -76,14 +77,14 @@ export function useWorkdayAdmins(studioId: string | null, day: string) {
   });
 }
 
-/** Сейчас по Тбилиси; обновляется раз в 30 секунд — «просрочено» загорается само. */
-export function useTbilisiClock() {
-  const [now, setNow] = useState(() => tbilisiNow());
+/** Сейчас по часам клуба; обновляется раз в 30 секунд — «просрочено» загорается само. */
+export function useStudioClock(tz: string) {
+  const [at, setAt] = useState(() => new Date());
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(tbilisiNow()), 30_000);
+    const timer = window.setInterval(() => setAt(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  return now;
+  return useMemo(() => studioNow(tz, at), [tz, at]);
 }
 
 /**
@@ -103,8 +104,9 @@ export function useWorkdayStudio(): {
 }
 
 /** Блоки, пункты и итог дня выбранного клуба — общий расчёт кнопки и панели. */
-export function useWorkdayGroups(studioId: string | null) {
-  const now = useTbilisiClock();
+export function useWorkdayGroups(studio: Pick<Studio, "id" | "timezone"> | null) {
+  const studioId = studio?.id ?? null;
+  const now = useStudioClock(studioTimeZone(studio));
   const query = useWorkday(studioId, now.day);
   const groups = useMemo(
     () => (query.data ? groupWorkday(query.data, now.minutes) : []),

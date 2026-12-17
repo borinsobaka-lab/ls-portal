@@ -9,10 +9,10 @@
 --   classic     — «Классическая»: ставка за групповую и 5 % тренеру при продаже;
 --   progressive — «Прогрессивная»: групповые по числу «Посетил» по СВОИМ
 --                 схемам тренера, в любом клубе сети; бонус
---                 trainer_pay_rates.trial_sale_bonus ₾ тренеру первого
+--                 trainer_pay_rates.trial_sale_bonus ₽ тренеру первого
 --                 пробного клиента за купленный абонемент (вместо 5 %).
 -- Суммы прогрессивной ставки — у каждого тренера свои (решение владельца):
--- trainer_pay_schemes (как studio_pay_schemes: минимум до N человек, ₾ за
+-- trainer_pay_schemes (как studio_pay_schemes: минимум до N человек, ₽ за
 -- человека, бонусы за наполняемость, is_default — для тренировок без своей
 -- схемы) и trainer_pay_scheme_workouts (тренировка → схема тренера).
 -- Заполняются у всех, действуют только при pay_format = 'progressive'.
@@ -44,7 +44,7 @@ alter table public.trainer_pay_rates add constraint trainer_pay_rates_format_che
 comment on column public.trainer_pay_rates.pay_format is
   'Формат оплаты тренера: classic — ставка за групповую и 5 % при продаже; progressive — групповые по числу людей по trainer_pay_schemes.';
 comment on column public.trainer_pay_rates.trial_sale_bonus is
-  'Прогрессивная ставка: ₾ тренеру первого пробного клиента за купленный абонемент (вместо 5 % при продаже); null — 5 %.';
+  'Прогрессивная ставка: ₽ тренеру первого пробного клиента за купленный абонемент (вместо 5 % при продаже); null — 5 %.';
 
 create table if not exists public.trainer_pay_schemes (
   id uuid primary key default gen_random_uuid(),

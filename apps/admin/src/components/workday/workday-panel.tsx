@@ -46,6 +46,7 @@ import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
 import { FormattedText } from "@/lib/formatted-text";
 import { cn } from "@/lib/utils";
+import { studioTimeZone } from "@/lib/studio-time";
 import { WORKDAY_KEY, useWorkdayAdmins, useWorkdayGroups } from "@/lib/workday/data";
 import {
   formatCheckedAt,
@@ -85,7 +86,7 @@ type DialogState =
 export function WorkdayPanel({ studios, studio }: { studios: Studio[]; studio: Studio }) {
   const queryClient = useQueryClient();
   const { data: me } = useStaffProfile();
-  const { query, now, groups, summary } = useWorkdayGroups(studio.id);
+  const { query, now, groups, summary } = useWorkdayGroups(studio);
   const { data: admins = [] } = useWorkdayAdmins(studio.id, now.day);
   const canEdit = studio.roles.includes("owner");
   const [editing, setEditing] = useState(false);
@@ -98,7 +99,7 @@ export function WorkdayPanel({ studios, studio }: { studios: Studio[]; studio: S
   const refresh = () => queryClient.invalidateQueries({ queryKey: [WORKDAY_KEY, studio.id] });
 
   const today = new Date().toLocaleDateString("ru-RU", {
-    timeZone: "Asia/Tbilisi",
+    timeZone: studioTimeZone(studio),
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -385,7 +386,7 @@ export function WorkdayPanel({ studios, studio }: { studios: Studio[]; studio: S
                           {row.check && !editing && (
                             <p className="text-xs text-muted-foreground">
                               {row.check.checked_by_name || "Сотрудник"},{" "}
-                              {formatCheckedAt(row.check.checked_at)}
+                              {formatCheckedAt(row.check.checked_at, studioTimeZone(studio))}
                             </p>
                           )}
                           {editing && row.details && (

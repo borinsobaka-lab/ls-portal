@@ -1,3 +1,4 @@
+import { clubWall } from "@/lib/club-time";
 import { useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ import {
   type PackEntry,
 } from "../entries";
 import { PackWorkoutCard } from "../workout-card";
-import { tbilisiDay, telegramHref } from "./format";
+import { studioDay, telegramHref } from "./format";
 import { TrainerPayouts } from "./payouts";
 import {
   MY_SCHEDULE_STEP,
@@ -44,7 +45,7 @@ const NO_ADMINS: DayAdmin[] = [];
 
 /** «Понедельник, 12 октября». */
 function dayTitle(iso: string, t: ReturnType<typeof useT>) {
-  return t.capitalize(t.date(iso, { weekday: "long", day: "numeric", month: "long" }));
+  return t.capitalize(t.date(clubWall(iso), { weekday: "long", day: "numeric", month: "long" }));
 }
 
 /**
@@ -96,8 +97,8 @@ export function TrainerMySchedule() {
   const groups = useMemo(() => {
     const out: { key: string; first: string; items: PackEntry[] }[] = [];
     for (const e of data?.entries ?? []) {
-      // День — по Тбилиси, как у «Графика» администраторов.
-      const key = tbilisiDay(e.starts_at);
+      // День — по часам студии, как у «Графика» администраторов.
+      const key = studioDay(e.starts_at);
       const last = out[out.length - 1];
       if (last?.key === key) last.items.push(e);
       else out.push({ key, first: e.starts_at, items: [e] });

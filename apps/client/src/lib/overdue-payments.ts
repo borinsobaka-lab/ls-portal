@@ -2,9 +2,11 @@
  * Просроченный платёж по текущему абонементу — красная плашка на главной
  * (решение владельца 2026-11-07, оба приложения): у действующего или
  * замороженного абонемента клиента есть невнесённый платёж рассрочки, дата
- * которого прошла (по Тбилиси, в сам день — ещё не просрочен). Платёж,
+ * которого прошла (по часам студии, в сам день — ещё не просрочен). Платёж,
  * снятый возвратом, не в счёт. Оплатить — у администратора клуба.
  */
+
+import { appTimeZone, clubToday } from "@/lib/club-time";
 
 export type OverduePayment = { amount: number; due_date: string };
 
@@ -16,9 +18,9 @@ export type OverdueRow = {
   refunded?: boolean | null;
 };
 
-/** Сегодня по Тбилиси (YYYY-MM-DD) — как база считает даты платежей. */
-export function tbilisiToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tbilisi" }).format(now);
+/** Сегодня по часам студии (YYYY-MM-DD) — как база считает даты платежей. */
+export function studioToday(now = new Date(), tz: string = appTimeZone()) {
+  return clubToday(tz, now.getTime());
 }
 
 /** Просроченные платежи: не внесены, не сняты возвратом, дата раньше сегодня; самый ранний первым. */

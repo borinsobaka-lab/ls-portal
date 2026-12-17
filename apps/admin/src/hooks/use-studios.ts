@@ -6,6 +6,7 @@ import { unwrap } from "@/lib/query";
 import { STAFF_ROLES, type StaffRole } from "@/lib/roles";
 import type { ContentTranslations } from "@/lib/content-i18n";
 import type { StudioFormat } from "@/lib/studio-formats";
+import { studioTimeZone } from "@/lib/studio-time";
 
 export type Studio = {
   id: string;
@@ -29,6 +30,11 @@ export type Studio = {
    * (db/migrations/2026-12-17_zzzzz_club_17_studio_booking_closed.sql).
    */
   booking_closed: boolean;
+  /**
+   * Часовой пояс клуба (IANA, по умолчанию Europe/Moscow): расписание и даты
+   * клуба — по нему (lib/studio-time.ts). У старой копии на устройстве — нет.
+   */
+  timezone?: string | null;
   /** Переводы для приложения: {en|ka: {name, address}} (lib/content-i18n.ts). */
   translations: ContentTranslations;
   created_at: string;
@@ -45,7 +51,7 @@ export type Studio = {
  * (`_authenticated/route.tsx`), чтобы меню не ждало своей очереди.
  */
 const STUDIO_COLUMNS =
-  "id, name, format, brand_color, logo_url, address, photo_url, google_maps_url, yandex_maps_url, booking_closed, translations, created_at";
+  "id, name, format, brand_color, logo_url, address, photo_url, google_maps_url, yandex_maps_url, booking_closed, timezone, translations, created_at";
 
 export const studiosQuery = queryOptions({
   queryKey: ["studios"],
@@ -107,4 +113,9 @@ export function useActiveStudio(): Studio | null {
   const id = useActiveStudioId();
   const { data } = useStudios();
   return data?.find((s) => s.id === id) ?? null;
+}
+
+/** Часовой пояс активного клуба (нет клуба — Москва). */
+export function useStudioTimeZone(): string {
+  return studioTimeZone(useActiveStudio());
 }

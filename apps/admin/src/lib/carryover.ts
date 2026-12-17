@@ -19,7 +19,7 @@ export type CarryoverFields = {
   startsOn: string;
   /** Окончание срока, yyyy-MM-dd. */
   endsOn: string;
-  /** Долг за абонемент, ₾ (пусто — нет). */
+  /** Долг за абонемент, ₽ (пусто — нет). */
   debt: string;
   /** Срок внесения долга, yyyy-MM-dd. */
   debtDue: string;

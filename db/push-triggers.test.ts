@@ -24,7 +24,7 @@ const P256DH = "B" + "A".repeat(86);
 const AUTH = "A".repeat(22);
 
 /** Завтра, 12:00 по Тбилиси (SQL-выражение). */
-const NOON = `(((now() at time zone 'Asia/Tbilisi')::date + 1 + time '12:00') at time zone 'Asia/Tbilisi')`;
+const NOON = `(((now() at time zone 'Europe/Moscow')::date + 1 + time '12:00') at time zone 'Europe/Moscow')`;
 
 describe.skipIf(!url)("триггерные уведомления (база)", () => {
   let db: SQL;
@@ -334,7 +334,7 @@ describe.skipIf(!url)("триггерные уведомления (база)", 
 
       // Срок — через 2 дня от дня прохода.
       await tx.unsafe(
-        `update client_memberships set ends_at = (${NOON} at time zone 'Asia/Tbilisi')::date + 2, auto_renew = false
+        `update client_memberships set ends_at = (${NOON} at time zone 'Europe/Moscow')::date + 2, auto_renew = false
           where client_id = $1`,
         [s.client],
       );
@@ -345,7 +345,7 @@ describe.skipIf(!url)("триггерные уведомления (база)", 
       const expiring = await sent(tx, "membership_expiring");
       expect(expiring).toHaveLength(1);
       const [{ d }] = await tx.unsafe(
-        `select to_char((${NOON} at time zone 'Asia/Tbilisi')::date + 2, 'DD.MM') as d`,
+        `select to_char((${NOON} at time zone 'Europe/Moscow')::date + 2, 'DD.MM') as d`,
       );
       expect(expiring[0].message).toContain(`действует до ${d}.`);
     });
@@ -357,7 +357,7 @@ describe.skipIf(!url)("триггерные уведомления (база)", 
       const [{ id: sale }] = await tx`
         insert into sales (studio_id, client_id, membership_id, total_amount, sold_at)
         values (${s.studio}, ${s.client}, ${s.pack}, 300, current_date) returning id`;
-      const day = `(${NOON} at time zone 'Asia/Tbilisi')::date`;
+      const day = `(${NOON} at time zone 'Europe/Moscow')::date`;
       await tx.unsafe(
         `insert into sale_installments (sale_id, amount, due_date, paid) values
            ($1, 100, ${day} - 2, true),
@@ -368,10 +368,10 @@ describe.skipIf(!url)("триггерные уведомления (база)", 
       await run(tx);
       const due = await sent(tx, "installment_due");
       expect(due).toHaveLength(1);
-      expect(due[0].message).toContain("очередной платёж 150.5 ₾ за абонемент «Пакет 4»");
+      expect(due[0].message).toContain("очередной платёж 150.5 ₽ за абонемент «Пакет 4»");
       const overdue = await sent(tx, "installment_overdue");
       expect(overdue).toHaveLength(1);
-      expect(overdue[0].message).toContain("платёж 49.5 ₾");
+      expect(overdue[0].message).toContain("платёж 49.5 ₽");
     });
   });
 
@@ -544,7 +544,7 @@ describe.skipIf(!url)("триггерные уведомления (база)", 
       const list = await sent(tx, "no_visits");
       expect(list).toHaveLength(1);
       const [{ d }] = await tx.unsafe(
-        `select to_char((${NOON} at time zone 'Asia/Tbilisi')::date - 15, 'DD.MM') as d`,
+        `select to_char((${NOON} at time zone 'Europe/Moscow')::date - 15, 'DD.MM') as d`,
       );
       expect(list[0].message).toContain(`Последняя тренировка была ${d}.`);
     });
@@ -559,7 +559,7 @@ describe.skipIf(!url)("триггерные уведомления (база)", 
         insert into clients (studio_id, first_name, email, user_id)
         values (${other}, 'Анна', ${`anna2-${s.studio}@example.com`}, ${s.user})`;
       await tx.unsafe(
-        `update clients set birthday = (${NOON} at time zone 'Asia/Tbilisi')::date - interval '30 years'
+        `update clients set birthday = (${NOON} at time zone 'Europe/Moscow')::date - interval '30 years'
           where user_id = $1`,
         [s.user],
       );

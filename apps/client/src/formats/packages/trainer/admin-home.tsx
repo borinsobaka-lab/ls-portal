@@ -1,3 +1,4 @@
+import { clubToday } from "@/lib/club-time";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarMinimalistic, WalletMoney } from "@solar-icons/react";
@@ -125,7 +126,7 @@ function MyShifts({ adminId }: { adminId: string }) {
 function ShiftCard({ shift: s, studio }: { shift: AdminShift; studio: string | null }) {
   const t = useT();
   const d = localDay(s.shift_date);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tbilisi" }).format(new Date());
+  const today = clubToday();
   const inDays = daysBetween(today, s.shift_date);
   const when = inDays === 0 ? t("Сегодня") : inDays === 1 ? t("Завтра") : null;
   return (

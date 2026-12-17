@@ -58,9 +58,9 @@ const TIPS = {
   minAmount: "Оплата за занятие, когда людей мало.",
   minUpTo: "До скольких человек включительно платится минимальная оплата.",
   perPersonRate:
-    "Когда людей больше — столько ₾ за каждого пришедшего (а не только сверх минимума).",
+    "Когда людей больше — столько ₽ за каждого пришедшего (а не только сверх минимума).",
   bonuses:
-    "Бонус за наполняемость: «от 7 человек +5 ₾», «от 10 человек +10 ₾» — берётся самый крупный порог, до которого дошли.",
+    "Бонус за наполняемость: «от 7 человек +5 ₽», «от 10 человек +10 ₽» — берётся самый крупный порог, до которого дошли.",
   workouts:
     "Тренировки, которые оплачиваются по этой схеме. У тренировки одна схема: выбранная здесь уйдёт из другой схемы тренера.",
   isDefault: "Тренировки без своей схемы оплачиваются по этой. Такая схема у тренера одна.",
@@ -144,7 +144,7 @@ export function TrainerPaySchemes({
     setBusy(true);
     try {
       // TRX и гамаки — сразу со своими тренировками (по слову в названии): иначе
-      // до выбора руками они считались бы по схеме «для остальных» (4 ₾, а не 6 ₾).
+      // до выбора руками они считались бы по схеме «для остальных» (4 ₽, а не 6 ₽).
       const catalog = workouts.data ?? [];
       const taken = new Set<string>();
       const items = PRESET_SCHEMES.map(({ match, ...terms }) => {
@@ -300,9 +300,9 @@ export function TrainerPaySchemes({
             <InfoNote>
               <div className="space-y-3">
                 <p>
-                  Схем ещё нет. Можно заполнить условиями купленной студии: до 3 человек — 15 ₾,
-                  больше — 4 ₾ за человека на коврике и 6 ₾ на TRX и гамаках; от 7 человек +5 ₾, от
-                  10 — +10 ₾; +10 ₾ тренеру пробного за абонемент после пробного. Суммы потом можно
+                  Схем ещё нет. Можно заполнить условиями купленной студии: до 3 человек — 15 ₽,
+                  больше — 4 ₽ за человека на коврике и 6 ₽ на TRX и гамаках; от 7 человек +5 ₽, от
+                  10 — +10 ₽; +10 ₽ тренеру пробного за абонемент после пробного. Суммы потом можно
                   поменять.
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -403,7 +403,7 @@ function TrialBonusField({
     if (!(await onSave(v))) setText(value == null ? "" : String(value));
   };
   return (
-    <FormField label="За абонемент после пробного, ₾" tip={TIPS.trialBonus} optional>
+    <FormField label="За абонемент после пробного, ₽" tip={TIPS.trialBonus} optional>
       <Input
         inputMode="decimal"
         value={text}
@@ -466,7 +466,7 @@ function SchemeForm({
     if (!Number.isFinite(min) || min < 0) return toast.error("Минимальная оплата — число от 0");
     if (!Number.isInteger(upTo) || upTo < 0 || upTo > 100)
       return toast.error("«До скольких человек» — целое число от 0");
-    if (!Number.isFinite(rate) || rate < 0) return toast.error("Укажите ₾ за человека");
+    if (!Number.isFinite(rate) || rate < 0) return toast.error("Укажите ₽ за человека");
     const parsed: PayBonus[] = bonuses
       .filter((b) => b.from.trim() || b.amount.trim())
       .map((b) => ({ from: Number(b.from.trim()), amount: num(b.amount) }));
@@ -548,7 +548,7 @@ function SchemeForm({
               />
             </FormField>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <FormField label="Минимум, ₾" tip={TIPS.minAmount} required>
+              <FormField label="Минимум, ₽" tip={TIPS.minAmount} required>
                 <Input
                   inputMode="decimal"
                   value={minAmount}
@@ -563,7 +563,7 @@ function SchemeForm({
                   onChange={(e) => setMinUpTo(e.target.value)}
                 />
               </FormField>
-              <FormField label="Больше — ₾ за человека" tip={TIPS.perPersonRate} required>
+              <FormField label="Больше — ₽ за человека" tip={TIPS.perPersonRate} required>
                 <Input
                   inputMode="decimal"
                   value={perPerson}
@@ -594,7 +594,7 @@ function SchemeForm({
                     <Input
                       inputMode="decimal"
                       className="w-24"
-                      aria-label="Бонус, ₾"
+                      aria-label="Бонус, ₽"
                       value={b.amount}
                       onChange={(e) =>
                         setBonuses((l) =>
@@ -602,7 +602,7 @@ function SchemeForm({
                         )
                       }
                     />
-                    <span className="text-muted-foreground">₾</span>
+                    <span className="text-muted-foreground">₽</span>
                     <Button
                       size="icon"
                       variant="ghost"

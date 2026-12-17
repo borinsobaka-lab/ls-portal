@@ -48,8 +48,8 @@ const run = async (
 };
 
 describe("даты студии", () => {
-  test("сегодня — по Тбилиси, а не по UTC", () => {
-    // 22:30 UTC 9 октября = 02:30 10 октября в Тбилиси.
+  test("сегодня — по Москве, а не по UTC", () => {
+    // 22:30 UTC 9 октября = 01:30 10 октября в Москве.
     expect(studioToday(new Date("2026-10-09T22:30:00Z"))).toBe("2026-10-10");
   });
   test("addDays переходит через месяц", () => {
@@ -57,7 +57,7 @@ describe("даты студии", () => {
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
   });
   test("начало суток с поясом студии", () => {
-    expect(studioDayStart("2026-10-09")).toBe("2026-10-09T00:00:00+04:00");
+    expect(studioDayStart("2026-10-09")).toBe("2026-10-09T00:00:00+03:00");
   });
 });
 
@@ -69,8 +69,8 @@ describe("инструменты Kate", () => {
       to: "2026-10-09",
       limit: 10,
     });
-    expect(calls).toContain('bookings_log.gte("starts_at", "2026-10-01T00:00:00+04:00")');
-    expect(calls).toContain('bookings_log.lt("starts_at", "2026-10-10T00:00:00+04:00")');
+    expect(calls).toContain('bookings_log.gte("starts_at", "2026-10-01T00:00:00+03:00")');
+    expect(calls).toContain('bookings_log.lt("starts_at", "2026-10-10T00:00:00+03:00")');
     expect(calls.some((c) => c.includes("created_at"))).toBe(false);
   });
 

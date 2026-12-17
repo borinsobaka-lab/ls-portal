@@ -549,7 +549,7 @@ function SaleForm({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FormField
-                label="Стоимость, ₾"
+                label="Стоимость, ₽"
                 tip={SALE_TIPS.amount}
                 required
                 hint={
@@ -609,7 +609,7 @@ function SaleForm({
                   </Select>
                 </FormField>
                 {t.installment && (
-                  <FormField label="Первый платёж, ₾" tip={SALE_TIPS.firstPayment} required>
+                  <FormField label="Первый платёж, ₽" tip={SALE_TIPS.firstPayment} required>
                     <Input
                       type="number"
                       min={0}

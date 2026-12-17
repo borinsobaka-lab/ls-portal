@@ -14,8 +14,13 @@ import {
 describe("checkPhone", () => {
   test("пусто", () => expect(checkPhone("  ").status).toBe("empty"));
 
-  test("грузинский мобильный без кода — страна по умолчанию", () => {
-    const r = checkPhone("555 12-34-56");
+  test("российский номер без кода — страна по умолчанию", () => {
+    const r = checkPhone("916 123-45-67");
+    expect(r).toMatchObject({ status: "valid", e164: "+79161234567", country: "RU" });
+  });
+
+  test("грузинский мобильный — с выбранной Грузией", () => {
+    const r = checkPhone("555 12-34-56", "GE");
     expect(r).toMatchObject({ status: "valid", e164: "+995555123456", country: "GE" });
   });
 
@@ -60,7 +65,7 @@ describe("телефон в базе", () => {
   });
 
   test("старая запись без кода — как есть", () =>
-    expect(phoneForEditing("12345")).toEqual({ value: "12345", country: "GE" }));
+    expect(phoneForEditing("12345")).toEqual({ value: "12345", country: "RU" }));
 
   test("показ в таблице", () => {
     expect(formatPhoneDisplay("+995555123456")).toBe("+995 555 12 34 56");
@@ -73,9 +78,9 @@ describe("телефон в базе", () => {
     expect(phoneCountryOf("555")).toBeUndefined();
   });
 
-  test("список стран: Грузия первой, у всех код", () => {
+  test("список стран: Россия первой, у всех код", () => {
     const list = phoneCountries();
-    expect(list[0].code).toBe("GE");
+    expect(list[0].code).toBe("RU");
     expect(list.every((c) => c.dial.startsWith("+"))).toBe(true);
   });
 });

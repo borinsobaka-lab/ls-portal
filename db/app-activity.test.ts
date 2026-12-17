@@ -364,8 +364,8 @@ describe.skipIf(!url)("устройства и активность прилож
       await tx`update clients set app_last_seen_at = now() - interval '10 minutes' where id = ${c.client}`;
       await ping(tx, c.user!);
       const [{ moved }] = await tx`
-        select ((now() - interval '10 minutes') at time zone 'Asia/Tbilisi')::date
-               <> (now() at time zone 'Asia/Tbilisi')::date as moved`;
+        select ((now() - interval '10 minutes') at time zone 'Europe/Moscow')::date
+               <> (now() at time zone 'Europe/Moscow')::date as moved`;
       expect((await seen(c.client)).now_).toBe(moved);
       await tx`update clients set app_last_seen_at = now() - interval '20 minutes' where id = ${c.client}`;
       await ping(tx, c.user!);

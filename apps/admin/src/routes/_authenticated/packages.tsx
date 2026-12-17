@@ -89,10 +89,10 @@ const TIPS = {
   fullPrice:
     "Зачёркнутая цена под ценой пакета в приложении — как в прайсе студии. Только для показа: в продажу не подставляется. Пусто — не показывается.",
   pricePerClass:
-    "«N ₾ за занятие» рядом с ценой пакета в приложении, как в прайсе студии. Пишется вручную, не считается. Пусто — не показывается.",
+    "«N ₽ за занятие» рядом с ценой пакета в приложении, как в прайсе студии. Пишется вручную, не считается. Пусто — не показывается.",
   savings:
-    "Плашка «выгода N ₾» рядом с зачёркнутой ценой в приложении. Пишется вручную, не считается. Пусто — не показывается.",
-  gift: "Блок «В подарок» под составом пакета в приложении (заголовок всегда «В подарок»). Например: **Персональная тренировка** — 110 ₾. Персональные в подарок отдельной строкой в составе не показываются — напишите их здесь.",
+    "Плашка «выгода N ₽» рядом с зачёркнутой ценой в приложении. Пишется вручную, не считается. Пусто — не показывается.",
+  gift: "Блок «В подарок» под составом пакета в приложении (заголовок всегда «В подарок»). Например: **Персональная тренировка** — 110 ₽. Персональные в подарок отдельной строкой в составе не показываются — напишите их здесь.",
 };
 
 type TagStyle = "soft" | "bright";
@@ -162,7 +162,7 @@ type Package = {
   /** Зачёркнутая «полная стоимость до скидки» и «выгода» в приложении — вручную, только витрина. */
   full_price: number | null;
   savings_amount: number | null;
-  /** «N ₾ за занятие» рядом с ценой в приложении — вручную, только витрина. */
+  /** «N ₽ за занятие» рядом с ценой в приложении — вручную, только витрина. */
   price_per_class: number | null;
   /** «Что входит» в приложении — пункты по одному. */
   benefits: string[] | null;
@@ -883,7 +883,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                     disabled={isSingle}
                   />
                 </FormField>
-                <FormField label="Стоимость, ₾" tip={TIPS.price} required>
+                <FormField label="Стоимость, ₽" tip={TIPS.price} required>
                   <Input
                     inputMode="decimal"
                     value={price}
@@ -956,7 +956,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                 </FormField>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <FormField label="За занятие, ₾" tip={TIPS.pricePerClass} optional>
+                  <FormField label="За занятие, ₽" tip={TIPS.pricePerClass} optional>
                     <Input
                       inputMode="decimal"
                       value={pricePerClass}
@@ -964,7 +964,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                       placeholder="Например: 20"
                     />
                   </FormField>
-                  <FormField label="Полная стоимость до скидки, ₾" tip={TIPS.fullPrice} optional>
+                  <FormField label="Полная стоимость до скидки, ₽" tip={TIPS.fullPrice} optional>
                     <Input
                       inputMode="decimal"
                       value={fullPrice}
@@ -972,7 +972,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                       placeholder="Например: 1400"
                     />
                   </FormField>
-                  <FormField label="Выгода, ₾" tip={TIPS.savings} optional>
+                  <FormField label="Выгода, ₽" tip={TIPS.savings} optional>
                     <Input
                       inputMode="decimal"
                       value={savings}

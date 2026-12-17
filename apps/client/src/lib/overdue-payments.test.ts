@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { overduePayments, tbilisiToday } from "./overdue-payments";
+import { overduePayments, studioToday } from "./overdue-payments";
 
 describe("просроченные платежи", () => {
   const today = "2026-11-07";
@@ -17,7 +17,7 @@ describe("просроченные платежи", () => {
       { amount: 100, due_date: "2026-11-05" },
     ]);
   });
-  test("сегодня — по Тбилиси (UTC+4)", () => {
-    expect(tbilisiToday(new Date("2026-11-06T21:00:00Z"))).toBe("2026-11-07");
+  test("сегодня — по часам студии (Москва, UTC+3)", () => {
+    expect(studioToday(new Date("2026-11-06T21:00:00Z"))).toBe("2026-11-07");
   });
 });

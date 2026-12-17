@@ -749,7 +749,7 @@ function Adjustments({ month, employees }: { month: MonthKey; employees: Employe
             }))}
           />
         </FormField>
-        <FormField label="Сумма, ₾" required>
+        <FormField label="Сумма, ₽" required>
           <Input
             inputMode="decimal"
             value={amount}

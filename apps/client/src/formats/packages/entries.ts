@@ -1,5 +1,6 @@
 import type { WorkoutDrawerData } from "@/components/workout-drawer";
 import { currentT, localizeRow, type ContentTranslations, type Translator } from "@/i18n";
+import { clubWall } from "@/lib/club-time";
 import { mediaUrl } from "@/lib/media";
 import { untypedDb } from "@/lib/untyped-db";
 import {
@@ -187,8 +188,9 @@ export function spotsLabel(e: PackEntry, t: Translator = currentT()): string | n
   return t.plural(left, "Свободно {n} место|Свободно {n} места|Свободно {n} мест");
 }
 
+/** Время занятия по часам студии (src/lib/club-time.ts), не телефона. */
 export function fmtTime(iso: string, t: Translator = currentT()) {
-  return t.time(iso);
+  return t.time(clubWall(iso));
 }
 
 /**

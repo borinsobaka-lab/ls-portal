@@ -289,9 +289,9 @@ describe.skipIf(!url)("AI-ассистент Kate (база)", () => {
       const s = await studio(tx);
       const admin = await staff(tx, s);
       const [{ d0, d3, d30 }] = await tx`
-        select ((now() at time zone 'Asia/Tbilisi')::date - interval '30 years')::date::text as d0,
-               ((now() at time zone 'Asia/Tbilisi')::date + 3 - interval '25 years')::date::text as d3,
-               ((now() at time zone 'Asia/Tbilisi')::date + 30 - interval '20 years')::date::text as d30`;
+        select ((now() at time zone 'Europe/Moscow')::date - interval '30 years')::date::text as d0,
+               ((now() at time zone 'Europe/Moscow')::date + 3 - interval '25 years')::date::text as d3,
+               ((now() at time zone 'Europe/Moscow')::date + 30 - interval '20 years')::date::text as d30`;
       await client(tx, s, { last: "Сегодня", birthday: d0 as string });
       await client(tx, s, { last: "Скоро", birthday: d3 as string });
       await client(tx, s, { last: "Нескоро", birthday: d30 as string });

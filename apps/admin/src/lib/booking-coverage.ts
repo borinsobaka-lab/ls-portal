@@ -6,7 +6,7 @@
  * Расчёт повторяет списание в базе: групповые — visits_left абонемента пакета
  * тренировок, персональные — personal_left любого абонемента (в пакет
  * тренировок их дарят), диагностики — diagnostics_left любого абонемента;
- * срок — на дату занятия по Тбилиси.
+ * срок — на дату занятия по часам клуба.
  */
 
 /** С какого баланса спишется занятие: групповые, персональные или диагностики. */
@@ -30,11 +30,6 @@ export type BalanceRow = {
   diagnostics_left?: number | null;
   balance_kind: "group" | "personal" | null;
 };
-
-/** Дата по Тбилиси (YYYY-MM-DD) — с ней база сверяет срок абонемента. */
-export function tbilisiDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Tbilisi" });
-}
 
 /**
  * Тренировок нужного вида на балансе к дате занятия; без счётчика — безлимит.
