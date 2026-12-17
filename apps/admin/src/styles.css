@@ -393,7 +393,7 @@ html.dark.kb-dark .kb-own-checks {
 /* Суперэллипс при том же радиусе выглядит острее круга — радиус больше. */
 @supports (corner-shape: squircle) {
   :root {
-    --radius: 0.8125rem;
+    --radius: 1.375rem;
   }
 }
 
