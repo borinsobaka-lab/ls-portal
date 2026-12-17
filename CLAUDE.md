@@ -1909,7 +1909,7 @@ DEPLOY.md.
   Синхронизация — в любом контейнере с ключами Google (2026-12-16, после
   первого подключения владельца: у сайта с `PUSH_WORKER=off` цикла не было,
   у контейнера фоновых задач не было ключей — не синхронизировалось ничего):
-  `db/migrations/2026-12-16_zzzzzzz_calendar_google_claim.sql` — цикл берёт
+  `db/migrations/2026-12-17_calendar_google_claim.sql` — цикл берёт
   подключения `cal_google_claim` (как `cal_google_due`, но с арендой
   `cal_google_accounts.sync_lease_until` на 3 минуты, `skip locked`; после
   прохода снимается), два контейнера не делают одно и то же.
