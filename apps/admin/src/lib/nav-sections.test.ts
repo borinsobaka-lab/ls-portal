@@ -60,9 +60,9 @@ describe("разделы в разработке (фокус-группы)", () 
 });
 
 describe("«Разработка»", () => {
-  test("первая в рейке, жёлтая, без гаечного ключа", () => {
+  test("первая в рейке, оранжевая, без гаечного ключа", () => {
     expect(SECTIONS[0].key).toBe("dev");
-    expect(SECTIONS[0].iconClass).toContain("yellow");
+    expect(SECTIONS[0].iconClass).toContain("orange");
     expect(isPreviewSection("dev")).toBe(false);
   });
   test("открыта по праву preview.dev, прежний адрес — её страница", () => {

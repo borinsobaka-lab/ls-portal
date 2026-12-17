@@ -795,7 +795,7 @@ const ALL_SECTIONS: RailSection[] = [
     fullTitle: "Разработка — доработки для фокус-группы",
     url: DEV_URL,
     icon: CodeSquare,
-    iconClass: "text-yellow-300",
+    iconClass: "text-orange-400",
     paths: [BUG_REPORTS_URL],
   },
   { key: "chats", title: "Чаты", fullTitle: "Чаты", url: CHATS_URL, icon: ChatRoundLine },
