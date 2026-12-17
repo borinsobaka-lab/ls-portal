@@ -4378,25 +4378,6 @@ export function TasksTeamPageSkeleton() {
   );
 }
 
-/** «Задачи» → «Шаблоны»: список шаблонов. */
-export function TaskTemplatesPageSkeleton() {
-  return (
-    <ShellSkeleton title="Шаблоны задач" actions={["w-36"]}>
-      <div className="divide-y rounded-lg border bg-background">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 px-4 py-3">
-            <div className="flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-48" />
-              <Skeleton className="h-3.5 w-72" />
-            </div>
-            <Skeleton className="h-8 w-24 rounded-full" />
-          </div>
-        ))}
-      </div>
-    </ShellSkeleton>
-  );
-}
-
 /** «Задачи» → «Регулярные»: список расписаний. */
 export function TaskRecurringPageSkeleton() {
   return (

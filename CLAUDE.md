@@ -2210,6 +2210,20 @@ DEPLOY.md.
   `storage_file_referenced`, `tasks_cleanup_ad`, `cal_events_cleanup_ad` —
   здесь. Тесты — `db/tasks.test.ts`, `db/notif-details.test.ts`,
   `db/deletion-cleanup.test.ts`.
+  **Задачи без шаблонов** (решение владельца 2026-12-17: вкладки «Шаблоны»,
+  «Из шаблона» и «Сохранить как шаблон» больше нет):
+  `db/migrations/2026-12-17_zzzzzzzz_task_no_templates.sql` — регулярная
+  задача сама хранит поля задачи `task_recurrences.task` (название,
+  описание, исполнители, чек-листы, `deadline_days` / `deadline_time`,
+  `project_id`; действующие получили поля своего шаблона), ставит её
+  внутренняя `task_recurrence_run`; `task_templates`, `task_template_*`,
+  `task_templates_list`, `task_from_template`, `task_recurrences.template_id`
+  удалены. Абзац выше про шаблоны задач — история. Актуальные определения
+  `task_recurrence_save` (`p.task`; без него при правке — прежние поля),
+  `task_recurrence_tick`, `task_recurrences_list` (`task`, `project`),
+  `storage_file_referenced`, `kb_file_gc_candidates` (картинки описания
+  держит регулярная) — здесь. Тесты — `db/task-projects.test.ts`,
+  `db/deletion-cleanup.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`

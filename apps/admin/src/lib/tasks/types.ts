@@ -200,10 +200,11 @@ export type ProjectFull = Project & {
   stages: { id: string; title: string }[];
 };
 
-/** Поля новой задачи в шаблоне. */
-export type TemplateTask = {
+/** Поля задачи, которую ставит регулярная. */
+export type RecurrenceTask = {
   title: string;
   description?: unknown[] | null;
+  project_id?: string | null;
   assignees?: string[];
   mode?: "shared" | "separate";
   coassignees?: string[];
@@ -211,21 +212,9 @@ export type TemplateTask = {
   checklists?: { title: string; items: { text: string; assignee_id?: string | null }[] }[];
   urgent?: boolean;
   requires_review?: boolean;
-  /** Срок — через N рабочих дней (null — без срока). */
+  /** Срок — через N рабочих дней от постановки (null — без срока). */
   deadline_days?: number | null;
   deadline_time?: string | null;
-};
-
-export type TaskTemplate = {
-  id: string;
-  name: string;
-  scope: "personal" | "project" | "shared";
-  project_id: string | null;
-  project: ProjectBrief | null;
-  owner_id: string | null;
-  task: TemplateTask;
-  updated_at: string;
-  can_edit: boolean;
 };
 
 export type RecurrenceRule =
@@ -237,9 +226,9 @@ export type RecurrenceRule =
 
 export type Recurrence = {
   id: string;
-  template_id: string;
-  template_name: string;
+  task: RecurrenceTask;
   title: string;
+  project: ProjectBrief | null;
   rule: RecurrenceRule;
   at_time: string;
   tz: string;
