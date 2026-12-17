@@ -16,7 +16,12 @@
  *   `portal-open` — переходим без перезагрузки;
  * - `?notif=<id>` в адресе (пуш открыл новое окно) — уведомление прочитано,
  *   параметр убираем;
- * - значок с числом на иконке установленного приложения;
+ * - значок с числом на иконке установленного приложения и число новых в
+ *   названии вкладки — «(3) Чаты · LadyFitPro» (решение владельца
+ *   2026-12-17): новые сообщения чатов со звуком + непрочитанные
+ *   уведомления;
+ * - звук уведомлений: разрешение по первому нажатию на странице, одна
+ *   звучащая вкладка (lib/notifications/sound.ts);
  * - «в сети» коллег (company_presence раз в минуту → в справочник людей);
  * - живое обновление чатов (Realtime, lib/chats/realtime.ts).
  */
@@ -27,6 +32,8 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { useMarkNotifRead, useNotifUnread } from "@/lib/notifications/data";
+import { useChatUnread } from "@/lib/chats/data";
+import { installSoundUnlock, titleWithCount } from "@/lib/notifications/sound";
 import { useChatRealtime } from "@/lib/chats/realtime";
 import { pathOf } from "@/lib/notifications/present";
 import { useNotifToasts } from "./use-notif-toasts";
@@ -50,6 +57,9 @@ export function PortalBackground() {
   const unread = useNotifUnread();
   const markRead = useMarkNotifRead();
   const search = useRouterState({ select: (s) => s.location.searchStr });
+
+  // Звук уведомлений: браузер даёт его после нажатия на странице.
+  useEffect(() => installSoundUnlock(), []);
 
   // Живое обновление чатов (личная тема Realtime).
   useChatRealtime(userId);
@@ -184,6 +194,24 @@ export function PortalBackground() {
   useEffect(() => {
     setAppBadge(unread);
   }, [unread]);
+
+  // Число новых в названии вкладки. Заголовок ставит роутер на каждом
+  // переходе — следим за ним и дописываем число заново.
+  const chatUnread = useChatUnread(!!userId);
+  const titleCount = (chatUnread.messages ?? chatUnread.chats) + unread;
+  useEffect(() => {
+    const apply = () => {
+      const next = titleWithCount(document.title, titleCount);
+      if (document.title !== next) document.title = next;
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      document.title = titleWithCount(document.title, 0);
+    };
+  }, [titleCount]);
 
   return null;
 }

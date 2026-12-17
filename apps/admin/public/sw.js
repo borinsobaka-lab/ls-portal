@@ -15,15 +15,18 @@
  * уведомление в ленте отмечается прочитанным (параметр ?notif= — его
  * снимает страница, src/components/notifications/notif-url-reader.tsx).
  *
- * Уведомления приходят всегда и со звуком (решение владельца 2026-12-16).
- * Пуш уходит и тогда, когда портал открыт: в Chrome / Edge с вкладкой
- * портала в фокусе service worker сначала отдаёт его вкладке
- * (`portal-push`) — та показывает карточку со звуком
- * (src/components/notifications/use-notif-toasts.tsx) и отвечает; нет ответа
- * за секунду или звук не сыграл — системное уведомление. Safari (iPhone,
- * Mac) и Firefox — всегда системное: без него Safari отзывает подписку.
+ * Уведомления приходят всегда и со звуком (решения владельца 2026-12-16,
+ * 2026-12-17). Пуш уходит и тогда, когда портал открыт. Прежде чем показать
+ * его, service worker спрашивает открытые вкладки портала (`portal-push`,
+ * src/components/notifications/use-notif-toasts.tsx), каждая отвечает:
+ * "shown" — вкладка в фокусе показала карточку и прозвучала, "skip" —
+ * человек смотрит в этот чат (прозвучала), "sounded" — вкладка в фоне
+ * прозвучала, "none" — нет. Chrome / Edge при "shown" / "skip" системное не
+ * показывают; прозвучала вкладка — системное без своего звука (звук один);
+ * никто — системное со звуком. Safari (iPhone, Mac) и Firefox — системное
+ * всегда: без него Safari отзывает подписку.
  */
-const VERSION = "v6";
+const VERSION = "v7";
 const CACHE = `offline-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -54,34 +57,36 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Вкладка портала в фокусе показала пуш сама: "shown" — карточка со звуком,
-// "skip" — человек смотрит в этот чат. Иначе — системное уведомление.
-async function shownByPage(data) {
-  // Не показать уведомление можно только в Chromium и только при вкладке в
-  // фокусе; Safari за такой пуш отзывает подписку.
-  if (!("userAgentData" in self.navigator)) return false;
-  const windows = await self.clients.matchAll({ type: "window" });
-  const win = windows.find(
-    (w) =>
-      w.focused &&
-      w.visibilityState === "visible" &&
-      new URL(w.url).origin === self.location.origin,
+// Ответы открытых вкладок портала (см. шапку): { hide, silent }.
+async function askPages(data) {
+  const windows = (await self.clients.matchAll({ type: "window" })).filter(
+    (w) => new URL(w.url).origin === self.location.origin,
   );
-  if (!win) return false;
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve(false), 1000);
-    channel.port1.onmessage = (e) => {
-      clearTimeout(timer);
-      resolve(e.data === "shown" || e.data === "skip");
-    };
-    try {
-      win.postMessage({ type: "portal-push", push: data }, [channel.port2]);
-    } catch {
-      clearTimeout(timer);
-      resolve(false);
-    }
-  });
+  const answers = await Promise.all(
+    windows.map(
+      (win) =>
+        new Promise((resolve) => {
+          const channel = new MessageChannel();
+          const timer = setTimeout(() => resolve("none"), 1200);
+          channel.port1.onmessage = (e) => {
+            clearTimeout(timer);
+            resolve(typeof e.data === "string" ? e.data : "none");
+          };
+          try {
+            win.postMessage({ type: "portal-push", push: data }, [channel.port2]);
+          } catch {
+            clearTimeout(timer);
+            resolve("none");
+          }
+        }),
+    ),
+  );
+  const shown = answers.some((a) => a === "shown" || a === "skip");
+  // Не показать уведомление можно только в Chromium и только при вкладке в
+  // фокусе (её ответ "shown" / "skip"); Safari за такой пуш отзывает подписку.
+  const hide = shown && "userAgentData" in self.navigator;
+  const silent = shown || answers.includes("sounded");
+  return { hide, silent };
 }
 
 self.addEventListener("push", (event) => {
@@ -92,21 +97,26 @@ self.addEventListener("push", (event) => {
     data = { t: event.data ? event.data.text() : "" };
   }
   const title = data.t || "Портал";
-  const show = shownByPage(data)
-    .catch(() => false)
-    .then((shown) =>
-      shown
+  const show = askPages(data)
+    .catch(() => ({ hide: false, silent: false }))
+    .then(({ hide, silent }) =>
+      hide
         ? undefined
         : self.registration.showNotification(title, {
             body: data.b || "",
             tag: data.g || undefined,
             lang: "ru",
             requireInteraction: data.k === "chat.call",
-            // Со звуком и вибрацией; новое сообщение той же группы — снова
-            // со звуком, а не молча.
-            silent: false,
-            vibrate: data.k === "chat.call" ? [400, 200, 400, 200, 400] : [200, 100, 200],
-            renotify: Boolean(data.g),
+            // Звук: портал уже прозвучал сам — без звука системы (один
+            // звук), иначе — со звуком и вибрацией; новое сообщение той же
+            // группы — снова со звуком, а не молча.
+            silent,
+            vibrate: silent
+              ? undefined
+              : data.k === "chat.call"
+                ? [400, 200, 400, 200, 400]
+                : [200, 100, 200],
+            renotify: Boolean(data.g) && !silent,
             icon:
               typeof data.i === "string" && data.i.startsWith("https://")
                 ? data.i

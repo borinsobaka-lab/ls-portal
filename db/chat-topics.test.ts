@@ -197,7 +197,7 @@ describe.skipIf(!url)("темы в группах (база)", () => {
       expect(rows.find((r) => r.id === g)?.unread).toBe(0);
       // Группа с темами — один чат в счётчике.
       const [{ s }] = await tx`select chat_unread_summary() as s`;
-      expect(s).toEqual({ chats: 1, muted: 0 });
+      expect(s).toEqual({ chats: 1, muted: 0, messages: 2 });
       await asServer(tx);
       const [{ n }] = await tx`select portal_badge_count(${b}) as n`;
       expect(n).toBe(1);
@@ -205,7 +205,7 @@ describe.skipIf(!url)("темы в группах (база)", () => {
       await as(tx, b);
       await tx`select chat_set_notify(${g}, 'none')`;
       const [{ s: s2 }] = await tx`select chat_unread_summary() as s`;
-      expect(s2).toEqual({ chats: 0, muted: 1 });
+      expect(s2).toEqual({ chats: 0, muted: 1, messages: 0 });
 
       // Закрытая тема: пишут только админы; закрыть может автор или админ.
       expect(

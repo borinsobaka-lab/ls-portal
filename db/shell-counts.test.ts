@@ -259,7 +259,7 @@ describe.skipIf(!url)("счётчики каркаса (база)", () => {
       const beforeA = (await chatEvents(a)).length;
       await as(tx, b);
       await tx`select chat_set_notify(${chat}, 'none', null)`;
-      expect((await counts(tx, ["chats"])).chats).toEqual({ chats: 0, muted: 1 });
+      expect((await counts(tx, ["chats"])).chats).toEqual({ chats: 0, muted: 1, messages: 0 });
       expect((await chatEvents(b)).slice(before)).toEqual([chat]);
       // Собеседнику чужая тишина не интересна.
       expect((await chatEvents(a)).length).toBe(beforeA);
