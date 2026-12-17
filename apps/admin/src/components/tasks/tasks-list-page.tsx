@@ -1,6 +1,7 @@
 /**
- * «Задачи» — список (план, 3.4, боль № 18): вкладки ролей («Делаю»,
- * «Помогаю», «Поручил», «Наблюдаю», «Все»), по умолчанию — по сроку,
+ * «Задачи» — список (план, 3.4, боль № 18): вкладки ролей («Все» — первая
+ * и по умолчанию, «Делаю», «Помогаю», «Поручил», «Наблюдаю»; в боковом
+ * меню их нет — решение владельца 2026-12-17), по умолчанию — по сроку,
  * завершённые скрыты; фильтры (статус, срок, постановщик, исполнитель,
  * «Пункты на мне», поиск по номеру, названию и описанию) и группировка
  * (по проекту, исполнителю, статусу, сроку) — в адресе,
@@ -37,7 +38,13 @@ import { Switch } from "@/components/ui/switch";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { hasRight } from "@/lib/admin-access";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { taskAction, taskErrorText, useTaskClock, useTaskList } from "@/lib/tasks/data";
+import {
+  taskAction,
+  taskErrorText,
+  useTaskClock,
+  useTaskCounters,
+  useTaskList,
+} from "@/lib/tasks/data";
 import { cleanFilters, GROUP_OPTIONS, hasExtraFilters, ROLE_TABS } from "@/lib/tasks/logic";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
@@ -84,6 +91,9 @@ export function TasksListPage({
     onFilters(cleanFilters({ ...filters, q: debounced || undefined, ...patch }));
   };
   const role = filters.team ? "all" : (filters.role ?? "all");
+  // Счётчики — на вкладках (в боковом меню ролей нет — решение владельца
+  // 2026-12-17): у «Делаю» — просроченные, у «Поручил» — ждут проверки.
+  const counters = useTaskCounters();
   // «Пункты на мне» и «Подчинённые» — виды списка, а не фильтры: «Сбросить» их не снимает.
   const filtered = hasExtraFilters({ ...effective, mine: undefined, team: undefined });
   const refs = useTaskFilterRefs();
@@ -114,7 +124,22 @@ export function TasksListPage({
                 onChange={(v: RoleTab) =>
                   set({ role: v === "all" ? undefined : v, mine: undefined })
                 }
-                options={ROLE_TABS.map((t) => ({ value: t.key, label: t.title }))}
+                options={ROLE_TABS.map((t) => ({
+                  value: t.key,
+                  label: t.title,
+                  count:
+                    t.key === "do"
+                      ? counters.overdue
+                      : t.key === "assigned"
+                        ? counters.review
+                        : undefined,
+                  countTitle:
+                    t.key === "do"
+                      ? "Просрочено у вас"
+                      : t.key === "assigned"
+                        ? "Ждут вашей проверки"
+                        : undefined,
+                }))}
               />
             )
           }

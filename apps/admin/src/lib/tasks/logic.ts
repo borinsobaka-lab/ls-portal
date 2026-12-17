@@ -115,12 +115,13 @@ export function recurrenceText(rule: RecurrenceRule, time: string): string {
   }
 }
 
+/** «Все» — первая и по умолчанию (решение владельца 2026-12-17). */
 export const ROLE_TABS: { key: RoleTab; title: string; hint: string }[] = [
+  { key: "all", title: "Все", hint: "Все мои задачи" },
   { key: "do", title: "Делаю", hint: "Я исполнитель" },
   { key: "help", title: "Помогаю", hint: "Я соисполнитель" },
   { key: "assigned", title: "Поручил", hint: "Я постановщик, исполнитель — другой" },
   { key: "watch", title: "Наблюдаю", hint: "Я наблюдатель" },
-  { key: "all", title: "Все", hint: "Все мои задачи" },
 ];
 
 export const DEADLINE_FILTERS: { key: NonNullable<TaskFilters["deadline"]>; title: string }[] = [

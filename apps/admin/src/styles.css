@@ -444,6 +444,17 @@ html.dark.kb-dark .kb-own-checks {
     caret-color: var(--color-primary);
   }
 
+  /* Подсказка и значение поля, которые не влезают, — с троеточием в конце, а
+     не обрезанные на полуслове (решение владельца 2026-12-17: поиск в чатах
+     «Чаты, люди, слова в сообще»). В фокусе браузер показывает текст целиком
+     и прокручивает его как обычно. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]) {
+    text-overflow: ellipsis;
+  }
+  input::placeholder {
+    text-overflow: ellipsis;
+  }
+
   /* Заголовки переносим сбалансированно, текст — без «висячих» слов. */
   h1,
   h2,

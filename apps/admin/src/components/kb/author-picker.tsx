@@ -78,7 +78,7 @@ export function KbAuthorPicker({
       onSelect={() => void save(p.user_id)}
       disabled={saving}
     >
-      <StaffAvatar value={p.avatar_url} name={p.full_name ?? ""} className="size-6 text-[10px]" />
+      <StaffAvatar value={p.avatar_url} name={p.full_name ?? ""} className="size-6 text-xs" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{p.full_name}</span>
         {p.position_name && (

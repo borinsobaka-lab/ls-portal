@@ -358,7 +358,7 @@ function HomeScreenPreview({
         <div className="flex h-36 w-44 items-center justify-center rounded-xl bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950">
           <div className="flex w-[72px] flex-col items-center gap-1.5">
             <AppIcon iconPath={iconPath} className="h-14 w-14 rounded-[22%] shadow-md" />
-            <span className="w-full truncate text-center text-[11px] leading-tight text-white">
+            <span className="w-full truncate text-center text-xs leading-tight text-white">
               {name}
             </span>
           </div>

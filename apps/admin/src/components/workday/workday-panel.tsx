@@ -186,7 +186,7 @@ export function WorkdayPanel({ studios, studio }: { studios: Studio[]; studio: S
                 <EmployeePhoto
                   value={a.photo_url}
                   name={a.full_name}
-                  className="size-6 shrink-0 text-[0.625rem]"
+                  className="size-6 shrink-0 text-xs"
                 />
                 <span className="truncate">{a.full_name}</span>
               </span>

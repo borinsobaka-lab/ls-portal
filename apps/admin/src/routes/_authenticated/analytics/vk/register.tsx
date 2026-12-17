@@ -411,10 +411,7 @@ function CityRow({ c }: { c: RegisterCity }) {
               <Metric label="Конверсия СС" value={c.messages.conversion} />
               <Metric label="Цена СС" value={c.messages.price} />
             </Panel>
-            <Panel
-              icon={<span className="text-[10px] font-bold">VK</span>}
-              title="Общие показатели"
-            >
+            <Panel icon={<span className="text-xs font-bold">VK</span>} title="Общие показатели">
               <Metric label="Общая цена заявки" value={c.actualCpl} />
               <Metric label="Квалификация VK" value={c.qualification} />
               <Metric label="Дни без бюджета" value={c.zeroDays} />

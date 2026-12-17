@@ -2371,17 +2371,25 @@ function AcademyCourseHeadSkeleton() {
 export function AcademyMyPageSkeleton() {
   return (
     <ShellSkeleton title="Мои курсы" network>
-      <div className="mx-auto max-w-5xl space-y-3">
+      <div className="mx-auto max-w-4xl space-y-3">
         <Skeleton className="h-4 w-32" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="space-y-2">
           {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="overflow-hidden rounded-lg border bg-background">
-              <Skeleton className="aspect-[16/9] w-full rounded-none" />
-              <div className="space-y-2 p-4">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3.5 w-full" />
-                <Skeleton className="mt-4 h-1.5 w-full" />
-                <Skeleton className="h-3 w-24" />
+            <div
+              key={i}
+              className="flex items-start gap-4 rounded-lg border bg-background p-4 sm:items-center"
+            >
+              <Skeleton className="size-12 shrink-0 rounded-md" />
+              <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3.5 w-1/2" />
+                </div>
+                <div className="w-full space-y-2 sm:w-56">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-1.5 w-full" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
               </div>
             </div>
           ))}
@@ -4207,7 +4215,7 @@ export function TasksPageSkeleton() {
           sticky
           controls={["w-44", "w-40", "w-48", "w-36", "w-28"]}
           tabs={
-            <TabsSkeleton labels={["Делаю", "Помогаю", "Поручил", "Наблюдаю", "Все"]} active={4} />
+            <TabsSkeleton labels={["Все", "Делаю", "Помогаю", "Поручил", "Наблюдаю"]} active={0} />
           }
         />
         <TableCardSkeleton

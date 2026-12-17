@@ -214,7 +214,7 @@ function CityBlock({ g }: { g: MktGroup }) {
               <TableHead
                 key={c.label}
                 className={cn(
-                  "h-auto py-2 text-[11px] leading-tight whitespace-normal",
+                  "h-auto py-2 text-xs leading-tight whitespace-normal",
                   i === 0 ? "min-w-40" : "text-center",
                 )}
               >

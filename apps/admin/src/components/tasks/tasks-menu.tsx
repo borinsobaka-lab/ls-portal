@@ -1,7 +1,7 @@
 /**
- * Меню раздела «Задачи» в боковой панели: мои задачи по ролям (у «Делаю» —
- * просроченные, у «Поручил» — ждут моей проверки), «Мой план», «Сроки», «Пункты на
- * мне» и сохранённые фильтры (правой кнопкой — удалить).
+ * Меню раздела «Задачи» в боковой панели: «Список» (счётчик — просроченные
+ * и ждущие моей проверки; роли — вкладками над списком), «Мой план»,
+ * «Сроки», «Пункты на мне» и сохранённые фильтры (правой кнопкой — удалить).
  */
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,14 +19,10 @@ import {
   ChecklistMinimalistic,
   ClipboardList,
   Copy,
-  Eye,
   Filter,
   FolderOpen,
-  Plain,
   Repeat,
   Structure,
-  UserCheckRounded,
-  UsersGroupTwoRounded,
   Widget3,
   type NavIcon,
 } from "@/components/nav-icons";
@@ -45,16 +41,8 @@ import {
   useMyProjects,
   useTaskCounters,
 } from "@/lib/tasks/data";
-import { cleanFilters, ROLE_TABS } from "@/lib/tasks/logic";
-import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
-// Иконки — Solar, как во всех меню второго уровня (`sidebar-nav.tsx`).
-const ROLE_ICONS: Record<RoleTab, NavIcon> = {
-  do: UserCheckRounded,
-  help: UsersGroupTwoRounded,
-  assigned: Plain,
-  watch: Eye,
-  all: ClipboardList,
-};
+import { cleanFilters } from "@/lib/tasks/logic";
+import type { TaskFilters } from "@/lib/tasks/types";
 
 const same = (a: TaskFilters, b: TaskFilters) =>
   JSON.stringify(cleanFilters(a), Object.keys(cleanFilters(a)).sort()) ===
@@ -112,46 +100,26 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
   const search = (location.search ?? {}) as TaskFilters & { task?: number };
   const { task: _task, ...current } = search;
   void _task;
-  // Вкладка роли подсвечена и с фильтрами поверх неё (статус, срок, поиск) —
+  // «Список» подсвечен на любой вкладке роли и с фильтрами поверх неё —
   // кроме «Пунктов на мне», «Подчинённых» и своего сохранённого фильтра.
+  // Роли («Делаю», «Поручил»…) — только вкладками над списком (решение
+  // владельца 2026-12-17: в меню они повторяли вкладки).
   const savedActive = onList && saved.some((f) => same(current, f.params));
-  const roleActive = (key: RoleTab) =>
-    onList && !current.mine && !current.team && !savedActive && (current.role ?? "all") === key;
+  const listActive = onList && !current.mine && !current.team && !savedActive;
 
   return (
     <SidebarContent aria-label="Задачи" className="sidebar-scroll gap-1">
-      <SidebarNavGroup id="tasks-roles" label="Мои задачи">
-        {ROLE_TABS.map((t) => {
-          const filters: TaskFilters = t.key === "all" ? {} : { role: t.key };
-          return (
-            <MenuLink
-              key={t.key}
-              to={TASKS_URL}
-              search={filters}
-              icon={ROLE_ICONS[t.key]}
-              title={t.title}
-              active={roleActive(t.key)}
-              countTitle={
-                t.key === "do"
-                  ? "Просрочено у вас"
-                  : t.key === "assigned"
-                    ? "Ждут вашей проверки"
-                    : undefined
-              }
-              count={
-                t.key === "do"
-                  ? counters.overdue
-                  : t.key === "assigned"
-                    ? counters.review
-                    : undefined
-              }
-              urgent
-              onNavigate={onNavigate}
-            />
-          );
-        })}
-      </SidebarNavGroup>
       <SidebarNavGroup id="tasks-views" label="Вид">
+        <MenuLink
+          to={TASKS_URL}
+          icon={ClipboardList}
+          title="Список"
+          active={listActive}
+          count={counters.overdue + counters.review}
+          countTitle="Просрочено у вас и ждут вашей проверки"
+          urgent
+          onNavigate={onNavigate}
+        />
         <MenuLink
           to="/tasks/plan"
           icon={Widget3}

@@ -9,7 +9,7 @@ export function RailVersion() {
   const version = runningVersion();
   return (
     <span
-      className="pb-1 text-[11px] leading-none text-white/55 tabular-nums"
+      className="pb-1 text-xs leading-none text-white/55 tabular-nums"
       title={`Версия админки ${version}`}
     >
       v{version}

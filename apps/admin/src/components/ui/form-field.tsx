@@ -211,13 +211,13 @@ export function InfoNote({
     return (
       <div
         className={cn(
-          "flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950",
+          "flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950",
           "dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100",
           className,
         )}
         {...props}
       >
-        <Info className="mt-px size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
+        <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
         <div className="min-w-0 flex-1 space-y-1">{children}</div>
       </div>
     );
@@ -225,7 +225,9 @@ export function InfoNote({
   return (
     <div
       className={cn(
-        "rounded-md border p-3 text-xs",
+        // Текст плашек — 14 px (решение владельца 2026-12-17: 12 px в
+        // подсказках и плашках читались с трудом).
+        "rounded-md border p-3 text-sm",
         // muted и empty — непрозрачные: на канве полупрозрачная подложка
         // сливалась с серым фоном (на белом вид тот же — --field = muted 40%
         // поверх белого).

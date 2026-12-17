@@ -922,7 +922,7 @@ function mentionItems(
         subtext: c.position_name ?? undefined,
         aliases: [...name.split(/\s+/), ...(c.position_name?.split(/\s+/) ?? [])],
         group: c.has_access ? "Сотрудники с доступом к базе" : "Без доступа к этой базе",
-        icon: <StaffAvatar value={c.avatar_url} name={name} className="size-7 text-[10px]" />,
+        icon: <StaffAvatar value={c.avatar_url} name={name} className="size-7 text-xs" />,
         onItemClick: () =>
           editor.insertInlineContent([
             { type: "mention", props: { userId: c.user_id, name } },

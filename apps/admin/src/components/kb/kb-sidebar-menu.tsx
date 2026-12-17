@@ -141,14 +141,6 @@ export function KbSidebarMenu({ baseId, onNavigate }: { baseId: string; onNaviga
     openAll(ids);
   }, [currentId, index, openAll]);
 
-  // Куда «Папка» и «Статья» внизу меню: в папку, где стоим.
-  const current = currentId ? index.byId.get(currentId) : undefined;
-  const scopeFolder = current
-    ? current.kind === "folder"
-      ? current
-      : index.byId.get(current.parent_id ?? "")
-    : undefined;
-
   const publish = async (node: KbTreeNode) => {
     const { error } = await supabase.rpc("kb_publish", { p_node: node.id });
     if (error) {
@@ -326,38 +318,10 @@ export function KbSidebarMenu({ baseId, onNavigate }: { baseId: string; onNaviga
         )}
       </nav>
 
-      <div className="space-y-1 border-t border-white/10 p-2">
-        {canEdit && (
-          <div className="flex gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-1 text-white hover:bg-white/10 hover:text-white"
-              onClick={() =>
-                setDialog({ kind: "create", nodeKind: "folder", parentId: scopeFolder?.id ?? null })
-              }
-            >
-              <FolderPlus />
-              Папка
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-1 text-white hover:bg-white/10 hover:text-white"
-              onClick={() =>
-                setDialog({
-                  kind: "create",
-                  nodeKind: "article",
-                  parentId: scopeFolder?.id ?? null,
-                })
-              }
-            >
-              <FilePlus />
-              Статья
-            </Button>
-          </div>
-        )}
-        {canEdit && (
+      {/* «Папка» и «Статья» — плавающими кнопками страницы, в меню их нет
+          (решение владельца 2026-12-17). */}
+      {canEdit && (
+        <div className="border-t border-white/10 p-2">
           <div className="grid grid-cols-3 gap-1">
             {(
               [
@@ -375,7 +339,7 @@ export function KbSidebarMenu({ baseId, onNavigate }: { baseId: string; onNaviga
                   onClick={onNavigate}
                   title={l.icon === "analytics" ? "Кто что прочитал, время, поиск" : undefined}
                   className={cn(
-                    "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] max-md:text-[0.8125rem] font-medium text-white/85 hover:bg-white/10 hover:text-white",
+                    "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium text-white/85 hover:bg-white/10 hover:text-white",
                     here && "bg-white/10 text-white",
                   )}
                 >
@@ -391,8 +355,8 @@ export function KbSidebarMenu({ baseId, onNavigate }: { baseId: string; onNaviga
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent className="max-w-lg">

@@ -245,7 +245,7 @@ export function InboxThreadView({
               ))}
               <small
                 className={cn(
-                  "mt-1 block text-[11px] max-md:text-[0.8125rem]",
+                  "mt-1 block text-xs",
                   out ? "text-primary-foreground/70" : "text-muted-foreground",
                 )}
               >

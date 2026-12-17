@@ -98,7 +98,7 @@ export function PersonChip({
         name={label}
         className={cn(
           "shrink-0",
-          size === "xs" && "size-5 text-[9px]",
+          size === "xs" && "size-5 text-xs",
           size === "sm" && "size-7 text-xs",
           size === "md" && "size-10 text-sm",
         )}
