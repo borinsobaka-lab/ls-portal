@@ -22,7 +22,15 @@ function KbEntry() {
   if (loading) return <KbNodePageSkeleton />;
   const last = readLastKbBase();
   const target = bases.find((b) => b.id === last) ?? bases[0];
-  if (target) return <Navigate to="/kb/$baseId" params={{ baseId: target.id }} replace />;
+  // Пока идёт переход в базу — болванка: пустой кадр мигал экраном и
+  // поднимал нижнюю панель телефона (замечание владельца 2026-12-17).
+  if (target)
+    return (
+      <>
+        <KbNodePageSkeleton />
+        <Navigate to="/kb/$baseId" params={{ baseId: target.id }} replace />
+      </>
+    );
   return (
     <AdminShell title="База знаний">
       <div className="mx-auto max-w-3xl py-8 text-center text-sm text-muted-foreground">

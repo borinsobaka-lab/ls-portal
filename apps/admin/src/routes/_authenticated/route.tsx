@@ -286,7 +286,12 @@ function AuthenticatedLayout() {
       <div className="flex h-[var(--app-height,100dvh)] w-full overflow-hidden bg-canvas md:bg-sidebar md:py-1.5 md:pr-1.5">
         <AppSidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-xl">
-          <AccessGate />
+          {/* Обёртка держит место страницы: если страница на кадр ничего не
+              нарисовала (переход, редирект), нижняя панель телефона остаётся
+              внизу, а не подпрыгивает к верху экрана. */}
+          <div className="flex min-h-0 flex-1 flex-col">
+            <AccessGate />
+          </div>
           {/* Телефон: разделы — внизу, под рабочей областью (components/mobile-nav.tsx). */}
           <MobileTabBar />
         </div>
