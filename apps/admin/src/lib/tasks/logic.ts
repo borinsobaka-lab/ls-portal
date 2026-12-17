@@ -739,6 +739,17 @@ export function hasExtraFilters(f: TaskFilters): boolean {
 }
 
 /** Фильтры без пустых значений — для адреса и сохранения. */
+/**
+ * Что из фильтров задач запоминается между заходами (lib/remembered-filters.ts):
+ * без набранного поиска и дат периода («Срок: период» — тоже, без дат он
+ * пуст), группировка и вид — да.
+ */
+export function rememberedTaskFilters(f: TaskFilters): TaskFilters {
+  const { q: _q, dfrom: _df, dto: _dt, cfrom: _cf, cto: _ct, zfrom: _zf, zto: _zt, ...rest } = f;
+  if (rest.deadline === "range") delete rest.deadline;
+  return rest;
+}
+
 export function cleanFilters(f: TaskFilters): TaskFilters {
   return Object.fromEntries(
     Object.entries(f).filter(

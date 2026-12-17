@@ -103,6 +103,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 export const Route = createFileRoute("/_authenticated/payroll")({
   head: () => ({ meta: [{ title: "Зарплаты — LadyFitPro" }] }),
@@ -174,8 +175,16 @@ function PayrollPage() {
   const [month, setMonth] = useState<MonthKey>(initial.month);
   const [period, setPeriod] = useState<PeriodKey>(initial.period);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<typeof ALL | TrainerRole>(ALL);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(ALL);
+  const [roleFilter, setRoleFilter] = useRememberedState<typeof ALL | TrainerRole>(
+    "payroll",
+    "roleFilter",
+    ALL,
+  );
+  const [statusFilter, setStatusFilter] = useRememberedState<StatusFilter>(
+    "payroll",
+    "statusFilter",
+    ALL,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { studios, employees: scopeEmployees, loading: scopeLoading } = usePayrollScope();

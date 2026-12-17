@@ -116,6 +116,7 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/confirm-dialog";
 import { EntryCardSkeleton, SchedulePageSkeleton } from "@/components/page-skeletons";
 import { SCHEDULE_SKELETON_HOURS, isScheduleSkeletonCell } from "@/lib/page-skeleton-layout";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 export const Route = createFileRoute("/_authenticated/schedule")({
   head: () => ({ meta: [{ title: "Расписание — LadyFitPro" }] }),
@@ -454,11 +455,27 @@ function SchedulePage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [formKind, setFormKind] = useState<ActivityKind>("group");
   // Фильтр типов занятий не запоминается: при входе в раздел видны все типы.
-  const [kindFilter, setKindFilter] = useState<ActivityKind[]>(ACTIVITY_KIND_VALUES);
+  const [kindFilter, setKindFilter] = useRememberedState<ActivityKind[]>(
+    `schedule:${studioId ?? ""}`,
+    "kindFilter",
+    ACTIVITY_KIND_VALUES,
+  );
   // Отменённые занятия по умолчанию скрыты и тоже не запоминаются.
-  const [showCancelled, setShowCancelled] = useState(false);
-  const [filterTrainerId, setFilterTrainerId] = useState<string>(ALL_FILTER_VALUE);
-  const [filterWorkoutId, setFilterWorkoutId] = useState<string>(ALL_FILTER_VALUE);
+  const [showCancelled, setShowCancelled] = useRememberedState(
+    `schedule:${studioId ?? ""}`,
+    "showCancelled",
+    false,
+  );
+  const [filterTrainerId, setFilterTrainerId] = useRememberedState<string>(
+    `schedule:${studioId ?? ""}`,
+    "filterTrainerId",
+    ALL_FILTER_VALUE,
+  );
+  const [filterWorkoutId, setFilterWorkoutId] = useRememberedState<string>(
+    `schedule:${studioId ?? ""}`,
+    "filterWorkoutId",
+    ALL_FILTER_VALUE,
+  );
   const [copySource, setCopySource] = useState<Entry | null>(null);
   // Полноэкранный просмотр — для скриншота клиенту: только сетка с текущими
   // фильтрами, без копирования, остатка мест и подсказок администратору.
@@ -2621,7 +2638,7 @@ function CancelEntryForm({
           Занятие останется в расписании отменённым — клиенты его не увидят и не смогут записаться.
         </DialogDescription>
       </DialogHeader>
-      <DialogForm onSubmit={handleSubmit}>
+      <DialogForm confirmClose={false} onSubmit={handleSubmit}>
         <DialogBody>
           <FormField label="Причина отмены" required htmlFor={null}>
             <RadioGroup value={reason} onValueChange={setReason} className="space-y-1">
@@ -3612,7 +3629,7 @@ function NoShowForm({
           {name ? `${name}: ` : ""}почему клиента не было на занятии?
         </DialogDescription>
       </DialogHeader>
-      <DialogForm onSubmit={handleSubmit}>
+      <DialogForm confirmClose={false} onSubmit={handleSubmit}>
         <DialogBody>
           <div className="space-y-4">
             <FormField label="Причина" required htmlFor={null}>
@@ -3702,7 +3719,7 @@ function CancelBookingForm({
           абонемента не спишется. Клиент сможет записаться снова, если останутся места.
         </DialogDescription>
       </DialogHeader>
-      <DialogForm onSubmit={handleCancel}>
+      <DialogForm confirmClose={false} onSubmit={handleCancel}>
         <DialogBody>
           <div className="space-y-4">
             <FormField
