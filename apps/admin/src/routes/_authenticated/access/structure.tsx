@@ -68,7 +68,6 @@ import type {
   OrgPosition,
   OrgUnit,
 } from "@/lib/access/types";
-import { CLUBS_HIDDEN } from "@/lib/launch";
 import { STUDIO_FORMATS, STUDIO_FORMAT_LABEL, type StudioFormat } from "@/lib/studio-formats";
 import { unwrap } from "@/lib/query";
 import { cn } from "@/lib/utils";
@@ -1066,12 +1065,6 @@ function NetworkTab({ canEdit, canCreate }: { canEdit: boolean; canCreate: boole
                     <TableRow key={s.id}>
                       <TableCell>
                         <div className="font-medium">{s.name}</div>
-                        {!CLUBS_HIDDEN && (
-                          <div className="text-xs text-muted-foreground">
-                            {STUDIO_FORMAT_LABEL[s.format as keyof typeof STUDIO_FORMAT_LABEL] ??
-                              s.format}
-                          </div>
-                        )}
                       </TableCell>
                       <TableCell>
                         {brand ? (
@@ -1276,17 +1269,6 @@ function ClubForm({
                 ]}
               />
             </FormField>
-            {!club && !CLUBS_HIDDEN && (
-              <FormField label="Формат" htmlFor={null}>
-                <SegmentedControl
-                  aria-label="Формат клуба"
-                  fullWidth
-                  value={format}
-                  onChange={setFormat}
-                  options={STUDIO_FORMATS.map((f) => ({ value: f, label: STUDIO_FORMAT_LABEL[f] }))}
-                />
-              </FormField>
-            )}
             <FormField label="Собственники" htmlFor={null} optional tip={TIPS.owners}>
               <MultiPick
                 items={people}

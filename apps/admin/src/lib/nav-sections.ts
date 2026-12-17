@@ -75,7 +75,12 @@ import {
 import type { AccessRight } from "@/lib/access/logic";
 import { anCan, type AnNeed } from "@/lib/analytics/access";
 import { DASHBOARD_TITLES } from "@/lib/dashboard-stats";
-import { HIDDEN_MANAGE_URLS, HIDDEN_RAIL_SECTIONS } from "@/lib/launch";
+import {
+  CLUB_MANAGE_URLS,
+  CLUBS_PREVIEW_RIGHT,
+  HIDDEN_MANAGE_URLS,
+  HIDDEN_RAIL_SECTIONS,
+} from "@/lib/launch";
 
 export type RailSectionKey =
   | "dev"
@@ -713,6 +718,10 @@ export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
   chats: "preview.chats",
   tasks: "preview.tasks",
   calendar: "preview.calendar",
+  // Функционал клуба и клиентского приложения из Base40 (2026-12-17,
+  // lib/launch.ts) — фокус-группе, пока его дорабатывают под Россию.
+  club: CLUBS_PREVIEW_RIGHT,
+  app: CLUBS_PREVIEW_RIGHT,
 };
 
 /**
@@ -894,8 +903,8 @@ export const EXPORT_ITEMS: NavItem[] = [
 /** Боты Telegram и MAX — копии уведомлений (lib/messengers/). */
 export const MESSENGERS_URL = "/messengers";
 export const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
-// Пункты клубов («Клубы», «Импорт из 1С») пока скрыты — lib/launch.ts: клубы
-// ведут в «Оргструктуре» → «Сеть клубов».
+// «Импорт из 1С» скрыт, «Клубы» и «Экспорт» — по праву preview.club
+// (lib/launch.ts).
 export const MANAGE_GROUPS: NavGroup[] = [
   {
     key: "manage-kb",
@@ -980,8 +989,11 @@ export function canOpenPath(
   pathname: string,
 ): boolean {
   const section = railSectionKey(pathname);
-  // Скрытые на первом этапе разделы закрыты всем (lib/launch.ts).
+  // Разделов, которых нет на портале, не открыть никому; разделы в
+  // разработке — только по праву (lib/launch.ts, PREVIEW_SECTIONS).
   if (HIDDEN_RAIL_SECTIONS.has(section)) return false;
+  if ([...HIDDEN_MANAGE_URLS].some((url) => matches(pathname, url))) return false;
+  if (PREVIEW_SECTIONS[section] && !canOpenSection(access, section)) return false;
   if (section === "manage") return canOpenManagePath(access, pathname);
   if (section === "kb") {
     const baseId = kbBaseIdOf(pathname);
@@ -1024,6 +1036,8 @@ export function canOpenPath(
 export function canOpenManagePath(access: AdminAccess, pathname: string): boolean {
   const any = (...rights: AccessRight[]) => rights.some((r) => access.rights.includes(r));
   if ([...HIDDEN_MANAGE_URLS].some((url) => matches(pathname, url))) return false;
+  if ([...CLUB_MANAGE_URLS].some((url) => matches(pathname, url)) && !any(CLUBS_PREVIEW_RIGHT))
+    return false;
   if (STUDIOS_ITEMS.some((i) => matches(pathname, i.url))) return true;
   if (matches(pathname, KB_BASES_URL)) return access.kbAdmin;
   if (matches(pathname, PORTAL_SPEED_URL)) return any("portal.admin");

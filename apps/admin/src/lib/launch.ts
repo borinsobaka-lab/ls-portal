@@ -1,62 +1,51 @@
 /**
- * Первый этап портала Lady Stretch (решения владельца 2026-10-27): работают
- * база знаний, «Академия» и «Аналитика сети». Разделы клубов — «Дашборд»,
- * «Клуб» (с «Сотрудниками» и «Рабочим днём»), «Мобильное приложение»,
- * «Скрипты LS» — скрыты и нигде на портале не упоминаются: ни в рейке и
- * меню, ни в шапке (поиск клиента, выбор клуба, Kate), ни в «Пользователях
- * и ролях» (права и стартовые роли этих разделов). Сами клубы остаются:
- * их заводят в одном месте — «Оргструктура» → «Сеть клубов» (бренд, свой /
- * франшиза, город, собственники; «Управление» → «Клубы» с логотипом, цветом
- * и приложением скрыт), роли назначаются в клубах (все, клубы бренда,
- * выбранные), «Аналитика сети: свои клубы» показывает отчёты по клубам
- * назначения и клубам, где человек собственник. Через несколько месяцев разделы переделывают под
- * российский рынок — тогда они возвращаются отсюда.
+ * Разделы клубов на портале LadyFitPro.
  *
- * Только интерфейс: таблицы, RLS и права в базе не меняются.
+ * Первый этап (решения владельца 2026-10-27): база знаний, «Академия»,
+ * «Аналитика». 2026-12-17 из портала Base40 перенесён функционал клуба и
+ * клиентского приложения — база для российских клубов (решение владельца).
+ * Пока он в разработке: «Клуб» (расписание, клиенты, абонементы, сотрудники,
+ * «Рабочий день»), «Мобильное приложение», «Управление» → «Клубы» и
+ * «Экспорт», шапка клуба (поиск клиента, «Рабочий день», выбор клуба) —
+ * только тем, у кого право «Тестовые разделы» → «Клуб и приложение»
+ * (`preview.club`, суперадминистратору — само; фокус-группе его ставит
+ * владелец в «Ролях»). Данные клуба при этом, как всегда, — по ролям в
+ * клубах (RLS).
+ *
+ * «Дашборд» и «Скрипты LS» не перенесены под Россию — скрыты всем, как и
+ * «Импорт из 1С» (импорт клиентов и абонементов будет свой).
+ *
+ * Только интерфейс: таблицы, RLS и права в базе этим не меняются.
  */
+import type { AdminAccess } from "@/lib/admin-access";
 import type { RailSectionKey } from "@/lib/nav-sections";
 
-/**
- * Клубы и всё, что к ним относится, на портале не показываются. Вернуть
- * разделы — build-переменная VITE_SHOW_CLUBS=true (с ней же идёт отдельный
- * прогон тестов логики клубов — `bun run test` в apps/admin).
- */
-export const CLUBS_HIDDEN = import.meta.env.VITE_SHOW_CLUBS !== "true";
+/** Право тестового доступа к разделам клуба и приложения. */
+export const CLUBS_PREVIEW_RIGHT = "preview.club" as const;
 
-/** Разделы рейки, которых пока нет: их страницы закрыты, как без права. */
-export const HIDDEN_RAIL_SECTIONS: ReadonlySet<RailSectionKey> = new Set<RailSectionKey>(
-  CLUBS_HIDDEN ? ["dashboard", "club", "app", "scripts"] : [],
-);
-
-/**
- * Пункты «Управления» скрытых разделов: перенос клиентов из 1С и «Клубы»
- * (логотип, цвет, приложение клиентов — клубы ведут в «Сети клубов»).
- */
-export const HIDDEN_MANAGE_URLS: ReadonlySet<string> = new Set(
-  CLUBS_HIDDEN ? ["/import-1c", "/studios"] : [],
-);
-
-/** Права скрытых разделов (каталог access_permissions): в ролях их не видно. */
-const HIDDEN_PERMISSIONS = new Set(["studio.tier", "staff.directory", "app.content", "scripts"]);
-
-export function isHiddenPermission(key: string): boolean {
-  return CLUBS_HIDDEN && (HIDDEN_PERMISSIONS.has(key) || key.startsWith("club."));
+/** Открыты ли человеку разделы клубов (в разработке — по праву). */
+export function clubsOpen(access: AdminAccess | null | undefined): boolean {
+  return !!access?.rights.includes(CLUBS_PREVIEW_RIGHT);
 }
 
-/**
- * Стартовые роли клубов (access_seed_role): в списке ролей и при назначении
- * их нет. «Суперадминистратор», «Администратор портала», знания и аналитика
- * остаются.
- */
-const HIDDEN_ROLE_KEYS = new Set([
-  "studio_owner",
-  "studio_manager",
-  "studio_admin",
-  "trainer",
-  "curator",
-  "marketing",
+/** Разделы рейки, которых нет на портале: их страницы закрыты всем. */
+export const HIDDEN_RAIL_SECTIONS: ReadonlySet<RailSectionKey> = new Set<RailSectionKey>([
+  "dashboard",
+  "scripts",
 ]);
 
-export function isHiddenRole(role: { system_key?: string | null }): boolean {
-  return CLUBS_HIDDEN && !!role.system_key && HIDDEN_ROLE_KEYS.has(role.system_key);
+/** Пункты «Управления», которых нет: перенос клиентов из 1С. */
+export const HIDDEN_MANAGE_URLS: ReadonlySet<string> = new Set(["/import-1c"]);
+
+/** Пункты «Управления» разделов клубов — по праву `preview.club`. */
+export const CLUB_MANAGE_URLS: ReadonlySet<string> = new Set(["/studios", "/export"]);
+
+/**
+ * Права скрытых разделов (каталог access_permissions): в ролях их не видно —
+ * «Скрипты LS» и раздел клуба «Дашборд».
+ */
+const HIDDEN_PERMISSIONS = new Set(["scripts", "club.dashboard"]);
+
+export function isHiddenPermission(key: string): boolean {
+  return HIDDEN_PERMISSIONS.has(key);
 }

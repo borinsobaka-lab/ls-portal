@@ -83,7 +83,7 @@ import type {
 } from "@/lib/access/types";
 import { formatDate, formatDateTime, todayISO } from "@/lib/format";
 import { useAccessNames } from "@/hooks/use-access-names";
-import { CLUBS_HIDDEN, isHiddenPermission } from "@/lib/launch";
+import { isHiddenPermission } from "@/lib/launch";
 import { portalSections } from "@/lib/access/portal-sections";
 import { PortalSectionsList } from "@/components/access/portal-sections-list";
 import { unwrap } from "@/lib/query";
@@ -886,7 +886,7 @@ function EffectiveSection({ user }: { user: PortalUserCard }) {
                 Суперадминистратор: всё во всех клубах и в портале.
               </InfoNote>
             )}
-            {CLUBS_HIDDEN ? null : studios.length === 0 ? (
+            {studios.length === 0 ? (
               <p className="text-sm text-muted-foreground">Нет доступа к данным клубов</p>
             ) : (
               <ul className="space-y-1 text-sm">
@@ -918,7 +918,7 @@ function EffectiveSection({ user }: { user: PortalUserCard }) {
           <div className="space-y-2">
             <h3 className="text-sm font-medium">Сеть</h3>
             <ul className="space-y-1 text-sm">
-              <li className={cn(CLUBS_HIDDEN && "hidden")}>
+              <li>
                 <span className="text-muted-foreground">Разделы админки: </span>
                 {rails === null
                   ? "все"

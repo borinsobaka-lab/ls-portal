@@ -22,7 +22,7 @@ import {
 } from "@/lib/kb/header-layout";
 import { BUG_BUTTON_CLASS, FLOATING_STACK_CLASS } from "@/lib/floating-layout";
 import { cn } from "@/lib/utils";
-import { CLUBS_HIDDEN } from "@/lib/launch";
+import { useClubHeader } from "@/hooks/use-clubs-open";
 import { PreviewStripeHere } from "@/components/preview-mark";
 
 /*
@@ -138,9 +138,9 @@ export function ShellSkeleton({
   network?: boolean;
   children: ReactNode;
 }) {
-  // Пока клубы скрыты (lib/launch.ts), у всех страниц шапка без поиска
-  // клиента и выбора клуба — как у AdminShell.
-  network ||= CLUBS_HIDDEN;
+  // Шапка клуба — только в разделах клуба (lib/launch.ts), как у AdminShell.
+  const clubHeader = useClubHeader();
+  network ||= !kb && !clubHeader;
   return (
     <>
       {kb ? (

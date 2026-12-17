@@ -59,7 +59,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { CLUBS_HIDDEN } from "@/lib/launch";
+import { useClubHeader } from "@/hooks/use-clubs-open";
 
 /** Пункты меню, чей счётчик — «новое», а не «ждёт действия»: серый CountBadge. */
 const QUIET_BADGES = new Set(["/nps"]);
@@ -231,6 +231,7 @@ export function AppSidebar() {
   const access = useAdminAccess();
   const currentPath = useRouterState({ select: (router) => router.location.pathname });
   const railKey = railSectionKey(currentPath);
+  const clubHeader = useClubHeader();
   const scriptsMenu = useScriptsMenu(railKey === "scripts");
   // База знаний: в меню — дерево открытой базы, панель шире.
   const kbBaseId = railKey === "kb" ? kbBaseIdOf(currentPath) : null;
@@ -461,15 +462,11 @@ export function AppSidebar() {
         На широком экране он в шапке, а этот блок скрыт. «Выход» — в рейке
         (RailAccount).
       */}
-          {/* В базе знаний выбора клуба нет: базы общие для сети (решение владельца 2026-10-25). */}
+          {/* Выбор клуба — только в разделах клуба (useClubHeader): остальные общие для сети. */}
           <SidebarFooter
             className={cn(
               "gap-2 border-t border-white/10 p-3 lg:hidden",
-              (CLUBS_HIDDEN ||
-                railKey === "kb" ||
-                railKey === "academy" ||
-                railKey === "analytics") &&
-                "hidden",
+              !clubHeader && "hidden",
             )}
           >
             <StudioSwitcher triggerClassName="w-full border-white/15 bg-white/5 text-white focus-visible:bg-white/10 [&>svg]:text-white" />

@@ -5,7 +5,7 @@ import { useAdminAccess } from "@/hooks/use-admin-access";
 import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
 import { supabase } from "@/integrations/supabase/client";
 import { canOpenClubSection } from "@/lib/admin-access";
-import { CLUBS_HIDDEN } from "@/lib/launch";
+import { clubsOpen } from "@/lib/launch";
 
 /**
  * Заявки клиентов из приложения (client_requests,
@@ -54,7 +54,7 @@ export function useClubRequestsBadge() {
   const studioId = useActiveStudioId();
   const access = useAdminAccess();
   const ids = studioIdsKey(useSectionStudios("requests"));
-  const enabled = !!access && canOpenClubSection(access, studioId, "requests");
+  const enabled = !!access && clubsOpen(access) && canOpenClubSection(access, studioId, "requests");
   const count = useOpenRequestsCount(ids, enabled);
   return enabled ? (count ?? 0) : 0;
 }

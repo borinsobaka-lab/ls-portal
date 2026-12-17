@@ -51,7 +51,6 @@ import {
 import { AN_HOME_TEXT, AN_TITLES } from "@/lib/analytics/labels";
 import { ONEC_BOARD_PRESETS } from "@/lib/analytics/onec-reports/data";
 import { BOARD_NAMES, type OnecBoard } from "@/lib/analytics/onec-reports/payload";
-import { CLUBS_HIDDEN } from "@/lib/launch";
 
 /*
  * Скелетоны страниц админки — по одному на раздел, каждый повторяет
@@ -1603,32 +1602,19 @@ export function AccessUsersPageSkeleton() {
       title="Пользователи"
       toolbar={{
         search: true,
-        controls: CLUBS_HIDDEN
-          ? ["w-44", "w-44", "w-44", "w-44", "w-44"]
-          : ["w-44", "w-44", "w-44", "w-44", "w-44", "w-44"],
+        controls: ["w-44", "w-44", "w-44", "w-44", "w-44", "w-44"],
       }}
       pagination={false}
       rows={8}
-      headers={
-        CLUBS_HIDDEN
-          ? [
-              "Пользователь",
-              "Должность и подразделение",
-              "Клубы собственника",
-              "Роли",
-              "Статус",
-              "Последний вход",
-            ]
-          : [
-              "Пользователь",
-              "Должность и подразделение",
-              "Клубы собственника",
-              "Роли",
-              "Клубы",
-              "Статус",
-              "Последний вход",
-            ]
-      }
+      headers={[
+        "Пользователь",
+        "Должность и подразделение",
+        "Клубы собственника",
+        "Роли",
+        "Клубы",
+        "Статус",
+        "Последний вход",
+      ]}
     />
   );
 }

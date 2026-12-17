@@ -40,7 +40,7 @@ import {
   useTappedSection,
 } from "@/lib/bottom-nav-store";
 import { initials } from "@/lib/format";
-import { CLUBS_HIDDEN } from "@/lib/launch";
+import { useClubsOpen } from "@/hooks/use-clubs-open";
 import { bottomNavKeys, bottomNavTapAction, isTextEntry, moreNavKeys } from "@/lib/mobile-nav";
 import { isPreviewSection, type RailSection, type RailSectionKey } from "@/lib/nav-sections";
 import { runningVersion } from "@/lib/running-version";
@@ -291,6 +291,7 @@ function MoreSheet({
   onSectionMenu: () => void;
 }) {
   const { name, src, handleSignOut, confirmDialog } = useAccountSignOut();
+  const clubs = useClubsOpen();
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -384,8 +385,8 @@ function MoreSheet({
             </ul>
           )}
 
-          {/* Пока клубы скрыты (lib/launch.ts), выбора клуба нет. */}
-          {!CLUBS_HIDDEN && (
+          {/* Выбор клуба — тем, кому открыты разделы клубов (lib/launch.ts). */}
+          {clubs && (
             <div className="border-t px-4 py-3">
               <StudioSwitcher triggerClassName="w-full" />
             </div>

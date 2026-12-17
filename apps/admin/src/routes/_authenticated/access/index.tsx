@@ -53,7 +53,6 @@ import type { PortalUserRow } from "@/lib/access/types";
 import { todayISO } from "@/lib/format";
 import { sortRows, type SortGetters } from "@/lib/table-sort";
 import { useAccessNames } from "@/hooks/use-access-names";
-import { CLUBS_HIDDEN } from "@/lib/launch";
 
 const ALL = "all";
 
@@ -209,7 +208,7 @@ function AccessUsersPage() {
   const bulkUsers = (users ?? [])
     .filter((u) => selected.has(u.user_id))
     .map((u) => ({ id: u.user_id, label: u.full_name || realEmail(u.email) || "Без имени" }));
-  const cols = (CLUBS_HIDDEN ? 6 : 7) + (canBulk ? 1 : 0);
+  const cols = 7 + (canBulk ? 1 : 0);
 
   const counts = useMemo(() => {
     const c: Partial<Record<UserStatusKey, number>> = {};
@@ -256,21 +255,19 @@ function AccessUsersPage() {
                 placeholder="Имя, почта, должность, отдел, клуб или город"
               />
               {/* Клубы пока скрыты (lib/launch.ts) — фильтра и колонки «Клубы» нет. */}
-              {!CLUBS_HIDDEN && (
-                <Select value={studio} onValueChange={setStudio}>
-                  <SelectTrigger aria-label="Клуб" className="w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL}>Все клубы</SelectItem>
-                    {[...names.studio].map(([id, name]) => (
-                      <SelectItem key={id} value={id}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              <Select value={studio} onValueChange={setStudio}>
+                <SelectTrigger aria-label="Клуб" className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Все клубы</SelectItem>
+                  {[...names.studio].map(([id, name]) => (
+                    <SelectItem key={id} value={id}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Select value={role} onValueChange={setRole}>
                 <SelectTrigger aria-label="Роль" className="w-44">
                   <SelectValue />
@@ -369,11 +366,9 @@ function AccessUsersPage() {
                       Клубы собственника
                     </TableHead>
                     <TableHead tip={TIPS.roles}>Роли</TableHead>
-                    {!CLUBS_HIDDEN && (
-                      <TableHead tip={TIPS.studios} {...sort.head("studios")}>
-                        Клубы
-                      </TableHead>
-                    )}
+                    <TableHead tip={TIPS.studios} {...sort.head("studios")}>
+                      Клубы
+                    </TableHead>
                     <TableHead tip={TIPS.status} {...sort.head("status")}>
                       Статус
                     </TableHead>
@@ -465,15 +460,13 @@ function AccessUsersPage() {
                             )}
                           </div>
                         </TableCell>
-                        {!CLUBS_HIDDEN && (
-                          <TableCell className="text-sm">
-                            {u.studio_ids.length === 0
-                              ? "—"
-                              : u.studio_ids.length <= 2
-                                ? u.studio_ids.map((id) => names.studio.get(id)).join(", ")
-                                : `${u.studio_ids.length} клубов`}
-                          </TableCell>
-                        )}
+                        <TableCell className="text-sm">
+                          {u.studio_ids.length === 0
+                            ? "—"
+                            : u.studio_ids.length <= 2
+                              ? u.studio_ids.map((id) => names.studio.get(id)).join(", ")
+                              : `${u.studio_ids.length} клубов`}
+                        </TableCell>
                         <TableCell>
                           <UserStatusChip status={userStatus(u, today)} />
                         </TableCell>
