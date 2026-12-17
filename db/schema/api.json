@@ -6864,6 +6864,20 @@
     "definer": true
    }
   ],
+  "cal_google_claim": [
+   {
+    "args": [
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "cal_google_due": [
    {
     "args": [
@@ -17577,7 +17591,8 @@
     "export_retry_at",
     "export_checked_at",
     "connected_at",
-    "updated_at"
+    "updated_at",
+    "sync_lease_until"
    ]
   },
   "cal_google_events": {

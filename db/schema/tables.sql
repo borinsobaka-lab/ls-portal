@@ -3316,6 +3316,7 @@ create table cal_google_accounts (
   export_checked_at timestamp with time zone,
   connected_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  sync_lease_until timestamp with time zone,
   constraint cal_google_accounts_export_target_check CHECK (export_target = ANY (ARRAY['own'::text, 'primary'::text])),
   constraint cal_google_accounts_last_error_check CHECK (last_error IS NULL OR char_length(last_error) <= 500),
   constraint cal_google_accounts_pkey PRIMARY KEY (user_id),

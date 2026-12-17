@@ -13448,6 +13448,48 @@ begin
 end;
 $function$;
 
+-- cal_google_claim(p_limit integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.cal_google_claim(p_limit integer DEFAULT 20)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v jsonb;
+begin
+  with d as (
+    select g.user_id,
+           g.import_due_at <= now() as do_import,
+           coalesce(g.export_retry_at, '-infinity') <= now()
+             and (g.export_dirty_at is not null
+                  or coalesce(g.export_checked_at, '-infinity') < now() - interval '30 minutes') as do_export,
+           least(g.import_due_at, coalesce(g.export_dirty_at, 'infinity')) as due
+      from public.cal_google_accounts g
+     where g.status <> 'revoked'
+       and coalesce(g.sync_lease_until, '-infinity') < now()
+       and (g.import_due_at <= now()
+            or (coalesce(g.export_retry_at, '-infinity') <= now()
+                and (g.export_dirty_at is not null
+                     or coalesce(g.export_checked_at, '-infinity') < now() - interval '30 minutes')))
+     order by 4
+     limit greatest(1, least(coalesce(p_limit, 20), 100))
+     for update skip locked
+  ), u as (
+    update public.cal_google_accounts a
+       set sync_lease_until = now() + interval '3 minutes'
+      from d
+     where a.user_id = d.user_id
+    returning d.user_id, d.do_import, d.do_export, d.due
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'user_id', u.user_id, 'import', u.do_import, 'export', u.do_export) order by u.due), '[]'::jsonb)
+    into v
+    from u;
+  return v;
+end;
+$function$;
+
 -- cal_google_due(p_limit integer) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.cal_google_due(p_limit integer DEFAULT 20)
  RETURNS jsonb
