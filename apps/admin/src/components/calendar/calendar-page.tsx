@@ -272,8 +272,11 @@ export function CalendarPage({
         </Button>
       }
     >
-      {/* Высота — до кнопок в правом нижнем углу: они не закрывают сетку. */}
-      <div className="flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col gap-3 max-md:h-[calc(100dvh-14rem)]">
+      {/* Высота — до кнопок в правом нижнем углу: они не закрывают сетку. На
+          телефоне кнопки — одной строкой над нижней панелью и полосой раздела
+          (FLOATING_STACK_CLASS): шапка и отступ 4,25rem, строка кнопок с
+          отступами 4,75rem. */}
+      <div className="flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-9rem-var(--mobile-tabbar-h,0px)-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
         {/* Период и вид — на белой плашке, как фильтры во всех разделах. */}
         <TableToolbar>
           <div className="toolbar-full flex min-w-0 flex-1 items-center gap-2">

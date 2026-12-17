@@ -657,8 +657,10 @@ input[type="number"]::-webkit-outer-spin-button {
 .admin-main {
   padding-bottom: 5.5rem;
 }
+/* На телефоне действия и «Сообщить об ошибке» — в одну строку
+   (FLOATING_STACK_CLASS): запас — на одну кнопку. */
 .admin-main:has(.fab-actions) {
-  padding-bottom: 9.5rem;
+  padding-bottom: 5.5rem;
 }
 @media (min-width: 640px) {
   .admin-main {

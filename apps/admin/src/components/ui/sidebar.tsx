@@ -230,6 +230,78 @@ function MobileSidebar({
     };
   }, [open, onOpenChange]);
 
+  // Смахивание вниз по самому меню (решение владельца 2026-12-17: тянуться
+  // до «ручки» или крестика неудобно). Шторку тянет палец, только если
+  // список под пальцем уже в самом верху и движение — вниз; иначе это
+  // обычная прокрутка. Слушатели — свои, не React: touchmove должен быть
+  // не passive, чтобы, пока тянем шторку, страница не прокручивалась.
+  React.useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || !open) return;
+    let start: { x: number; y: number; t: number } | null = null;
+    let pulling = false;
+    let offset = 0;
+    const atTop = (target: EventTarget | null) => {
+      for (let el = target as HTMLElement | null; el && el !== panel; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1) {
+          const oy = getComputedStyle(el).overflowY;
+          if ((oy === "auto" || oy === "scroll") && el.scrollTop > 0) return false;
+        }
+      }
+      return true;
+    };
+    const onStart = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      // «Ручку» ведут свои обработчики; два пальца — не смахивание.
+      start = null;
+      if (e.touches.length !== 1 || !touch || !atTop(e.target)) return;
+      if ((e.target as HTMLElement).closest("[data-sheet-handle]")) return;
+      start = { x: touch.clientX, y: touch.clientY, t: e.timeStamp };
+      pulling = false;
+    };
+    const onMove = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!start || !touch) return;
+      const dy = touch.clientY - start.y;
+      const dx = touch.clientX - start.x;
+      if (!pulling) {
+        // Решаем по первым пикселям: вверх или вбок — это не смахивание.
+        if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+        if (dy <= 0 || Math.abs(dx) > dy) {
+          start = null;
+          return;
+        }
+        pulling = true;
+        offset = dy;
+      }
+      e.preventDefault();
+      setDrag(Math.max(0, dy - offset));
+    };
+    const onEnd = (e: TouchEvent) => {
+      const begin = start;
+      const wasPulling = pulling;
+      start = null;
+      pulling = false;
+      if (!begin || !wasPulling) return;
+      setDrag(null);
+      const touch = e.changedTouches[0];
+      const dy = (touch?.clientY ?? begin.y) - begin.y - offset;
+      const speed = dy / Math.max(1, e.timeStamp - begin.t);
+      const height = panel.offsetHeight || 400;
+      if (dy > height / 3 || (dy > 30 && speed > 0.5)) onOpenChange(false);
+    };
+    panel.addEventListener("touchstart", onStart, { passive: true });
+    panel.addEventListener("touchmove", onMove, { passive: false });
+    panel.addEventListener("touchend", onEnd);
+    panel.addEventListener("touchcancel", onEnd);
+    return () => {
+      panel.removeEventListener("touchstart", onStart);
+      panel.removeEventListener("touchmove", onMove);
+      panel.removeEventListener("touchend", onEnd);
+      panel.removeEventListener("touchcancel", onEnd);
+    };
+  }, [open, onOpenChange]);
+
   // Тянут за «ручку» вверху: ниже трети высоты или резко вниз — закрыть.
   const onHandleDown = (e: React.PointerEvent) => {
     dragStart.current = { y: e.clientY, t: e.timeStamp };
@@ -286,6 +358,7 @@ function MobileSidebar({
       >
         {/* «Ручка»: за неё шторку смахивают вниз; справа — «Закрыть». */}
         <div
+          data-sheet-handle
           className="relative flex h-6 shrink-0 touch-none items-center justify-center"
           onPointerDown={onHandleDown}
           onPointerMove={onHandleMove}
