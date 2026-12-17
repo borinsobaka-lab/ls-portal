@@ -1417,7 +1417,7 @@ DEPLOY.md.
   «Фокус-группа — собственники» (`focus_owners`) и «Фокус-группа — УК»
   (`focus_hq`). «Чаты», «Задачи», «Календарь» открыты только по ним
   (интерфейс: `PREVIEW_SECTIONS` в `apps/admin/src/lib/nav-sections.ts`,
-  гаечный ключ в рейке и полоса внизу рабочей области — `components/preview-mark.tsx`);
+  жёлтая иконка в рейке и полоса внизу рабочей области — `components/preview-mark.tsx`);
   таблицы и RPC разделов не менялись. Тесты — `db/access.test.ts`.
   **«Разработка»** (решение владельца 2026-12-16, ACCESS.md):
   `db/migrations/2026-12-16_zzz_dev_section.sql` — право `preview.dev`
