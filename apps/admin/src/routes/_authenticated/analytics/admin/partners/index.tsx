@@ -92,7 +92,7 @@ function AnalyticsPartnersPage() {
       }
     >
       <div className="space-y-3">
-        <InfoNote>
+        <InfoNote variant="help">
           Партнёр видит только назначенные ему города: отчёт «Мой город» и выданные ему маркетинг и
           отзывы. Учётную запись партнёра и его роль («Партнёр — аналитика») заводят в{" "}
           <Link to="/access" className="font-medium text-foreground underline underline-offset-2">

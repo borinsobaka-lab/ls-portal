@@ -99,7 +99,7 @@ function AnalyticsInboxCommunitiesPage() {
       }
     >
       <div className="max-w-6xl space-y-6">
-        <InfoNote>{TEXT.lead}</InfoNote>
+        <InfoNote variant="help">{TEXT.lead}</InfoNote>
         {setup && <SetupCard setup={setup} onHide={() => setSetup(null)} />}
         {error ? (
           <InfoNote variant="warning">{(error as Error).message}</InfoNote>

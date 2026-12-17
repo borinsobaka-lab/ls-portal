@@ -5,6 +5,8 @@ import { FieldAriaContext, FieldIdContext } from "@/components/ui/field-context"
 import { FieldHint } from "@/components/ui/field-hint";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Info } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 
 /**
@@ -190,16 +192,36 @@ export function CheckboxOption({
 }
 
 /**
- * Пояснение внутри формы или над таблицей. muted — справка, итог, подсказка;
+ * Пояснение внутри формы или над таблицей. muted — итог, подсказка в форме;
  * info — нейтральное сообщение, которое важно не пропустить (синий
- * «информационный» палитры статусов); warning — предупреждение о
- * последствиях; empty — пустой список внутри формы.
+ * «информационный» палитры статусов); help — справка в начале раздела
+ * (решение владельца 2026-12-17: светло-голубая подложка и иконка «i»
+ * слева, чтобы справка не сливалась с полями и фильтрами ниже); warning —
+ * предупреждение о последствиях; empty — пустой список внутри формы.
  */
 export function InfoNote({
   variant = "muted",
   className,
+  children,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & { variant?: "muted" | "info" | "warning" | "empty" }) {
+}: React.HTMLAttributes<HTMLDivElement> & {
+  variant?: "muted" | "info" | "help" | "warning" | "empty";
+}) {
+  if (variant === "help") {
+    return (
+      <div
+        className={cn(
+          "flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950",
+          "dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100",
+          className,
+        )}
+        {...props}
+      >
+        <Info className="mt-px size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
+        <div className="min-w-0 flex-1 space-y-1">{children}</div>
+      </div>
+    );
+  }
   return (
     <div
       className={cn(
@@ -217,6 +239,8 @@ export function InfoNote({
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+    </div>
   );
 }

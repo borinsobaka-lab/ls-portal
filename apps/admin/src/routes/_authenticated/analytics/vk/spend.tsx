@@ -65,7 +65,7 @@ function AnalyticsVkSpendPage() {
   return (
     <AdminShell title={AN_TITLES.vkSpend}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Расход ЛФ определяется по прямой связке лид-формы и кампании, которую возвращает VK.
           Расход СС — это остаток: весь расход кабинета минус расход ЛФ.
         </InfoNote>

@@ -76,7 +76,7 @@ export function MarketingReport({
   return (
     <AdminShell title={title}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           {MKT_TEXT.lead}
           {data?.limited && <span className="mt-1 block">{MKT_TEXT.limited}</span>}
         </InfoNote>

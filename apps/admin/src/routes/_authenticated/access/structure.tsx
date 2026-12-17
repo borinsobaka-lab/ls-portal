@@ -161,7 +161,7 @@ function StructurePage() {
           {INTRO[tab]}
         </PageIntro>
         {!canEdit && (
-          <InfoNote>
+          <InfoNote variant="help">
             Менять структуру может тот, у кого есть право «Оргструктура и сеть». Вам — просмотр.
           </InfoNote>
         )}

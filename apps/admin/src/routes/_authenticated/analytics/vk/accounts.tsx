@@ -135,7 +135,7 @@ function AnalyticsVkAccountsPage() {
       }
     >
       <div className="space-y-3">
-        <InfoNote>
+        <InfoNote variant="help">
           Только администраторы управляют кабинетами, их городами и ключами. Расходы и остатки
           собирает фоновая задача раз в час. Ключ сохраняется зашифрованно и больше не показывается.
         </InfoNote>
