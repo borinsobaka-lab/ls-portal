@@ -195,8 +195,9 @@ describe.skipIf(!url)("календарь (база)", () => {
       ]);
       await as(tx, a);
       await save(tx, ev, { attendees: [] });
+      // В одной транзакции у строк одно время — порядок не задан, проверяем набор.
       const change = await notifs(tx, b, "cal.change");
-      expect(change.at(-1)?.title).toBe("Вас убрали из встречи");
+      expect(change.map((x) => x.title)).toContain("Вас убрали из встречи");
       await as(tx, a);
       const [{ e }] = await tx`select cal_event_get(${ev}, null) as e`;
       expect((e as { attendees: { user_id: string }[] }).attendees.map((x) => x.user_id)).toEqual([
