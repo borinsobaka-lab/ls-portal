@@ -122,29 +122,26 @@ describe.skipIf(!url)("подробные уведомления о задача
     });
   });
 
-  test("комментарий в обсуждении задачи — task.comment с номером; «Уведомления: нет» глушит", async () => {
+  test("комментарий к задаче — task.comment с номером; «Уведомления: нет» глушит", async () => {
     await scenario(async (tx) => {
       const { a, b } = await people(tx);
       await as(tx, a);
       const t = await create(tx, { title: "Обсудить акцию", assignees: [b] });
-      const [{ chat }] = await tx`select task_chat_open(${t.id}) as chat`;
-      await tx`select chat_send(${chat}, null, 'Скидку делаем 15%')`;
-      const n = (await notifs(tx, b)).find((x) => x.kind === "task.comment")!;
+      const [{ x }] = await tx`select task_comment_add(${t.id}, 'Скидку делаем 15%') as x`;
+      const n = (await notifs(tx, b)).find((y) => y.kind === "task.comment")!;
       expect(n.title).toBe(`Анна Постановщик · #${t.number} Обсудить акцию`);
       expect(n.body).toBe("Скидку делаем 15%");
-      expect(n.url).toStartWith(`/chats/${chat}?m=`);
-      expect(n.feed).toBe(false);
-      // Пуш по умолчанию — да (в отличие от «Сообщений в группах»).
+      expect(n.url).toBe(`/tasks/${t.number}?comment=${x.id}`);
       const [{ push }] = await tx`select notif_default_push('task.comment') as push`;
       expect(push).toBe(true);
 
       await as(tx, b);
       await tx`select task_set_notify(${t.id}, 'none')`;
       await as(tx, a);
-      await tx`select chat_send(${chat}, null, 'Ещё вопрос')`;
+      await tx`select task_comment_add(${t.id}, 'Ещё вопрос')`;
       const after = await notifs(tx, b);
-      expect(after.filter((x) => x.kind === "task.comment")).toHaveLength(1);
-      expect(after.find((x) => x.kind === "task.comment")!.body).toBe("Скидку делаем 15%");
+      expect(after.filter((y) => y.kind === "task.comment")).toHaveLength(1);
+      expect(after.find((y) => y.kind === "task.comment")!.body).toBe("Скидку делаем 15%");
     });
   });
 });

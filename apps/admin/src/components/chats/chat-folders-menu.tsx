@@ -81,16 +81,11 @@ function useChatFolderItems() {
   const current = ((location.search as { f?: string }).f ?? "all") as FolderKey;
   const chatPath = location.pathname.startsWith("/chats/") ? location.pathname : "/chats";
 
-  // «Задачи» — когда есть хоть одно обсуждение задачи.
-  const hasTaskChats = chats.some((c) => c.kind === "task");
   const hasProjectChats = chats.some((c) => c.kind === "project");
-  const hasEventChats = chats.some((c) => c.kind === "event");
   const hasChannels = chats.some(isChannel);
   const kinds: FolderItem[] = SYSTEM_FOLDERS.filter(
     (f) =>
-      (f.key !== "task" || hasTaskChats || current === "task") &&
       (f.key !== "project" || hasProjectChats || current === "project") &&
-      (f.key !== "event" || hasEventChats || current === "event") &&
       (f.key !== "channel" || hasChannels || current === "channel"),
   );
   const own: FolderItem[] = folders.map((f) => ({ key: f.id, title: f.title, folder: f }));

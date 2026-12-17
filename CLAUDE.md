@@ -1724,7 +1724,8 @@ DEPLOY.md.
   браузеру — только RPC `task_*` (проверки — `task_require`): срок
   исполнитель меняет с причиной (`task_deadline_rule` — `reason`, у проектов
   вехи 4 будет своё), «Завершить» исполнителя при проверке — «На проверку»,
-  вернуть — с комментарием. Обсуждение — чат `chat_chats.kind = 'task'`
+  вернуть — с комментарием. Обсуждение (с 2026-12-17 — комментарии
+  `task_comments`, чата задачи нет) — чат `chat_chats.kind = 'task'`
   только по кнопке (`task_chat_open`), состав = участники задачи
   (`task_chat_sync`), смена статуса — системной строкой; актуальное
   определение `chat_notify_message` (сообщения чата задачи — как в группе)
@@ -1960,7 +1961,7 @@ DEPLOY.md.
   `cal.change`, `cal.reply` (без пуша — актуальное определение
   `notif_default_push` здесь), `cal.remind` — `cal_tick` (только
   service_role, сервер портала раз в минуту с `task_tick`; журнал
-  `cal_reminder_log`). Чат встречи — `chat_chats.kind = 'event'`
+  `cal_reminder_log`). Чат встречи (с 2026-12-17 его нет) — `chat_chats.kind = 'event'`
   (`cal_event_chat_open`, состав = участники — `cal_event_chat_sync`;
   удалённое событие уносит чат), в нём видеозвонок; актуальное определение
   `chat_notify_message` — здесь. Слои — `cal_overlays` (сроки моих задач,
@@ -2135,7 +2136,8 @@ DEPLOY.md.
   `db/migrations/2026-12-16_notif_push_details.sql` — `task_notify`: «Срочно:
   …» в заголовке у срочной задачи, проект рядом со сроком, у «Вернули на
   доработку» — комментарий возврата, у «Ждёт проверки» / «Завершена» —
-  результат; комментарии в обсуждении задачи (чат `kind = 'task'`) — свой
+  результат; комментарии в обсуждении задачи (чат `kind = 'task'`; с
+  2026-12-17 — `task_comments`, `task_comment_add`) — свой
   вид `task.comment` (пуш по умолчанию включён; раньше — «Сообщения в
   группах» без пуша): «Кто · #номер название», текст — сообщение, ссылка —
   на сообщение; «Уведомления: нет» у задачи их глушит. Актуальные
@@ -2157,6 +2159,37 @@ DEPLOY.md.
   непрочитанные во всех чатах со звуком, темы — с тишиной группы, до 100 на
   чат); актуальное определение — здесь. Тесты — `db/chats.test.ts`,
   `db/chat-topics.test.ts`.
+  **Комментарии задач вместо чатов задач и встреч** (решение владельца
+  2026-12-17: у задачи — комментарии, а не чат; у встречи чата нет вовсе):
+  `db/migrations/2026-12-17_zzzzzzz_task_comments_no_chats.sql` —
+  `task_comments` (текст до 10 000 знаков, до 10 файлов `attachments` —
+  бакет `task-files`, папка `<задача>/comments/<автор>/`, миниатюры — как у
+  чата; ответ `reply_to`; `client_id` — повтор отправки не задваивает;
+  удаление мягкое — текст и файлы стираются, удалённый с живыми ответами
+  остаётся строкой «удалён»; поиск `search` — русская морфология). Пишет
+  любой, кто видит задачу; правит автор, удаляет автор, постановщик или
+  руководитель. RPC `task_comments(p_task, p_before, p_limit)` (последние
+  100, раньше — по `p_before`), `task_comment_add` / `_edit` / `_delete`;
+  `task_json.comments_count`. Уведомление `task.comment` — всем участникам
+  задачи, кроме автора, и автору комментария, на который ответили («Ответ
+  вам: …»); «Уведомления: нет» у задачи глушит, «только мои» — только
+  ответы; ссылка — `/tasks/<номер>?comment=<id>`. Файлы удалённого
+  комментария — в `storage_purge_queue` (`task_comments_files_aud`),
+  действующие держит `storage_file_referenced`, запись в папку —
+  `task_file_allowed`. **Чатов задач и встреч нет**: удалены чаты
+  `kind = 'task'` и `'event'` с перепиской и файлами, колонки
+  `tasks.chat_id` / `cal_events.chat_id`, функции `task_chat_open` /
+  `_sync`, `cal_event_chat_open` / `_sync`; `chat_chats_kind_check` — direct,
+  group, self, project, topic. Видеовстречи из события тоже нет (она шла
+  звонком чата встречи): ссылку на звонок пишут в «Место» или описание.
+  Абзацы выше про чат задачи, системные строки статуса в нём и чат встречи
+  — история. Актуальные определения `task_json`, `task_set_status`,
+  `task_update`, `task_set_members`, `task_delegate`, `task_watch`,
+  `task_check_item_save`, `task_transfer_all`, `cal_event_save`,
+  `cal_event_json`, `chat_notify_message`, `task_file_allowed`,
+  `storage_file_referenced`, `tasks_cleanup_ad`, `cal_events_cleanup_ad` —
+  здесь. Тесты — `db/tasks.test.ts`, `db/notif-details.test.ts`,
+  `db/deletion-cleanup.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`

@@ -3,8 +3,6 @@
  * текст для поиска и превью, проверка ссылок, системные сообщения, подписи.
  * Без React и без запросов — тесты в content.test.ts.
  */
-import { STATUS_LABEL } from "@/lib/tasks/logic";
-import type { TaskStatus } from "@/lib/tasks/types";
 import { callSystemText } from "./call-logic";
 import type { ChatDoc, ChatNode, ChatRow, ChatSource, ChatSystem } from "./types";
 
@@ -117,9 +115,7 @@ export function chatTitle(
 ) {
   if (chat.kind === "self") return "Избранное";
   if (chat.kind === "group") return chat.title ?? "Группа";
-  if (chat.kind === "task") return chat.title ?? "Задача";
   if (chat.kind === "project") return chat.title ?? "Проект";
-  if (chat.kind === "event") return chat.title ?? "Встреча";
   if (chat.kind === "topic") return chat.title ?? "Тема";
   return chat.peer_id ? name(chat.peer_id) : "Удалённый собеседник";
 }
@@ -148,10 +144,6 @@ export function systemText(
       return `${who} создал(а) канал «${system.title ?? ""}»`;
     case "project_created":
       return `${who} создал(а) проект «${system.title ?? ""}»`;
-    case "task_chat":
-      return `${who} начал(а) обсуждение задачи`;
-    case "event_chat":
-      return `${who} начал(а) обсуждение встречи`;
     case "topics_on":
       return `${who} включил(а) темы`;
     case "topics_off":
@@ -164,8 +156,6 @@ export function systemText(
       return `${who} закрыл(а) тему`;
     case "topic_reopened":
       return `${who} открыл(а) тему снова`;
-    case "task_status":
-      return `${who}: статус задачи — ${(STATUS_LABEL[system.title as TaskStatus] ?? system.title ?? "").toLowerCase()}`;
     case "call":
       return callSystemText({ ...system, type: "call" }, who);
     case "task_created":

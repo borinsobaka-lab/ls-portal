@@ -489,50 +489,6 @@ describe.skipIf(!url)("календарь (база)", () => {
     });
   });
 
-  test("чат события: только участникам, состав — участники, удаление уносит чат", async () => {
-    await scenario(async (tx) => {
-      const { a, b, c, d } = await people(tx);
-      await as(tx, a);
-      const ev = await save(tx, null, {
-        title: "Созвон с партнёрами",
-        starts_at: "2026-11-10T07:00:00Z",
-        ends_at: "2026-11-10T08:00:00Z",
-        video: true,
-        attendees: [b],
-      });
-      await as(tx, d);
-      expect(await failure(tx, () => tx`select cal_event_chat_open(${ev})`)).toContain("cal_");
-      await as(tx, b);
-      const [{ id: chat }] = await tx`select cal_event_chat_open(${ev}) as id`;
-      const [{ id: again }] = await tx`select cal_event_chat_open(${ev}) as id`;
-      expect(again).toBe(chat);
-      await asServer(tx);
-      const members = async () =>
-        (
-          (await tx`select user_id from chat_members where chat_id = ${chat} order by user_id`) as {
-            user_id: string;
-          }[]
-        )
-          .map((x) => x.user_id)
-          .sort();
-      expect(await members()).toEqual([a, b].sort());
-      const [{ kind }] = await tx`select kind from chat_chats where id = ${chat}`;
-      expect(kind).toBe("event");
-      await as(tx, a);
-      await save(tx, ev, { attendees: [c] });
-      await asServer(tx);
-      expect(await members()).toEqual([a, c].sort());
-      // Звонок в чате события.
-      await as(tx, a);
-      const [{ r }] = await tx`select chat_call_start(${chat}) as r`;
-      expect((r as { needs_room: boolean }).needs_room).toBe(true);
-      await tx`select cal_event_delete(${ev}, null)`;
-      await asServer(tx);
-      const [{ n }] = await tx`select count(*)::int as n from chat_chats where id = ${chat}`;
-      expect(n).toBe(0);
-    });
-  });
-
   test("слои: сроки моих задач, дни рождения и отсутствия коллег", async () => {
     await scenario(async (tx) => {
       const { a, b, c, d } = await people(tx);

@@ -108,7 +108,8 @@ export function invalidateTaskEvent(qc: QueryClient, e?: TaskEventPayload | null
         const [, kind, key] = q.queryKey;
         if (kind === "counters") return false;
         if (all) return true;
-        if (kind === "history") return typeof key === "string" && ids.has(key);
+        if (kind === "history" || kind === "comments")
+          return typeof key === "string" && ids.has(key);
         if (kind !== "card") return true;
         if (typeof key === "number" && numbers.has(key)) return true;
         const card = q.state.data as TaskFull | undefined;
@@ -128,6 +129,7 @@ const normalize = <T extends TaskRow>(t: T): T => ({
   check_total: Number(t.check_total),
   check_done: Number(t.check_done),
   files_count: Number(t.files_count),
+  comments_count: Number(t.comments_count ?? 0),
 });
 
 // ---- Чтение ----------------------------------------------------------------------
@@ -398,6 +400,10 @@ export function taskErrorText(e: unknown): string {
     task_title_invalid: "Название — от 1 до 300 символов",
     task_reason_required: "Напишите причину переноса срока",
     task_comment_required: "Напишите, что исправить",
+    task_comment_empty: "Напишите комментарий или приложите файл",
+    task_comment_too_long: "Комментарий — до 10 000 символов",
+    task_comment_files_limit: "К комментарию — не больше 10 файлов",
+    task_comment_not_found: "Комментарий не найден",
     task_bad_assignee: "Выберите исполнителя",
     task_too_many_assignees: "Не больше 300 исполнителей за раз",
     task_no_deadline: "У задачи нет срока — поставьте время напоминания",

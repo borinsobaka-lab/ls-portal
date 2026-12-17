@@ -1,28 +1,16 @@
 /**
  * Карточка события календаря: когда, где, участники и их ответы, мой ответ
- * «Приду / Возможно / Не приду», мои напоминания, «Подключиться» к
- * видеовстрече и «Обсуждение» (чат встречи), правка и удаление (повторение
- * или вся серия).
+ * «Приду / Возможно / Не приду», мои напоминания, правка и удаление
+ * (повторение или вся серия). Чата у встречи нет (решение владельца
+ * 2026-12-17): ссылку на звонок пишут в «Место» или описание.
  */
 import { useState, type ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  Clock,
-  HelpCircle,
-  Loader2,
-  MapPin,
-  MessageSquareText,
-  Pencil,
-  Repeat,
-  Trash2,
-  Video,
-  X,
-} from "lucide-react";
+import { Check, Clock, HelpCircle, Loader2, MapPin, Pencil, Repeat, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { ReminderPicker, type EventDraft } from "@/components/calendar/event-form";
+import { Linkified } from "@/components/linkified";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PersonButton } from "@/components/people/person-card";
 import { PersonLine } from "@/components/tasks/task-bits";
@@ -37,25 +25,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  calEventQuery,
-  deleteEvent,
-  openEventChat,
-  respondEvent,
-  saveMyReminders,
-} from "@/lib/calendar/data";
-import {
-  calColor,
-  calErrorText,
-  canJoinVideo,
-  eventWhen,
-  RESPONSE_LABEL,
-  rruleText,
-} from "@/lib/calendar/logic";
+import { calEventQuery, deleteEvent, respondEvent, saveMyReminders } from "@/lib/calendar/data";
+import { calColor, calErrorText, eventWhen, RESPONSE_LABEL, rruleText } from "@/lib/calendar/logic";
 import type { CalEvent, Response } from "@/lib/calendar/types";
-import { startCall } from "@/lib/chats/calls";
-import { callErrorText } from "@/lib/chats/call-logic";
-import { safeHref, URL_RE } from "@/lib/chats/content";
 import { useTaskClock } from "@/lib/tasks/data";
 import { cn } from "@/lib/utils";
 
@@ -148,7 +120,6 @@ function EventCardView({
   onEdit: (draft: EventDraft) => void;
 }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const { tz } = useTaskClock();
   const { confirm, confirmDialog } = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
@@ -169,7 +140,6 @@ function EventCardView({
     (acc, a) => ({ ...acc, [a.response]: acc[a.response] + 1 }),
     { accepted: 0, declined: 0, maybe: 0, pending: 0 },
   );
-  const joinable = canJoinVideo(e.occ_start, e.occ_end);
 
   const run = async (key: string, fn: () => Promise<unknown>, errorText = calErrorText) => {
     setBusy(key);
@@ -181,27 +151,6 @@ function EventCardView({
       setBusy(null);
     }
   };
-
-  const join = () =>
-    run(
-      "join",
-      async () => {
-        const chatId = e.chat_id ?? (await openEventChat(qc, e.id));
-        await startCall(qc, chatId);
-        onClose();
-      },
-      (err) =>
-        err instanceof Error && err.message.startsWith("cal_")
-          ? calErrorText(err)
-          : callErrorText(err),
-    );
-
-  const discuss = () =>
-    run("chat", async () => {
-      const chatId = e.chat_id ?? (await openEventChat(qc, e.id));
-      onClose();
-      void navigate({ to: "/chats/$chatId", params: { chatId } });
-    });
 
   const remove = async (scope: "one" | "all" | "single") => {
     if (scope === "single") {
@@ -245,48 +194,13 @@ function EventCardView({
         )}
       </DialogHeader>
       <DialogBody className="space-y-4">
-        {(e.location || e.video) && (
-          <div className="space-y-2">
-            {e.location && (
-              <p className="flex items-start gap-2 text-sm">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 break-words">
-                  <Linkified text={e.location} />
-                </span>
-              </p>
-            )}
-            {e.video && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Video className="size-4 shrink-0 text-muted-foreground" />
-                <span className="text-sm">Видеовстреча</span>
-                {attendee && (
-                  <Button
-                    size="sm"
-                    className="ml-auto bg-emerald-600 text-white hover:bg-emerald-700"
-                    disabled={!joinable || busy === "join"}
-                    title={
-                      joinable
-                        ? "Подключиться к видеовстрече"
-                        : "Кнопка заработает за 15 минут до начала"
-                    }
-                    onClick={() => void join()}
-                  >
-                    {busy === "join" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Video className="size-4" />
-                    )}
-                    Подключиться
-                  </Button>
-                )}
-              </div>
-            )}
-            {e.video && attendee && !joinable && (
-              <p className="text-xs text-muted-foreground">
-                «Подключиться» заработает за 15 минут до начала.
-              </p>
-            )}
-          </div>
+        {e.location && (
+          <p className="flex items-start gap-2 text-sm">
+            <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 break-words">
+              <Linkified text={e.location} />
+            </span>
+          </p>
         )}
 
         {e.description && (
@@ -375,19 +289,7 @@ function EventCardView({
           </section>
         )}
       </DialogBody>
-      <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-between">
-        <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-          {attendee && e.attendees.length > 1 && (
-            <Button variant="outline" disabled={busy === "chat"} onClick={() => void discuss()}>
-              {busy === "chat" ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <MessageSquareText className="size-4" />
-              )}
-              Обсуждение
-            </Button>
-          )}
-        </div>
+      <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-end">
         {e.can_edit && (
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
             <Button
@@ -459,33 +361,4 @@ function ScopeDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Текст со ссылками (https://…) — без HTML. */
-export function Linkified({ text }: { text: string }) {
-  const parts: ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(URL_RE)) {
-    const start = m.index ?? 0;
-    if (start > last) parts.push(text.slice(last, start));
-    const href = safeHref(m[0]);
-    parts.push(
-      href ? (
-        <a
-          key={start}
-          href={href}
-          target="_blank"
-          rel="noreferrer"
-          className={cn("break-all text-brand-on-light underline underline-offset-2")}
-        >
-          {m[0]}
-        </a>
-      ) : (
-        m[0]
-      ),
-    );
-    last = start + m[0].length;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return <>{parts}</>;
 }

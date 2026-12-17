@@ -39,14 +39,13 @@ function ev(patch: Partial<ExportEvent> = {}): ExportEvent {
 
 describe("событие портала → Google", () => {
   test("время, ссылка на портал, метка и id", () => {
-    const b = toGoogleEvent(ev({ location: "Переговорная", video: true }), portal);
+    const b = toGoogleEvent(ev({ location: "Переговорная" }), portal);
     expect(b.id).toBe("lfp0b8f2c4e1a2b4c3d9e8f001122334455");
     expect(/^[a-v0-9]{5,1024}$/.test(b.id)).toBe(true);
     expect(b.start).toEqual({ dateTime: "2026-12-16T07:00:00.000Z", timeZone: "Europe/Moscow" });
     expect(b.end).toEqual({ dateTime: "2026-12-16T08:00:00.000Z", timeZone: "Europe/Moscow" });
     expect(b.location).toBe("Переговорная");
     expect(b.description).toContain(`https://portal.example.ru/calendar?event=${ID}`);
-    expect(b.description).toContain("Видеовстреча");
     expect(b.extendedProperties.private.lfp_event).toBe(ID);
     expect(b.reminders).toEqual({
       useDefault: false,

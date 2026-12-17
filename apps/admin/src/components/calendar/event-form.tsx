@@ -51,7 +51,6 @@ import {
   type EventForm,
 } from "@/lib/calendar/logic";
 import type { CalEvent, RRuleFreq } from "@/lib/calendar/types";
-import { useChatCallsEnabled } from "@/lib/chats/calls-config";
 import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText } from "@/lib/people-calendar";
 import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
@@ -71,8 +70,6 @@ const TIPS = {
     "Кто увидит событие: личный календарь — только вы и участники, общий — все, кому он открыт.",
   attendees:
     "Им придёт приглашение «Приду / Не приду» и напоминания. Встреча будет и в их календаре.",
-  video:
-    "У встречи появится кнопка «Подключиться» — видеозвонок портала в чате встречи. Участников позовёт тот, кто подключится первым.",
   reminders: "Придут уведомлением в портале и пушем. Участник может поменять свои.",
 };
 
@@ -114,7 +111,6 @@ function EventFormBody({
   const { tz } = useTaskClock();
   const { data: me } = useStaffProfile();
   const { data: calendars = [] } = useQuery(calendarsQuery);
-  const callsEnabled = useChatCallsEnabled();
   const editing = draft.mode === "edit" ? draft.event : null;
   const scope = draft.mode === "edit" ? draft.scope : null;
   const organizer = editing?.organizer_id ?? me?.id ?? null;
@@ -486,15 +482,6 @@ function EventFormBody({
             <AwayNote ids={f.attendees} from={f.dayFrom} to={f.allDay ? f.dayTo : f.dayFrom} />
           </div>
         </FormField>
-
-        {callsEnabled && (
-          <SwitchRow
-            title="Видеовстреча"
-            tip={TIPS.video}
-            checked={f.video}
-            onCheckedChange={(video) => set({ video })}
-          />
-        )}
 
         <FormField label="Место" optional htmlFor="cal-location">
           <Input

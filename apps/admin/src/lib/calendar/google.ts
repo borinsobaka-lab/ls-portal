@@ -186,7 +186,6 @@ export function toGoogleEvent(
   const link = portal.url ? `${portal.url}/calendar?event=${ev.id}` : null;
   const notes = [
     ev.description?.trim() || null,
-    ev.video ? `Видеовстреча — «Подключиться» в ${portal.name}.` : null,
     link ? `Событие в ${portal.name}: ${link}` : `Событие из ${portal.name}.`,
   ].filter(Boolean);
   const body: GoogleEventBody = {

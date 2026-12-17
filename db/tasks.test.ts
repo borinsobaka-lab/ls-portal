@@ -323,39 +323,66 @@ describe.skipIf(!url)("задачи (база)", () => {
     });
   });
 
-  test("чат задачи: по кнопке, состав = участники, статус — строкой", async () => {
+  test("комментарии задачи: пишет тот, кто видит, ответы, правка, удаление, уведомления", async () => {
     await scenario(async (tx) => {
       const { a, b, c, d } = await people(tx);
       await as(tx, a);
-      const r = await create(tx, { title: "Обсудить акцию", assignees: [b] });
+      const r = await create(tx, { title: "Обсудить акцию", assignees: [b], watchers: [c] });
       const id = r.tasks[0].id;
-      expect((await get(tx, r.tasks[0].number)).chat_id).toBeNull();
+      expect((await get(tx, r.tasks[0].number)).chat_id).toBeUndefined();
+      // Чужой задачу не видит — и не комментирует.
       await as(tx, d);
-      expect(await failure(tx, () => tx`select task_chat_open(${id})`)).toContain("task_forbidden");
+      expect(await failure(tx, () => tx`select task_comment_add(${id}, 'Привет')`)).toContain("task_not_found");
+      // Пустой комментарий — нет.
       await as(tx, b);
-      const [{ chat }] = await tx`select task_chat_open(${id}) as chat`;
-      const [{ again }] = await tx`select task_chat_open(${id}) as again`;
-      expect(again).toBe(chat);
-      const row = (await tx`select * from chat_list()`).find((x: { id: string }) => x.id === chat);
-      expect(row.kind).toBe("task");
-      expect(row.title).toBe(`#${r.tasks[0].number} Обсудить акцию`);
-      await tx`select chat_send(${chat}, null, 'Начинаю')`;
-      await as(tx, a);
-      await tx`select task_set_members(${id}, ${b}, ${[c]}::uuid[], '{}'::uuid[])`;
-      await asServer(tx);
-      const members = (await tx`select user_id from chat_members where chat_id = ${chat}`).map(
-        (x: { user_id: string }) => x.user_id,
-      );
-      expect(members.sort()).toEqual([a, b, c].sort());
-      // Участник не выходит из чата задачи сам — состав ведёт задача.
+      expect(await failure(tx, () => tx`select task_comment_add(${id}, '  ')`)).toContain("task_comment_empty");
+      const client = crypto.randomUUID();
+      const [{ x: first }] = await tx`select task_comment_add(${id}, 'Начинаю', null, '[]'::jsonb, ${client}) as x`;
+      // Повтор той же отправки не задваивает.
+      const [{ x: again }] = await tx`select task_comment_add(${id}, 'Начинаю', null, '[]'::jsonb, ${client}) as x`;
+      expect(again.id).toBe(first.id);
+      // Наблюдатель отвечает — с файлом из своей папки; чужая папка — нет.
       await as(tx, c);
-      expect(await failure(tx, () => tx`select chat_member_remove(${chat}, ${c})`)).toContain("chat_not_group");
-      await as(tx, b);
-      await tx`select task_set_status(${id}, 'complete')`;
+      const bad = [{ path: `${id}/comments/${b}/x.pdf`, name: "x.pdf" }];
+      expect(
+        await failure(tx, () => tx`select task_comment_add(${id}, 'Файл', null, ${bad}::jsonb)`),
+      ).toContain("task_bad_file");
+      const file = [{ path: `${id}/comments/${c}/план.pdf`, name: "план.pdf", mime: "application/pdf", size: 10 }];
+      const [{ x: reply }] =
+        await tx`select task_comment_add(${id}, 'А сроки?', ${first.id}, ${file}::jsonb) as x`;
+      expect(reply.reply_to).toMatchObject({ id: first.id, author_id: b, body: "Начинаю" });
+      expect(reply.attachments[0]).toMatchObject({ name: "план.pdf", size: 10 });
+      // Уведомления: постановщику и исполнителю — «Кто · #номер название»; автору ответа — «Ответ вам».
       await asServer(tx);
-      const [last] = await tx`select kind, content from chat_messages where chat_id = ${chat} order by seq desc limit 1`;
-      expect(last.kind).toBe("system");
-      expect(last.content.system).toMatchObject({ type: "task_status", title: "done" });
+      const notes = await tx`select user_id, kind, title, body, url from notif_items where kind = 'task.comment' order by created_at`;
+      const forB = notes.filter((n: { user_id: string }) => n.user_id === b);
+      expect(forB.at(-1).body).toBe("Ответ вам: А сроки?");
+      expect(forB.at(-1).url).toBe(`/tasks/${r.tasks[0].number}?comment=${reply.id}`);
+      expect(notes.some((n: { user_id: string }) => n.user_id === a)).toBe(true);
+      expect(notes.some((n: { user_id: string }) => n.user_id === d)).toBe(false);
+      // Правит только автор; удаляет автор или постановщик.
+      await as(tx, a);
+      expect(await failure(tx, () => tx`select task_comment_edit(${first.id}, 'Чужое')`)).toContain("task_forbidden");
+      await as(tx, b);
+      const [{ x: edited }] = await tx`select task_comment_edit(${first.id}, 'Начинаю завтра') as x`;
+      expect(edited.body).toBe("Начинаю завтра");
+      expect(edited.edited_at).not.toBeNull();
+      expect(await failure(tx, () => tx`select task_comment_delete(${reply.id})`)).toContain("task_forbidden");
+      await as(tx, a);
+      await tx`select task_comment_delete(${first.id})`;
+      const [{ list }] = await tx`select task_comments(${id}) as list`;
+      // Удалённый с ответом — остаётся строкой «удалён».
+      expect(list.items.map((x: { deleted: boolean }) => x.deleted)).toEqual([true, false]);
+      expect(list.items[0].body).toBe("");
+      expect(list.items[1].reply_to.deleted).toBe(true);
+      expect((await get(tx, r.tasks[0].number)).comments_count).toBe(1);
+      // Удалили и ответ — комментариев не видно вовсе; файл ушёл в очередь стирания.
+      await tx`select task_comment_delete(${reply.id})`;
+      const [{ list: empty }] = await tx`select task_comments(${id}) as list`;
+      expect(empty.items).toHaveLength(0);
+      await asServer(tx);
+      const [{ q }] = await tx`select count(*)::int as q from storage_purge_queue where bucket_id = 'task-files' and name = ${file[0].path}`;
+      expect(q).toBe(1);
     });
   });
 

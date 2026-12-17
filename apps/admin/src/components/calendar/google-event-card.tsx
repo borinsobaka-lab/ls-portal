@@ -5,7 +5,7 @@
  */
 import { ExternalLink, MapPin, Video } from "lucide-react";
 
-import { Linkified } from "@/components/calendar/event-card";
+import { Linkified } from "@/components/linkified";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

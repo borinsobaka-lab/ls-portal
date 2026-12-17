@@ -13319,71 +13319,6 @@ begin
 end;
 $function$;
 
--- cal_event_chat_open(p_id uuid) — выдана: authenticated, service_role
-CREATE OR REPLACE FUNCTION public.cal_event_chat_open(p_id uuid)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-  e public.cal_events;
-  v_chat uuid;
-begin
-  select * into e from public.cal_events where id = p_id for update;
-  if not found then
-    raise exception 'cal_not_found' using errcode = 'P0002';
-  end if;
-  if not exists (select 1 from public.cal_attendees where event_id = p_id and user_id = v_uid) then
-    raise exception 'cal_not_attendee' using errcode = '42501';
-  end if;
-  if e.chat_id is not null then
-    return e.chat_id;
-  end if;
-  insert into public.chat_chats (kind, title, created_by, settings)
-  values ('event', left(e.title, 100), v_uid,
-          jsonb_build_object('pin', 'all', 'post', 'all', 'add', 'admins', 'event_id', e.id))
-  returning id into v_chat;
-  update public.cal_events set chat_id = v_chat where id = p_id;
-  perform public.cal_event_chat_sync(p_id);
-  perform public.chat_system_message(v_chat, v_uid, jsonb_build_object('type', 'event_chat'));
-  perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'chat'));
-  return v_chat;
-end;
-$function$;
-
--- cal_event_chat_sync(p_event uuid) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.cal_event_chat_sync(p_event uuid)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_chat uuid;
-  r record;
-begin
-  select chat_id into v_chat from public.cal_events where id = p_event;
-  if v_chat is null then
-    return;
-  end if;
-  insert into public.chat_members (chat_id, user_id, role)
-  select v_chat, a.user_id, 'member' from public.cal_attendees a
-   where a.event_id = p_event and public.is_portal_user(a.user_id)
-  on conflict (chat_id, user_id) do nothing;
-  for r in
-    select cm.user_id from public.chat_members cm
-     where cm.chat_id = v_chat
-       and not exists (select 1 from public.cal_attendees a where a.event_id = p_event and a.user_id = cm.user_id)
-  loop
-    perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'removed'), array[r.user_id]);
-    delete from public.chat_members where chat_id = v_chat and user_id = r.user_id;
-  end loop;
-  perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'members'));
-end;
-$function$;
-
 -- cal_event_delete(p_id uuid, p_occ timestamp with time zone) — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.cal_event_delete(p_id uuid, p_occ timestamp with time zone DEFAULT NULL::timestamp with time zone)
  RETURNS void
@@ -13480,7 +13415,6 @@ begin
                        order by (x.user_id = e.organizer_id) desc, x.added_at)
         from public.cal_attendees x where x.event_id = e.id), '[]'::jsonb),
     'can_edit', public.cal_event_access(e, p_uid) = 'edit',
-    'chat_id', case when a.user_id is not null then e.chat_id end,
     'created_at', e.created_at);
 end;
 $function$;
@@ -13740,10 +13674,6 @@ begin
       null, v_uid, null, false, true);
   end loop;
 
-  perform public.cal_event_chat_sync(n.id);
-  if n.chat_id is not null and not v_new and n.title is distinct from o.title then
-    update public.chat_chats set title = left(n.title, 100) where id = n.chat_id;
-  end if;
   perform public.cal_broadcast(n.id, v_removed);
   return n.id;
 end;
@@ -13758,10 +13688,6 @@ CREATE OR REPLACE FUNCTION public.cal_events_cleanup_ad()
 AS $function$
 begin
   delete from public.notif_items where group_key = 'cal:' || old.id::text;
-  if old.chat_id is not null then
-    perform public.chat_broadcast(old.chat_id, jsonb_build_object('type', 'removed'));
-    delete from public.chat_chats where id = old.chat_id and kind = 'event';
-  end if;
   return null;
 end;
 $function$;
@@ -16758,28 +16684,21 @@ declare
   v_muted boolean;
   v_shared boolean;
   v_mentioned boolean;
-  v_task public.tasks;
 begin
   select * into c from public.chat_chats where id = m.chat_id;
-  v_shared := c.kind in ('group', 'task', 'project', 'event', 'topic');
+  v_shared := c.kind in ('group', 'project', 'topic');
   v_name := case when c.kind = 'topic'
                  then coalesce((select g.title from public.chat_chats g where g.id = c.parent_id), 'Группа')
                       || ' › ' || c.title
                  else c.title end;
-  if c.kind = 'task' then
-    select * into v_task from public.tasks where chat_id = c.id limit 1;
-  end if;
   if m.reply_to_seq is not null then
     select author_id into v_reply_author from public.chat_messages
      where chat_id = m.chat_id and seq = m.reply_to_seq;
   end if;
   for r in
-    select cm.user_id, cm.notify, cm.muted_until, pm.notify as parent_notify, pm.muted_until as parent_muted,
-           ts.notify as task_notify
+    select cm.user_id, cm.notify, cm.muted_until, pm.notify as parent_notify, pm.muted_until as parent_muted
       from public.chat_members cm
       left join public.chat_members pm on c.kind = 'topic' and pm.chat_id = c.parent_id and pm.user_id = cm.user_id
-      left join public.task_user_state ts on v_task.id is not null and ts.task_id = v_task.id
-                                          and ts.user_id = cm.user_id
      where cm.chat_id = m.chat_id and cm.user_id is distinct from m.author_id
   loop
     -- Тема: строже из двух — уведомления темы и группы.
@@ -16793,8 +16712,7 @@ begin
     if v_mentioned or r.user_id = v_reply_author then
       -- Заголовок — кто и где, текст — что: «Вас упомянули» или «Ответ вам».
       perform public.notif_send_ex(r.user_id, 'chat.mention',
-        v_author || case when v_task.id is not null then ' · #' || v_task.number || ' ' || v_task.title
-                         when v_shared and nullif(btrim(v_name), '') is not null
+        v_author || case when v_shared and nullif(btrim(v_name), '') is not null
                          then ' · ' || v_name else '' end,
         case when v_mentioned then 'Вас упомянули' else 'Ответ вам' end
           || case when v_preview <> '' then ': ' || v_preview else '' end,
@@ -16806,13 +16724,6 @@ begin
       elsif c.kind = 'direct' then
         perform public.notif_send_ex(r.user_id, 'chat.direct', v_author, v_preview, v_url,
           m.author_id, 'chat:' || m.chat_id, false, false);
-      elsif v_task.id is not null then
-        -- Обсуждение задачи: «Кто · #номер название», текст — сообщение.
-        if coalesce(r.task_notify, 'all') <> 'none' then
-          perform public.notif_send_ex(r.user_id, 'task.comment',
-            v_author || ' · #' || v_task.number || ' ' || v_task.title, v_preview,
-            v_url, m.author_id, 'chat:' || m.chat_id, false, false);
-        end if;
       elsif v_shared then
         perform public.notif_send_ex(r.user_id, 'chat.group', v_name, v_author || ': ' || v_preview,
           v_url, m.author_id, 'chat:' || m.chat_id, false, false);
@@ -30341,7 +30252,11 @@ begin
                              and c.settings->>'photo' = p_name));
     when 'task-files' then
       return exists (select 1 from public.task_files f where f.path = p_name)
-          or exists (select 1 from public.task_files f where f.thumb_path = p_name);
+          or exists (select 1 from public.task_files f where f.thumb_path = p_name)
+          or exists (select 1 from public.task_comments c
+                      where c.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
+          or exists (select 1 from public.task_comments c
+                      where c.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)));
     when 'kb-media' then
       if p_name not like 'tasks/%' then
         return true;
@@ -30820,70 +30735,6 @@ begin
 end;
 $function$;
 
--- task_chat_open(p_task uuid) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.task_chat_open(p_task uuid)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_uid uuid := public.chat_require_portal();
-  t public.tasks;
-  v_chat uuid;
-begin
-  select * into t from public.tasks where id = p_task for update;
-  if not found or not exists (select 1 from public.task_members where task_id = p_task and user_id = v_uid) then
-    raise exception 'task_forbidden' using errcode = '42501';
-  end if;
-  if t.chat_id is not null then
-    return t.chat_id;
-  end if;
-  insert into public.chat_chats (kind, title, created_by, settings)
-  values ('task', left('#' || t.number || ' ' || t.title, 100), v_uid,
-          jsonb_build_object('pin', 'all', 'post', 'all', 'add', 'admins',
-                             'task_id', t.id, 'task_number', t.number))
-  returning id into v_chat;
-  update public.tasks set chat_id = v_chat where id = p_task;
-  perform public.task_chat_sync(p_task);
-  perform public.chat_system_message(v_chat, v_uid, jsonb_build_object('type', 'task_chat'));
-  perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'chat'));
-  perform public.task_broadcast(p_task);
-  return v_chat;
-end;
-$function$;
-
--- task_chat_sync(p_task uuid) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.task_chat_sync(p_task uuid)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare
-  v_chat uuid;
-  r record;
-begin
-  select chat_id into v_chat from public.tasks where id = p_task;
-  if v_chat is null then
-    return;
-  end if;
-  insert into public.chat_members (chat_id, user_id, role)
-  select distinct v_chat, m.user_id, 'member' from public.task_members m where m.task_id = p_task
-  on conflict (chat_id, user_id) do nothing;
-  for r in
-    select cm.user_id from public.chat_members cm
-     where cm.chat_id = v_chat
-       and not exists (select 1 from public.task_members m
-                        where m.task_id = p_task and m.user_id = cm.user_id)
-  loop
-    perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'removed'), array[r.user_id]);
-    delete from public.chat_members where chat_id = v_chat and user_id = r.user_id;
-  end loop;
-  perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'members'));
-end;
-$function$;
-
 -- task_check_item_delete(p_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_check_item_delete(p_id uuid)
  RETURNS void
@@ -30952,7 +30803,6 @@ begin
       perform public.task_event(v_task, r.uid, 'members',
         jsonb_build_object('added', jsonb_build_array(jsonb_build_object('user_id', p_assignee, 'role', 'coassignee')),
                            'removed', '[]'::jsonb));
-      perform public.task_chat_sync(v_task);
     end if;
     perform public.task_notify(v_task, p_assignee, 'task.assigned', 'Вам пункт чек-листа: ' || left(v_text, 100),
                                r.uid, 'mine');
@@ -31076,6 +30926,245 @@ begin
   end if;
   perform public.task_broadcast(v_task);
   return v_id;
+end;
+$function$;
+
+-- task_comment_add(p_task uuid, p_body text, p_reply_to uuid, p_files jsonb, p_client_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_comment_add(p_task uuid, p_body text, p_reply_to uuid DEFAULT NULL::uuid, p_files jsonb DEFAULT '[]'::jsonb, p_client_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r record;
+  v_boss boolean;
+  v_body text := btrim(coalesce(p_body, ''));
+  v_files jsonb := '[]'::jsonb;
+  f jsonb;
+  n integer := 0;
+  v_path text;
+  v_mime text;
+  c public.task_comments;
+  v_reply public.task_comments;
+  t public.tasks;
+  v_author text;
+  v_preview text;
+  v_u uuid;
+  v_level text;
+begin
+  r := public.task_require(p_task, 'read');
+  v_boss := r.roles && array['creator', 'manager'];
+  if p_client_id is not null then
+    select * into c from public.task_comments where author_id = r.uid and client_id = p_client_id;
+    if found then
+      return public.task_comment_json(c, r.uid, v_boss);
+    end if;
+  end if;
+  if char_length(v_body) > 10000 then
+    raise exception 'task_comment_too_long' using errcode = '22023';
+  end if;
+  for f in select * from jsonb_array_elements(case when jsonb_typeof(p_files) = 'array' then p_files else '[]' end)
+  loop
+    n := n + 1;
+    if n > 10 then
+      raise exception 'task_comment_files_limit' using errcode = '22023';
+    end if;
+    v_path := coalesce(f->>'path', '');
+    if v_path not like p_task::text || '/comments/' || r.uid::text || '/%'
+       or v_path like '%..%' or char_length(v_path) > 500 then
+      raise exception 'task_bad_file' using errcode = '22023';
+    end if;
+    v_mime := left(coalesce(nullif(f->>'mime', ''), 'application/octet-stream'), 200);
+    v_files := v_files || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
+      'path', v_path,
+      'name', left(coalesce(nullif(f->>'name', ''), 'файл'), 300),
+      'mime', v_mime,
+      'size', case when coalesce(f->>'size', '') ~ '^\d{1,15}$' then (f->>'size')::bigint else 0 end,
+      'width', case when coalesce(f->>'width', '') ~ '^\d{1,5}$' then (f->>'width')::int end,
+      'height', case when coalesce(f->>'height', '') ~ '^\d{1,5}$' then (f->>'height')::int end,
+      'thumb', case when v_mime like 'image/%' and jsonb_typeof(f->'thumb') = 'string'
+                     and public.storage_thumb_ok(v_path, f->>'thumb') then f->>'thumb' end)));
+  end loop;
+  if v_body = '' and n = 0 then
+    raise exception 'task_comment_empty' using errcode = '22023';
+  end if;
+  if p_reply_to is not null then
+    select * into v_reply from public.task_comments where id = p_reply_to and task_id = p_task;
+    if not found then
+      raise exception 'task_comment_not_found' using errcode = '22023';
+    end if;
+  end if;
+
+  insert into public.task_comments (task_id, author_id, reply_to, body, attachments, client_id)
+  values (p_task, r.uid, p_reply_to, v_body, v_files, p_client_id)
+  returning * into c;
+  perform public.task_touch(p_task, r.uid);
+
+  -- Уведомления: всем, кто в задаче, и тому, кому ответили.
+  select * into t from public.tasks where id = p_task;
+  v_author := coalesce(nullif(btrim(public.chat_display_name(r.uid)), ''), 'Сотрудник');
+  v_preview := left(regexp_replace(v_body, '\s+', ' ', 'g'), 300);
+  if v_preview = '' then
+    v_preview := case when n = 1 then 'Файл: ' || (v_files->0->>'name') else 'Файлы: ' || n end;
+  end if;
+  for v_u in
+    select m.user_id from public.task_members m where m.task_id = p_task and m.user_id <> r.uid
+    union
+    select v_reply.author_id
+     where v_reply.author_id is not null and v_reply.author_id <> r.uid
+       and cardinality(public.task_roles(p_task, v_reply.author_id)) > 0
+  loop
+    select s.notify into v_level from public.task_user_state s where s.task_id = p_task and s.user_id = v_u;
+    v_level := coalesce(v_level, 'all');
+    continue when v_level = 'none'
+               or (v_level = 'mine' and v_u is distinct from v_reply.author_id);
+    perform public.notif_send(v_u, 'task.comment',
+      v_author || ' · #' || t.number || ' ' || t.title,
+      case when v_u = v_reply.author_id then 'Ответ вам: ' else '' end || v_preview,
+      '/tasks/' || t.number || '?comment=' || c.id, r.uid, 'taskcomment:' || p_task);
+  end loop;
+
+  return public.task_comment_json(c, r.uid, v_boss);
+end;
+$function$;
+
+-- task_comment_delete(p_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_comment_delete(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c public.task_comments;
+  r record;
+begin
+  select * into c from public.task_comments where id = p_id for update;
+  if not found then
+    raise exception 'task_comment_not_found' using errcode = '22023';
+  end if;
+  r := public.task_require(c.task_id, 'read');
+  if c.deleted_at is not null then
+    return;
+  end if;
+  if c.author_id is distinct from r.uid and not r.roles && array['creator', 'manager'] then
+    raise exception 'task_forbidden' using errcode = '42501';
+  end if;
+  update public.task_comments
+     set deleted_at = now(), body = '', attachments = '[]'::jsonb
+   where id = p_id;
+  perform public.task_broadcast(c.task_id);
+end;
+$function$;
+
+-- task_comment_edit(p_id uuid, p_body text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_comment_edit(p_id uuid, p_body text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c public.task_comments;
+  r record;
+  v_body text := btrim(coalesce(p_body, ''));
+begin
+  select * into c from public.task_comments where id = p_id for update;
+  if not found then
+    raise exception 'task_comment_not_found' using errcode = '22023';
+  end if;
+  r := public.task_require(c.task_id, 'read');
+  if c.author_id is distinct from r.uid or c.deleted_at is not null then
+    raise exception 'task_forbidden' using errcode = '42501';
+  end if;
+  if char_length(v_body) > 10000 then
+    raise exception 'task_comment_too_long' using errcode = '22023';
+  end if;
+  if v_body = '' and jsonb_array_length(c.attachments) = 0 then
+    raise exception 'task_comment_empty' using errcode = '22023';
+  end if;
+  if v_body is distinct from c.body then
+    update public.task_comments set body = v_body, edited_at = now() where id = p_id returning * into c;
+    perform public.task_broadcast(c.task_id);
+  end if;
+  return public.task_comment_json(c, r.uid, r.roles && array['creator', 'manager']);
+end;
+$function$;
+
+-- task_comment_json(c task_comments, p_uid uuid, p_boss boolean) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_comment_json(c task_comments, p_uid uuid, p_boss boolean)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'id', c.id,
+    'task_id', c.task_id,
+    'author_id', c.author_id,
+    'body', case when c.deleted_at is null then c.body else '' end,
+    'attachments', case when c.deleted_at is null then c.attachments else '[]'::jsonb end,
+    'reply_to', case when c.reply_to is not null then (
+      select jsonb_build_object(
+        'id', r.id, 'author_id', r.author_id,
+        'body', case when r.deleted_at is null then left(r.body, 200) else '' end,
+        'files', case when r.deleted_at is null then jsonb_array_length(r.attachments) else 0 end,
+        'deleted', r.deleted_at is not null)
+        from public.task_comments r where r.id = c.reply_to) end,
+    'created_at', c.created_at,
+    'edited_at', c.edited_at,
+    'deleted', c.deleted_at is not null,
+    'can_edit', c.deleted_at is null and c.author_id = p_uid,
+    'can_delete', c.deleted_at is null and (c.author_id = p_uid or p_boss))
+$function$;
+
+-- task_comments(p_task uuid, p_before timestamp with time zone, p_limit integer) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_comments(p_task uuid, p_before timestamp with time zone DEFAULT NULL::timestamp with time zone, p_limit integer DEFAULT 100)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r record;
+  v_lim integer := least(greatest(coalesce(p_limit, 100), 1), 200);
+  v_items jsonb;
+  v_first timestamptz;
+begin
+  r := public.task_require(p_task, 'read');
+  select coalesce(jsonb_agg(public.task_comment_json(x.c, r.uid, r.roles && array['creator', 'manager'])
+                            order by (x.c).created_at, (x.c).id), '[]'::jsonb),
+         min((x.c).created_at)
+    into v_items, v_first
+    from (select c from public.task_comments c
+           where c.task_id = p_task
+             and (p_before is null or c.created_at < p_before)
+             and (c.deleted_at is null or exists (
+                   select 1 from public.task_comments a where a.reply_to = c.id and a.deleted_at is null))
+           order by c.created_at desc, c.id desc
+           limit v_lim) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'has_more', v_first is not null and exists (
+      select 1 from public.task_comments c where c.task_id = p_task and c.created_at < v_first));
+end;
+$function$;
+
+-- task_comments_files_aud() — выдана: —
+CREATE OR REPLACE FUNCTION public.task_comments_files_aud()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if tg_op = 'DELETE' or old.attachments is distinct from new.attachments then
+    perform public.storage_purge_enqueue('task-files', array(
+      select x from jsonb_array_elements(old.attachments) e, lateral (values (e->>'path'), (e->>'thumb')) v(x)
+       where x is not null));
+  end if;
+  return null;
 end;
 $function$;
 
@@ -31319,7 +31408,6 @@ begin
   end if;
   perform public.task_event(p_task, r.uid, 'delegated', jsonb_build_object('from', v_old, 'to', p_user), p_reason);
   perform public.task_notify(p_task, p_user, 'task.assigned', 'Вам передали задачу', r.uid, 'mine');
-  perform public.task_chat_sync(p_task);
   perform public.task_touch(p_task, r.uid);
 end;
 $function$;
@@ -31383,6 +31471,11 @@ begin
   end if;
   if v_folder !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
+  end if;
+  -- Файлы комментариев: <задача>/comments/<автор>/… — пишет любой, кто видит задачу, в свою папку.
+  if p_write and split_part(p_name, '/', 2) = 'comments' then
+    return split_part(p_name, '/', 3) = v_uid::text
+       and coalesce(cardinality(public.task_roles(v_folder::uuid, v_uid)) > 0, false);
   end if;
   if p_write then
     return coalesce(public.task_roles(v_folder::uuid, v_uid)
@@ -31598,7 +31691,7 @@ begin
     'id', t.id, 'number', t.number, 'title', t.title, 'status', t.status, 'urgent', t.urgent,
     'deadline', t.deadline, 'requires_review', t.requires_review, 'created_by', t.created_by,
     'created_at', t.created_at, 'updated_at', t.updated_at, 'completed_at', t.completed_at,
-    'batch_id', t.batch_id, 'chat_id', t.chat_id,
+    'batch_id', t.batch_id,
     'project_id', t.project_id, 'stage_id', t.stage_id, 'recurrence_id', t.recurrence_id,
     'parent_id', t.parent_id,
     'parent_number', (select pt.number from public.tasks pt where pt.id = t.parent_id),
@@ -31621,7 +31714,9 @@ begin
     'check_total', (select count(*) from public.task_checklist_items i where i.task_id = t.id),
     'check_done', (select count(*) from public.task_checklist_items i
                     where i.task_id = t.id and i.done_at is not null),
-    'files_count', (select count(*) from public.task_files f where f.task_id = t.id)
+    'files_count', (select count(*) from public.task_files f where f.task_id = t.id),
+    'comments_count', (select count(*) from public.task_comments c
+                        where c.task_id = t.id and c.deleted_at is null)
   );
   if t.batch_id is not null then
     v := v || jsonb_build_object('batch', (
@@ -32971,7 +33066,6 @@ begin
         r.uid, 'mine');
     end if;
   end loop;
-  perform public.task_chat_sync(p_task);
   perform public.task_touch(p_task, r.uid);
   perform public.task_broadcast(p_task,
     array(select (e->>'user_id')::uuid from jsonb_array_elements(v_removed) e));
@@ -33128,11 +33222,6 @@ begin
     end loop;
   end if;
 
-  if t.chat_id is not null then
-    perform public.chat_system_message(t.chat_id, r.uid,
-      jsonb_build_object('type', 'task_status', 'title', v_to));
-    perform public.chat_broadcast(t.chat_id, jsonb_build_object('type', 'message'));
-  end if;
   -- Родительской задаче — строка истории о завершённой подзадаче.
   if t.parent_id is not null and v_to in ('done', 'cancelled') then
     perform public.task_event(t.parent_id, r.uid, 'subtask_status',
@@ -33812,7 +33901,6 @@ begin
    where task_id = any (v_work) and assignee_id = p_from and done_at is null;
 
   for v_task in select distinct x from unnest(v_touched) x loop
-    perform public.task_chat_sync(v_task);
     perform public.task_touch(v_task, v_uid);
     perform public.task_broadcast(v_task, array[p_from]);
   end loop;
@@ -33931,11 +34019,6 @@ begin
     perform public.task_event(p_task, r.uid, 'title',
       jsonb_build_object('from', t.title, 'to', btrim(p->>'title')));
     update public.tasks set title = btrim(p->>'title') where id = p_task;
-    if t.chat_id is not null then
-      update public.chat_chats set title = left('#' || t.number || ' ' || btrim(p->>'title'), 100)
-       where id = t.chat_id;
-      perform public.chat_broadcast(t.chat_id, jsonb_build_object('type', 'chat'));
-    end if;
     v_changed := true;
   end if;
   if p ? 'description' then
@@ -34094,7 +34177,6 @@ begin
   else
     delete from public.task_members where task_id = p_task and user_id = r.uid and role = 'watcher';
   end if;
-  perform public.task_chat_sync(p_task);
   perform public.task_broadcast(p_task, array[r.uid]);
 end;
 $function$;
@@ -34113,10 +34195,6 @@ begin
    where group_key = 'task:' || old.id::text
       or url = '/tasks/' || old.number
       or url like '/tasks/' || old.number || '?%';
-  if old.chat_id is not null then
-    perform public.chat_broadcast(old.chat_id, jsonb_build_object('type', 'removed'));
-    delete from public.chat_chats where id = old.chat_id and kind = 'task';
-  end if;
   return null;
 end;
 $function$;

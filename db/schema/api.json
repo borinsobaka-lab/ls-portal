@@ -6850,35 +6850,6 @@
     "definer": true
    }
   ],
-  "cal_event_chat_open": [
-   {
-    "args": [
-     {
-      "name": "p_id",
-      "required": true
-     }
-    ],
-    "roles": [
-     "authenticated",
-     "service_role"
-    ],
-    "definer": true
-   }
-  ],
-  "cal_event_chat_sync": [
-   {
-    "args": [
-     {
-      "name": "p_event",
-      "required": true
-     }
-    ],
-    "roles": [
-     "service_role"
-    ],
-    "definer": true
-   }
-  ],
   "cal_event_delete": [
    {
     "args": [
@@ -14801,34 +14772,6 @@
     "definer": true
    }
   ],
-  "task_chat_open": [
-   {
-    "args": [
-     {
-      "name": "p_task",
-      "required": true
-     }
-    ],
-    "roles": [
-     "authenticated"
-    ],
-    "definer": true
-   }
-  ],
-  "task_chat_sync": [
-   {
-    "args": [
-     {
-      "name": "p_task",
-      "required": true
-     }
-    ],
-    "roles": [
-     "service_role"
-    ],
-    "definer": true
-   }
-  ],
   "task_check_item_delete": [
    {
     "args": [
@@ -14938,6 +14881,117 @@
     "roles": [
      "authenticated"
     ],
+    "definer": true
+   }
+  ],
+  "task_comment_add": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_body",
+      "required": true
+     },
+     {
+      "name": "p_reply_to",
+      "required": false
+     },
+     {
+      "name": "p_files",
+      "required": false
+     },
+     {
+      "name": "p_client_id",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_comment_delete": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_comment_edit": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_body",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_comment_json": [
+   {
+    "args": [
+     {
+      "name": "c",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     },
+     {
+      "name": "p_boss",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "task_comments": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_before",
+      "required": false
+     },
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_comments_files_aud": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -19301,7 +19355,6 @@
     "video",
     "reminders",
     "organizer_id",
-    "chat_id",
     "created_by",
     "created_at",
     "updated_at"
@@ -21256,6 +21309,22 @@
     "created_at"
    ]
   },
+  "task_comments": {
+   "view": false,
+   "columns": [
+    "id",
+    "task_id",
+    "author_id",
+    "reply_to",
+    "body",
+    "attachments",
+    "client_id",
+    "search",
+    "created_at",
+    "edited_at",
+    "deleted_at"
+   ]
+  },
   "task_digest_log": {
    "view": false,
    "columns": [
@@ -21463,7 +21532,6 @@
     "activity_at",
     "completed_at",
     "batch_id",
-    "chat_id",
     "soon_notified_at",
     "overdue_notified_at",
     "bitrix_id",

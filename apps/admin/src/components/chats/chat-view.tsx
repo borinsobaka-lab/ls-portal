@@ -25,11 +25,9 @@ import { Virtualizer, type VirtualizerHandle } from "virtua";
 import {
   ArrowDown,
   ArrowLeft,
-  CalendarDays,
   BellOff,
   FolderOpen,
   Info,
-  ListChecks,
   Loader2,
   MoreHorizontal,
   Pin,
@@ -619,22 +617,6 @@ export function ChatView({
             </Link>
           </Button>
         )}
-        {chat.kind === "event" && chat.settings?.event_id && (
-          <Button variant="ghost" size="sm" asChild className="text-chat-accent max-md:hidden">
-            <Link to="/calendar" search={{ event: chat.settings.event_id }}>
-              <CalendarDays className="size-4" />
-              Встреча
-            </Link>
-          </Button>
-        )}
-        {chat.kind === "task" && chat.settings?.task_number && (
-          <Button variant="ghost" size="sm" asChild className="text-chat-accent max-md:hidden">
-            <Link to="/tasks/$number" params={{ number: String(chat.settings.task_number) }}>
-              <ListChecks className="size-4" />
-              Задача #{chat.settings.task_number}
-            </Link>
-          </Button>
-        )}
         {callsEnabled && (
           // С md — зелёная кнопка с подписью, на телефоне — круглая зелёная
           // с иконкой: подпись занимала шапку (решения владельца 2026-11-08).
@@ -715,28 +697,6 @@ export function ChatView({
               >
                 <FolderOpen className="size-4" />
                 Задачи проекта
-              </Link>
-            )}
-            {chat.kind === "event" && chat.settings?.event_id && (
-              <Link
-                to="/calendar"
-                search={{ event: chat.settings.event_id }}
-                className={HEADER_MENU_ITEM}
-                onClick={() => setHeaderMenu(false)}
-              >
-                <CalendarDays className="size-4" />
-                Встреча в календаре
-              </Link>
-            )}
-            {chat.kind === "task" && chat.settings?.task_number && (
-              <Link
-                to="/tasks/$number"
-                params={{ number: String(chat.settings.task_number) }}
-                className={HEADER_MENU_ITEM}
-                onClick={() => setHeaderMenu(false)}
-              >
-                <ListChecks className="size-4" />
-                Задача #{chat.settings.task_number}
               </Link>
             )}
           </PopoverContent>

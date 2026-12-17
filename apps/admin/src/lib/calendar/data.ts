@@ -173,13 +173,6 @@ export async function saveMyReminders(qc: QueryClient, id: string, minutes: numb
   void invalidateCalendar(qc);
 }
 
-export async function openEventChat(qc: QueryClient, id: string) {
-  const chatId = await calRpc<string>("cal_event_chat_open", { p_id: id });
-  void invalidateCalendar(qc);
-  void qc.invalidateQueries({ queryKey: ["chat_list"] });
-  return chatId;
-}
-
 export async function saveCalendar(qc: QueryClient, id: string | null, p: Record<string, unknown>) {
   const r = await calRpc<string>("cal_calendar_save", { p_id: id, p });
   void invalidateCalendar(qc);

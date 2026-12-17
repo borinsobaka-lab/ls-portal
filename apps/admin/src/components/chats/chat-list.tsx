@@ -127,7 +127,7 @@ export function ChatList({
 
   /**
    * Открыть чат не из строки списка (новый, из поиска). Если его нет в
-   * открытой папке, переходим во «Все чаты» (обсуждение задачи — в «Задачи»):
+   * открытой папке, переходим во «Все чаты»:
    * иначе чат открывался справа, а в списке слева его не было.
    */
   const openAny = (id: string, seq?: number) => {
@@ -135,7 +135,7 @@ export function ChatList({
     const chat = list.find((c) => c.id === id);
     const row = chat?.parent_id ? (list.find((c) => c.id === chat.parent_id) ?? chat) : chat;
     if (!row || folderFilter(folder, folders)(row)) onOpen(id, seq);
-    else onOpenIn(row.kind === "task" ? "task" : "all", id, seq);
+    else onOpenIn("all", id, seq);
   };
 
   const openPerson = async (id: string) => {
@@ -462,10 +462,7 @@ const ChatListRow = memo(function ChatListRow({
     last && last.kind !== "system" && !last.deleted
       ? lastMine
         ? "Вы: "
-        : chat.kind === "group" ||
-            chat.kind === "task" ||
-            chat.kind === "project" ||
-            chat.kind === "event"
+        : chat.kind === "group" || chat.kind === "project"
           ? `${shortName(name(last.author_id))}: `
           : ""
       : "";

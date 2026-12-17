@@ -1,6 +1,6 @@
 /**
  * Карточка задачи (план, 3.4): слева — название, описание (редактор базы
- * знаний: картинки, файлы, оформление), чек-листы, файлы, «Обсуждение» и
+ * знаний: картинки, файлы, оформление), чек-листы, файлы, «Комментарии» и
  * «История»; справа — статус и действия, срок, люди, «Требует проверки»,
  * напоминания, уведомления; этап 2 — подзадачи, результат, «Подзадача к» и
  * «Из сообщения в чате». Открывается панелью поверх списка (`?task=`) и
@@ -27,7 +27,8 @@ import { toast } from "sonner";
 
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import { TaskChecklists } from "@/components/tasks/task-checklists";
-import { TaskDiscussion, TaskHistory } from "@/components/tasks/task-discussion";
+import { TaskComments } from "@/components/tasks/task-comments";
+import { TaskHistory } from "@/components/tasks/task-history";
 import { TaskFiles } from "@/components/tasks/task-files";
 import { TaskOrigin, TaskResult, TaskSubtasks } from "@/components/tasks/task-subtasks";
 import { TaskTagsField } from "@/components/tasks/task-tags";
@@ -124,7 +125,16 @@ type Ask = {
   run: (text: string) => Promise<void>;
 };
 
-export function TaskCard({ number, onClose }: { number: number; onClose?: () => void }) {
+export function TaskCard({
+  number,
+  onClose,
+  focusComment,
+}: {
+  number: number;
+  onClose?: () => void;
+  /** Комментарий, к которому прокрутить (ссылка из уведомления). */
+  focusComment?: string;
+}) {
   const qc = useQueryClient();
   // Проект задачи известен по строке списка — грузим его вместе с карточкой.
   useEffect(() => warmTaskCard(qc, number), [qc, number]);
@@ -149,10 +159,18 @@ export function TaskCard({ number, onClose }: { number: number; onClose?: () => 
         )}
       </div>
     );
-  return <TaskCardBody key={task.id} task={task} onClose={onClose} />;
+  return <TaskCardBody key={task.id} task={task} onClose={onClose} focusComment={focusComment} />;
 }
 
-function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void }) {
+function TaskCardBody({
+  task,
+  onClose,
+  focusComment,
+}: {
+  task: TaskFull;
+  onClose?: () => void;
+  focusComment?: string;
+}) {
   const qc = useQueryClient();
   const { data: profile } = useStaffProfile();
   const me = profile?.id ?? "";
@@ -459,13 +477,20 @@ function TaskCardBody({ task, onClose }: { task: TaskFull; onClose?: () => void 
         <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
         <TaskSubtasks task={task} tz={tz} />
 
-        <Tabs defaultValue="discussion" className={TASK_SECTION}>
+        <Tabs defaultValue="comments" className={TASK_SECTION}>
           <TabsList>
-            <TabsTrigger value="discussion">Обсуждение</TabsTrigger>
+            <TabsTrigger value="comments">
+              Комментарии
+              {!!task.comments_count && (
+                <span className="ml-1.5 text-muted-foreground tabular-nums">
+                  {task.comments_count}
+                </span>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="history">История</TabsTrigger>
           </TabsList>
-          <TabsContent value="discussion" className="pt-3">
-            <TaskDiscussion task={task} me={me} isMember={perms.member} />
+          <TabsContent value="comments" className="pt-3">
+            <TaskComments task={task} me={me} focusId={focusComment} />
           </TabsContent>
           <TabsContent value="history" className="pt-3">
             <TaskHistory task={task} tz={tz} />

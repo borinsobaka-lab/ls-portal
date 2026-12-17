@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   calendarSearch,
   calErrorText,
-  canJoinVideo,
   eventWhen,
   formPayload,
   formProblem,
@@ -62,15 +61,6 @@ describe("время в поясе для сетки", () => {
         TZ,
       ),
     ).toBe("10 ноября, 22:00 – 11 ноября, 02:00");
-  });
-
-  test("«Подключиться» — за 15 минут до начала и до конца", () => {
-    const s = "2026-11-10T07:00:00Z";
-    const e = "2026-11-10T08:00:00Z";
-    expect(canJoinVideo(s, e, new Date("2026-11-10T06:44:00Z"))).toBe(false);
-    expect(canJoinVideo(s, e, new Date("2026-11-10T06:46:00Z"))).toBe(true);
-    expect(canJoinVideo(s, e, new Date("2026-11-10T08:00:00Z"))).toBe(true);
-    expect(canJoinVideo(s, e, new Date("2026-11-10T08:01:00Z"))).toBe(false);
   });
 });
 

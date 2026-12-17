@@ -27,7 +27,6 @@ export type TaskRow = {
   updated_at: string;
   completed_at: string | null;
   batch_id: string | null;
-  chat_id: string | null;
   project_id: string | null;
   stage_id: string | null;
   recurrence_id: string | null;
@@ -39,6 +38,8 @@ export type TaskRow = {
   check_total: number;
   check_done: number;
   files_count: number;
+  /** Комментариев (без удалённых). */
+  comments_count?: number;
   batch?: { total: number; done: number; cancelled: number; overdue: number };
   /** Подзадача: родительская задача. */
   parent_id: string | null;

@@ -105,7 +105,6 @@ export type CalEvent = {
   organizer_id: string | null;
   attendees: { user_id: string; response: Response }[];
   can_edit: boolean;
-  chat_id: string | null;
   created_at: string;
 };
 

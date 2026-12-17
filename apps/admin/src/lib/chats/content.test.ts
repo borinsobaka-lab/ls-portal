@@ -123,7 +123,7 @@ describe("папки", () => {
     const { folderFilter, folderUnread } = await import("./folders");
     const row = (
       id: string,
-      kind: "direct" | "group" | "self" | "task",
+      kind: "direct" | "group" | "self" | "project",
       unread: number,
       notify = "all",
     ) => ({ id, kind, unread, notify, muted_until: null }) as never;
@@ -132,17 +132,17 @@ describe("папки", () => {
       row("b", "group", 1),
       row("c", "self", 0),
       row("d", "group", 5, "none"),
-      row("e", "task", 3),
+      row("e", "project", 3),
     ];
     expect(chats.filter(folderFilter("direct", []))).toHaveLength(2);
     expect(chats.filter(folderFilter("group", []))).toHaveLength(2);
     expect(chats.filter(folderFilter("f1", [{ id: "f1", chat_ids: ["a", "d"] }]))).toHaveLength(2);
-    expect(folderUnread(chats, folderFilter("all", []))).toBe(2);
-    // Обсуждения задач — только в «Задачах», не во «Всех» и не в «Личных».
-    expect(chats.filter(folderFilter("all", [])).map((c: { id: string }) => c.id)).not.toContain(
+    expect(folderUnread(chats, folderFilter("all", []))).toBe(3);
+    // Чаты проектов — и во «Всех», и в «Проектах».
+    expect(chats.filter(folderFilter("all", [])).map((c: { id: string }) => c.id)).toContain("e");
+    expect(chats.filter(folderFilter("project", [])).map((c: { id: string }) => c.id)).toEqual([
       "e",
-    );
-    expect(chats.filter(folderFilter("task", [])).map((c: { id: string }) => c.id)).toEqual(["e"]);
+    ]);
   });
 });
 

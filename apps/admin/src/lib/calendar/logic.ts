@@ -99,13 +99,6 @@ export function eventWhen(
   return `${cap(dayTitle(d1))} · ${t}`;
 }
 
-/** «Подключиться» — с 15 минут до начала и до конца встречи. */
-export function canJoinVideo(start: string, end: string, now = new Date()): boolean {
-  const s = new Date(start).getTime() - 15 * 60_000;
-  const f = Math.max(new Date(end).getTime(), new Date(start).getTime() + 60 * 60_000);
-  return now.getTime() >= s && now.getTime() <= f;
-}
-
 // ---- Повтор --------------------------------------------------------------------------
 
 export const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
@@ -222,7 +215,6 @@ export type EventForm = {
   until: string;
   location: string;
   description: string;
-  video: boolean;
   attendees: string[];
   reminders: number[];
 };
@@ -276,7 +268,6 @@ export function newEventForm(
     until: "",
     location: "",
     description: "",
-    video: false,
     attendees: [],
     reminders: pick?.allDay ? [-540] : [15],
   };
@@ -304,7 +295,6 @@ export function eventToForm(e: CalEvent, tz: string): EventForm {
     until: e.rrule?.until ?? "",
     location: e.location ?? "",
     description: e.description ?? "",
-    video: e.video,
     attendees: e.attendees.map((a) => a.user_id),
     reminders: e.my_reminders ?? e.reminders,
   };
@@ -373,7 +363,8 @@ export function formPayload(
     rrule: formRRule(f),
     location: f.location.trim(),
     description: f.description.trim(),
-    video: f.video,
+    // Видеовстречи у событий больше нет (была в чате встречи) — флаг снимаем.
+    video: false,
     attendees: f.attendees,
     reminders: f.reminders,
   };

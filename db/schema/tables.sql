@@ -3466,12 +3466,10 @@ create table cal_events (
   video boolean default false not null,
   reminders integer[] default '{15}'::integer[] not null,
   organizer_id uuid,
-  chat_id uuid,
   created_by uuid,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
   constraint cal_events_calendar_id_fkey FOREIGN KEY (calendar_id) REFERENCES cal_calendars(id) ON DELETE CASCADE,
-  constraint cal_events_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_chats(id) ON DELETE SET NULL,
   constraint cal_events_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint cal_events_description_check CHECK (description IS NULL OR char_length(description) <= 5000),
   constraint cal_events_location_check CHECK (location IS NULL OR char_length(location) <= 300),
@@ -3721,7 +3719,7 @@ create table chat_chats (
   constraint chat_chats_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint chat_chats_description_check CHECK (description IS NULL OR char_length(description) <= 1000),
   constraint chat_chats_direct_key_key UNIQUE (direct_key),
-  constraint chat_chats_kind_check CHECK (kind = ANY (ARRAY['direct'::text, 'group'::text, 'self'::text, 'task'::text, 'project'::text, 'event'::text, 'topic'::text])),
+  constraint chat_chats_kind_check CHECK (kind = ANY (ARRAY['direct'::text, 'group'::text, 'self'::text, 'project'::text, 'topic'::text])),
   constraint chat_chats_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES chat_chats(id) ON DELETE CASCADE,
   constraint chat_chats_pkey PRIMARY KEY (id),
   constraint chat_chats_title_check CHECK (title IS NULL OR char_length(title) >= 1 AND char_length(title) <= 100),
@@ -7276,6 +7274,37 @@ CREATE INDEX task_checklists_task_idx ON public.task_checklists USING btree (tas
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица task_comments
+create table task_comments (
+  id uuid default gen_random_uuid() not null,
+  task_id uuid not null,
+  author_id uuid,
+  reply_to uuid,
+  body text default ''::text not null,
+  attachments jsonb default '[]'::jsonb not null,
+  client_id uuid,
+  search tsvector generated always as (to_tsvector('russian'::regconfig, body)) stored,
+  created_at timestamp with time zone default clock_timestamp() not null,
+  edited_at timestamp with time zone,
+  deleted_at timestamp with time zone,
+  constraint task_comments_attachments_check CHECK (jsonb_typeof(attachments) = 'array'::text),
+  constraint task_comments_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint task_comments_body_check CHECK (char_length(body) <= 10000),
+  constraint task_comments_pkey PRIMARY KEY (id),
+  constraint task_comments_reply_to_fkey FOREIGN KEY (reply_to) REFERENCES task_comments(id) ON DELETE SET NULL,
+  constraint task_comments_task_id_fkey FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+);
+CREATE INDEX task_comments_attachments_idx ON public.task_comments USING gin (attachments jsonb_path_ops);
+CREATE UNIQUE INDEX task_comments_client_uidx ON public.task_comments USING btree (author_id, client_id) WHERE (client_id IS NOT NULL);
+CREATE INDEX task_comments_reply_idx ON public.task_comments USING btree (reply_to) WHERE (reply_to IS NOT NULL);
+CREATE INDEX task_comments_search_idx ON public.task_comments USING gin (search);
+CREATE INDEX task_comments_task_idx ON public.task_comments USING btree (task_id, created_at);
+-- RLS: включена
+CREATE TRIGGER task_comments_files_aud AFTER DELETE OR UPDATE ON task_comments FOR EACH ROW EXECUTE FUNCTION task_comments_files_aud();
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица task_digest_log
 create table task_digest_log (
   user_id uuid not null,
@@ -7625,7 +7654,6 @@ create table tasks (
   activity_at timestamp with time zone default now() not null,
   completed_at timestamp with time zone,
   batch_id uuid,
-  chat_id uuid,
   soon_notified_at timestamp with time zone,
   overdue_notified_at timestamp with time zone,
   bitrix_id bigint,
@@ -7640,7 +7668,6 @@ create table tasks (
   result_text text,
   result_by uuid,
   result_at timestamp with time zone,
-  constraint tasks_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_chats(id) ON DELETE SET NULL,
   constraint tasks_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint tasks_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES tasks(id) ON DELETE SET NULL,
   constraint tasks_parent_self_check CHECK (parent_id IS DISTINCT FROM id),
@@ -7655,7 +7682,6 @@ create table tasks (
 );
 CREATE INDEX tasks_batch_idx ON public.tasks USING btree (batch_id) WHERE (batch_id IS NOT NULL);
 CREATE UNIQUE INDEX tasks_bitrix_uidx ON public.tasks USING btree (bitrix_id) WHERE (bitrix_id IS NOT NULL);
-CREATE INDEX tasks_chat_idx ON public.tasks USING btree (chat_id) WHERE (chat_id IS NOT NULL);
 CREATE UNIQUE INDEX tasks_number_uidx ON public.tasks USING btree (number);
 CREATE INDEX tasks_open_deadline_idx ON public.tasks USING btree (deadline) WHERE (status <> ALL (ARRAY['done'::text, 'cancelled'::text]));
 CREATE INDEX tasks_parent_idx ON public.tasks USING btree (parent_id) WHERE (parent_id IS NOT NULL);

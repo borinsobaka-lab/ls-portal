@@ -3,10 +3,8 @@
  */
 import type { CallEndReason } from "./call-logic";
 
-/** task — обсуждение задачи (db/migrations/2026-11-08_zz_tasks.sql): состав ведёт задача. */
-/** event — чат встречи календаря (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql): состав — участники. */
 /** topic — тема группы (db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql): `parent_id` — группа. */
-export type ChatKind = "direct" | "group" | "self" | "task" | "project" | "event" | "topic";
+export type ChatKind = "direct" | "group" | "self" | "project" | "topic";
 export type ChatRole = "owner" | "admin" | "member";
 export type ChatNotify = "all" | "mentions" | "none";
 
@@ -17,9 +15,6 @@ export type ChatSystem = {
     | "removed"
     | "left"
     | "renamed"
-    | "task_status"
-    | "task_chat"
-    | "event_chat"
     | "topics_on"
     | "topics_off"
     | "topic_created"
@@ -60,11 +55,6 @@ export type ChatSettings = {
   pin?: "admins" | "all";
   post?: "admins" | "all";
   add?: "admins" | "all";
-  /** У чата задачи — её id и номер (ссылка «Открыть задачу»). */
-  task_id?: string;
-  task_number?: number;
-  /** Чат встречи календаря. */
-  event_id?: string;
   /** У чата проекта — его id (ссылка «Проект»). */
   project_id?: string;
   /** Канал: пишут только админы, у постов — «Прочитал». */

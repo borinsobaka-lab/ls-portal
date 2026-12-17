@@ -298,7 +298,7 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
     });
   });
 
-  test("проект удалён: задачи, их файлы, картинки описания, чаты, уведомления — тоже", async () => {
+  test("проект удалён: задачи, их файлы и файлы комментариев, картинки описания, чат проекта, уведомления — тоже", async () => {
     await scenario(async (tx) => {
       const { a, b, c } = await three(tx);
       await as(tx, a);
@@ -333,11 +333,10 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
           description: [{ type: "image", props: { url: `kbfile:${tplImg}` } }],
         },
       }}::jsonb)`;
-      const [{ id: taskChat }] = await tx`select task_chat_open(${task.id}) as id`;
-      const chatFile = `${taskChat}/${crypto.randomUUID()}.pdf`;
-      await object(tx, "chat-files", chatFile);
+      const commentFile = `${task.id}/comments/${a}/${crypto.randomUUID()}.pdf`;
+      await object(tx, "task-files", commentFile);
       await as(tx, a);
-      await tx`select chat_send(${taskChat}, null, '', null, ${attach(chatFile)}::jsonb)`;
+      await tx`select task_comment_add(${task.id}, '', null, ${attach(commentFile)}::jsonb)`;
       await asServer(tx);
       const [{ before }] =
         await tx`select count(*)::int as before from notif_items where group_key = ${`task:${task.id}`}`;
@@ -353,13 +352,13 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
         await tx`select count(*)::int as kept from tasks where id = ${keep.tasks[0].id}`;
       expect(kept).toBe(1);
       const [{ chats }] =
-        await tx`select count(*)::int as chats from chat_chats where id in (${taskChat}, ${projectChat})`;
+        await tx`select count(*)::int as chats from chat_chats where id = ${projectChat}`;
       expect(chats).toBe(0);
       const [{ n }] =
         await tx`select count(*)::int as n from notif_items where group_key = ${`task:${task.id}`}`;
       expect(n).toBe(0);
       expect(await purge(tx)).toEqual(
-        [`chat-files:${chatFile}`, `kb-media:${img}`, `task-files:${file}`].sort(),
+        [`kb-media:${img}`, `task-files:${commentFile}`, `task-files:${file}`].sort(),
       );
     });
   });

@@ -9,16 +9,20 @@ import { PORTAL_NAME } from "@/lib/brand";
 
 /**
  * Задача своей страницей — постоянная ссылка `/tasks/1234` (бриф 16.1):
- * из уведомлений, чата задачи, «Скопировать ссылку».
+ * из уведомлений, «Скопировать ссылку». `?comment=<id>` — открыть на
+ * комментарии (ссылка из уведомления о комментарии).
  */
 export const Route = createFileRoute("/_authenticated/tasks/$number")({
   head: ({ params }) => ({ meta: [{ title: `Задача #${params.number} — ${PORTAL_NAME}` }] }),
+  validateSearch: (s: Record<string, unknown>): { comment?: string } =>
+    typeof s.comment === "string" && s.comment ? { comment: s.comment } : {},
   pendingComponent: TaskPageSkeleton,
   component: TaskRoute,
 });
 
 function TaskRoute() {
   const { number } = Route.useParams();
+  const { comment } = Route.useSearch();
   const n = Number(number);
   return (
     <AdminShell
@@ -33,7 +37,7 @@ function TaskRoute() {
     >
       {/* Блоки карточки — белые плашки прямо на канве (без общей подложки). */}
       {Number.isInteger(n) && n > 0 ? (
-        <TaskCard number={n} />
+        <TaskCard number={n} focusComment={comment} />
       ) : (
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">Нет такой задачи.</p>
       )}

@@ -4,7 +4,7 @@
  * значок списка, «Избранное» — закладка. У группы и канала с картинкой
  * (`settings.photo`, db/migrations/2026-12-17_zz_chat_photo.sql) — она.
  */
-import { Bookmark, CalendarDays, FolderOpen, Hash, ListChecks, Users } from "lucide-react";
+import { Bookmark, FolderOpen, Hash, Users } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
 import { isOnline } from "@/lib/company";
@@ -68,28 +68,6 @@ export function ChatAvatar({
         style={{ backgroundColor: `${color}22`, color }}
       >
         <Hash className={size === "sm" ? "size-4" : "size-5"} />
-      </span>
-    );
-  }
-  if (chat.kind === "event") {
-    return (
-      <span
-        className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold", box)}
-        style={avatarStyle(chat.id)}
-      >
-        <CalendarDays className={size === "sm" ? "size-4" : "size-5"} />
-      </span>
-    );
-  }
-  if (chat.kind === "task") {
-    return (
-      <span
-        className={cn(
-          "flex shrink-0 items-center justify-center rounded-full bg-chat-accent-soft text-chat-accent",
-          box,
-        )}
-      >
-        <ListChecks className={size === "sm" ? "size-4" : "size-5"} />
       </span>
     );
   }
