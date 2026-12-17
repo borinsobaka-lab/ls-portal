@@ -619,7 +619,6 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
               <ClientAdminField clientId={client.id} cardStudioId={cardStudioId} />
               <ClientAppTab clientId={client.id} hasUser={!!userId} />
             </TabsContent>
-
           </Tabs>
         </div>
       </DialogBody>
