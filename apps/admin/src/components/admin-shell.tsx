@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { useClubHeader } from "@/hooks/use-clubs-open";
 import { AnalyticsPresence } from "@/components/analytics/presence";
 import { presenceDashboard } from "@/lib/analytics/core";
+import { WORKSPACE_BACKDROP } from "@/lib/backdrop";
 
 // Kate (AI SDK, markdown) — отдельным чанком: в общем каркасе он прибавлял к
 // первой загрузке любой страницы ~80 kB, а открывают его редко. Наведение на
@@ -322,6 +323,9 @@ export function AdminShell({
           className={cn(
             "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
             kb && !isKbToolPath(pathname) && "bg-background text-foreground",
+            // С md — мягкий градиент сверху (как на входе), кроме базы знаний:
+            // там белый фон, чтобы не мешать чтению (решение владельца 2026-12-17).
+            !kb && WORKSPACE_BACKDROP,
           )}
         >
           {children}

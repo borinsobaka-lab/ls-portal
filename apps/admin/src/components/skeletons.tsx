@@ -24,6 +24,7 @@ import { BUG_BUTTON_CLASS, FLOATING_STACK_CLASS } from "@/lib/floating-layout";
 import { cn } from "@/lib/utils";
 import { useClubHeader } from "@/hooks/use-clubs-open";
 import { PreviewStripeHere } from "@/components/preview-mark";
+import { WORKSPACE_BACKDROP } from "@/lib/backdrop";
 
 /*
  * Скелетоны админки — состояние ПЕРВОЙ загрузки: вместо пустоты, нулей или
@@ -231,6 +232,8 @@ export function ShellSkeleton({
         className={cn(
           "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
           kb === true && "bg-background",
+          // Градиент — как у AdminShell: с md, не в базе знаний.
+          !kb && WORKSPACE_BACKDROP,
         )}
         aria-busy="true"
       >

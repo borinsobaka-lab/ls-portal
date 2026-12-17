@@ -25,6 +25,7 @@ import type { FolderKey } from "@/lib/chats/folders";
 import { usePeople } from "@/lib/chats/people";
 import { isForum } from "@/lib/chats/topics";
 import { cn } from "@/lib/utils";
+import { CHAT_BACKDROP } from "@/lib/backdrop";
 
 const WIDE = "(min-width: 1024px)";
 const subscribeWide = (cb: () => void) => {
@@ -148,7 +149,12 @@ export function ChatsPage({
                 onInfo={() => setInfoOpen(true)}
               />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
+              <div
+                className={cn(
+                  "flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground",
+                  CHAT_BACKDROP,
+                )}
+              >
                 <MessagesSquare className="size-10 opacity-40" />
                 <p className="text-sm">
                   {chatId && !isPending

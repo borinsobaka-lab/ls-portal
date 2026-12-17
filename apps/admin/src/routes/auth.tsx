@@ -215,9 +215,9 @@ function AuthPage() {
     }
   };
 
-  // Фон — белый с градиентом сверху (auth-backdrop в styles.css), не канва.
+  // Фон — белый с градиентом сверху (soft-backdrop в styles.css), не канва.
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center auth-backdrop px-4 py-6">
+    <div className="flex min-h-screen flex-col items-center justify-center soft-backdrop px-4 py-6">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">
