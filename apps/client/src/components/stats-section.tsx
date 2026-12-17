@@ -21,7 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { IS_PACKAGES } from "@/lib/terms";
-import { msg, useLocalize, useT, type ContentTranslations, type Translator } from "@/i18n";
+import { msg, useT, type Translator } from "@/i18n";
 
 // ---- Types ----
 
@@ -78,12 +78,10 @@ const TYPE_COLOR: Record<WorkoutType, string> = {
   unknown: "bg-muted-foreground",
 };
 
-/** Тренировка студии (пакетное приложение): цвет полоски и имя с переводами. */
+/** Тренировка студии (пакетное приложение): цвет полоски. */
 type WorkoutInfo = {
   id: string;
   color: string | null;
-  name: string;
-  translations?: ContentTranslations | null;
 };
 
 /** Тренировка студии (пакетное приложение): вместо типа — сама тренировка и её цвет. */
@@ -249,15 +247,10 @@ type Aggregated = {
   calories30dHasNull: boolean;
 };
 
-/**
- * names — имя тренировки на языке клиента, если у неё есть перевод; иначе —
- * снимок workout_name из журнала (как раньше).
- */
 function aggregate(
   rows: BookingRow[],
   t: Translator,
   colors: Record<string, string | null> = {},
-  names: Record<string, string> = {},
 ): Aggregated {
   const now = new Date();
   const monthCounts = new Map<string, number>();
@@ -301,9 +294,7 @@ function aggregate(
     else
       workoutCounts.set(wKey, {
         key: wKey,
-        label: r.workout_id
-          ? (names[r.workout_id] ?? r.workout_name ?? t("Тренировка"))
-          : t("Персональные"),
+        label: r.workout_id ? (r.workout_name ?? t("Тренировка")) : t("Персональные"),
         count: 1,
         color: r.workout_id ? (colors[r.workout_id] ?? null) : null,
       });
@@ -360,7 +351,6 @@ function aggregate(
 export function StatsSection() {
   const { user } = useAuth();
   const t = useT();
-  const loc = useLocalize();
   const userId = user?.id ?? null;
   // Кэш React Query (и между запусками): статистика на главной видна сразу.
   const stats = useQuery({
@@ -395,16 +385,12 @@ export function StatsSection() {
       const rows = ((logs.data ?? []) as BookingRow[]).filter(
         (r) => !r.entry_id || !diagnostics.has(r.entry_id),
       );
-      // Пакетное: цвета тренировок — для полоски «Тренировки» (как в расписании),
-      // имена с переводами — для подписей под ней.
+      // Пакетное: цвета тренировок — для полоски «Тренировки» (как в расписании).
       let workouts: WorkoutInfo[] = [];
       if (IS_PACKAGES) {
         const ids = [...new Set(rows.map((r) => r.workout_id).filter(Boolean))] as string[];
         if (ids.length > 0) {
-          const { data } = await untypedDb
-            .from("workouts")
-            .select("id, color, name, translations")
-            .in("id", ids);
+          const { data } = await untypedDb.from("workouts").select("id, color").in("id", ids);
           workouts = (data as WorkoutInfo[] | null) ?? [];
         }
       }
@@ -442,21 +428,8 @@ export function StatsSection() {
       ),
     [workouts],
   );
-  // Имя — только если для языка клиента есть перевод (loc вернул новую
-  // строку); иначе остаётся снимок из журнала, как было.
-  const names = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const w of workouts ?? []) {
-      const lw = loc(w);
-      if (lw !== w && lw.name) out[w.id] = lw.name;
-    }
-    return out;
-  }, [workouts, loc]);
   const compare = stats.data?.compare ?? null;
-  const agg = useMemo(
-    () => (rows ? aggregate(rows, t, colors, names) : null),
-    [rows, t, colors, names],
-  );
+  const agg = useMemo(() => (rows ? aggregate(rows, t, colors) : null), [rows, t, colors]);
 
   const cohortOk = !!mv && mv.cohort_size >= 11;
   const visitsPct =

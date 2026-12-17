@@ -15,8 +15,8 @@ import { getTranslator, useT } from "@/i18n";
  * Только у приложения Lady Stretch; в подписочном — переход на главную.
  */
 export const Route = createFileRoute("/privacy")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         {

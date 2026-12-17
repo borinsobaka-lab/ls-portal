@@ -16,8 +16,8 @@ export const Route = createFileRoute("/trainer-diagnostic")({
     ...(typeof search.entry === "string" ? { entry: search.entry } : {}),
     ...(typeof search.client === "string" ? { client: search.client } : {}),
   }),
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return { meta: [{ title: `${t("Диагностика тела")} — ${APP_BRAND}` }] };
   },
   component: TrainerDiagnosticRoute,

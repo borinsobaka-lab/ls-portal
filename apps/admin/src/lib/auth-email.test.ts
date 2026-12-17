@@ -8,7 +8,6 @@ import {
   buildEmail,
   buildEmails,
   emailBrand,
-  emailLocale,
   emailSender,
   isAdminApp,
   portalBrand,
@@ -180,7 +179,7 @@ describe("Lady Stretch — письма клиентам пакетных клу
   });
 
   test("вход — код Lady Stretch в розовом, без ссылки и без Base40", () => {
-    const { html, subject } = buildEmail(payload(`${LS}/?lang=ru`), false, "ladyStretch");
+    const { html, subject } = buildEmail(payload(`${LS}/`), false, "ladyStretch");
     expect(subject).toBe("Код для входа — Lady Stretch");
     expect(hasCode(html)).toBe(true);
     expect(hasLoginLink(html)).toBe(false);
@@ -256,76 +255,37 @@ describe("Lady Stretch — письма клиентам пакетных клу
   });
 });
 
-describe("язык письма клиенту — выбранный в приложении, иначе английский", () => {
-  const withMeta = (redirect_to: string, locale: unknown): HookPayload => ({
-    ...payload(redirect_to),
-    user: { id: "u1", email: "owner@example.com", user_metadata: { locale } },
-  });
-
-  test("?lang= в redirect_to", () => {
-    expect(emailLocale(payload(`${CLIENT}?lang=ka`), false)).toBe("ka");
-    expect(emailLocale(payload(`${CLIENT}?lang=ru`), false)).toBe("ru");
-    expect(emailLocale(payload(`${CLIENT}?lang=en`), false)).toBe("en");
-  });
-
-  test("без языка — английский", () => {
-    expect(emailLocale(payload(CLIENT), false)).toBe("en");
-    expect(emailLocale(payload(""), false)).toBe("en");
-    expect(emailLocale(payload(`${CLIENT}?lang=de`), false)).toBe("en");
-  });
-
-  test("нет ?lang= — язык из метаданных учётной записи", () => {
-    expect(emailLocale(withMeta(CLIENT, "ka"), false)).toBe("ka");
-    expect(emailLocale(withMeta(CLIENT, "xx"), false)).toBe("en");
-    // Язык экрана входа важнее сохранённого при создании учётной записи.
-    expect(emailLocale(withMeta(`${CLIENT}?lang=ru`, "ka"), false)).toBe("ru");
-  });
-
-  test("админка — по-русски, что бы ни пришло", () =>
-    expect(emailLocale(payload(`${ADMIN}?lang=en`), true)).toBe("ru"));
-
-  test("по умолчанию клиентское письмо — английское, без кириллицы", () => {
+describe("письма — только по-русски", () => {
+  test("клиентское письмо — русское, что бы ни пришло в ?lang=", () => {
     for (const brand of ["base40", "ladyStretch"] as const) {
       for (const type of ["magiclink", "signup", "recovery", "invite", "email_change", "x"]) {
-        const { subject, html } = buildEmail(payload(CLIENT, type), false, brand);
+        const { subject, html } = buildEmail(payload(`${CLIENT}?lang=en`, type), false, brand);
         expect(hasCode(html)).toBe(true);
-        expect(/[а-яё]/i.test(subject + html)).toBe(false);
+        expect(/[а-яё]/i.test(subject)).toBe(true);
+        expect(html).toContain("Код действует 1 час.");
       }
     }
-    expect(buildEmail(payload(CLIENT), false).subject).toBe("Your sign-in code — Base40");
+    expect(buildEmail(payload(CLIENT), false).subject).toBe("Код для входа — Base40");
   });
 
-  test("грузинский — без кириллицы", () => {
-    for (const type of ["magiclink", "signup", "recovery", "invite", "email_change", "x"]) {
-      const { subject, html } = buildEmail(
-        payload(`${CLIENT}?lang=ka`, type),
-        false,
-        "ladyStretch",
-      );
-      expect(hasCode(html)).toBe(true);
-      expect(/[а-яё]/i.test(subject + html)).toBe(false);
-      expect(/[\u10D0-\u10FF]/.test(subject)).toBe(true);
-    }
-  });
-
-  test("смена почты с двумя кодами — оба письма на языке клиента", () => {
+  test("смена почты с двумя кодами — оба письма по-русски", () => {
     const p: HookPayload = {
       user: { id: "u1", email: "old@example.com", new_email: "new@example.com" },
       email_data: {
         token: "111111",
         token_hash: "h1",
         token_new: "222222",
-        redirect_to: `${CLIENT}?lang=en`,
+        redirect_to: CLIENT,
         email_action_type: "email_change",
         site_url: CLIENT,
       },
     };
     for (const e of buildEmails(p, false))
-      expect(e.subject).toBe("Confirm your email change — Base40");
+      expect(e.subject).toBe("Подтверждение смены почты — Base40");
   });
 
   test("админка — русское письмо", () => {
-    const { subject, html } = buildEmail(payload(`${ADMIN}?lang=en`), true);
+    const { subject, html } = buildEmail(payload(ADMIN), true);
     expect(subject).toBe("Код для входа в портал LadyFitPro");
     expect(html).toContain("Код действует 1 час.");
   });

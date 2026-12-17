@@ -22,7 +22,7 @@ import {
 } from "@/lib/feedback";
 import { IS_PACKAGES } from "@/lib/terms";
 import { cn } from "@/lib/utils";
-import { useLocalize, useT } from "@/i18n";
+import { useT } from "@/i18n";
 
 /**
  * Форма обратной связи (решение владельца 2026-10-15) — своя вместо внешнего
@@ -60,7 +60,6 @@ export function FeedbackForm({
   onSentChange?: (sent: boolean) => void;
 }) {
   const t = useT();
-  const loc = useLocalize();
   const { user } = useAuth();
   const { studios, studiosLoading, fixedStudio, defaultStudioId } = useFeedbackStudio(linkStudioId);
   const { data: card } = useQuery(clientCardQuery(user?.id ?? null));
@@ -175,7 +174,7 @@ export function FeedbackForm({
                     setErrors((e) => ({ ...e, studio: undefined }));
                   }}
                 >
-                  {loc(s).name}
+                  {s.name}
                 </OptionButton>
               ))}
             </div>

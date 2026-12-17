@@ -21,9 +21,6 @@ import { Input } from "@/components/ui/input";
 import { FormattedTextarea } from "@/components/formatted-textarea";
 import { stripFormatting } from "@/lib/formatted-text";
 import { BenefitsEditor } from "@/components/benefits-editor";
-import { ContentLangLabel, ContentLangNote, ContentLangSwitch } from "@/components/content-lang";
-import { useContentTranslations } from "@/hooks/use-content-translations";
-import { TRANSLATED_LANGS, translationText, type ContentTranslations } from "@/lib/content-i18n";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -166,15 +163,13 @@ type Package = {
   price_per_class: number | null;
   /** «Что входит» в приложении — пункты по одному. */
   benefits: string[] | null;
-  /** Переводы для приложения: {en|ka: {name, description, tag_text, gift_text, benefits[]}}. */
-  translations: ContentTranslations;
 };
 
 /** Поля, которыми можно предзаполнить новый пакет (дублирование). */
 type PackageDraft = Omit<Package, "id" | "studio_id" | "sort_order">;
 
 const COLUMNS =
-  "id, studio_id, name, description, visits_count, duration_days, price, max_payments, kind, personal_count, diagnostics_count, is_active, sort_order, tag_text, tag_style, gift_text, full_price, savings_amount, price_per_class, benefits, translations";
+  "id, studio_id, name, description, visits_count, duration_days, price, max_payments, kind, personal_count, diagnostics_count, is_active, sort_order, tag_text, tag_style, gift_text, full_price, savings_amount, price_per_class, benefits";
 
 /** «Тренировок» в таблице: обычные и персональные по типу номенклатуры. */
 function trainingsLabel(p: Package) {
@@ -602,19 +597,11 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
   const [tagStyle, setTagStyle] = useState<TagStyle>(init?.tag_style ?? "soft");
   const [giftText, setGiftText] = useState(init?.gift_text ?? "");
   const [benefits, setBenefits] = useState<string[]>(init?.benefits ?? []);
-  const tr = useContentTranslations(init?.translations);
-  const { ruHint: benefitsRuHint, ...benefitsField } = tr.list(
-    "benefits",
-    benefits,
-    setBenefits,
-    "Например: 2 диагностики тела — и нажмите +",
-  );
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     if (!studioId) return;
     if (!name.trim()) {
-      tr.setLang("ru");
       toast.error("Укажите название");
       return;
     }
@@ -642,7 +629,6 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
         for_couple: false,
         freeze_days_allowed: 0,
         benefits: [],
-        translations: tr.cleaned(),
       });
       return;
     }
@@ -718,11 +704,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
       return;
     }
 
-    const translations = tr.cleaned();
-    // Вид тега нужен, если тег есть хоть на одном языке.
-    const hasTag =
-      !!tagText.trim() ||
-      TRANSLATED_LANGS.some((l) => translationText(translations, l, "tag_text"));
+    const hasTag = !!tagText.trim();
 
     // Всё, чего у пакетов нет, — явно выключено: строка в общей таблице
     // memberships не должна унаследовать прежние условия (автопродление
@@ -751,7 +733,6 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
       for_couple: false,
       freeze_days_allowed: 0,
       benefits,
-      translations,
     });
   };
 
@@ -777,8 +758,7 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
     }
   };
 
-  // Тег в предпросмотре — на языке формы; перевода нет — русский тег.
-  const tagPreview = tr.input("tag_text", tagText, setTagText).value.trim() || tagText.trim();
+  const tagPreview = tagText.trim();
 
   return (
     <>
@@ -792,12 +772,10 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
           купленной студии, выдаётся типом «Перенос». Номенклатура общая для всех клубов с пакетами
           тренировок: изменения сразу видны во всех клубах.
         </DialogDescription>
-        <ContentLangSwitch tr={tr} />
       </DialogHeader>
       <DialogForm onSubmit={handleSave}>
         <DialogBody>
           <div className="space-y-4">
-            <ContentLangNote lang={tr.lang} />
             <FormField label="Тип" tip={TIPS.kind} htmlFor={null} required>
               <RadioGroup
                 value={kind}
@@ -820,15 +798,11 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
               </RadioGroup>
             </FormField>
 
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Название</ContentLangLabel>}
-              required={tr.lang === "ru"}
-            >
+            <FormField label="Название" required>
               <Input
-                {...tr.input(
-                  "name",
-                  name,
-                  setName,
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={
                   kind === "trial"
                     ? "Например: Пробное занятие"
                     : kind === "single"
@@ -837,8 +811,8 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                         ? "Например: Перенос — Палиашвили"
                         : kind === "personal"
                           ? "Например: 5 персональных"
-                          : "Например: 8 тренировок",
-                )}
+                          : "Например: 8 тренировок"
+                }
               />
             </FormField>
 
@@ -944,15 +918,8 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
               </InfoNote>
             ) : (
               <>
-                <FormField
-                  label={<ContentLangLabel lang={tr.lang}>Описание</ContentLangLabel>}
-                  tip={TIPS.description}
-                  optional
-                >
-                  <FormattedTextarea
-                    rows={4}
-                    {...tr.text("description", description, setDescription)}
-                  />
+                <FormField label="Описание" tip={TIPS.description} optional>
+                  <FormattedTextarea rows={4} value={description} onChange={setDescription} />
                 </FormField>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -983,14 +950,12 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
-                  <FormField
-                    label={<ContentLangLabel lang={tr.lang}>Тег</ContentLangLabel>}
-                    tip={TIPS.tag}
-                    optional
-                  >
+                  <FormField label="Тег" tip={TIPS.tag} optional>
                     <Input
                       maxLength={24}
-                      {...tr.input("tag_text", tagText, setTagText, "Например: Популярно")}
+                      value={tagText}
+                      onChange={(e) => setTagText(e.target.value)}
+                      placeholder="Например: Популярно"
                     />
                   </FormField>
                   <FormField label="Вид тега" htmlFor={null}>
@@ -1008,22 +973,16 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
                   </div>
                 )}
 
-                <FormField
-                  label={<ContentLangLabel lang={tr.lang}>Что входит</ContentLangLabel>}
-                  tip={TIPS.benefits}
-                  optional
-                  hint={benefitsRuHint}
-                >
-                  {/* key: недописанный пункт не переезжает на другой язык. */}
-                  <BenefitsEditor key={tr.lang} {...benefitsField} />
+                <FormField label="Что входит" tip={TIPS.benefits} optional>
+                  <BenefitsEditor
+                    value={benefits}
+                    onChange={setBenefits}
+                    placeholder="Например: 2 диагностики тела — и нажмите +"
+                  />
                 </FormField>
 
-                <FormField
-                  label={<ContentLangLabel lang={tr.lang}>В подарок</ContentLangLabel>}
-                  tip={TIPS.gift}
-                  optional
-                >
-                  <FormattedTextarea rows={3} {...tr.text("gift_text", giftText, setGiftText)} />
+                <FormField label="В подарок" tip={TIPS.gift} optional>
+                  <FormattedTextarea rows={3} value={giftText} onChange={setGiftText} />
                 </FormField>
 
                 <SwitchRow

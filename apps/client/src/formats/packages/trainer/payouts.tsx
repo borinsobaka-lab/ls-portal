@@ -7,7 +7,7 @@ import { BottomDrawer } from "@/components/bottom-drawer";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFormatStudios } from "@/hooks/use-viewed-studio";
-import { msg, useLocalize, useT } from "@/i18n";
+import { msg, useT } from "@/i18n";
 import { entryName, isOtherActivity } from "../entries";
 import {
   clientDisplayName,
@@ -562,7 +562,6 @@ function SalesDrawer({
   onClose: () => void;
 }) {
   const t = useT();
-  const loc = useLocalize();
   const { data: studios = [] } = useFormatStudios();
   // Содержимое держим на время закрытия шторки.
   const [last, setLast] = useState<string | null>(null);
@@ -596,8 +595,8 @@ function SalesDrawer({
       </div>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
         {list.map((p, i) => {
-          const studio = loc(studios.find((s) => s.id === p.studio_id))?.name ?? null;
-          const membership = p.membership ? loc(p.membership).name : t("Абонемент");
+          const studio = studios.find((s) => s.id === p.studio_id)?.name ?? null;
+          const membership = p.membership ? p.membership.name : t("Абонемент");
           return (
             <li key={`${p.sale_id}-${i}`} className="flex items-center gap-3 px-3 py-2.5 text-sm">
               <div className="min-w-0 flex-1">
@@ -634,10 +633,9 @@ function SalesDrawer({
 /** Строка занятия: когда, что и где, сколько людей было, сколько начислено. */
 function LessonRow({ lesson: l, onOpen }: { lesson: PayoutLesson; onOpen: () => void }) {
   const t = useT();
-  const loc = useLocalize();
   const { data: studios = [] } = useFormatStudios();
-  const studio = loc(studios.find((s) => s.id === l.studio_id))?.name ?? null;
-  const name = entryName(l, loc(l.workout)?.name, t);
+  const studio = studios.find((s) => s.id === l.studio_id)?.name ?? null;
+  const name = entryName(l, l.workout?.name, t);
   return (
     <button
       type="button"
@@ -680,7 +678,6 @@ const GROUPS = [
 /** Кто был на занятии — по нажатию на строку. */
 function LessonDrawer({ lesson, onClose }: { lesson: PayoutLesson | null; onClose: () => void }) {
   const t = useT();
-  const loc = useLocalize();
   const { data: studios = [] } = useFormatStudios();
   // Содержимое держим на время закрытия шторки — иначе оно пропадает раньше анимации.
   const [last, setLast] = useState<PayoutLesson | null>(null);
@@ -690,7 +687,7 @@ function LessonDrawer({ lesson, onClose }: { lesson: PayoutLesson | null; onClos
     trainerEntryClientsQuery(l && !isOtherActivity(l) ? l.entry_id : null),
   );
   if (!l) return null;
-  const studio = loc(studios.find((s) => s.id === l.studio_id))?.name ?? null;
+  const studio = studios.find((s) => s.id === l.studio_id)?.name ?? null;
   const when = `${t.capitalize(
     t.date(clubWall(l.starts_at), { weekday: "long", day: "numeric", month: "long" }),
   )}, ${t.time(clubWall(l.starts_at))}`;
@@ -701,7 +698,7 @@ function LessonDrawer({ lesson, onClose }: { lesson: PayoutLesson | null; onClos
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      title={entryName(l, loc(l.workout)?.name, t)}
+      title={entryName(l, l.workout?.name, t)}
       description={studio ? `${when} · ${studio}` : when}
     >
       <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">

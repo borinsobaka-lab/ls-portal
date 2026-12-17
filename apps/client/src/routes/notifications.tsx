@@ -6,7 +6,7 @@ import { PageShell } from "@/components/page-shell";
 import { PushBanner } from "@/components/push-prompt";
 import { Card } from "@/components/ui/card";
 import { actionTarget, useNotifications, type InboxNotification } from "@/lib/notifications";
-import { getTranslator, useLocalize, useT, type Translator } from "@/i18n";
+import { getTranslator, useT, type Translator } from "@/i18n";
 
 /**
  * Лента уведомлений: пуши из админки этому клиенту (lib/notifications.ts).
@@ -16,8 +16,8 @@ import { getTranslator, useLocalize, useT, type Translator } from "@/i18n";
 export const Route = createFileRoute("/notifications")({
   validateSearch: (search: Record<string, unknown>): { n?: string } =>
     typeof search.n === "string" ? { n: search.n } : {},
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Уведомления — {brand}", { brand: APP_BRAND }) },
@@ -47,7 +47,6 @@ function formatReceivedAt(iso: string, t: Translator) {
 
 function NotificationsPage() {
   const t = useT();
-  const loc = useLocalize();
   const router = useRouter();
   const { n: openedId } = Route.useSearch();
   const { items, loading, error, unread, markRead, markAllRead } = useNotifications();
@@ -120,8 +119,7 @@ function NotificationsPage() {
           </Card>
         ) : (
           <ul className="space-y-2">
-            {items.map((item) => {
-              const n = loc(item);
+            {items.map((n) => {
               const read = !!n.read_at;
               const opened = n.notification_id === openedId;
               return (

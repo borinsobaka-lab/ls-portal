@@ -20,19 +20,11 @@ import { ScheduleListSkeleton } from "@/components/content-skeletons";
 import { ScheduleDayList } from "@/components/schedule-day-list";
 import { APP_BRAND, IS_PACKAGES, SCHEDULE_TITLE } from "@/lib/terms";
 import { PackagesSchedulePage } from "@/formats/packages/schedule-page";
-import {
-  type ContentTranslations,
-  type Translator,
-  currentT,
-  getTranslator,
-  msg,
-  useLocalize,
-  useT,
-} from "@/i18n";
+import { type Translator, currentT, getTranslator, msg, useT } from "@/i18n";
 
 export const Route = createFileRoute("/schedule")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: `${t(SCHEDULE_TITLE)} — ${APP_BRAND}` },
@@ -58,7 +50,6 @@ type Trainer = {
   id: string;
   full_name: string | null;
   photo_url: string | null;
-  translations?: ContentTranslations | null;
 };
 type Workout = {
   name: string;
@@ -66,7 +57,6 @@ type Workout = {
   description: string | null;
   photo_url: string | null;
   capacity: number | null;
-  translations?: ContentTranslations | null;
 };
 type Entry = {
   id: string;
@@ -78,7 +68,7 @@ type Entry = {
   trainers: { trainer: Trainer | null }[] | null;
 };
 
-/** «Пн» / «Mon» / «ორშ» — короткое название дня недели на языке клиента. */
+/** «Пн» — короткое название дня недели. */
 function dayName(d: Date, t: Translator) {
   const name = t.date(d, { weekday: "short" });
   return t.capitalize(name);
@@ -104,7 +94,6 @@ function remainingSpots(capacity: number | null, booked: number) {
 }
 function SchedulePage() {
   const t = useT();
-  const loc = useLocalize();
   const navigate = useNavigate();
   const today = useMemo(() => startOfDay(new Date()), []);
   const days = useMemo(() => Array.from({ length: 10 }, (_, i) => addDays(today, i - 3)), [today]);
@@ -159,7 +148,7 @@ function SchedulePage() {
       let query = supabase
         .from("schedule_entries")
         .select(
-          "id, starts_at, ends_at, capacity, booked_count, workout:workouts(name, type, description, photo_url, capacity, translations), trainers:schedule_entry_trainers(trainer:trainers(id, full_name, photo_url, translations))",
+          "id, starts_at, ends_at, capacity, booked_count, workout:workouts(name, type, description, photo_url, capacity), trainers:schedule_entry_trainers(trainer:trainers(id, full_name, photo_url))",
         )
         .gte("starts_at", from)
         .lt("starts_at", to)
@@ -396,28 +385,17 @@ function SchedulePage() {
     return TYPE_ORDER.filter((type) => set.has(type));
   }, [entries]);
 
-  // Название тренировки и имена тренеров — на языке клиента (контент админки).
-  const shownEntries = useMemo(
-    () =>
-      entries.map((e) => ({
-        ...e,
-        workout: loc(e.workout),
-        trainers: e.trainers?.map((row) => ({ trainer: loc(row.trainer) })) ?? null,
-      })),
-    [entries, loc],
-  );
-
   const entriesByDay = useMemo(
     () =>
       days.map((day) =>
-        shownEntries.filter((e) => {
+        entries.filter((e) => {
           const d = startOfDay(new Date(e.starts_at));
           if (d.getTime() !== day.getTime()) return false;
           if (activeType === "all") return true;
           return (e.workout?.type?.toLowerCase().trim() ?? "") === activeType;
         }),
       ),
-    [days, shownEntries, activeType],
+    [days, entries, activeType],
   );
 
   const typeFilters = [

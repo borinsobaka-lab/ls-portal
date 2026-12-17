@@ -3,16 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
 import { useAuth } from "@/hooks/use-auth";
-import { useI18n } from "@/i18n";
 import { syncPushDevice, usePushPermission } from "@/lib/push";
 import { clearPendingPushPath, takePendingPushPath } from "@/lib/push-open";
 
 /**
  * Пуш-уведомления в каркасе приложения (__root.tsx, lib/push.ts):
  *
- * - разрешение есть — подписка телефона в базе на вошедшего и на языке
- *   приложения (при запуске, входе, смене языка, после включения в
- *   настройках телефона, при возвращении в приложение);
+ * - разрешение есть — подписка телефона в базе на вошедшего (при запуске,
+ *   входе, после включения в настройках телефона, при возвращении в
+ *   приложение);
  * - пришёл пуш при открытом приложении — лента «Уведомления» обновляется;
  * - нажали на пуш при открытом приложении — переход внутри него
  *   (public/sw.js шлёт push-open вместо новой вкладки; окно отвечает, и
@@ -23,7 +22,6 @@ import { clearPendingPushPath, takePendingPushPath } from "@/lib/push-open";
  */
 export function usePushSync() {
   const { user } = useAuth();
-  const { locale } = useI18n();
   const permission = usePushPermission();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -32,7 +30,7 @@ export function usePushSync() {
   useEffect(() => {
     if (!userId || permission !== "granted") return;
     const sync = () => {
-      syncPushDevice(userId, locale).catch(() => {
+      syncPushDevice(userId).catch(() => {
         // нет сети или базы без миграции — повторим ниже
       });
     };
@@ -44,7 +42,7 @@ export function usePushSync() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [userId, locale, permission]);
+  }, [userId, permission]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;

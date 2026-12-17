@@ -1,6 +1,5 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
-import type { ContentTranslations } from "@/i18n";
 import { untypedDb } from "@/lib/untyped-db";
 import { PACK_ENTRY_SELECT, attachSubstitutions, type PackEntry } from "../entries";
 
@@ -15,7 +14,6 @@ export type TrainerMe = {
   trainer_id: string;
   full_name: string | null;
   photo_url: string | null;
-  translations?: ContentTranslations | null;
 };
 
 /** Я тренер? null — обычный клиент (до миграции RPC нет — тоже null). */
@@ -202,7 +200,6 @@ export type DayAdmin = {
   full_name: string | null;
   photo_url: string | null;
   telegram: string | null;
-  translations?: ContentTranslations | null;
 };
 
 /**
@@ -237,7 +234,6 @@ export type PayoutLesson = {
     id: string;
     name: string;
     color: string | null;
-    translations?: ContentTranslations | null;
   } | null;
   /** «Посетил». */
   people: number;
@@ -336,7 +332,6 @@ export type AdminMe = {
   trainer_id: string;
   full_name: string | null;
   photo_url: string | null;
-  translations?: ContentTranslations | null;
   /** classic — выплаты 20-го и 1-го; progressive — 11-го и 26-го. */
   format: "classic" | "progressive";
   sales_percent: number;
@@ -407,7 +402,7 @@ export type PayoutSalePayment = {
   sale_id: string;
   studio_id: string;
   client_name: string;
-  membership: { name: string; translations?: ContentTranslations | null } | null;
+  membership: { name: string } | null;
   amount: number;
   bonus: number;
   /** Продавец / тренер при продаже (нет — ответ до миграции 2026-11-26_zzzz). */

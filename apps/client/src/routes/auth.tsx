@@ -14,7 +14,6 @@ import { cancelHomeConfetti, queueHomeConfetti } from "@/lib/confetti";
 import { DarkFrame } from "@/formats/packages/dark-frame";
 import { StudioContactButtons } from "@/formats/packages/studio-contacts";
 import packagesLogo from "@/assets/packages-logo.svg";
-import { LanguageSwitcher } from "@/components/language-switcher";
 import { PrivacyConsent } from "@/components/privacy-consent";
 import { recordPrivacyConsent } from "@/lib/privacy-consent";
 import { isValidPhone } from "@/lib/phone";
@@ -131,8 +130,8 @@ const emptyOtp = (n = OTP_LENGTH) => Array<string>(n).fill("");
 type SignInMethod = "email" | "phone";
 
 export const Route = createFileRoute("/auth")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return { meta: [{ title: t("Вход — {brand}", { brand: APP_BRAND }) }] };
   },
   component: AuthPage,
@@ -601,10 +600,8 @@ function AuthPage() {
       <DarkFrame
         tall
         top={
-          // Язык — справа от логотипа: его выбирают при первом открытии.
           <div className="mx-6 mt-4 flex items-center justify-between gap-3">
             <img src={packagesLogo} alt={t("Логотип студии")} className="h-auto w-[150px]" />
-            <LanguageSwitcher />
           </div>
         }
         art={step === "otp" ? loginCodeArt : loginEmailArt}
@@ -701,8 +698,6 @@ function AuthPage() {
 
       <div className="relative flex flex-col min-h-[100dvh] px-6 pt-16 pb-8">
         {/* Brand */}
-        {/* Логотип по центру, язык — сверху справа (не наезжает на логотип на узком экране). */}
-        <LanguageSwitcher tone="light" className="absolute right-4 top-4" />
         <div className="flex flex-col items-center mb-10">
           <div className="text-2xl font-black tracking-widest">
             Base<span className="text-primary">40</span>

@@ -1,11 +1,10 @@
 /**
- * Содержимое пуша для устройства: текст на языке приложения на этом
- * устройстве (push_subscriptions.locale) — язык → английский → русский, как
- * показывает контент клиентское приложение. Поля JSON короткие: пуш
- * ограничен ~4 КБ, а грузинский и русский — по 2–3 байта на букву.
- * Читает их service worker клиентского приложения (apps/client/public/sw.js).
+ * Содержимое пуша для устройства. Приложение только на русском (решение
+ * владельца 2026-12-17): текст — русские колонки уведомления, переводы
+ * (`translations`) не читаются. Поля JSON короткие: пуш ограничен ~4 КБ, а
+ * русский — по 2 байта на букву. Читает их service worker клиентского
+ * приложения (apps/client/public/sw.js).
  */
-import { parseTranslations } from "@/lib/content-i18n";
 
 /**
  * Содержимое пуша до шифрования, байт. Службы доставки принимают до 4096 байт
@@ -13,14 +12,11 @@ import { parseTranslations } from "@/lib/content-i18n";
  */
 export const MAX_PAYLOAD_BYTES = 3800;
 
-export type PushLocale = "en" | "ka" | "ru";
-
 export type PushContent = {
   id: string;
   title: string;
   message: string | null;
   action_url: string | null;
-  translations: unknown;
 };
 
 export type PushPayload = {
@@ -40,28 +36,6 @@ export type PushPayload = {
 
 const MAX_TITLE = 150;
 const MAX_BODY = 600;
-
-const CHAIN: Record<PushLocale, ("en" | "ka")[]> = {
-  ru: [],
-  en: ["en"],
-  ka: ["ka", "en"],
-};
-
-export function localizePush(
-  n: Pick<PushContent, "title" | "message" | "translations">,
-  locale: string,
-): { title: string; body: string } {
-  const translations = parseTranslations(n.translations);
-  const chain = CHAIN[(locale as PushLocale) in CHAIN ? (locale as PushLocale) : "en"];
-  const pick = (field: "title" | "message", russian: string | null) => {
-    for (const lang of chain) {
-      const value = translations[lang]?.[field];
-      if (typeof value === "string" && value.trim()) return value.trim();
-    }
-    return (russian ?? "").trim();
-  };
-  return { title: pick("title", n.title), body: pick("message", n.message) };
-}
 
 /**
  * Ссылка перехода из админки: внешняя (https://…) — как есть, раздел
@@ -86,16 +60,10 @@ function clip(text: string, max: number): string {
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
-export function buildPushPayload(
-  n: PushContent,
-  locale: string,
-  deliveryId: string,
-  icon: string | null,
-): string {
-  const { title, body } = localizePush(n, locale);
+export function buildPushPayload(n: PushContent, deliveryId: string, icon: string | null): string {
   const payload: PushPayload = {
-    t: clip(title, MAX_TITLE),
-    b: clip(body, MAX_BODY),
+    t: clip(n.title.trim(), MAX_TITLE),
+    b: clip((n.message ?? "").trim(), MAX_BODY),
     u: normalizeActionUrl(n.action_url),
     n: n.id,
     d: deliveryId,

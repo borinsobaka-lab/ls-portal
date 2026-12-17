@@ -33,21 +33,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  ContentLangFlag,
-  ContentLangLabel,
-  ContentLangNote,
-  ContentLangSwitch,
-} from "@/components/content-lang";
 import { PushTriggersPageSkeleton, PushTriggersListSkeleton } from "@/components/page-skeletons";
 import { useStudios } from "@/hooks/use-studios";
-import { useContentTranslations } from "@/hooks/use-content-translations";
-import {
-  hasTranslation,
-  parseTranslations,
-  type ContentLang,
-  type ContentTranslations,
-} from "@/lib/content-i18n";
 import { getPushServiceStatus } from "@/lib/push.functions";
 import { plural } from "@/lib/payroll";
 import {
@@ -67,7 +54,7 @@ import { cn } from "@/lib/utils";
 /**
  * Триггерные уведомления: автоматические пуши клиентам по событиям
  * (напоминание о занятии, отмена, абонемент заканчивается, платёж…):
- * включение, тексты на трёх языках, параметры. Когда и кому уходит — решает база
+ * включение, тексты, параметры. Когда и кому уходит — решает база
  * (db/migrations/2026-10-15_push_triggers.sql), отправляет сервер админки
  * вместе с рассылками (lib/push/push-worker.server.ts); каталог с подписями
  * и переменными — lib/push-triggers.ts.
@@ -78,7 +65,7 @@ const TIPS = {
     "Выключенный триггер ничего не отправляет. После включения он реагирует только на новые события — старые не рассылаются.",
   actionUrl:
     "Раздел приложения — /schedule (расписание), /memberships (абонементы), /club (студия), / (главная) — или ссылка https://…. Пусто — откроется уведомление в разделе «Уведомления».",
-  vars: "Переменные подставляются для каждого клиента на языке его приложения. Нажмите, чтобы вставить в поле, где стоит курсор.",
+  vars: "Переменные подставляются для каждого клиента. Нажмите, чтобы вставить в поле, где стоит курсор.",
 };
 
 /** За сколько дней статистика на карточке. */
@@ -96,7 +83,6 @@ type TriggerRow = {
   enabled: boolean;
   title: string;
   message: string | null;
-  translations: ContentTranslations;
   action_url: string | null;
   params: TriggerParams;
 };
@@ -185,9 +171,9 @@ function PushTriggersPage() {
 
         <InfoNote>
           Уходят автоматически клиентам с приложением: пуш — на телефоны с включёнными
-          уведомлениями, на языке приложения клиента; у всех — в разделе «Уведомления». Одно событие
-          — одно уведомление. Ночью (22:00–09:00 по часам клуба клиента) не приходят напоминания об
-          оценке, пробном и остатке тренировок — они уходят утром.
+          уведомлениями; у всех — в разделе «Уведомления». Одно событие — одно уведомление. Ночью
+          (22:00–09:00 по часам клуба клиента) не приходят напоминания об оценке, пробном и остатке
+          тренировок — они уходят утром.
         </InfoNote>
 
         {loading ? (
@@ -282,17 +268,12 @@ function TriggerCard({
   onToggle: (enabled: boolean) => void;
   onEdit: () => void;
 }) {
-  const translations = parseTranslations(row.translations);
-  const langs = (["en", "ka"] as const).filter((l) => hasTranslation(translations, l));
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-background p-4 sm:flex-row sm:items-start">
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{def.name}</span>
           {!row.enabled ? <StatusChip tone="neutral">Выключен</StatusChip> : null}
-          {langs.map((l) => (
-            <ContentLangFlag key={l} lang={l} className="size-3.5" />
-          ))}
         </div>
         <p className="text-xs text-muted-foreground">{def.describe(row.params)}</p>
         <InfoNote className={cn("text-sm", !row.enabled && "opacity-60")}>
@@ -323,56 +304,24 @@ function TriggerCard({
 }
 
 /** Пример подстановки для «Как увидит клиент». */
-const SAMPLES: Record<ContentLang, Record<string, string>> = {
-  ru: {
-    name: "Анна",
-    class: "Стретчинг",
-    when: "сегодня в 18:00",
-    date: "17.10",
-    time: "18:00",
-    trainer: "Ольга",
-    club: "Ваке",
-    membership: "Пакет 8",
-    days: "3",
-    left: "2",
-    amount: "150",
-    substitute: "Нино",
-    replaced: "Ольга",
-  },
-  en: {
-    name: "Anna",
-    class: "Stretching",
-    when: "today at 18:00",
-    date: "17.10",
-    time: "18:00",
-    trainer: "Olga",
-    club: "Vake",
-    membership: "Package 8",
-    days: "3",
-    left: "2",
-    amount: "150",
-    substitute: "Nino",
-    replaced: "Olga",
-  },
-  ka: {
-    name: "ანა",
-    class: "სტრეჩინგი",
-    when: "დღეს 18:00-ზე",
-    date: "17.10",
-    time: "18:00",
-    trainer: "ოლგა",
-    club: "ვაკე",
-    membership: "პაკეტი 8",
-    days: "3",
-    left: "2",
-    amount: "150",
-    substitute: "ნინო",
-    replaced: "ოლგა",
-  },
+const SAMPLES: Record<string, string> = {
+  name: "Анна",
+  class: "Стретчинг",
+  when: "сегодня в 18:00",
+  date: "17.10",
+  time: "18:00",
+  trainer: "Ольга",
+  club: "Ваке",
+  membership: "Пакет 8",
+  days: "3",
+  left: "2",
+  amount: "150",
+  substitute: "Нино",
+  replaced: "Ольга",
 };
 
-const fillSample = (text: string, lang: ContentLang) =>
-  text.replace(/\{([^{}\s]+)\}/g, (m, v: string) => SAMPLES[lang][v] ?? m);
+const fillSample = (text: string) =>
+  text.replace(/\{([^{}\s]+)\}/g, (m, v: string) => SAMPLES[v] ?? m);
 
 type ParamDraft = Partial<Record<TriggerParamKey, string>>;
 
@@ -387,7 +336,6 @@ function TriggerForm({
   onClose: () => void;
   onSaved: (row: TriggerRow) => void;
 }) {
-  const tr = useContentTranslations(row.translations);
   const [enabled, setEnabled] = useState(row.enabled);
   const [title, setTitle] = useState(row.title);
   const [message, setMessage] = useState(row.message ?? "");
@@ -404,23 +352,17 @@ function TriggerForm({
   // Куда вставлять переменную: поле, где был курсор последним.
   const [target, setTarget] = useState<"title" | "message">("message");
 
-  const titleText = tr.text("title", title, setTitle, "Заголовок уведомления");
-  const messageText = tr.text("message", message, setMessage, "Текст уведомления");
-  const unknown = unknownVars([titleText.value, messageText.value], def.vars);
+  const unknown = unknownVars([title, message], def.vars);
   const parsedParams: TriggerParams = Object.fromEntries(
     Object.entries(params).map(([k, v]) => [k, v === "" ? Number.NaN : Number(v)]),
   );
 
   const insertVar = (name: string) => {
-    const binding = target === "title" ? titleText : messageText;
+    const value = target === "title" ? title : message;
+    const set = target === "title" ? setTitle : setMessage;
     const el = target === "title" ? titleRef.current : messageRef.current;
-    const { text, caret } = insertAt(
-      binding.value,
-      `{${name}}`,
-      el?.selectionStart,
-      el?.selectionEnd,
-    );
-    binding.onChange(text);
+    const { text, caret } = insertAt(value, `{${name}}`, el?.selectionStart, el?.selectionEnd);
+    set(text);
     requestAnimationFrame(() => {
       el?.focus();
       el?.setSelectionRange(caret, caret);
@@ -429,7 +371,6 @@ function TriggerForm({
 
   const handleSave = async () => {
     if (!title.trim()) {
-      tr.setLang("ru");
       toast.error("Укажите заголовок");
       return;
     }
@@ -444,7 +385,6 @@ function TriggerForm({
       enabled,
       title: title.trim(),
       message: message.trim() || null,
-      translations: tr.cleaned(),
       action_url: actionUrl.trim() || null,
       params: cleanParams(def, parsedParams),
     };
@@ -470,8 +410,8 @@ function TriggerForm({
     }
   };
 
-  const previewTitle = fillSample(titleText.value || title, tr.lang);
-  const previewMessage = fillSample(messageText.value || message, tr.lang);
+  const previewTitle = fillSample(title);
+  const previewMessage = fillSample(message);
 
   return (
     <>
@@ -482,12 +422,10 @@ function TriggerForm({
             Object.fromEntries(Object.entries(parsedParams).filter(([, v]) => Number.isFinite(v))),
           )}
         </DialogDescription>
-        <ContentLangSwitch tr={tr} />
       </DialogHeader>
       <DialogForm onSubmit={handleSave}>
         <DialogBody>
           <div className="space-y-4">
-            <ContentLangNote lang={tr.lang} />
             <SwitchRow
               title="Триггер включён"
               tip={TIPS.enabled}
@@ -495,30 +433,27 @@ function TriggerForm({
               onCheckedChange={setEnabled}
             />
 
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Заголовок</ContentLangLabel>}
-              required={tr.lang === "ru"}
-            >
+            <FormField label="Заголовок" required>
               <Input
                 ref={titleRef}
-                value={titleText.value}
-                placeholder={titleText.placeholder}
-                onChange={(e) => titleText.onChange(e.target.value)}
+                value={title}
+                placeholder="Заголовок уведомления"
+                onChange={(e) => setTitle(e.target.value)}
                 onFocus={() => setTarget("title")}
                 maxLength={150}
               />
             </FormField>
 
             <FormField
-              label={<ContentLangLabel lang={tr.lang}>Сообщение</ContentLangLabel>}
+              label="Сообщение"
               tip="На экране блокировки видно 2–3 строки — главное пишите в начале."
               optional
             >
               <Textarea
                 ref={messageRef}
-                value={messageText.value}
-                placeholder={messageText.placeholder}
-                onChange={(e) => messageText.onChange(e.target.value)}
+                value={message}
+                placeholder="Текст уведомления"
+                onChange={(e) => setMessage(e.target.value)}
                 onFocus={() => setTarget("message")}
                 rows={4}
                 maxLength={600}

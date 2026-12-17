@@ -14,7 +14,7 @@ import {
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
-import { msg, useLocalize, useT, type Translator } from "@/i18n";
+import { msg, useT, type Translator } from "@/i18n";
 import { visitHistoryQuery } from "@/lib/home-queries";
 import { IS_PACKAGES } from "@/lib/terms";
 import {
@@ -157,15 +157,14 @@ export function VisitHistoryDrawer({
 
 function VisitCard({ visit: v }: { visit: VisitRow }) {
   const t = useT();
-  const loc = useLocalize();
   const status = visitStatus(v.status) ?? "unmarked";
   const meta = STATUS_META[status];
   const StatusIcon = meta.icon;
-  const workout = loc(v.workout);
+  const workout = v.workout;
   const name = v.diagnostic
     ? t("Диагностика тела")
     : (workout?.name ?? v.workout_name ?? t("Тренировка"));
-  const trainerNames = v.trainers.map((tr) => loc(tr).full_name).filter((n): n is string => !!n);
+  const trainerNames = v.trainers.map((tr) => tr.full_name).filter((n): n is string => !!n);
   const minutes = visitMinutes(v);
   const start = clubWall(v.starts_at);
   // Полоска слева — как в карточках записей: пакетное — цвет тренировки,

@@ -90,12 +90,6 @@ export const PUSH_PERMISSION_LABEL: Record<PushPermission, string> = {
   unsupported: "Не поддерживаются",
 };
 
-export const LOCALE_LABEL: Record<string, string> = {
-  en: "английский",
-  ka: "грузинский",
-  ru: "русский",
-};
-
 /** Раздел приложения (ключ — screenKey в apps/client, lib/device-info.ts). */
 export function screenLabel(key: string): string {
   switch (key) {

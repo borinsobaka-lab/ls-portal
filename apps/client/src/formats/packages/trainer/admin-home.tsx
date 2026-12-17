@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { SegmentedSwitch } from "@/components/segmented-switch";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormatStudios } from "@/hooks/use-viewed-studio";
-import { useLocalize, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { daysBetween, localDay } from "./format";
 import { AdminPayoutsView } from "./payouts";
 import { ADMIN_SHIFTS_DAYS, adminMeQuery, adminShiftsQuery, type AdminShift } from "./queries";
@@ -67,7 +67,6 @@ export function AdminHome() {
 /** Ближайшие смены из «Графика»: день, студия, кто ещё в смене. */
 function MyShifts({ adminId }: { adminId: string }) {
   const t = useT();
-  const loc = useLocalize();
   const { data: studios = [] } = useFormatStudios();
   const { data, isLoading, isError } = useQuery(adminShiftsQuery(adminId));
   const [limit, setLimit] = useState(SHIFTS_STEP);
@@ -97,7 +96,7 @@ function MyShifts({ adminId }: { adminId: string }) {
   }
 
   const shown = data.slice(0, limit);
-  const studioName = (id: string) => loc(studios.find((s) => s.id === id))?.name ?? null;
+  const studioName = (id: string) => studios.find((s) => s.id === id)?.name ?? null;
 
   return (
     <div className="px-4 space-y-2">

@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormatStudios, useViewedStudioId } from "@/hooks/use-viewed-studio";
-import { msg, useLocalize, useT, type Translator } from "@/i18n";
+import { msg, useT, type Translator } from "@/i18n";
 import { clientCardQuery, type ClientCard } from "@/lib/client-card";
 import { FormattedText } from "@/lib/formatted-text";
 import { cn } from "@/lib/utils";
@@ -65,12 +65,11 @@ function formatLongDate(value: string, t: Translator) {
 
 export function PackagesMembershipsPage() {
   const t = useT();
-  const loc = useLocalize();
   const [tab, setTab] = useState<TabKey>("packages");
   const { user, loading: authLoading } = useAuth();
   const { studioId } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
-  const studioName = loc(studios.find((s) => s.id === studioId))?.name ?? null;
+  const studioName = studios.find((s) => s.id === studioId)?.name ?? null;
   const tabs = useMemo(() => TABS.map((x) => ({ ...x, label: t(x.label) })), [t]);
 
   const catalog = useQuery(packCatalogQuery());
@@ -176,7 +175,7 @@ function PackCardsSkeleton() {
  * renewalPrice — под ценой плашка «для вас продление дешевле».
  */
 function PackCard({
-  m: row,
+  m,
   clientName,
   renewalPrice,
 }: {
@@ -185,8 +184,6 @@ function PackCard({
   renewalPrice: boolean;
 }) {
   const t = useT();
-  const loc = useLocalize();
-  const m = loc(row);
   const visits = m.visits_count ?? 0;
   const personal = m.personal_count ?? 0;
   // «Что входит» задают в админке по пунктам; не задано — число тренировок
@@ -329,7 +326,6 @@ function PackCard({
 
 function MyMembershipCard({ m }: { m: MyMembership }) {
   const t = useT();
-  const loc = useLocalize();
   const isPersonal = m.balance_kind === "personal";
   const left = isPersonal ? (m.personal_left ?? 0) : (m.visits_left ?? 0);
   const balance = isPersonal
@@ -359,7 +355,7 @@ function MyMembershipCard({ m }: { m: MyMembership }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate text-base font-semibold text-foreground">
-          {loc(m.memberships)?.name ?? t("Абонемент")}
+          {m.memberships?.name ?? t("Абонемент")}
         </div>
         <div className="text-sm font-medium text-foreground">
           {t("Осталось: {balance}", { balance: balance + gift + diagnostics })}

@@ -1023,9 +1023,7 @@ function TrainingsBlock({
               {t("Редактировать текст")}
             </button>
             <p className="mt-2 text-xs text-muted-foreground">
-              {t(
-                "Готовый текст клиент увидит на своём языке. Изменённый — так, как вы его написали.",
-              )}
+              {t("Изменённый текст клиент увидит так, как вы его написали.")}
             </p>
           </div>
         ) : (
@@ -1089,9 +1087,6 @@ function FocusBlock({
                   onChange={(e) => set("rec_focus", e.target.value)}
                   placeholder={t("Я рекомендую вам направления…")}
                 />
-                <p className="mt-2 text-xs text-destructive">
-                  {t("Изменённый текст не переводится — клиент увидит его так, как вы написали.")}
-                </p>
                 <button
                   type="button"
                   onClick={() => set("rec_focus", null)}
