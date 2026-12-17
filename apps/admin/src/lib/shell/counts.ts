@@ -34,7 +34,12 @@ import {
   type ShellPart,
 } from "./batch";
 
-export type ChatUnread = { chats: number; muted: number };
+export type ChatUnread = {
+  chats: number;
+  muted: number;
+  /** Непрочитанных сообщений в чатах со звуком — число в названии вкладки. */
+  messages?: number;
+};
 
 export type ShellValues = {
   notifications: number;

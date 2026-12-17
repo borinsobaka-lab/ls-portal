@@ -210,14 +210,14 @@ function ThisDeviceCard() {
         <div className="ml-auto">{action}</div>
       </div>
       <SwitchRow
-        title="Звук в открытом портале"
-        hint="Сигнал, когда уведомление всплывает в открытом портале. Настройка этого устройства; звук пушей — в настройках телефона или компьютера."
+        title="Звук уведомлений"
+        hint="Сигнал по каждому уведомлению, пока открыта хоть одна вкладка портала — и в фоне. Браузер включает звук после первого нажатия на странице. Настройка этого устройства."
         checked={sound}
         onCheckedChange={(on) => {
           setNotifSound(on);
           if (on) {
             unlockCallAudio();
-            playNotifChime();
+            void playNotifChime();
           }
         }}
       />

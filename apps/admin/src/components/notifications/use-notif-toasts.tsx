@@ -1,30 +1,31 @@
 /**
- * Уведомления в открытом портале (решения владельца 2026-12-14, 2026-12-16:
- * «уведомления должны приходить всегда, со звуком — и когда вкладка
- * открыта, и когда закрыта»).
+ * Уведомления в открытом портале (решения владельца 2026-12-14, 2026-12-16,
+ * 2026-12-17: «уведомления приходят всегда, звук должен быть всегда — и в
+ * этой вкладке, и в другой, и в другом разделе»).
  *
  * Два источника одного уведомления:
  * - событие Realtime `notif` (lib/notifications/live.ts) — сразу;
- * - пуш, который service worker отдал этой вкладке вместо системного
- *   уведомления (`portal-push` из public/sw.js: Chrome / Edge, вкладка в
- *   фокусе). Вкладка отвечает, показала ли она его со звуком; нет —
- *   service worker показывает системное (со звуком системы).
+ * - пуш: service worker спрашивает открытые вкладки портала (`portal-push`
+ *   из public/sw.js), прежде чем показать системное уведомление.
  *
- * Как подать — `notifDelivery` (lib/notifications/present.ts): человек
- * смотрит на портал — карточка в углу со звуком; не смотрит и пуш на этот
- * браузер не подписан — системное уведомление этого браузера, а без
- * разрешения — карточка, которая висит до нажатия, звук и мигающий
- * заголовок вкладки. Одна карточка на чат или задачу, звук одного
- * уведомления из двух источников — один раз.
+ * Звук — `chimeFor` (lib/notifications/sound.ts): по каждому уведомлению,
+ * в любой вкладке и разделе, одна вкладка портала, один раз на уведомление.
+ * Прозвучал — системное уведомление показывается без своего звука, не
+ * прозвучал (браузер не дал: на странице не было нажатия) — со звуком
+ * системы.
+ *
+ * Вид — `notifDelivery` (lib/notifications/present.ts): смотрит на портал —
+ * карточка в углу; не смотрит — пуш, а если этот браузер на пуши не
+ * подписан — системное уведомление страницы, без разрешения — карточка до
+ * нажатия. Число новых — в названии вкладки (portal-background.tsx).
  */
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 
-import { playNotifChime } from "@/lib/chats/calls";
 import { useMarkNotifRead } from "@/lib/notifications/data";
-import { notifSoundEnabled, onNotifEvent } from "@/lib/notifications/live";
+import { onNotifEvent } from "@/lib/notifications/live";
 import {
   notifBodyWithActor,
   notifDelivery,
@@ -32,13 +33,11 @@ import {
   type NotifLiveEvent,
 } from "@/lib/notifications/present";
 import { hasPushSubscription, readPushPermission } from "@/lib/notifications/push-client";
+import { chimeFor, soundKey } from "@/lib/notifications/sound";
 import { NotifToast } from "./notif-toast-card";
 
 /** Карточка, пока человек смотрит на портал. */
 const SHOW_MS = 15_000;
-/** Одно уведомление из двух источников (Realtime и пуш) — один звук. */
-const SAME_SOUND_MS = 4_000;
-const BLINK_MS = 1_000;
 
 type PushMessage = {
   type: "portal-push";
@@ -52,6 +51,9 @@ type PushMessage = {
     k?: string;
   };
 };
+
+/** Ответ вкладки service worker'у. */
+type PushAnswer = "shown" | "skip" | "sounded" | "none";
 
 /** Пуш из service worker → событие, как из Realtime (текст уже с «кто»). */
 function eventFromPush(push: NonNullable<PushMessage["push"]>): NotifLiveEvent {
@@ -69,6 +71,8 @@ function eventFromPush(push: NonNullable<PushMessage["push"]>): NotifLiveEvent {
   };
 }
 
+const keyOfSound = (event: NotifLiveEvent) => soundKey(event.id, pathOf(event.url), event.kind);
+
 export function useNotifToasts() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -81,45 +85,13 @@ export function useNotifToasts() {
         pushHere = v;
       });
     refreshPushHere();
-    const sounded = new Map<string, number>();
-    let stopBlink: (() => void) | null = null;
 
     const looking = () => document.visibilityState === "visible" && document.hasFocus();
+    const toastIdOf = (event: NotifLiveEvent) =>
+      `notif:${pathOf(event.url) ?? event.id ?? event.kind}`;
 
-    // Заголовок вкладки мигает, пока человек не вернётся на неё.
-    const blinkTitle = (title: string) => {
-      stopBlink?.();
-      const original = document.title;
-      let on = false;
-      const timer = window.setInterval(() => {
-        on = !on;
-        document.title = on ? `● ${title}` : original;
-      }, BLINK_MS);
-      const stop = () => {
-        window.clearInterval(timer);
-        document.title = original;
-        window.removeEventListener("focus", stop);
-        stopBlink = null;
-      };
-      window.addEventListener("focus", stop);
-      stopBlink = stop;
-    };
-
-    const keyOf = (event: NotifLiveEvent) => `notif:${pathOf(event.url) ?? event.id ?? event.kind}`;
-
-    /** Звук — один на уведомление; `true` — прозвучал или выключен человеком. */
-    const chime = (key: string): boolean => {
-      if (!notifSoundEnabled()) return true;
-      const now = Date.now();
-      for (const [k, at] of sounded) if (now - at > SAME_SOUND_MS) sounded.delete(k);
-      if (sounded.has(key)) return true;
-      if (!playNotifChime()) return false;
-      sounded.set(key, now);
-      return true;
-    };
-
-    const showToast = (event: NotifLiveEvent, persistent: boolean): boolean => {
-      const toastId = keyOf(event);
+    const showToast = (event: NotifLiveEvent, persistent: boolean) => {
+      const toastId = toastIdOf(event);
       const open = () => {
         toast.dismiss(toastId);
         if (event.id && event.feed) void markRead([event.id]).catch(() => {});
@@ -129,17 +101,16 @@ export function useNotifToasts() {
         () => <NotifToast event={event} onOpen={open} onClose={() => toast.dismiss(toastId)} />,
         { id: toastId, duration: persistent ? Infinity : SHOW_MS },
       );
-      if (persistent) blinkTitle(event.title);
-      return chime(toastId);
     };
 
     // Системное уведомление этого браузера (пуши здесь не подписаны).
-    const showSystem = (event: NotifLiveEvent) => {
+    const showSystem = (event: NotifLiveEvent, silent: boolean) => {
       const url = event.url && pathOf(event.url) ? event.url : "/notifications";
       const options: NotificationOptions & { renotify?: boolean } = {
         body: notifBodyWithActor(event),
-        tag: keyOf(event),
-        renotify: true,
+        tag: toastIdOf(event),
+        renotify: !silent,
+        silent,
         lang: "ru",
         icon: "/icon-192.png",
         badge: "/badge-96.png?v=1",
@@ -158,6 +129,9 @@ export function useNotifToasts() {
       // Лента — сразу; счётчик рейки обновляет приём события
       // (lib/chats/realtime.ts, общий запрос счётчиков каркаса).
       if (event.feed) void queryClient.invalidateQueries({ queryKey: ["notif_items", "feed"] });
+      if (!event.toast || event.kind === "chat.call") return;
+      // Звук — всегда (одна вкладка, один раз; открытый чат — тоже).
+      const sounded = chimeFor(keyOfSound(event));
       const mode = notifDelivery(event, {
         visible: document.visibilityState === "visible",
         focused: document.hasFocus(),
@@ -166,17 +140,21 @@ export function useNotifToasts() {
         pathname: window.location.pathname,
       });
       if (mode === "toast") showToast(event, !looking());
-      else if (mode === "system") showSystem(event);
+      else if (mode === "system") void sounded.then((ok) => showSystem(event, ok));
     });
 
-    // Пуш, отданный service worker'ом этой вкладке.
+    // Пуш: service worker спрашивает, показать ли системное и со звуком ли.
     const onMessage = (message: MessageEvent) => {
       const data = message.data as PushMessage | null;
       if (data?.type !== "portal-push" || !data.push) return;
-      const reply = (answer: "shown" | "skip" | "system") => message.ports[0]?.postMessage(answer);
-      if (!looking()) return reply("system");
+      const reply = (answer: PushAnswer) => message.ports[0]?.postMessage(answer);
       const event = eventFromPush(data.push);
-      if (event.kind === "chat.call") return reply("system");
+      if (event.kind === "chat.call") return reply("none");
+      const sounded = chimeFor(keyOfSound(event));
+      if (!looking()) {
+        void sounded.then((ok) => reply(ok ? "sounded" : "none"));
+        return;
+      }
       const mode = notifDelivery(event, {
         visible: true,
         focused: true,
@@ -184,17 +162,16 @@ export function useNotifToasts() {
         canNotify: true,
         pathname: window.location.pathname,
       });
-      if (mode === "none") return reply("skip");
-      // Звук не сыграл (человек ещё не нажимал на странице) — пусть будет
+      if (mode === "toast") showToast(event, false);
+      // Звук не прозвучал (не было нажатия на странице) — пусть будет
       // системное уведомление со звуком.
-      reply(showToast(event, false) ? "shown" : "system");
+      void sounded.then((ok) => reply(!ok ? "none" : mode === "toast" ? "shown" : "skip"));
     };
     navigator.serviceWorker?.addEventListener("message", onMessage);
     window.addEventListener("focus", refreshPushHere);
 
     return () => {
       offEvent();
-      stopBlink?.();
       navigator.serviceWorker?.removeEventListener("message", onMessage);
       window.removeEventListener("focus", refreshPushHere);
     };

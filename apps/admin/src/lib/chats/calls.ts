@@ -201,10 +201,17 @@ export function prepareCallAudio() {
   context();
 }
 
-function beep(ctx: AudioContext, at: number, freq: number, length: number, volume: number) {
+function beep(
+  ctx: AudioContext,
+  at: number,
+  freq: number,
+  length: number,
+  volume: number,
+  type: OscillatorType = "sine",
+) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = "sine";
+  osc.type = type;
   osc.frequency.value = freq;
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(volume, at + 0.02);
@@ -215,20 +222,42 @@ function beep(ctx: AudioContext, at: number, freq: number, length: number, volum
   osc.stop(at + length + 0.02);
 }
 
+/** Звук на этой странице уже разрешён браузером (было нажатие). */
+export function audioReady(): boolean {
+  return audio?.state === "running";
+}
+
+/** Звук разрешили — `cb` (для выбора вкладки, которая звучит). */
+export function onAudioReady(cb: () => void): () => void {
+  const ctx = context();
+  if (!ctx) return () => {};
+  const check = () => {
+    if (ctx.state === "running") cb();
+  };
+  ctx.addEventListener("statechange", check);
+  check();
+  return () => ctx.removeEventListener("statechange", check);
+}
+
 /**
- * Сигнал нового уведомления в открытом портале (две ноты). Браузер даёт
- * звук только после первого нажатия человека на странице — тогда сигнал
- * молчит и функция отвечает `false` (вместо него — системное уведомление
- * со звуком, use-notif-toasts.tsx).
+ * Сигнал нового уведомления (две ноты, заметно громче прежнего). Браузер
+ * даёт звук только после нажатия человека на странице (или если нажатие уже
+ * было — тогда контекст будится здесь). Не дал — `false`: вместо сигнала
+ * системное уведомление со звуком (use-notif-toasts.tsx).
  */
-export function playNotifChime(): boolean {
+export async function playNotifChime(): Promise<boolean> {
   const ctx = context();
   if (!ctx) return false;
-  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+  if (ctx.state !== "running") {
+    await Promise.race([
+      ctx.resume().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 400)),
+    ]);
+  }
   if (ctx.state !== "running") return false;
   const t = ctx.currentTime + 0.03;
-  beep(ctx, t, 880, 0.14, 0.22);
-  beep(ctx, t + 0.15, 1175, 0.2, 0.22);
+  beep(ctx, t, 988, 0.13, 0.32, "triangle");
+  beep(ctx, t + 0.15, 1319, 0.24, 0.32, "triangle");
   return true;
 }
 
