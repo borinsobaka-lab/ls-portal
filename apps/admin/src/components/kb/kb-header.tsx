@@ -138,35 +138,45 @@ export function KbBaseTabs() {
       {/* Телефон (решения владельца 2026-11-01): баз много и названия
           длинные — выпадающий список с иконками. Само поле — всегда в одну
           строку, длинное название обрывается троеточием (поле не растёт в
-          высоту); в раскрытом списке название целиком. */}
-      <Select value={activeId ?? undefined} onValueChange={select}>
-        <SelectTrigger
-          aria-label="База знаний"
-          className="w-full md:hidden [&>span]:line-clamp-none [&>span]:min-w-0 [&>span]:flex-1 [&>span]:overflow-hidden [&_.kb-base-name]:truncate"
+          высоту); в раскрытом списке название целиком. Слева — подпись
+          «База знаний» (решение владельца 2026-12-17: на телефоне баз не
+          видно, без подписи непонятно, что выбирают). */}
+      <div className="flex w-full min-w-0 items-center gap-3 md:hidden">
+        <label
+          htmlFor="kb-base-select"
+          className="shrink-0 text-sm font-medium whitespace-nowrap text-muted-foreground"
         >
-          <SelectValue placeholder="База знаний" />
-        </SelectTrigger>
-        <SelectContent>
-          {bases.map((b) => {
-            const Icon = kbIcon(b.icon);
-            return (
-              <SelectItem key={b.id} value={b.id} textValue={b.title}>
-                <span className="flex min-w-0 items-start gap-2">
-                  <Icon
-                    active={b.id === activeId}
-                    className={cn(
-                      "mt-0.5 size-4 shrink-0",
-                      b.id === activeId ? "text-brand-on-light" : "text-muted-foreground",
-                    )}
-                  />
-                  {/* В поле — truncate (класс у SelectTrigger), в списке — переносится. */}
-                  <span className="kb-base-name min-w-0 whitespace-normal">{b.title}</span>
-                </span>
-              </SelectItem>
-            );
-          })}
-        </SelectContent>
-      </Select>
+          База знаний
+        </label>
+        <Select value={activeId ?? undefined} onValueChange={select}>
+          <SelectTrigger
+            id="kb-base-select"
+            className="min-w-0 flex-1 [&>span]:line-clamp-none [&>span]:min-w-0 [&>span]:flex-1 [&>span]:overflow-hidden [&_.kb-base-name]:truncate"
+          >
+            <SelectValue placeholder="База знаний" />
+          </SelectTrigger>
+          <SelectContent>
+            {bases.map((b) => {
+              const Icon = kbIcon(b.icon);
+              return (
+                <SelectItem key={b.id} value={b.id} textValue={b.title}>
+                  <span className="flex min-w-0 items-start gap-2">
+                    <Icon
+                      active={b.id === activeId}
+                      className={cn(
+                        "mt-0.5 size-4 shrink-0",
+                        b.id === activeId ? "text-brand-on-light" : "text-muted-foreground",
+                      )}
+                    />
+                    {/* В поле — truncate (класс у SelectTrigger), в списке — переносится. */}
+                    <span className="kb-base-name min-w-0 whitespace-normal">{b.title}</span>
+                  </span>
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+      </div>
       <Tabs
         value={activeId ?? ""}
         onValueChange={select}
