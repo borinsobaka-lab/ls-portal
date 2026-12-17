@@ -33,7 +33,7 @@ export const TASK_SECTION = "py-5 first:pt-0 last:pb-0";
  * открывает правку): описание, результат, «Добавить пункт», вложения.
  */
 export const TASK_FIELD =
-  "block w-full rounded-lg border border-input bg-background px-3 py-2 text-left text-sm transition-colors hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
+  "block w-full rounded-lg border border-input bg-field px-3 py-2 text-left text-sm transition-colors hover:border-foreground/30 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
 
 /** Подпись группы полей сбоку карточки («Сроки», «Люди», «Настройки»). */
 export function TaskBlockTitle({ children }: { children: ReactNode }) {

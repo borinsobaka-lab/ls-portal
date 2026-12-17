@@ -228,7 +228,7 @@ export function taskFilterItems({
     items.push(
       <span
         key="closed"
-        className="inline-flex h-10 items-center gap-1 rounded-md border bg-background pr-1 pl-3 text-sm"
+        className="inline-flex h-10 items-center gap-1 rounded-md border border-input bg-field pr-1 pl-3 text-sm"
       >
         <span className="text-muted-foreground">Закрыты:</span>
         <span className="whitespace-nowrap">

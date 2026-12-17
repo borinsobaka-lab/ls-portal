@@ -94,7 +94,7 @@ export default function DescriptionEditor(props: Props) {
   });
 
   return (
-    <div className="overflow-hidden rounded-md border bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+    <div className="overflow-hidden rounded-md border border-input bg-field transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50">
       <Toolbar editor={editor} />
       <EditorContent editor={editor} />
     </div>

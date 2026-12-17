@@ -606,7 +606,7 @@ function WhenField({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-md border bg-background">
+    <div className="rounded-md border border-input bg-field">
       <button
         type="button"
         aria-expanded={open}
