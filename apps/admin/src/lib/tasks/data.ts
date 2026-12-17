@@ -536,7 +536,7 @@ export const setTaskStatus = (
     });
     // Задача выполнена (не «На проверку», не отмена) — звук.
     if (card?.status === "done" && (action === "complete" || action === "accept")) {
-      void playSound("task-done");
+      void playSound("success");
     }
     return card;
   });
@@ -591,6 +591,7 @@ export async function toggleCheckItem(
   pendingChecks.set(t.number, (pendingChecks.get(t.number) ?? 0) + 1);
   await qc.cancelQueries({ queryKey: key, exact: true });
   paint(done ? new Date().toISOString() : null, done ? me || null : null);
+  if (done) void playSound("tick");
   let failed = false;
   try {
     await taskRpc("task_check_item_toggle", { p_id: item.id, p_done: done });

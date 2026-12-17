@@ -1,6 +1,7 @@
-# Звук «задача выполнена» (public/sounds/task-done.mp3): подъём 360 → 460 Гц,
+# Звук успеха (public/sounds/success.mp3): задача выполнена, курс пройден, статья опубликована.
+# Подъём 360 → 460 Гц,
 # затем арпеджио соль — до — ми (784, 1047, 1318 Гц), последняя нота звенит.
-# python3 task_done.py out.wav && ffmpeg -i out.wav -c:a libmp3lame -b:a 96k task-done.mp3
+# python3 success.py out.wav && ffmpeg -i out.wav -c:a libmp3lame -b:a 96k success.mp3
 import numpy as np, wave, sys
 sr=48000; T=0.62; n=int(sr*T); t=np.arange(n)/sr
 def tone(start,f0,f1,glide,tau,amp,att=0.004,length=None):

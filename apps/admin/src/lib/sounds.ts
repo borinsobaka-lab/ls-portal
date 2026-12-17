@@ -8,13 +8,14 @@
  */
 import { useSyncExternalStore } from "react";
 
-export type PortalSound = "delete" | "notification" | "send" | "task-done";
+export type PortalSound = "delete" | "notification" | "send" | "success" | "tick";
 
 const FILES: Record<PortalSound, string> = {
   delete: "/sounds/delete.mp3",
   notification: "/sounds/notification.mp3",
   send: "/sounds/send.mp3",
-  "task-done": "/sounds/task-done.mp3",
+  success: "/sounds/success.mp3",
+  tick: "/sounds/tick.mp3",
 };
 
 /** Громкость каждого звука: звук действия тише уведомления. */
@@ -22,7 +23,8 @@ const VOLUME: Record<PortalSound, number> = {
   delete: 0.45,
   notification: 0.6,
   send: 0.35,
-  "task-done": 0.5,
+  success: 0.5,
+  tick: 0.4,
 };
 
 /**
@@ -145,4 +147,24 @@ export async function playSound(name: PortalSound): Promise<boolean> {
 export function confirmSound(label: string, explicit?: PortalSound | null): PortalSound | null {
   if (explicit !== undefined) return explicit;
   return /^(удалить|в корзину|убрать|очистить)/i.test(label.trim()) ? "delete" : null;
+}
+
+/**
+ * Звук ошибки: каждый `toast.error` портала звучит «tick» — не чаще раза в
+ * секунду (пачка ошибок — один звук). Ставится один раз в каркасе.
+ */
+let errorSoundInstalled = false;
+export function installErrorSound(toast: { error: (...args: never[]) => unknown }) {
+  if (errorSoundInstalled || typeof window === "undefined") return;
+  errorSoundInstalled = true;
+  const original = toast.error.bind(toast) as (...args: unknown[]) => unknown;
+  let last = 0;
+  (toast as { error: (...args: unknown[]) => unknown }).error = (...args: unknown[]) => {
+    const now = Date.now();
+    if (now - last > 1000) {
+      last = now;
+      void playSound("tick");
+    }
+    return original(...args);
+  };
 }

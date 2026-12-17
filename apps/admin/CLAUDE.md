@@ -1907,9 +1907,14 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   «В корзину», «Убрать», «Очистить» (`confirmSound`; другое — опция
   `sound`, `null` — без звука). Новое удаление — через `useConfirm`, звук
   будет сам. «send» — отправка сообщения чата (`sendMessage` в
-  `lib/chats/data.ts`), «task-done» — задача выполнена (`setTaskStatus`:
+  `lib/chats/data.ts`), «success» — успех: задача выполнена (`setTaskStatus`:
   `complete` / `accept` и ответ со статусом `done`, не «На проверку»; и
-  массовое «Завершить»). Звуки действий (все, кроме «notification») —
+  массовое «Завершить»), курс «Академии» пройден (`soundIfCourseCompleted` в
+  `lib/academy/data.ts` после урока и теста: был не пройден — стал пройден),
+  статья базы знаний опубликована (`kb_publish` в `kb-node-page.tsx` и
+  `kb-sidebar-menu.tsx`). «tick» — пункт чек-листа отмечен (`toggleCheckItem` задачи,
+  чек-лист читателя статьи) и ошибка: каждый `toast.error`
+  (`installErrorSound` в `__root.tsx`, не чаще раза в секунду). Звуки действий (все, кроме «notification», — и ошибка) —
   выключатель «Звуки действий» в настройках уведомлений, этого браузера
   (localStorage `portal.actionSounds`, `useActionSounds`).
 - **Подсказка «Включите уведомления»** (решение владельца 2026-12-16) —
