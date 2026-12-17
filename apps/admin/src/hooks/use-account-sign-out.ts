@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { useStorageUrl } from "@/lib/storage";
 import { unregisterPushDevice } from "@/lib/notifications/push-client";
+import { setSignedIn } from "@/lib/query";
 
 /**
  * Кто вошёл и выход с подтверждением — у рейки и в шторке «Меню» телефона
@@ -32,8 +33,12 @@ export function useAccountSignOut() {
     await unregisterPushDevice();
     // scope local: учётная запись у сотрудника-клиента общая с клиентским
     // приложением, глобальный выход (по умолчанию) выкинул бы и оттуда.
+    // Ещё до выхода: запросы страницы, не успевшие закончиться, ответят
+    // отказом без сессии — тостов «Не удалось загрузить…» не будет.
+    setSignedIn(false);
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) {
+      setSignedIn(true);
       toast.error(error.message);
       return;
     }

@@ -219,7 +219,7 @@ function AuthPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center soft-backdrop px-4 py-6">
       <Card className="w-full max-w-md">
-        <CardHeader>
+        <CardHeader className="text-center">
           <CardTitle className="text-2xl">
             <h1>{PORTAL_TITLE}</h1>
           </CardTitle>

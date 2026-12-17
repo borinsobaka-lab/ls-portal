@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
 
-import { authChange, pauseQueriesSignedOut, resetQueriesForUser } from "./query";
+import {
+  authChange,
+  pauseQueriesSignedOut,
+  resetQueriesForUser,
+  setSignedIn,
+  shouldToastLoadError,
+} from "./query";
 
 /** Запрос, который ещё грузится, когда приходит сессия (обновление страницы). */
 function slowObserver(client: QueryClient, key = "kb_nodes") {
@@ -100,5 +106,14 @@ describe("смена вошедшего — что делать с открыт�
     await Bun.sleep(60);
     expect(observer.getCurrentResult().status).not.toBe("error");
     unsubscribe();
+  });
+});
+
+describe("shouldToastLoadError", () => {
+  test("без сессии ошибки загрузки не показываются", () => {
+    setSignedIn(false);
+    expect(shouldToastLoadError()).toBe(false);
+    setSignedIn(true);
+    expect(shouldToastLoadError()).toBe(true);
   });
 });

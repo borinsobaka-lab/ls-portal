@@ -20,18 +20,39 @@ declare module "@tanstack/react-query" {
   }
 }
 
+/**
+ * Есть ли во вкладке сессия: undefined — ещё неизвестно (первое событие
+ * onAuthStateChange в __root.tsx не пришло). Ставят __root.tsx и выход из
+ * аккаунта (`use-account-sign-out.ts` — ещё до signOut).
+ */
+let signedIn: boolean | undefined;
+
+export function setSignedIn(value: boolean) {
+  signedIn = value;
+}
+
+/**
+ * Показывать ли тост ошибки загрузки. Без сессии — нет: при выходе страница
+ * прежнего человека ещё мгновение перезапрашивает права и счётчики, база
+ * отвечает «permission denied for function access_me…» — на экране входа
+ * это выглядело недоработкой (2026-12-17). Guard и так уводит на вход.
+ */
+export function shouldToastLoadError(): boolean {
+  return signedIn !== false;
+}
+
 export function createQueryClient() {
   return new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
         const prefix = query.meta?.errorMessage;
-        if (prefix) toast.error(`${prefix}: ${error.message}`);
+        if (prefix && shouldToastLoadError()) toast.error(`${prefix}: ${error.message}`);
       },
     }),
     mutationCache: new MutationCache({
       onError: (error, _vars, _ctx, mutation) => {
         const prefix = mutation.meta?.errorMessage;
-        if (prefix) toast.error(`${prefix}: ${error.message}`);
+        if (prefix && shouldToastLoadError()) toast.error(`${prefix}: ${error.message}`);
       },
     }),
     defaultOptions: {

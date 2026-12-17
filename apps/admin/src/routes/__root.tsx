@@ -16,7 +16,7 @@ import { installErrorSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { UpdateBanner } from "@/components/update-banner";
 import { isStaleChunkError } from "@/lib/update-check";
-import { authChange, pauseQueriesSignedOut, resetQueriesForUser } from "@/lib/query";
+import { authChange, pauseQueriesSignedOut, resetQueriesForUser, setSignedIn } from "@/lib/query";
 import { KB_THEME_BOOT } from "@/lib/kb/theme";
 import { supabase } from "@/integrations/supabase/client";
 import { StandBadge } from "@/components/stand-badge";
@@ -220,6 +220,7 @@ function RootComponent() {
     let userId: string | null | undefined;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       const next = session?.user.id ?? null;
+      setSignedIn(next !== null);
       const change = authChange(userId, next);
       userId = next;
       const onAuthPage = window.location.pathname.startsWith("/auth");
