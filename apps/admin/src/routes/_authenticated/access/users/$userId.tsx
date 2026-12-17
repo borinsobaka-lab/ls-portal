@@ -364,7 +364,7 @@ function BlockDialog({
             момент.
           </DialogDescription>
         </DialogHeader>
-        <DialogForm onSubmit={save}>
+        <DialogForm confirmClose={false} onSubmit={save}>
           <DialogBody>
             <FormField label="Причина" optional>
               <Input

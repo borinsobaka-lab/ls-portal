@@ -48,6 +48,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { CommentCell } from "@/components/comment-cell";
 import { ClientNameLink } from "@/components/client-name-link";
 import { RequestsPageSkeleton, RequestsStatsSkeleton } from "@/components/page-skeletons";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
  * «Заявки» (2026-10-15, «Обратная связь», пакетные клубы): клиент в
@@ -134,9 +135,9 @@ function RequestsPage() {
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   // По умолчанию — все заявки, новые сверху (решение владельца 2026-10-15).
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [kind, setKind] = useState<"all" | ClientRequestKind>("all");
-  const [studioFilter, setStudioFilter] = useState("all");
+  const [status, setStatus] = useRememberedState<StatusFilter>("requests", "status", "all");
+  const [kind, setKind] = useRememberedState<"all" | ClientRequestKind>("requests", "kind", "all");
+  const [studioFilter, setStudioFilter] = useRememberedState("requests", "studioFilter", "all");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const queryKey = ["client_requests", idsKey];

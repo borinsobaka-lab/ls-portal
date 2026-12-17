@@ -68,6 +68,7 @@ import { NpsPageSkeleton, NpsStatsSkeleton, NpsSurveysSkeleton } from "@/compone
 import { ClientNameLink } from "@/components/client-name-link";
 import { CommentCell } from "@/components/comment-cell";
 import { useCrmLinks } from "@/hooks/use-crm-links";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -213,9 +214,9 @@ function NpsPage() {
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   const [tab, setTab] = useState<"surveys" | "stats">("surveys");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [clientFilter, setClientFilter] = useState<string>("all");
-  const [studioFilter, setStudioFilter] = useState<string>("all");
+  const [typeFilter, setTypeFilter] = useRememberedState<string>("nps", "typeFilter", "all");
+  const [clientFilter, setClientFilter] = useRememberedState<string>("nps", "clientFilter", "all");
+  const [studioFilter, setStudioFilter] = useRememberedState<string>("nps", "studioFilter", "all");
   const [addOpen, setAddOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 

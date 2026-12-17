@@ -2,6 +2,7 @@ import { createRouter } from "@tanstack/react-router";
 
 import { PageSkeleton } from "./components/skeletons";
 import { createQueryClient } from "./lib/query";
+import { rememberUrlFilters } from "./lib/remembered-filters";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
@@ -33,6 +34,14 @@ export const getRouter = () => {
     defaultPendingMs: 100,
     defaultPendingMinMs: 0,
   });
+
+  // Фильтры страниц в адресе помнятся между заходами (lib/remembered-filters.ts):
+  // каждая открытая страница из списка запоминает свои.
+  if (typeof window !== "undefined") {
+    router.subscribe("onResolved", ({ toLocation }) => {
+      rememberUrlFilters(toLocation.pathname, toLocation.search as Record<string, unknown>);
+    });
+  }
 
   return router;
 };

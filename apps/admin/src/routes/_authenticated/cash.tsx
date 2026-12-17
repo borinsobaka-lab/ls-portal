@@ -46,6 +46,7 @@ import { DataPagination } from "@/components/data-pagination";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { formatDateTime, formatMoneyPrecise, toDateTimeLocalValue } from "@/lib/format";
 import { CashPageSkeleton } from "@/components/page-skeletons";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -157,7 +158,7 @@ function CashPage() {
     (ids.includes(pickedStudio) && pickedStudio) ||
     (studioId && ids.includes(studioId) ? studioId : ids[0]) ||
     "";
-  const [studioFilter, setStudioFilter] = useState("all");
+  const [studioFilter, setStudioFilter] = useRememberedState("cash", "studioFilter", "all");
   const historyIds = studioFilter === "all" ? idsKey : studioFilter;
   const sort = useTableSort();
 

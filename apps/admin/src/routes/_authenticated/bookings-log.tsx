@@ -40,6 +40,7 @@ import {
 } from "@/lib/bookings";
 import { formatDateTime, formatPhone } from "@/lib/format";
 import { BookingsLogPageSkeleton } from "@/components/page-skeletons";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 export const Route = createFileRoute("/_authenticated/bookings-log")({
   head: () => ({ meta: [{ title: "История записей — LadyFitPro" }] }),
@@ -103,7 +104,7 @@ function formatLead(minutes: number) {
 function BookingsLogPage() {
   const studioId = useActiveStudioId();
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<string>(STATUS_ALL);
+  const [status, setStatus] = useRememberedState<string>("bookings-log", "status", STATUS_ALL);
   const sort = useTableSort();
   // Приход фиксируют только в «Расписании» (решение владельца 2026-10-11) —
   // массовой отметки пропусков здесь нет.

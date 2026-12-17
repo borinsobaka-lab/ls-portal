@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import {
   createFileRoute,
+  defaultStringifySearch,
   Navigate,
   Outlet,
   redirect,
@@ -25,6 +26,7 @@ import { warmShellCounts } from "@/lib/shell/counts";
 import { anMeQuery } from "@/lib/analytics/data";
 import { accessMeQuery } from "@/lib/access/data";
 import { portalSettingsQuery } from "@/lib/notifications/data";
+import { setFiltersUser, urlFiltersToRestore } from "@/lib/remembered-filters";
 import { clearBootCache, restoreBootCache, saveBootCache, watchBootCache } from "@/lib/boot-cache";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { canOpenPath, firstAllowedUrl } from "@/lib/nav-sections";
@@ -183,6 +185,28 @@ export const Route = createFileRoute("/_authenticated")({
       verifiedUserId = null;
       // После входа — обратно сюда: ссылку на статью прислали тому, кто не вошёл.
       throw redirect({ to: "/auth", search: { redirect: location.href } });
+    }
+
+    // Раздел открыли из меню или ссылкой без фильтров — фильтры, как в
+    // прошлый раз (lib/remembered-filters.ts). Переход внутри страницы без
+    // фильтров — это «Сбросить», его не трогаем.
+    setFiltersUser(sessionUser.id);
+    if (!preload) {
+      const restored = urlFiltersToRestore(
+        location.pathname,
+        lastGuardedPath,
+        location.search as Record<string, unknown>,
+      );
+      if (restored) {
+        lastGuardedPath = location.pathname;
+        throw redirect({
+          href:
+            location.pathname +
+            defaultStringifySearch(restored) +
+            (location.hash ? "#" + location.hash : ""),
+          replace: true,
+        });
+      }
     }
 
     keepBootCache(queryClient);
