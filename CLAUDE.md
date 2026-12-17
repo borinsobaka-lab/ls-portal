@@ -2031,6 +2031,19 @@ DEPLOY.md.
   `cal_events_range`, `cal_event_save`, `cal_event_occurrence_save`,
   `cal_events_cleanup_ad`, `cal_google_export_rows` — здесь. Тесты —
   `db/calendar.test.ts`.
+  **Одно поле описания во всех «Задачах» и «Календаре»** (решение владельца
+  2026-12-17: туда будет писать и ИИ — правка должна быть единообразной):
+  редактор `components/description-editor.tsx` (TipTap, поле —
+  `components/description-field.tsx`) у события, общего календаря, проекта
+  (хранится Markdown, показ — `MarkdownDescription`), у задачи — в окне
+  постановки, в регулярной задаче и в карточке задачи (хранится, как
+  раньше, документ BlockNote; показ в карточке — `KbContent`). Перевод TipTap
+  ↔ BlockNote — `lib/rich-text/blocknote.ts` (+ тест) без потерь: id и
+  свойства блоков, цвет и подчёркивание текста, а картинки, файлы, таблицы,
+  колонки и упоминания из прежнего редактора остаются как есть — плашкой,
+  которую можно передвинуть или удалить (узлы — `components/description-embeds.ts`).
+  Новые картинки и файлы задачи — в её «Файлах». Новое поле описания в этих
+  разделах — только этим редактором.
   **Темы в группах** (TASKS_CHATS_PLAN.md, этап 2, Д.5 — «как в Telegram»,
   2026-11-08): `db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql` —
   тема — отдельный чат `chat_chats.kind = 'topic'` с `parent_id` = группа

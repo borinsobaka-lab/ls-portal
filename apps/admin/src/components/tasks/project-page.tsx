@@ -16,6 +16,7 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
+import { MarkdownDescription } from "@/components/markdown-description";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
 import {
   AddStageTile,
@@ -180,7 +181,10 @@ export function ProjectPage({
             )}
           </div>
           {project.description && (
-            <p className="max-w-3xl text-sm text-muted-foreground">{project.description}</p>
+            <MarkdownDescription
+              text={project.description}
+              className="max-w-3xl text-muted-foreground"
+            />
           )}
         </div>
 

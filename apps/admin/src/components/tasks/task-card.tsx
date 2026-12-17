@@ -102,7 +102,9 @@ import { cn } from "@/lib/utils";
 const NONE = "none";
 
 import { KbContent } from "@/components/kb/kb-content";
-import { preloadKbEditor } from "@/lib/kb/editor-chunk";
+import { DescriptionField } from "@/components/description-field";
+import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
+import { preloadDescriptionEditor } from "@/lib/rich-text/editor-chunk";
 
 const TIPS = {
   review: "Исполнитель не завершит сам — отправит на проверку, постановщик примет или вернёт.",
@@ -350,7 +352,7 @@ function TaskCardBody({
       return "error";
     }
   };
-  const { state: saveState, schedule, setBaseline } = useAutosave(save, 1500);
+  const { state: saveState, schedule, setBaseline, flush } = useAutosave(save, 1500);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -423,9 +425,13 @@ function TaskCardBody({
                 size="sm"
                 className="ml-auto"
                 // Редактор — отдельный кусок: грузим его заранее, по наведению.
-                onPointerEnter={preloadKbEditor}
-                onFocus={preloadKbEditor}
-                onClick={() => setEditDesc((v) => !v)}
+                onPointerEnter={preloadDescriptionEditor}
+                onFocus={preloadDescriptionEditor}
+                onClick={() => {
+                  if (editDesc) void flush();
+                  else setBaseline(task.description ?? []);
+                  setEditDesc((v) => !v);
+                }}
               >
                 {editDesc ? (
                   <>Готово{saveState === "saving" || saveState === "pending" ? "…" : ""}</>
@@ -437,21 +443,25 @@ function TaskCardBody({
               </Button>
             )}
           </div>
-          {editDesc || (task.description && task.description.length > 0) ? (
+          {editDesc ? (
+            // Тот же редактор, что в окне постановки и у события календаря
+            // (решение владельца 2026-12-17); хранится документ BlockNote.
+            <DescriptionField
+              id="task-card-description"
+              initialDoc={descriptionDraft(task.description)}
+              onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
+              placeholder="Подробности, ссылки, что считать готовым"
+            />
+          ) : task.description && task.description.length > 0 ? (
             <div
               // При чтении — без места под ручки блоков редактора слева.
-              className={cn(
-                "rounded-lg bg-background",
-                editDesc ? "border py-3 ring-2 ring-chat-accent/30" : "-mx-1 [&_.bn-editor]:px-1!",
-              )}
+              className="-mx-1 rounded-lg bg-background [&_.bn-editor]:px-1!"
             >
               <KbContent
                 nodeId={task.id}
                 filesFolder={`tasks/${task.id}`}
                 initial={task.description}
-                editable={editDesc}
-                onReady={editDesc ? setBaseline : undefined}
-                onChange={editDesc ? schedule : undefined}
+                editable={false}
                 loading={
                   <div className="flex h-16 items-center px-6 text-sm text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />

@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
+import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { PeopleField, ProjectTag, TaskStatusChip } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
@@ -40,8 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { documentLines } from "@/lib/kb/document";
+import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
   recurrencesQuery,
   taskAction,
@@ -220,13 +220,7 @@ function RecurrenceForm({
   // Описание с оформлением (картинки, списки) уходит как есть, пока текст не трогали.
   const doc = Array.isArray(t.description) && t.description.length ? t.description : null;
   const [descDoc, setDescDoc] = useState<unknown[] | null>(doc);
-  const [description, setDescription] = useState(
-    doc
-      ? documentLines(doc)
-          .map((l) => l.text)
-          .join("\n")
-      : "",
-  );
+  const [descEditor, setDescEditor] = useState(() => descriptionDraft(doc));
   const [lists, setLists] = useState<DraftList[]>(t.checklists ?? []);
   const [days, setDays] = useState(
     t.deadline_days === null || t.deadline_days === undefined ? "" : String(t.deadline_days),
@@ -275,14 +269,7 @@ function RecurrenceForm({
               task: {
                 title: title.trim(),
                 project_id: project === NONE ? null : project,
-                description:
-                  descDoc ??
-                  (description.trim()
-                    ? description.split("\n").map((line) => ({
-                        type: "paragraph",
-                        content: line ? [{ type: "text", text: line, styles: {} }] : [],
-                      }))
-                    : null),
+                description: descDoc ?? pmToBlocks(descEditor),
                 assignees,
                 mode: taskMode,
                 coassignees,
@@ -379,14 +366,15 @@ function RecurrenceForm({
             exclude={[...assignees, ...coassignees]}
           />
         </FormField>
-        <FormField label="Описание" optional>
-          <Textarea
-            rows={3}
-            value={description}
-            onChange={(e) => {
-              setDescription(e.target.value);
+        <FormField label="Описание" optional htmlFor="recurring-description">
+          <DescriptionField
+            id="recurring-description"
+            initialDoc={descEditor}
+            onDocChange={(d) => {
+              setDescEditor(d);
               setDescDoc(null);
             }}
+            placeholder="Подробности, ссылки, что считать готовым"
           />
         </FormField>
         <FormField label="Чек-листы" htmlFor={null}>

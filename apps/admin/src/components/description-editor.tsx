@@ -1,11 +1,20 @@
 /**
- * Описание события — редактор с форматированием (решение владельца
- * 2026-12-17, по образцу таск-трекера владельца: TipTap, хранится Markdown).
- * Отдельный чанк: грузится вместе с окном события. Показ — `EventDescription`
- * (react-markdown), выгрузка в Google — Markdown → HTML (lib/calendar/google.ts).
+ * Описание с форматированием (решения владельца 2026-12-17, по образцу
+ * таск-трекера владельца: TipTap). Одно и то же поле — у события календаря,
+ * календаря, проекта (хранится Markdown: `value` / `onChange`, показ —
+ * `MarkdownDescription`, в Google — Markdown → HTML, lib/calendar/google.ts)
+ * и у задачи и шаблона в окне постановки (хранится документ BlockNote:
+ * `initialDoc` / `onDocChange` — документ TipTap, перевод —
+ * lib/rich-text/blocknote.ts). Отдельный чанк: грузить через `lazy`.
  */
 import { useRef } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import {
+  EditorContent,
+  useEditor,
+  useEditorState,
+  type Editor,
+  type JSONContent,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Markdown } from "@tiptap/markdown";
@@ -23,23 +32,29 @@ import {
   Strikethrough,
 } from "lucide-react";
 
+import { BLOCKNOTE_EXTENSIONS } from "@/components/description-embeds";
 import { cn } from "@/lib/utils";
 
-export const DESCRIPTION_MAX = 20000;
-
-export default function DescriptionEditor({
-  value,
-  onChange,
-  placeholder = "Повестка, ссылки, что подготовить",
-  id,
-}: {
-  value: string;
-  onChange: (markdown: string) => void;
+type Props = {
   placeholder?: string;
   id?: string;
-}) {
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  /** Высота поля без прокрутки: `compact` — для коротких описаний. */
+  size?: "compact" | "normal";
+} & (
+  | { value: string; onChange: (markdown: string) => void; initialDoc?: never; onDocChange?: never }
+  | {
+      initialDoc: JSONContent | null;
+      onDocChange: (doc: JSONContent | null) => void;
+      value?: never;
+      onChange?: never;
+    }
+);
+
+export default function DescriptionEditor(props: Props) {
+  const { placeholder = "Повестка, ссылки, что подготовить", id, size = "normal" } = props;
+  const docMode = props.onDocChange !== undefined;
+  const onChangeRef = useRef(props);
+  onChangeRef.current = props;
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -55,20 +70,26 @@ export default function DescriptionEditor({
       Placeholder.configure({ placeholder }),
       // Перевод строки в старом описании (обычный текст) — перенос строки.
       Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
+      // Описание задачи — документ BlockNote: его картинки, файлы, упоминания,
+      // цвета и id блоков сохраняются как есть.
+      ...(docMode ? BLOCKNOTE_EXTENSIONS : []),
     ],
-    content: value,
-    contentType: "markdown",
+    ...(docMode
+      ? { content: props.initialDoc ?? "" }
+      : { content: props.value, contentType: "markdown" as const }),
     editorProps: {
       attributes: {
         ...(id ? { id } : {}),
         class:
-          "md-content min-h-28 max-h-80 overflow-y-auto px-3 py-2 text-base outline-none pointer-fine:text-sm",
+          (size === "compact" ? "min-h-16 " : "min-h-28 ") +
+          "md-content max-h-80 overflow-y-auto px-3 py-2 text-base outline-none pointer-fine:text-sm",
         "aria-label": "Описание",
       },
     },
     onUpdate: ({ editor: ed }) => {
-      const md = ed.isEmpty ? "" : ed.getMarkdown();
-      onChangeRef.current(md);
+      const p = onChangeRef.current;
+      if (p.onDocChange) p.onDocChange(ed.isEmpty ? null : ed.getJSON());
+      else p.onChange?.(ed.isEmpty ? "" : ed.getMarkdown());
     },
   });
 

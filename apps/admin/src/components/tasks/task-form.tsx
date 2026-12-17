@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Loader2, Paperclip, Plus, RotateCw, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import { AbsentNote, PeopleField } from "@/components/tasks/task-bits";
@@ -41,7 +42,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import {
   formatFileSize,
@@ -67,6 +67,7 @@ import {
 } from "@/lib/tasks/logic";
 import type { TaskBrief } from "@/lib/tasks/types";
 import type { ChatAttachment } from "@/lib/chats/types";
+import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import { cn } from "@/lib/utils";
 
 const FULL_KEY = "tasks_form_full";
@@ -116,16 +117,6 @@ function messageDoc(m: TaskFromMessage): unknown[] {
       ],
     },
   ];
-}
-
-/** Текст описания → документ редактора базы знаний (абзацы). */
-function textToDoc(text: string): unknown[] | null {
-  const lines = text.replace(/\r/g, "").split("\n");
-  if (!text.trim()) return null;
-  return lines.map((line) => ({
-    type: "paragraph",
-    content: line ? [{ type: "text", text: line, styles: {} }] : [],
-  }));
 }
 
 type Upload = {
@@ -212,13 +203,14 @@ function TaskForm({
   const [deadline, setDeadline] = useState<string | null>(null);
   const [coassignees, setCoassignees] = useState<string[]>([]);
   const [watchers, setWatchers] = useState<string[]>([]);
-  const [description, setDescription] = useState(() => fromMessage?.text ?? "");
   const [lists, setLists] = useState<DraftList[]>([]);
   const [project, setProject] = useState(initialProject ?? NONE);
   // Описание из сообщения — документ; пока текст не трогали, уходит он (с оформлением).
   const [descDoc, setDescDoc] = useState<unknown[] | null>(() =>
     fromMessage ? messageDoc(fromMessage) : null,
   );
+  // Поле описания — редактор TipTap; его документ после правки.
+  const [descEditor, setDescEditor] = useState(() => descriptionDraft(descDoc));
   const projects = useMyProjects();
   const [urgent, setUrgent] = useState(false);
   const [review, setReview] = useState(false);
@@ -305,7 +297,7 @@ function TaskForm({
         deadline,
         coassignees,
         watchers,
-        description: descDoc ?? textToDoc(description),
+        description: descDoc ?? pmToBlocks(descEditor),
         checklists: cleanLists(lists),
         project_id: project === NONE ? null : project,
         parent_id: parent?.id ?? null,
@@ -451,15 +443,12 @@ function TaskForm({
                 exclude={[...assignees, ...coassignees]}
               />
             </FormField>
-            <FormField
-              label="Описание"
-              hint="Картинки и оформление — в карточке задачи после постановки"
-            >
-              <Textarea
-                rows={4}
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
+            <FormField label="Описание" htmlFor="task-description">
+              <DescriptionField
+                id="task-description"
+                initialDoc={descEditor}
+                onDocChange={(doc) => {
+                  setDescEditor(doc);
                   setDescDoc(null);
                 }}
                 placeholder="Подробности, ссылки, что считать готовым"

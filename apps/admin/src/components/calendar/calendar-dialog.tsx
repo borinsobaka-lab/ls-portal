@@ -10,6 +10,8 @@ import { Building2, Check, FolderOpen, Globe, Loader2, Plus, Trash2, User, X } f
 import { toast } from "sonner";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { DescriptionField } from "@/components/description-field";
+import { MarkdownDescription } from "@/components/markdown-description";
 import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +35,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import {
   calendarQuery,
   calSourceOptionsQuery,
@@ -125,6 +126,7 @@ function CalendarForm({
       toast.error("Напишите название");
       return;
     }
+    if (description.length > 500) return;
     setBusy(true);
     try {
       const id = await saveCalendar(qc, value?.id ?? null, {
@@ -204,15 +206,25 @@ function CalendarForm({
             ))}
           </div>
         </FormField>
-        <FormField label="Описание" optional htmlFor="cal-desc">
-          <Textarea
-            id="cal-desc"
-            rows={2}
-            maxLength={500}
-            value={description}
-            disabled={!manage}
-            onChange={(e) => setDescription(e.target.value)}
-          />
+        <FormField
+          label="Описание"
+          optional
+          htmlFor="cal-desc"
+          error={description.length > 500 ? "Не длиннее 500 знаков с оформлением" : undefined}
+        >
+          {manage ? (
+            <DescriptionField
+              id="cal-desc"
+              size="compact"
+              value={description}
+              onChange={setDescription}
+              placeholder="Для чего календарь"
+            />
+          ) : description ? (
+            <MarkdownDescription text={description} className="text-muted-foreground" />
+          ) : (
+            <p className="text-sm text-muted-foreground">Нет описания</p>
+          )}
         </FormField>
         {shared && manage && (
           <FormField label="Кому открыт" htmlFor={null} tip={TIPS.access}>

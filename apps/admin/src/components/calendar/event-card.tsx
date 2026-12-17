@@ -11,7 +11,7 @@ import { Check, Clock, HelpCircle, Loader2, Pencil, Repeat, Trash2, Video, X } f
 import { toast } from "sonner";
 
 import { ReminderPicker, type EventDraft } from "@/components/calendar/event-form";
-import { EventDescription } from "@/components/calendar/event-description";
+import { MarkdownDescription } from "@/components/markdown-description";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PersonButton } from "@/components/people/person-card";
 import { PersonLine } from "@/components/tasks/task-bits";
@@ -227,7 +227,7 @@ function EventCardView({
           </div>
         )}
 
-        {e.description && <EventDescription text={e.description} />}
+        {e.description && <MarkdownDescription text={e.description} />}
 
         {/* Личное событие без приглашённых — отвечать некому. */}
         {attendee && e.attendees.length > 1 && (
