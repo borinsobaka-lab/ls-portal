@@ -55,7 +55,7 @@ function AnalyticsAvitoPlansPage() {
   return (
     <AdminShell title={AN_TITLES.avitoPlans}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Сначала выберите месяц, затем задайте для каждого подключённого города план заявок и
           целевой CPL. План одного месяца не меняет другие месяцы.
         </InfoNote>

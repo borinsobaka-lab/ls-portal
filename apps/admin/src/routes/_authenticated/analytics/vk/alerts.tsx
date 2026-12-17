@@ -66,7 +66,7 @@ function AnalyticsVkAlertsPage() {
   return (
     <AdminShell title={AN_TITLES.vkAlerts}>
       <div className="max-w-6xl space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Прогноз строится по средним тратам за последние 7 полных дней. Рекомендованная сумма
           обеспечивает запас на {data?.settings.target_days ?? 7} дней.
         </InfoNote>

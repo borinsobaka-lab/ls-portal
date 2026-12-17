@@ -750,19 +750,10 @@ input[type="number"]::-webkit-outer-spin-button {
 /* Запас снизу у рабочей области под плавающий угол: «Сообщить об ошибке»
    есть всегда (решение владельца 2026-11-01), над ней — действия страницы.
    Конец статьи, таблицы и пагинация прокручиваются из-под кнопок. */
-/* Полоса «Раздел в разработке» внизу (components/preview-mark.tsx, h-9):
-   плавающие кнопки (FLOATING_STACK_CLASS) встают над ней. */
-/* Полоса страницы — с md, на телефоне — полоса над нижней панелью
-   (components/preview-mark.tsx). */
-@media (min-width: 768px) {
-  :root:has(.preview-stripe[data-page]) {
-    --preview-stripe-h: 2.25rem;
-  }
-}
-@media (max-width: 767px) {
-  :root:has(.preview-stripe[data-bar]:not(.hidden)) {
-    --preview-stripe-h: 2.25rem;
-  }
+/* Полоса «Раздел в разработке» под шапкой (components/preview-mark.tsx,
+   h-9): её высоту вычитают страницы с высотой по экрану (календарь). */
+:root:has(.preview-stripe) {
+  --preview-stripe-h: 2.25rem;
 }
 /* Нижняя панель телефона (components/mobile-nav.tsx): её высота — для
    плавающего поверх страницы (подсказка про уведомления, свёрнутый звонок,
@@ -906,16 +897,16 @@ html:has([data-app-shell]) body {
   }
 }
 /* Телефон: панель разделов плавает поверх рабочей области — к запасу под
-   плавающие кнопки добавляется её высота и полоса «Раздел в разработке». */
+   плавающие кнопки добавляется её высота. */
 @media (max-width: 767px) {
   .admin-main,
   .admin-main:has(.fab-actions) {
-    padding-bottom: calc(5.5rem + var(--mobile-tabbar-h, 0px) + var(--preview-stripe-h, 0px));
+    padding-bottom: calc(5.5rem + var(--mobile-tabbar-h, 0px));
   }
 }
 @media (min-width: 640px) and (max-width: 767px) {
   .admin-main:has(.fab-actions) {
-    padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px) + var(--preview-stripe-h, 0px));
+    padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px));
   }
 }
 /* Стрелки пагинации — левее плавающих кнопок: пока таблица не докручена до

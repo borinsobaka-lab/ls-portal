@@ -222,7 +222,7 @@ function PortalSpeedPage() {
         {tab === "requests" && <RequestsTable requests={data?.requests} loading={isPending} />}
         {tab === "errors" && <ErrorsTable errors={data?.errors} loading={isPending} />}
 
-        <InfoNote>
+        <InfoNote variant="help">
           Портал сам замеряет скорость и ловит ошибки в браузерах сотрудников — выборочно, чтобы не
           мешать работе. Замеры хранятся 30 дней на нашем сервере; адресов с номерами, текстов и
           личных данных в них нет.

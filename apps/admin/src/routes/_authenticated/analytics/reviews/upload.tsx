@@ -85,7 +85,7 @@ function AnalyticsReviewsUploadPage() {
   return (
     <AdminShell title={AN_TITLES.reviewsUpload}>
       <div className="max-w-3xl space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Каждый файл добавляет новые оценки в накопленную историю. Уже загруженные совпадающие
           строки не дублируются.{" "}
           <Link

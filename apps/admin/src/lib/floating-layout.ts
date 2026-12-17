@@ -4,12 +4,10 @@
  * ошибке» (components/bug-report.tsx, решение владельца 2026-11-01). С sm —
  * колонкой, кнопка ошибки под действиями; на телефоне — строкой, кнопка
  * ошибки справа от действий (решение владельца 2026-12-17: друг над другом
- * они занимали пол-экрана). Запас снизу под угол — `.admin-main` в styles.css; над
- * полосой «Раздел в разработке» угол поднимается на её высоту
- * (`--preview-stripe-h`).
+ * они занимали пол-экрана). Запас снизу под угол — `.admin-main` в styles.css.
  */
 export const FLOATING_STACK_CLASS =
-  "pointer-events-none fixed right-4 bottom-[calc(1rem+var(--preview-stripe-h,0px)+var(--mobile-tabbar-h,0px))] z-40 flex max-w-[calc(100vw-2rem)] flex-row items-end gap-3 sm:flex-col sm:right-6 sm:bottom-[calc(1.5rem+var(--preview-stripe-h,0px)+var(--mobile-tabbar-h,0px))] lg:right-8 lg:bottom-[calc(2rem+var(--preview-stripe-h,0px)+var(--mobile-tabbar-h,0px))]";
+  "pointer-events-none fixed right-4 bottom-[calc(1rem+var(--mobile-tabbar-h,0px))] z-40 flex max-w-[calc(100vw-2rem)] flex-row items-end gap-3 sm:flex-col sm:right-6 sm:bottom-[calc(1.5rem+var(--mobile-tabbar-h,0px))] lg:right-8 lg:bottom-[calc(2rem+var(--mobile-tabbar-h,0px))]";
 
 /**
  * Кнопка «Сообщить об ошибке»: с sm — пилюля с подписью, на телефоне —

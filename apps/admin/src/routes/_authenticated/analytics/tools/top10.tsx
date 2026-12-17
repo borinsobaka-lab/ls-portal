@@ -72,7 +72,7 @@ function AnalyticsTop10Page() {
   return (
     <AdminShell title={AN_TITLES.top10}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Рейтинги городских групп по месяцам: покупка в день пробного и за 14 дней (конверсия),
           продления и возвращённые (количество покупок). Excel — как их выгрузка «Топ-10»: лист на
           каждый месяц и «Все города». Данные — из отчётов 1С.

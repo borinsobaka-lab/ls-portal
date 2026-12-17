@@ -118,7 +118,7 @@ function AnalyticsStaffLinksPage() {
   return (
     <AdminShell title={AN_TITLES.staffLinks}>
       <div className="space-y-3">
-        <InfoNote>
+        <InfoNote variant="help">
           Здесь всегда доступны постоянные ссылки сотрудников. Форма по ссылке открывается без
           входа: город, имя партнёра, две оценки от 1 до 5 и рекомендации.
         </InfoNote>

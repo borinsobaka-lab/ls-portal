@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { HelpCircle, X } from "lucide-react";
+import { HelpCircle, Info, X } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -139,8 +139,8 @@ export function PageIntro({ id, children }: { id: string; children: React.ReactN
     );
   }
   return (
-    <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950 dark:border-blue-400/25 dark:bg-blue-400/10 dark:text-blue-100">
-      <HelpCircle className="mt-0.5 size-4 shrink-0" />
+    <div className="flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100">
+      <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1">{children}</div>
       <button
         type="button"

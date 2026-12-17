@@ -101,7 +101,7 @@ function PeopleCard({ data }: { data: FbPartnerAccess }) {
     .sort((a, b) => Number(b.studios.length > 0) - Number(a.studios.length > 0));
   return (
     <section className="space-y-3">
-      <InfoNote>{TEXT.intro}</InfoNote>
+      <InfoNote variant="help">{TEXT.intro}</InfoNote>
       <TableToolbar>
         <SearchInput
           value={query}

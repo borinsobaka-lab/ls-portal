@@ -117,7 +117,7 @@ function AnalyticsJobsPage() {
   return (
     <AdminShell title={AN_TITLES.jobs}>
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Сборщики и рассылки «Аналитики» работают на этом сервере по тому же расписанию, что на
           старом портале аналитики. Порталы друг с другом не связаны: каждый берёт данные из 1С,
           FitBase, amoCRM, VK и Авито сам, поэтому цифры можно сверять.
