@@ -6,11 +6,13 @@
  * разработки, решение владельца 2026-12-17; под шапкой, а не внизу рабочей
  * области и не над нижней панелью телефона — решение владельца 2026-12-17)
  * — чтобы фокус-группа видела,
- * какие разделы готовы, а какие на тестировании.
+ * какие разделы готовы, а какие на тестировании. В полосе — компактная
+ * оранжевая кнопка «Сообщить об ошибке» (решение владельца 2026-12-17).
  */
 import { useRouterState } from "@tanstack/react-router";
 import { Wrench } from "lucide-react";
 
+import { BugReportButton } from "@/components/bug-report";
 import { isPreviewSection, railSectionKey } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
 
@@ -52,10 +54,11 @@ export function PreviewStripe({ className }: { className?: string }) {
         <span className="font-semibold">Раздел в разработке</span>
         <span className="max-sm:hidden">
           {" "}
-          — тестовый доступ для фокус-группы. Заметили ошибку — нажмите «Сообщить об ошибке».
+          — тестовый доступ для фокус-группы. Заметили ошибку или неудобство — сообщите:
         </span>
-        <span className="sm:hidden"> — тестовый доступ</span>
       </span>
+      {/* Решение владельца 2026-12-17: кнопка прямо в полосе вместо текста «нажмите …». */}
+      <BugReportButton variant="stripe" className="max-sm:ml-auto" />
     </div>
   );
 }
