@@ -83,22 +83,35 @@ export function pathOf(url: string | null | undefined): string | null {
   return url.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
 }
 
-/**
- * Показывать ли всплывающее уведомление в этой вкладке:
- * - человек смотрит на неё (иначе придёт пуш, а без пушей в этом браузере —
- *   показываем и в видимой вкладке без фокуса);
- * - звонок звонит своим окном;
- * - сообщение чата, который и так открыт, — не дублируем.
+/** Как открытая вкладка подаёт уведомление (решение владельца 2026-12-16 —
+ * «уведомления должны приходить всегда, со звуком»):
+ * - `toast` — карточка в углу портала со звуком;
+ * - `system` — системное уведомление этого браузера (со звуком системы):
+ *   человек не смотрит на вкладку, а пуши на этот браузер не подписаны;
+ * - `none` — не нужно: смотрит в этот самый чат, звонок звонит своим окном,
+ *   вид выключен или «Не беспокоить», или придёт пуш (подписка есть).
  */
-export function shouldToast(
+export type NotifDelivery = "toast" | "system" | "none";
+
+export function notifDelivery(
   event: Pick<NotifLiveEvent, "kind" | "url" | "toast">,
-  state: { visible: boolean; focused: boolean; pushHere: boolean; pathname: string },
-): boolean {
-  if (!event.toast || event.kind === "chat.call") return false;
-  if (!state.visible) return false;
-  if (!state.focused && state.pushHere) return false;
-  if (event.kind.startsWith("chat.") && pathOf(event.url) === pathOf(state.pathname)) return false;
-  return true;
+  state: {
+    visible: boolean;
+    focused: boolean;
+    pushHere: boolean;
+    /** Системные уведомления разрешены в этом браузере. */
+    canNotify: boolean;
+    pathname: string;
+  },
+): NotifDelivery {
+  if (!event.toast || event.kind === "chat.call") return "none";
+  if (state.visible && state.focused) {
+    const sameChat = event.kind.startsWith("chat.") && pathOf(event.url) === pathOf(state.pathname);
+    return sameChat ? "none" : "toast";
+  }
+  // Человек не смотрит на портал: уведомление обязано дойти.
+  if (state.pushHere) return "none";
+  return state.canNotify ? "system" : "toast";
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

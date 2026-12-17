@@ -5,8 +5,9 @@
  * Новый вид: строка здесь и, если пуш по умолчанию выключен, — в функции
  * базы новой миграцией.
  *
- * Правило (TASKS_CHATS_PLAN.md, «тихо по умолчанию»): пуш — когда от
- * человека что-то нужно; остальное — счётчики.
+ * Правило (решение владельца 2026-12-16, вместо прежнего «тихо по
+ * умолчанию»): уведомления приходят всегда — пуш по умолчанию включён у всех
+ * видов, выключить вид человек может сам в настройках.
  */
 export type NotifKind = {
   key: string;
@@ -63,7 +64,7 @@ export const NOTIF_KINDS: NotifKind[] = [
     group: "Чаты",
     label: "Сообщения в группах",
     hint: "Без звука в отдельных чатах — в самом чате",
-    defaultPush: false,
+    defaultPush: true,
   },
   {
     key: "task.assigned",
@@ -120,19 +121,19 @@ export const NOTIF_KINDS: NotifKind[] = [
     key: "task.done",
     group: "Задачи",
     label: "Поставленная мной задача завершена",
-    defaultPush: false,
+    defaultPush: true,
   },
   {
     key: "task.accepted",
     group: "Задачи",
     label: "Мою работу приняли",
-    defaultPush: false,
+    defaultPush: true,
   },
   {
     key: "task.deadline",
     group: "Задачи",
     label: "Срок задачи перенесли",
-    defaultPush: false,
+    defaultPush: true,
   },
   {
     key: "cal.invite",
@@ -157,7 +158,7 @@ export const NOTIF_KINDS: NotifKind[] = [
     key: "cal.reply",
     group: "Календарь",
     label: "Ответы участников на моё приглашение",
-    defaultPush: false,
+    defaultPush: true,
   },
   {
     key: "inbox.vk",
@@ -177,8 +178,8 @@ export const NOTIF_KINDS: NotifKind[] = [
     key: "company.birthday",
     group: "Компания",
     label: "Дни рождения коллег по подразделению",
-    hint: "Утром в день рождения — в ленте; пуш — если включите",
-    defaultPush: false,
+    hint: "Утром в день рождения",
+    defaultPush: true,
   },
 ];
 

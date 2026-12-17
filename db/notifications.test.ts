@@ -116,7 +116,7 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
     });
   });
 
-  test("открытому порталу — событие: кто, что, куда; «смотрит» снимается уходом с вкладки", async () => {
+  test("открытому порталу — событие: кто, что, куда; пуш — и человеку на портале", async () => {
     await scenario(async (tx) => {
       const a = await staff(tx, "Иванова Анна");
       const b = await staff(tx, "Петров Борис");
@@ -127,13 +127,15 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
           payload: Record<string, unknown>;
         }[];
 
-      // Человек на портале: пуша нет, но событие для всплывающего — есть.
+      // Человек на портале: событие для всплывающего — и пуш всё равно
+      // (решение владельца 2026-12-16: на телефон приходит, даже когда на
+      // компьютере открыт портал; открытая вкладка подаёт его сама — sw.js).
       await as(tx, a);
       await tx`select portal_ping(true)`;
       await asServer(tx);
       await tx`select notif_send_ex(${a}, 'chat.direct', 'Петров Борис', 'Привет', '/chats/1', ${b},
                                     'chat:1', false, false)`;
-      expect(await queued(tx, a)).toBe(0);
+      expect(await queued(tx, a)).toBe(1);
       let list = await events();
       expect(list.length).toBe(1);
       expect(list[0].payload).toMatchObject({
@@ -146,11 +148,16 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
         toast: true,
       });
 
-      // Вид без пуша — без всплывающего (toast = false), счётчик обновится.
+      // Вид, у которого человек выключил пуш, — без всплывающего
+      // (toast = false) и без пуша, счётчик обновится.
+      await as(tx, a);
+      await tx`select portal_settings_save(${{ prefs: { "chat.group": { push: false } } }}::jsonb)`;
+      await asServer(tx);
       await tx`select notif_send_ex(${a}, 'chat.group', 'Отдел', 'Борис: привет', '/chats/2', ${b},
                                     'chat:2', false, false)`;
       list = await events();
       expect(list[1].payload).toMatchObject({ kind: "chat.group", toast: false });
+      expect(await queued(tx, a)).toBe(1);
 
       // Ушёл с вкладки — пуш идёт сразу, не через минуту.
       await as(tx, a);
@@ -159,9 +166,9 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       const [{ id }] =
         await tx`select notif_send_ex(${a}, 'chat.direct', 'Петров Борис', 'Вы тут?', '/chats/1', ${b},
                                       'chat:1', false, false) as id`;
-      expect(await queued(tx, a)).toBe(1);
+      expect(await queued(tx, a)).toBe(2);
       list = await events();
-      expect(list[2].payload).toMatchObject({ id, count: 1 });
+      expect(list[2].payload).toMatchObject({ id, count: 2 });
 
       // Пуш знает вид и автора.
       const claimed = await tx`select * from portal_push_claim(10)`;
@@ -216,7 +223,7 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
     });
   });
 
-  test("пуш не ставится: выключен вид, «Не беспокоить», тихие часы, человек на портале", async () => {
+  test("пуш не ставится: выключен вид, «Не беспокоить», тихие часы; на портале — ставится", async () => {
     await scenario(async (tx) => {
       const a = await staff(tx);
       await device(tx, a);
@@ -227,39 +234,34 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       await asServer(tx);
       await send(tx, a);
       expect(await queued(tx, a)).toBe(0);
-      // Вид по умолчанию без пуша.
+      // Остальные виды — с пушем по умолчанию (и сообщения групп).
       await send(tx, a, "chat.group");
-      expect(await queued(tx, a)).toBe(0);
-      // Другой вид — с пушем.
-      await send(tx, a, "chat.mention");
       expect(await queued(tx, a)).toBe(1);
+      await send(tx, a, "chat.mention");
+      expect(await queued(tx, a)).toBe(2);
 
       // «Не беспокоить» на час.
       await as(tx, a);
       await tx`select portal_settings_save(${{ prefs: {}, dnd_until: new Date(Date.now() + 3600_000).toISOString() }}::jsonb)`;
       await asServer(tx);
       await send(tx, a, "chat.mention");
-      expect(await queued(tx, a)).toBe(1);
+      expect(await queued(tx, a)).toBe(2);
 
       // Тихие часы круглые сутки (с 00:00 до 23:59).
       await as(tx, a);
       await tx`select portal_settings_save(${{ dnd_until: "", quiet_enabled: true, quiet_from: "00:00", quiet_to: "23:59" }}::jsonb)`;
       await asServer(tx);
       await send(tx, a, "chat.mention");
-      expect(await queued(tx, a)).toBe(1);
+      expect(await queued(tx, a)).toBe(2);
 
-      // Тихие часы выключены, но человек смотрит на портал.
+      // Тихие часы выключены, человек смотрит на портал — пуш всё равно
+      // (на телефон; открытая вкладка подаст его сама).
       await as(tx, a);
       await tx`select portal_settings_save(${{ quiet_enabled: false }}::jsonb)`;
       await tx`select portal_ping(true)`;
       await asServer(tx);
       await send(tx, a, "chat.mention");
-      expect(await queued(tx, a)).toBe(1);
-
-      // Вкладка в фоне — пуш есть.
-      await tx`update portal_presence set last_active_at = now() - interval '5 minutes' where user_id = ${a}`;
-      await send(tx, a, "chat.mention");
-      expect(await queued(tx, a)).toBe(2);
+      expect(await queued(tx, a)).toBe(3);
     });
   });
 

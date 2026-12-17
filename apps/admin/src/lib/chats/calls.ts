@@ -216,17 +216,20 @@ function beep(ctx: AudioContext, at: number, freq: number, length: number, volum
 }
 
 /**
- * Короткий сигнал нового уведомления в открытом портале (две тихие ноты).
- * Молчит, пока человек ни разу не нажал на странице, — правило браузеров.
+ * Сигнал нового уведомления в открытом портале (две ноты). Браузер даёт
+ * звук только после первого нажатия человека на странице — тогда сигнал
+ * молчит и функция отвечает `false` (вместо него — системное уведомление
+ * со звуком, use-notif-toasts.tsx).
  */
-export function playNotifChime() {
+export function playNotifChime(): boolean {
   const ctx = context();
-  if (!ctx) return;
+  if (!ctx) return false;
   if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-  if (ctx.state !== "running") return;
+  if (ctx.state !== "running") return false;
   const t = ctx.currentTime + 0.03;
-  beep(ctx, t, 880, 0.12, 0.1);
-  beep(ctx, t + 0.13, 1175, 0.16, 0.1);
+  beep(ctx, t, 880, 0.14, 0.22);
+  beep(ctx, t + 0.15, 1175, 0.2, 0.22);
+  return true;
 }
 
 /**

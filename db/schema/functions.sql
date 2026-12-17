@@ -22156,8 +22156,7 @@ CREATE OR REPLACE FUNCTION public.notif_default_push(p_kind text)
  LANGUAGE sql
  IMMUTABLE
 AS $function$
-  select p_kind not in ('chat.group', 'task.done', 'task.accepted', 'task.deadline', 'company.birthday',
-                        'cal.reply')
+  select true
 $function$;
 
 -- notif_email_address(p_user uuid) — выдана: service_role
@@ -22342,7 +22341,11 @@ begin
   end if;
   v_watching := public.portal_is_watching(p_user);
   v_allowed := p_force_push or public.notif_push_allowed(p_user, p_kind);
-  v_push := p_force_push or (v_allowed and not v_watching);
+  -- Пуш — на все устройства, даже когда портал открыт перед глазами
+  -- (решение владельца 2026-12-16: не пропустить ничего). Открытое и
+  -- активное окно системное уведомление не показывает — его покажет само
+  -- (public/sw.js), остальные устройства звонят.
+  v_push := p_force_push or v_allowed;
   if not p_force_push and not v_watching and public.notif_email_allowed(p_user, p_kind) then
     v_email := public.notif_email_address(p_user);
   end if;
