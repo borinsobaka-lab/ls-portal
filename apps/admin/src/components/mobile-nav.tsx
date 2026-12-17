@@ -95,9 +95,10 @@ function TabLabel({ text, active }: { text: string; active: boolean }) {
   return (
     <span
       className={cn(
-        // Все подписи — одного размера (решение владельца 2026-12-17: мелкая
-        // «База знаний» смотрелась хуже); не влезла — троеточие.
-        "w-full truncate px-0.5 text-center text-xs leading-tight",
+        // Все подписи — одного размера, 12px (решения владельца 2026-12-17:
+        // мелкая только «База знаний» смотрелась хуже, 14px — крупно); не
+        // влезла — троеточие. Не text-xs: на телефоне он 14px (styles.css).
+        "w-full truncate px-0.5 text-center text-[0.75rem] leading-tight",
         active ? "font-semibold text-white" : "font-medium text-white/65",
       )}
     >
