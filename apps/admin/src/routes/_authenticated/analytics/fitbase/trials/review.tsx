@@ -129,7 +129,7 @@ function AnalyticsFbTrialsReviewPage() {
             </Link>
           </Button>
         </div>
-        <InfoNote>
+        <InfoNote variant="help">
           <p>{FB_REVIEW_TEXT.intro}</p>
           <p className="mt-1">{FB_REVIEW_TEXT.time}</p>
         </InfoNote>

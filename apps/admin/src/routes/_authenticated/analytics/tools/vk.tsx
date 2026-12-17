@@ -91,7 +91,7 @@ function AnalyticsVkToolsPage() {
   return (
     <AdminShell title={AN_TITLES.vkTools}>
       <div className="max-w-3xl space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Служебные действия их программы «VK Ads Panel». Сбор остатков и расходов, заявки ЛФ за
           месяц — сами, раз в час («Фоновые задачи»).
         </InfoNote>

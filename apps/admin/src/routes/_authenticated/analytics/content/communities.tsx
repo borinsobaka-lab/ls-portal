@@ -89,7 +89,7 @@ function AnalyticsContentCommunitiesPage() {
             Контент-план
           </Link>
         </Button>
-        <InfoNote>{TEXT.lead}</InfoNote>
+        <InfoNote variant="help">{TEXT.lead}</InfoNote>
         {error ? (
           <InfoNote variant="warning">{(error as Error).message}</InfoNote>
         ) : !data ? null : (

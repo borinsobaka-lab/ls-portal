@@ -90,7 +90,7 @@ function AnalyticsApiPage() {
       }
     >
       <div className="space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Только чтение: каталог и агрегированные данные отчётов 1С «Выручка», «Продажи
           абонементов», «Занятия», «Воронка пробных» по всей сети — без персональных данных. В
           Custom GPT: Actions → Import from URL — адрес схемы ниже; Authentication — API Key, тип

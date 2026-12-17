@@ -173,7 +173,7 @@ function AppSettingsPage() {
               onSignInClosed={(v) => setField(f, "signInClosed", v)}
             />
           ))}
-          <InfoNote>
+          <InfoNote variant="help">
             Уже установленные приложения подхватывают новую иконку и подпись не сразу: Android
             проверяет их сам, обычно в течение суток; на iPhone значок обновится только после
             повторного «На экран „Домой“».

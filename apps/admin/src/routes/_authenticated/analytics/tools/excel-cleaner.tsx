@@ -96,7 +96,7 @@ function AnalyticsExcelCleanerPage() {
   return (
     <AdminShell title={AN_TITLES.excelCleaner}>
       <div className="max-w-3xl space-y-4">
-        <InfoNote>{T.lead}</InfoNote>
+        <InfoNote variant="help">{T.lead}</InfoNote>
 
         <div
           onDragOver={(e) => {

@@ -231,7 +231,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
       }}
       className="max-w-2xl space-y-8"
     >
-      <InfoNote>
+      <InfoNote variant="help">
         Раздел «Студия» → «О нас» в приложении {host}: история Lady Stretch от первой студии до
         сообщества. Тексты и даты заданы в приложении, здесь — фото, цифры и Instagram. Пока фото не
         загружено, приложение показывает временное.

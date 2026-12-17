@@ -80,7 +80,7 @@ function AnalyticsVkLeadFormsPage() {
   return (
     <AdminShell title={AN_TITLES.vkLeadForms}>
       <div className="max-w-5xl space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Для каждого рекламного кабинета создаётся отдельная таблица. Исторические заявки не
           загружаются: сбор начнётся с момента создания.
         </InfoNote>

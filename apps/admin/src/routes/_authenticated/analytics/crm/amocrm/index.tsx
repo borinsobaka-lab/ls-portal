@@ -46,7 +46,7 @@ function AnalyticsAmoPage() {
   return (
     <AdminShell title={AN_TITLES.amo}>
       <div className="max-w-5xl space-y-4">
-        <InfoNote>
+        <InfoNote variant="help">
           Административная настройка подключения. Новый портал подключается к amoCRM сам — токены
           старого портала не используются.
         </InfoNote>
