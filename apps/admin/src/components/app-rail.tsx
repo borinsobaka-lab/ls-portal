@@ -49,7 +49,7 @@ function RailItem({
       </span>
       <span
         className={cn(
-          "line-clamp-2 w-full text-center text-xs leading-tight break-words",
+          "line-clamp-2 w-full text-center text-[11px] leading-tight break-words",
           "hyphens-manual",
           active ? "font-semibold text-white" : "font-medium text-white/70",
         )}
