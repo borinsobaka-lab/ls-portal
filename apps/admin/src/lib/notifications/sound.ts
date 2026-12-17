@@ -13,6 +13,7 @@
  *   журнал недавних ключей (`SoundLedger`).
  */
 import { audioReady, onAudioReady, playNotifChime, unlockCallAudio } from "@/lib/chats/calls";
+import { preloadSound } from "@/lib/sounds";
 import { notifSoundEnabled } from "./live";
 import { SoundLedger } from "./sound-logic";
 
@@ -33,6 +34,7 @@ function looking() {
 export function installSoundUnlock(): () => void {
   if (installed || typeof window === "undefined") return () => {};
   installed = true;
+  preloadSound("notification");
   const unlock = () => {
     if (!audioReady()) unlockCallAudio();
   };

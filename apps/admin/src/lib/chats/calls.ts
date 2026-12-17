@@ -16,6 +16,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/integrations/supabase/env";
 import { unwrap } from "@/lib/query";
+import { playSound, portalAudio, portalAudioState } from "@/lib/sounds";
 import type { CallEndReason, CallMemberState } from "./call-logic";
 import { startChatCall } from "./calls.functions";
 import type { ChatKind } from "./types";
@@ -173,17 +174,8 @@ export function leaveOnUnload(callId: string, accessToken: string | null) {
 
 // ---- Звук ------------------------------------------------------------------
 
-let audio: AudioContext | null = null;
-
-function context(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  const Ctor =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  audio ??= new Ctor();
-  return audio;
-}
+// Контекст общий для звуков портала — `lib/sounds.ts`.
+const context = portalAudio;
 
 /** Первое нажатие на странице — разрешить звук звонка (правило браузеров). */
 export function unlockCallAudio() {
@@ -224,7 +216,7 @@ function beep(
 
 /** Звук на этой странице уже разрешён браузером (было нажатие). */
 export function audioReady(): boolean {
-  return audio?.state === "running";
+  return portalAudioState() === "running";
 }
 
 /** Звук разрешили — `cb` (для выбора вкладки, которая звучит). */
@@ -255,6 +247,9 @@ export async function playNotifChime(): Promise<boolean> {
     ]);
   }
   if (ctx.state !== "running") return false;
+  // Звук входящего уведомления — файл (решение владельца 2026-12-17);
+  // не скачался — прежние две ноты.
+  if (await playSound("notification")) return true;
   const t = ctx.currentTime + 0.03;
   beep(ctx, t, 988, 0.13, 0.32, "triangle");
   beep(ctx, t + 0.15, 1319, 0.24, 0.32, "triangle");
