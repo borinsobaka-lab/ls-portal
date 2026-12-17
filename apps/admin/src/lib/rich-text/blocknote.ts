@@ -1,11 +1,18 @@
 /**
- * Описание задачи и шаблона в окне постановки (решение владельца 2026-12-17):
- * тот же редактор с форматированием, что у события календаря (TipTap,
+ * Описание задачи (решения владельца 2026-12-17): везде — в окне постановки,
+ * в регулярной задаче и в карточке задачи — тот же редактор с
+ * форматированием, что у события календаря (TipTap,
  * `components/description-editor.tsx`), а хранится описание задачи, как и
- * раньше, документом BlockNote (его рисует и правит карточка задачи).
+ * раньше, документом BlockNote (его рисует карточка, его ищет база).
+ *
  * Здесь — перевод между документом TipTap (ProseMirror JSON) и блоками
  * BlockNote: абзац, заголовок, списки, чек-лист, цитата; жирный, курсив,
- * зачёркнутый, код, ссылка, перенос строки.
+ * зачёркнутый, код, ссылка, перенос строки. Без потерь: id и свойства
+ * блоков (цвет, выравнивание) — в скрытых атрибутах узлов (`bnId`,
+ * `bnProps`), прочие стили текста (цвет, подчёркивание) — меткой `bnStyle`,
+ * блоки и строчные элементы, которых в редакторе нет (картинка, файл,
+ * таблица, колонки, упоминание), — как есть, плашкой (`bnBlock`, `bnInline`;
+ * узлы редактора — `components/description-embeds.ts`).
  */
 
 export type PmMark = { type: string; attrs?: Record<string, unknown> };
@@ -17,44 +24,37 @@ export type PmNode = {
   text?: string;
 };
 
-type Styles = Partial<Record<"bold" | "italic" | "strike" | "code", true>>;
+type Styles = Record<string, unknown>;
 type BnText = { type: "text"; text: string; styles: Styles };
 type BnLink = { type: "link"; href: string; content: BnText[] };
-type BnInline = BnText | BnLink;
+type BnInline = BnText | BnLink | Record<string, unknown>;
 export type BnBlock = {
   id: string;
   type: string;
   props: Record<string, unknown>;
-  content: BnInline[];
+  content?: BnInline[];
   children: BnBlock[];
+  [key: string]: unknown;
 };
 
-const MARK_STYLE: Record<string, keyof Styles> = {
+/** Стили BlockNote, у которых в редакторе своя метка. */
+const STYLE_MARK: Record<string, string> = {
   bold: "bold",
   italic: "italic",
   strike: "strike",
   code: "code",
 };
-const STYLE_MARK: Record<keyof Styles, string> = {
-  bold: "bold",
-  italic: "italic",
-  strike: "strike",
-  code: "code",
-};
+const MARK_STYLE: Record<string, string> = Object.fromEntries(
+  Object.entries(STYLE_MARK).map(([s, m]) => [m, s]),
+);
 
 const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2);
 
-function block(
-  type: string,
-  content: BnInline[],
-  props: Record<string, unknown> = {},
-  children: BnBlock[] = [],
-): BnBlock {
-  return { id: newId(), type, props, content, children };
-}
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
 
 /* ---------- TipTap → BlockNote ---------- */
 
@@ -63,9 +63,10 @@ function inlineToBn(nodes: PmNode[] | undefined): BnInline[] {
   const push = (text: string, styles: Styles, href: string | null) => {
     if (!text) return;
     const t: BnText = { type: "text", text, styles };
-    const last = out[out.length - 1];
+    const last = out[out.length - 1] as BnInline | undefined;
     if (href) {
-      if (last?.type === "link" && last.href === href) last.content.push(t);
+      if (last && last.type === "link" && (last as BnLink).href === href)
+        (last as BnLink).content.push(t);
       else out.push({ type: "link", href, content: [t] });
     } else out.push(t);
   };
@@ -74,12 +75,17 @@ function inlineToBn(nodes: PmNode[] | undefined): BnInline[] {
       push("\n", {}, null);
       continue;
     }
+    if (n.type === "bnInline") {
+      if (isRecord(n.attrs?.inline)) out.push(n.attrs.inline);
+      continue;
+    }
     if (n.type !== "text" || !n.text) continue;
     const styles: Styles = {};
     let href: string | null = null;
     for (const m of n.marks ?? []) {
       const s = MARK_STYLE[m.type];
       if (s) styles[s] = true;
+      if (m.type === "bnStyle" && isRecord(m.attrs?.styles)) Object.assign(styles, m.attrs.styles);
       if (m.type === "link" && typeof m.attrs?.href === "string") href = m.attrs.href;
     }
     push(n.text, styles, href);
@@ -87,66 +93,104 @@ function inlineToBn(nodes: PmNode[] | undefined): BnInline[] {
   return out;
 }
 
-/** Пункт списка: первый абзац — текст пункта, остальное — вложенное. */
-function listItemToBn(item: PmNode, type: string, props: Record<string, unknown>): BnBlock {
-  const [first, ...rest] = item.content ?? [];
-  const head = first && first.type === "paragraph" ? first : null;
-  const children = pmBlocksToBn(head ? rest : (item.content ?? []));
-  return block(type, head ? inlineToBn(head.content) : [], props, children);
-}
-
-function pmBlocksToBn(nodes: PmNode[]): BnBlock[] {
-  const out: BnBlock[] = [];
-  for (const n of nodes) {
-    switch (n.type) {
-      case "paragraph":
-        out.push(block("paragraph", inlineToBn(n.content)));
-        break;
-      case "heading": {
-        const level = Math.min(3, Math.max(1, Number(n.attrs?.level) || 2));
-        out.push(block("heading", inlineToBn(n.content), { level }));
-        break;
-      }
-      case "bulletList":
-        for (const it of n.content ?? []) out.push(listItemToBn(it, "bulletListItem", {}));
-        break;
-      case "orderedList":
-        for (const it of n.content ?? []) out.push(listItemToBn(it, "numberedListItem", {}));
-        break;
-      case "taskList":
-        for (const it of n.content ?? [])
-          out.push(listItemToBn(it, "checkListItem", { checked: !!it.attrs?.checked }));
-        break;
-      case "blockquote":
-        for (const b of pmBlocksToBn(n.content ?? []))
-          out.push(b.type === "paragraph" ? { ...b, type: "quote" } : b);
-        break;
-      default:
-        // Незнакомый блок — его текст абзацем, чтобы ничего не пропало.
-        if (n.content?.length) out.push(...pmBlocksToBn(n.content));
+/** Собирает блоки, следя, чтобы id не повторялись (копия абзаца, вставка). */
+function makeBlocks() {
+  const used = new Set<string>();
+  const idOf = (n: PmNode | undefined) => {
+    const id = n?.attrs?.bnId;
+    if (typeof id === "string" && id && !used.has(id)) {
+      used.add(id);
+      return id;
     }
-  }
-  return out;
+    const fresh = newId();
+    used.add(fresh);
+    return fresh;
+  };
+  const block = (
+    n: PmNode | undefined,
+    type: string,
+    content: BnInline[],
+    props: Record<string, unknown> = {},
+    children: BnBlock[] = [],
+  ): BnBlock => {
+    const saved = isRecord(n?.attrs?.bnProps) ? n.attrs.bnProps : {};
+    return { id: idOf(n), type, props: { ...saved, ...props }, content, children };
+  };
+
+  /** Пункт списка: первый абзац — текст пункта, остальное — вложенное. */
+  const listItem = (item: PmNode, type: string, props: Record<string, unknown>): BnBlock => {
+    const [first, ...rest] = item.content ?? [];
+    const head = first && first.type === "paragraph" ? first : null;
+    const children = convert(head ? rest : (item.content ?? []));
+    return block(item, type, head ? inlineToBn(head.content) : [], props, children);
+  };
+
+  const convert = (nodes: PmNode[]): BnBlock[] => {
+    const out: BnBlock[] = [];
+    for (const n of nodes) {
+      switch (n.type) {
+        case "paragraph":
+          out.push(block(n, "paragraph", inlineToBn(n.content)));
+          break;
+        case "heading": {
+          const level = Math.min(3, Math.max(1, Number(n.attrs?.level) || 2));
+          out.push(block(n, "heading", inlineToBn(n.content), { level }));
+          break;
+        }
+        case "bulletList":
+          for (const it of n.content ?? []) out.push(listItem(it, "bulletListItem", {}));
+          break;
+        case "orderedList":
+          for (const it of n.content ?? []) out.push(listItem(it, "numberedListItem", {}));
+          break;
+        case "taskList":
+          for (const it of n.content ?? [])
+            out.push(listItem(it, "checkListItem", { checked: !!it.attrs?.checked }));
+          break;
+        case "blockquote":
+          for (const b of convert(n.content ?? []))
+            out.push(b.type === "paragraph" ? { ...b, type: "quote" } : b);
+          break;
+        case "bnBlock": {
+          const raw = n.attrs?.block;
+          if (isRecord(raw) && typeof raw.type === "string") {
+            const id = typeof raw.id === "string" && !used.has(raw.id) ? raw.id : newId();
+            used.add(id);
+            out.push({
+              ...raw,
+              id,
+              type: raw.type,
+              props: isRecord(raw.props) ? raw.props : {},
+              children: Array.isArray(raw.children) ? (raw.children as BnBlock[]) : [],
+            });
+          }
+          break;
+        }
+        default:
+          // Незнакомый узел — его текст абзацем, чтобы ничего не пропало.
+          if (n.content?.length) out.push(...convert(n.content));
+      }
+    }
+    return out;
+  };
+  return convert;
 }
 
 const isBlank = (b: BnBlock) =>
   b.type === "paragraph" &&
   !b.children.length &&
-  b.content.every((c) => c.type === "text" && !c.text.trim());
+  (b.content ?? []).every((c) => c.type === "text" && !String(c.text ?? "").trim());
 
 /** Документ TipTap → блоки BlockNote; пустой документ — null. */
 export function pmToBlocks(doc: PmNode | null | undefined): BnBlock[] | null {
   if (!doc) return null;
-  const blocks = pmBlocksToBn(doc.content ?? []);
+  const blocks = makeBlocks()(doc.content ?? []);
   while (blocks.length && isBlank(blocks[blocks.length - 1])) blocks.pop();
   while (blocks.length && isBlank(blocks[0])) blocks.shift();
   return blocks.length ? blocks : null;
 }
 
 /* ---------- BlockNote → TipTap ---------- */
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
 
 function textToPm(text: string, marks: PmMark[]): PmNode[] {
   const out: PmNode[] = [];
@@ -160,9 +204,15 @@ function textToPm(text: string, marks: PmMark[]): PmNode[] {
 
 function stylesToMarks(styles: unknown): PmMark[] {
   if (!isRecord(styles)) return [];
-  return (Object.keys(STYLE_MARK) as (keyof Styles)[])
-    .filter((k) => styles[k] === true)
-    .map((k) => ({ type: STYLE_MARK[k] }));
+  const marks: PmMark[] = [];
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(styles)) {
+    if (STYLE_MARK[k]) {
+      if (v === true) marks.push({ type: STYLE_MARK[k] });
+    } else if (v !== undefined && v !== false && v !== null) extra[k] = v;
+  }
+  if (Object.keys(extra).length) marks.push({ type: "bnStyle", attrs: { styles: extra } });
+  return marks;
 }
 
 function inlineToPm(content: unknown): PmNode[] {
@@ -180,8 +230,7 @@ function inlineToPm(content: unknown): PmNode[] {
       for (const p of parts)
         if (isRecord(p) && typeof p.text === "string")
           out.push(...textToPm(p.text, [...stylesToMarks(p.styles), link]));
-    } else if (c.type === "mention" && isRecord(c.props) && typeof c.props.name === "string")
-      out.push(...textToPm(`@${c.props.name}`, []));
+    } else out.push({ type: "bnInline", attrs: { inline: c } });
   }
   return out;
 }
@@ -191,29 +240,46 @@ const LIST_OF: Record<string, string> = {
   numberedListItem: "orderedList",
   checkListItem: "taskList",
 };
+/** Свойства, которые редактор задаёт сам (уровень, отметка). */
+const OWN_PROPS = new Set(["level", "checked"]);
 
-export type BlocksToPm = {
-  doc: PmNode;
-  /** В документе были блоки, которых редактор окна не умеет (картинки, файлы…). */
-  lossy: boolean;
-};
+/** Скрытые атрибуты узла: id блока и его свойства (цвет, выравнивание). */
+function hidden(raw: Record<string, unknown>): Record<string, unknown> {
+  const props = isRecord(raw.props) ? raw.props : {};
+  const rest = Object.fromEntries(Object.entries(props).filter(([k]) => !OWN_PROPS.has(k)));
+  return {
+    bnId: typeof raw.id === "string" ? raw.id : null,
+    bnProps: Object.keys(rest).length ? rest : null,
+  };
+}
 
-/** Блоки BlockNote → документ TipTap (для правки в окне постановки). */
-export function blocksToPm(blocks: unknown[] | null | undefined): BlocksToPm {
-  let lossy = false;
+/** Блоки BlockNote → документ TipTap (для правки в редакторе описания). */
+export function blocksToPm(blocks: unknown[] | null | undefined): PmNode {
   const convert = (list: unknown[]): PmNode[] => {
     const out: PmNode[] = [];
     for (const raw of list) {
       if (!isRecord(raw) || typeof raw.type !== "string") continue;
-      const children = Array.isArray(raw.children) ? convert(raw.children) : [];
       const props = isRecord(raw.props) ? raw.props : {};
-      const inline = inlineToPm(raw.content);
       const listType = LIST_OF[raw.type];
+      const textual =
+        listType ||
+        ["paragraph", "heading", "quote"].includes(raw.type) ||
+        // Простой «спойлер» без вложенного — обычный абзац.
+        (raw.type === "toggleListItem" && !(Array.isArray(raw.children) && raw.children.length));
+      if (!textual) {
+        out.push({ type: "bnBlock", attrs: { block: raw } });
+        continue;
+      }
+      const inline = inlineToPm(raw.content);
+      const children = Array.isArray(raw.children) ? convert(raw.children) : [];
       if (listType) {
         const item: PmNode = {
           type: raw.type === "checkListItem" ? "taskItem" : "listItem",
+          attrs: {
+            ...hidden(raw),
+            ...(raw.type === "checkListItem" ? { checked: props.checked === true } : {}),
+          },
           content: [{ type: "paragraph", content: inline }, ...children],
-          ...(raw.type === "checkListItem" ? { attrs: { checked: props.checked === true } } : {}),
         };
         const last = out[out.length - 1];
         if (last?.type === listType) last.content!.push(item);
@@ -222,34 +288,61 @@ export function blocksToPm(blocks: unknown[] | null | undefined): BlocksToPm {
       }
       if (raw.type === "heading") {
         const level = Number(props.level) >= 3 ? 3 : 2;
-        out.push({ type: "heading", attrs: { level }, content: inline });
+        out.push({ type: "heading", attrs: { level, ...hidden(raw) }, content: inline });
       } else if (raw.type === "quote") {
         const last = out[out.length - 1];
-        const p: PmNode = { type: "paragraph", content: inline };
+        const p: PmNode = { type: "paragraph", attrs: hidden(raw), content: inline };
         if (last?.type === "blockquote") last.content!.push(p);
         else out.push({ type: "blockquote", content: [p] });
-      } else if (raw.type === "paragraph" || raw.type === "toggleListItem") {
-        out.push({ type: "paragraph", content: inline });
       } else {
-        lossy = true;
-        if (inline.length) out.push({ type: "paragraph", content: inline });
+        out.push({ type: "paragraph", attrs: hidden(raw), content: inline });
       }
+      // Вложенное у абзаца (отступ в BlockNote) — следом.
       out.push(...children);
     }
     return out;
   };
   const content = convert(blocks ?? []);
-  return {
-    doc: { type: "doc", content: content.length ? content : [{ type: "paragraph" }] },
-    lossy,
-  };
+  return { type: "doc", content: content.length ? content : [{ type: "paragraph" }] };
 }
 
-/** Что положить в редактор окна: описание шаблона или сообщения (или пусто). */
-export function descriptionDraft(blocks: unknown[] | null | undefined): {
-  doc: PmNode | null;
-  lossy: boolean;
-} {
-  if (!blocks?.length) return { doc: null, lossy: false };
-  return blocksToPm(blocks);
+/** Что положить в редактор: описание задачи или сообщения (или пусто). */
+export function descriptionDraft(blocks: unknown[] | null | undefined): PmNode | null {
+  return blocks?.length ? blocksToPm(blocks) : null;
+}
+
+/** Подпись плашки блока, которого нет в редакторе (картинка, файл…). */
+export function embedLabel(raw: unknown): string {
+  if (!isRecord(raw)) return "Блок";
+  const props = isRecord(raw.props) ? raw.props : {};
+  const name =
+    (typeof props.name === "string" && props.name) ||
+    (typeof props.caption === "string" && props.caption) ||
+    (typeof props.url === "string" && props.url.split("/").pop()) ||
+    "";
+  const KIND: Record<string, string> = {
+    image: "Картинка",
+    gallery: "Картинки",
+    video: "Видео",
+    audio: "Аудио",
+    file: "Файл",
+    pdf: "PDF",
+    embed: "Видео по ссылке",
+    table: "Таблица",
+    columns: "Колонки",
+    divider: "Разделитель",
+    toggleListItem: "Спойлер",
+    codeBlock: "Код",
+  };
+  const kind = KIND[String(raw.type)] ?? "Блок";
+  return name ? `${kind}: ${name}` : kind;
+}
+
+/** Подпись строчного элемента (упоминание и др.). */
+export function inlineLabel(raw: unknown): string {
+  if (!isRecord(raw)) return "…";
+  const props = isRecord(raw.props) ? raw.props : {};
+  if (raw.type === "mention") return `@${String(props.name ?? "")}`;
+  if (typeof raw.text === "string") return raw.text;
+  return "…";
 }

@@ -269,7 +269,7 @@ function RecurrenceForm({
               task: {
                 title: title.trim(),
                 project_id: project === NONE ? null : project,
-                description: descDoc ?? pmToBlocks(descEditor.doc),
+                description: descDoc ?? pmToBlocks(descEditor),
                 assignees,
                 mode: taskMode,
                 coassignees,
@@ -366,21 +366,12 @@ function RecurrenceForm({
             exclude={[...assignees, ...coassignees]}
           />
         </FormField>
-        <FormField
-          label="Описание"
-          optional
-          htmlFor="recurring-description"
-          hint={
-            descEditor.lossy && descDoc
-              ? "В описании есть картинки или файлы: правка здесь их уберёт"
-              : undefined
-          }
-        >
+        <FormField label="Описание" optional htmlFor="recurring-description">
           <DescriptionField
             id="recurring-description"
-            initialDoc={descEditor.doc}
+            initialDoc={descEditor}
             onDocChange={(d) => {
-              setDescEditor({ doc: d, lossy: false });
+              setDescEditor(d);
               setDescDoc(null);
             }}
             placeholder="Подробности, ссылки, что считать готовым"

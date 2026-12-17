@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import { readerProblem } from "@/lib/kb/reader-doc";
-import { blocksToPm, descriptionDraft, pmToBlocks, type PmNode } from "./blocknote";
+import {
+  blocksToPm,
+  descriptionDraft,
+  embedLabel,
+  inlineLabel,
+  pmToBlocks,
+  type PmNode,
+} from "./blocknote";
 
 const t = (text: string, marks?: string[]): PmNode =>
   marks ? { type: "text", text, marks: marks.map((type) => ({ type })) } : { type: "text", text };
@@ -90,14 +97,13 @@ describe("описание задачи: TipTap ↔ BlockNote", () => {
   test("пустой документ — без описания", () => {
     expect(pmToBlocks(null)).toBeNull();
     expect(pmToBlocks({ type: "doc", content: [{ type: "paragraph" }] })).toBeNull();
-    expect(descriptionDraft(null)).toEqual({ doc: null, lossy: false });
+    expect(descriptionDraft(null)).toBeNull();
   });
 
-  test("обратно — те же списки и оформление; картинка шаблона отмечается", () => {
+  test("обратно — те же списки и оформление", () => {
     const blocks = pmToBlocks(DOC)!;
     const back = blocksToPm(blocks);
-    expect(back.lossy).toBe(false);
-    expect(back.doc.content!.map((n) => n.type)).toEqual([
+    expect(back.content!.map((n) => n.type)).toEqual([
       "heading",
       "paragraph",
       "paragraph",
@@ -106,16 +112,65 @@ describe("описание задачи: TipTap ↔ BlockNote", () => {
       "taskList",
       "blockquote",
     ]);
-    // И снова в блоки — то же самое (кроме id).
-    const strip = (b: unknown): unknown =>
-      JSON.parse(JSON.stringify(b, (k, v) => (k === "id" ? undefined : v)));
-    expect(strip(pmToBlocks(back.doc))).toEqual(strip(blocks));
+    // И снова в блоки — то же самое, с теми же id.
+    expect(pmToBlocks(back)).toEqual(blocks);
+  });
 
-    const withImage = blocksToPm([
-      { type: "paragraph", content: [{ type: "text", text: "текст", styles: {} }] },
-      { type: "image", props: { url: "kbfile:x" } },
-    ]);
-    expect(withImage.lossy).toBe(true);
-    expect(withImage.doc.content).toHaveLength(1);
+  test("картинки, таблицы, упоминания, цвета и свойства блоков не теряются", () => {
+    const original = [
+      {
+        id: "p1",
+        type: "paragraph",
+        props: { textAlignment: "center", textColor: "red" },
+        content: [
+          { type: "text", text: "Привет ", styles: { textColor: "blue", bold: true } },
+          { type: "mention", props: { userId: "u1", name: "Анна" } },
+          { type: "text", text: " подчёркнуто", styles: { underline: true } },
+        ],
+        children: [],
+      },
+      {
+        id: "img",
+        type: "image",
+        props: { url: "kbfile:tasks/1/a.png", name: "a.png", previewWidth: 300 },
+        children: [],
+      },
+      {
+        id: "tbl",
+        type: "table",
+        props: {},
+        content: { type: "tableContent", rows: [{ cells: [["x"]] }] },
+        children: [],
+      },
+      {
+        id: "l1",
+        type: "checkListItem",
+        props: { checked: true, backgroundColor: "yellow" },
+        content: [{ type: "text", text: "пункт", styles: {} }],
+        children: [],
+      },
+    ];
+    const pm = blocksToPm(original);
+    expect(pm.content!.map((n) => n.type)).toEqual(["paragraph", "bnBlock", "bnBlock", "taskList"]);
+    expect(pmToBlocks(pm)).toEqual(original);
+    expect(readerProblem(pmToBlocks(pm))).toBeNull();
+  });
+
+  test("разделённый абзац не повторяет id", () => {
+    const blocks = pmToBlocks({
+      type: "doc",
+      content: [
+        { type: "paragraph", attrs: { bnId: "same" }, content: [t("раз")] },
+        { type: "paragraph", attrs: { bnId: "same" }, content: [t("два")] },
+      ],
+    })!;
+    expect(blocks[0].id).toBe("same");
+    expect(blocks[1].id).not.toBe("same");
+  });
+
+  test("подписи плашек", () => {
+    expect(embedLabel({ type: "image", props: { name: "фото.png" } })).toBe("Картинка: фото.png");
+    expect(embedLabel({ type: "table", props: {} })).toBe("Таблица");
+    expect(inlineLabel({ type: "mention", props: { name: "Анна" } })).toBe("@Анна");
   });
 });

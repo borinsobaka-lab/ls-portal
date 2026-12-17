@@ -297,7 +297,7 @@ function TaskForm({
         deadline,
         coassignees,
         watchers,
-        description: descDoc ?? pmToBlocks(descEditor.doc),
+        description: descDoc ?? pmToBlocks(descEditor),
         checklists: cleanLists(lists),
         project_id: project === NONE ? null : project,
         parent_id: parent?.id ?? null,
@@ -443,20 +443,12 @@ function TaskForm({
                 exclude={[...assignees, ...coassignees]}
               />
             </FormField>
-            <FormField
-              label="Описание"
-              htmlFor="task-description"
-              hint={
-                descEditor.lossy && descDoc
-                  ? "В описании есть картинки или файлы: правка здесь их уберёт — лучше дополнить описание в карточке задачи"
-                  : "Картинки и файлы в описание — в карточке задачи после постановки"
-              }
-            >
+            <FormField label="Описание" htmlFor="task-description">
               <DescriptionField
                 id="task-description"
-                initialDoc={descEditor.doc}
+                initialDoc={descEditor}
                 onDocChange={(doc) => {
-                  setDescEditor({ doc, lossy: false });
+                  setDescEditor(doc);
                   setDescDoc(null);
                 }}
                 placeholder="Подробности, ссылки, что считать готовым"
