@@ -3441,6 +3441,186 @@ create view cash_totals as
 -- права authenticated: select
 
 -- ======================================================================
+-- Таблица chat_bridge_accounts
+create table chat_bridge_accounts (
+  id uuid default gen_random_uuid() not null,
+  messenger text not null,
+  external_user_id text not null,
+  external_chat_id text not null,
+  user_id uuid not null,
+  username text,
+  display_name text,
+  linked_via text not null,
+  current_chat_id uuid,
+  pending jsonb,
+  blocked_at timestamp with time zone,
+  linked_at timestamp with time zone default now() not null,
+  last_seen_at timestamp with time zone,
+  constraint chat_bridge_accounts_current_chat_id_fkey FOREIGN KEY (current_chat_id) REFERENCES chat_chats(id) ON DELETE SET NULL,
+  constraint chat_bridge_accounts_display_name_check CHECK (display_name IS NULL OR char_length(display_name) <= 200),
+  constraint chat_bridge_accounts_external_chat_id_check CHECK (char_length(external_chat_id) >= 1 AND char_length(external_chat_id) <= 64),
+  constraint chat_bridge_accounts_external_user_id_check CHECK (char_length(external_user_id) >= 1 AND char_length(external_user_id) <= 64),
+  constraint chat_bridge_accounts_linked_via_check CHECK (linked_via = ANY (ARRAY['link'::text, 'email'::text, 'login'::text])),
+  constraint chat_bridge_accounts_messenger_check CHECK (messenger = ANY (ARRAY['telegram'::text, 'max'::text])),
+  constraint chat_bridge_accounts_messenger_external_user_id_key UNIQUE (messenger, external_user_id),
+  constraint chat_bridge_accounts_messenger_user_id_key UNIQUE (messenger, user_id),
+  constraint chat_bridge_accounts_pkey PRIMARY KEY (id),
+  constraint chat_bridge_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE,
+  constraint chat_bridge_accounts_username_check CHECK (username IS NULL OR char_length(username) <= 100)
+);
+CREATE INDEX chat_bridge_accounts_user_idx ON public.chat_bridge_accounts USING btree (user_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица chat_bridge_bots
+create table chat_bridge_bots (
+  messenger text not null,
+  enabled boolean default false not null,
+  token_cipher text,
+  gateway_url text,
+  gateway_secret_cipher text,
+  webhook_secret_hash text,
+  bot_id text,
+  bot_username text,
+  bot_name text,
+  poll_offset bigint,
+  lease_owner text,
+  lease_until timestamp with time zone,
+  last_ok_at timestamp with time zone,
+  last_error text,
+  last_error_at timestamp with time zone,
+  updated_at timestamp with time zone default now() not null,
+  updated_by uuid,
+  constraint chat_bridge_bots_gateway_url_check CHECK (gateway_url IS NULL OR gateway_url ~ '^https://[^\s]+$'::text),
+  constraint chat_bridge_bots_messenger_check CHECK (messenger = ANY (ARRAY['telegram'::text, 'max'::text])),
+  constraint chat_bridge_bots_pkey PRIMARY KEY (messenger),
+  constraint chat_bridge_bots_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES auth.users(id) ON DELETE SET NULL
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица chat_bridge_dialogs
+create table chat_bridge_dialogs (
+  messenger text not null,
+  external_user_id text not null,
+  external_chat_id text not null,
+  step text not null,
+  email text,
+  user_id uuid,
+  code_hash text,
+  code_sent_at timestamp with time zone,
+  codes_sent integer default 0 not null,
+  login text,
+  attempts integer default 0 not null,
+  expires_at timestamp with time zone default (now() + '00:30:00'::interval) not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint chat_bridge_dialogs_messenger_check CHECK (messenger = ANY (ARRAY['telegram'::text, 'max'::text])),
+  constraint chat_bridge_dialogs_pkey PRIMARY KEY (messenger, external_user_id),
+  constraint chat_bridge_dialogs_step_check CHECK (step = ANY (ARRAY['email'::text, 'code'::text, 'login'::text, 'password'::text])),
+  constraint chat_bridge_dialogs_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица chat_bridge_inbox
+create table chat_bridge_inbox (
+  id bigint generated always as identity not null,
+  messenger text not null,
+  update_key text not null,
+  payload jsonb not null,
+  status text default 'pending'::text not null,
+  attempts integer default 0 not null,
+  next_at timestamp with time zone default now() not null,
+  lease_until timestamp with time zone,
+  error text,
+  created_at timestamp with time zone default now() not null,
+  constraint chat_bridge_inbox_messenger_check CHECK (messenger = ANY (ARRAY['telegram'::text, 'max'::text])),
+  constraint chat_bridge_inbox_messenger_update_key_key UNIQUE (messenger, update_key),
+  constraint chat_bridge_inbox_pkey PRIMARY KEY (id),
+  constraint chat_bridge_inbox_status_check CHECK (status = ANY (ARRAY['pending'::text, 'done'::text, 'failed'::text])),
+  constraint chat_bridge_inbox_update_key_check CHECK (char_length(update_key) >= 1 AND char_length(update_key) <= 200)
+);
+CREATE INDEX chat_bridge_inbox_due_idx ON public.chat_bridge_inbox USING btree (next_at, id) WHERE (status = 'pending'::text);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица chat_bridge_link_tokens
+create table chat_bridge_link_tokens (
+  token_hash text not null,
+  user_id uuid not null,
+  messenger text not null,
+  expires_at timestamp with time zone not null,
+  created_at timestamp with time zone default now() not null,
+  constraint chat_bridge_link_tokens_messenger_check CHECK (messenger = ANY (ARRAY['telegram'::text, 'max'::text])),
+  constraint chat_bridge_link_tokens_pkey PRIMARY KEY (token_hash),
+  constraint chat_bridge_link_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX chat_bridge_link_tokens_user_idx ON public.chat_bridge_link_tokens USING btree (user_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица chat_bridge_message_map
+create table chat_bridge_message_map (
+  id bigint generated always as identity not null,
+  account_id uuid not null,
+  external_message_id text not null,
+  message_id uuid not null,
+  direction text not null,
+  part integer default 0 not null,
+  ext_kind text default 'text'::text not null,
+  created_at timestamp with time zone default now() not null,
+  constraint chat_bridge_message_map_account_id_external_message_id_key UNIQUE (account_id, external_message_id),
+  constraint chat_bridge_message_map_account_id_fkey FOREIGN KEY (account_id) REFERENCES chat_bridge_accounts(id) ON DELETE CASCADE,
+  constraint chat_bridge_message_map_direction_check CHECK (direction = ANY (ARRAY['in'::text, 'out'::text])),
+  constraint chat_bridge_message_map_ext_kind_check CHECK (ext_kind = ANY (ARRAY['text'::text, 'caption'::text, 'media'::text])),
+  constraint chat_bridge_message_map_external_message_id_check CHECK (char_length(external_message_id) >= 1 AND char_length(external_message_id) <= 200),
+  constraint chat_bridge_message_map_message_id_fkey FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE,
+  constraint chat_bridge_message_map_pkey PRIMARY KEY (id)
+);
+CREATE INDEX chat_bridge_message_map_message_idx ON public.chat_bridge_message_map USING btree (message_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица chat_bridge_outbox
+create table chat_bridge_outbox (
+  id bigint generated always as identity not null,
+  account_id uuid not null,
+  message_id uuid,
+  action text not null,
+  payload jsonb default '{}'::jsonb not null,
+  status text default 'pending'::text not null,
+  attempts integer default 0 not null,
+  next_at timestamp with time zone default now() not null,
+  lease_until timestamp with time zone,
+  error text,
+  created_at timestamp with time zone default now() not null,
+  done_at timestamp with time zone,
+  constraint chat_bridge_outbox_account_id_fkey FOREIGN KEY (account_id) REFERENCES chat_bridge_accounts(id) ON DELETE CASCADE,
+  constraint chat_bridge_outbox_action_check CHECK (action = ANY (ARRAY['send'::text, 'edit'::text, 'delete'::text, 'notice'::text])),
+  constraint chat_bridge_outbox_message_id_fkey FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE,
+  constraint chat_bridge_outbox_pkey PRIMARY KEY (id),
+  constraint chat_bridge_outbox_status_check CHECK (status = ANY (ARRAY['pending'::text, 'done'::text, 'failed'::text]))
+);
+CREATE INDEX chat_bridge_outbox_account_idx ON public.chat_bridge_outbox USING btree (account_id);
+CREATE INDEX chat_bridge_outbox_due_idx ON public.chat_bridge_outbox USING btree (next_at, id) WHERE (status = 'pending'::text);
+CREATE INDEX chat_bridge_outbox_message_idx ON public.chat_bridge_outbox USING btree (message_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица chat_call_members
 create table chat_call_members (
   call_id uuid not null,
@@ -3600,6 +3780,7 @@ create table chat_members (
 CREATE INDEX chat_members_user_idx ON public.chat_members USING btree (user_id);
 -- RLS: включена
 CREATE TRIGGER chat_members_auto_bd BEFORE DELETE ON chat_members FOR EACH ROW EXECUTE FUNCTION chat_members_auto_bd();
+CREATE TRIGGER chat_members_bridge_ai AFTER INSERT ON chat_members FOR EACH ROW EXECUTE FUNCTION chat_members_bridge_ai();
 CREATE TRIGGER chat_members_topics_sync_aiud AFTER INSERT OR DELETE OR UPDATE OF role ON chat_members FOR EACH ROW EXECUTE FUNCTION chat_members_topics_sync();
 -- права anon: нет
 -- права authenticated: нет
@@ -3640,12 +3821,14 @@ create table chat_messages (
   deleted_at timestamp with time zone,
   ack_required boolean default false not null,
   ack_reminded_at timestamp with time zone,
+  via text,
   constraint chat_messages_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint chat_messages_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_chats(id) ON DELETE CASCADE,
   constraint chat_messages_chat_id_seq_key UNIQUE (chat_id, seq),
   constraint chat_messages_kind_check CHECK (kind = ANY (ARRAY['text'::text, 'system'::text])),
   constraint chat_messages_lengths_check CHECK (char_length(body_text) <= 10000 AND jsonb_typeof(attachments) = 'array'::text AND jsonb_array_length(attachments) <= 20),
-  constraint chat_messages_pkey PRIMARY KEY (id)
+  constraint chat_messages_pkey PRIMARY KEY (id),
+  constraint chat_messages_via_check CHECK (via IS NULL OR (via = ANY (ARRAY['telegram'::text, 'max'::text])))
 );
 CREATE INDEX chat_messages_attachments_idx ON public.chat_messages USING gin (attachments jsonb_path_ops);
 CREATE UNIQUE INDEX chat_messages_client_uidx ON public.chat_messages USING btree (chat_id, client_id) WHERE (client_id IS NOT NULL);
@@ -3653,6 +3836,8 @@ CREATE INDEX chat_messages_mentions_idx ON public.chat_messages USING gin (menti
 CREATE INDEX chat_messages_search_idx ON public.chat_messages USING gin (search);
 -- RLS: включена
 CREATE TRIGGER chat_messages_ack_bi BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_ack_bi();
+CREATE TRIGGER chat_messages_bridge_aiu AFTER INSERT OR UPDATE OF body_text, deleted_at ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_bridge_aiu();
+CREATE TRIGGER chat_messages_bridge_bi BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_bridge_bi();
 CREATE TRIGGER chat_messages_files_aud AFTER DELETE OR UPDATE OF attachments ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_files_aud();
 CREATE TRIGGER chat_messages_search_biu BEFORE INSERT OR UPDATE OF body_text, attachments ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_search_biu();
 CREATE TRIGGER chat_messages_topic_guard_bi BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_topic_guard();

@@ -2218,6 +2218,22 @@ export function DevBoardPageSkeleton() {
 }
 
 /** «Скорость и ошибки» (/portal-speed): вкладки, фильтры и таблица. */
+/** «Управление» → «Портал» → «Мессенджеры»: две карточки ботов и таблица аккаунтов. */
+export function MessengersPageSkeleton() {
+  return (
+    <ShellSkeleton title="Мессенджеры">
+      <div className="mx-auto max-w-4xl space-y-4">
+        <Skeleton className="h-16 w-full rounded-md" />
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-72 w-full rounded-xl" />
+          <Skeleton className="h-72 w-full rounded-xl" />
+        </div>
+        <TableCardSkeleton headers={["Сотрудник", "Мессенджер", "Как вошёл", "Был"]} />
+      </div>
+    </ShellSkeleton>
+  );
+}
+
 export function PortalSpeedPageSkeleton() {
   return (
     <ShellSkeleton title="Скорость и ошибки">

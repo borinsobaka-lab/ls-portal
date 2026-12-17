@@ -29,6 +29,7 @@ import {
   Video,
 } from "lucide-react";
 
+import { ViaMark } from "@/components/chats/chat-bridge";
 import { Attachments } from "@/components/chats/attachments";
 import { PollView } from "@/components/chats/chat-extras";
 import { AckBar } from "@/components/chats/chat-sources";
@@ -314,6 +315,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
       )}
       <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none text-chat-meta">
         {m.pinned && <Pin className="size-3" aria-label="Закреплено" />}
+        {m.via && !m.deleted && <ViaMark via={m.via} />}
         {m.edited_at && !m.deleted && <span>изменено</span>}
         <span>{timeOf(m.created_at)}</span>
         {mine && !m.deleted && (

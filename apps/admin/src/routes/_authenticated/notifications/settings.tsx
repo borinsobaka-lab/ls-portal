@@ -7,6 +7,7 @@ import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
+import { MessengerAccounts } from "@/components/chats/chat-bridge";
 import { NotificationSettingsPageSkeleton } from "@/components/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +25,7 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
 import { PORTAL_NAME } from "@/lib/brand";
+import { bridgeStatusQuery } from "@/lib/chats/bridge/data";
 import { unwrap } from "@/lib/query";
 import {
   dndActive,
@@ -85,6 +87,7 @@ function NotificationSettingsPage() {
       <div className="mx-auto max-w-3xl space-y-4">
         <ThisDeviceCard />
         <InstallCard />
+        <MessengersCard />
         {isLoading || !settings ? (
           <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
             <Loader2 className="mr-2 size-4 animate-spin" /> Загружаем…
@@ -119,6 +122,23 @@ function Section({
       </CardHeader>
       <CardContent className="space-y-3">{children}</CardContent>
     </Card>
+  );
+}
+
+// ---- Мессенджеры: бот Telegram и MAX ----------------------------------------
+
+/** Сообщения чатов портала в Telegram и MAX (виден, когда боты настроены). */
+function MessengersCard() {
+  const status = useQuery(bridgeStatusQuery);
+  if (!status.data || (status.data.bots.length === 0 && status.data.accounts.length === 0))
+    return null;
+  return (
+    <Section
+      title="Мессенджеры"
+      description="Получать сообщения чатов портала в Telegram или MAX и отвечать оттуда"
+    >
+      <MessengerAccounts />
+    </Section>
   );
 }
 

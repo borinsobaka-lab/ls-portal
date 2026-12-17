@@ -930,6 +930,8 @@ export const ACCESS_ITEMS: NavItem[] = [
 ];
 /** Свой сбор ошибок и замеров скорости (lib/telemetry/). */
 export const PORTAL_SPEED_URL = "/portal-speed";
+/** Боты Telegram и MAX для чатов (lib/chats/bridge/). */
+export const MESSENGERS_URL = "/messengers";
 export const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
 // Пункты клубов («Клубы», «Импорт из 1С») пока скрыты — lib/launch.ts: клубы
 // ведут в «Оргструктуре» → «Сеть клубов».
@@ -945,7 +947,10 @@ export const MANAGE_GROUPS: NavGroup[] = [
   {
     key: "manage-portal",
     label: "Портал",
-    items: [{ title: "Скорость и ошибки", url: PORTAL_SPEED_URL, icon: GraphNewUp }],
+    items: [
+      { title: "Скорость и ошибки", url: PORTAL_SPEED_URL, icon: GraphNewUp },
+      { title: "Мессенджеры", url: MESSENGERS_URL, icon: ChatRoundDots },
+    ],
   },
 ]
   .map((g) => ({ ...g, items: g.items.filter((i) => !HIDDEN_MANAGE_URLS.has(i.url)) }))
@@ -1060,6 +1065,7 @@ export function canOpenManagePath(access: AdminAccess, pathname: string): boolea
   if (STUDIOS_ITEMS.some((i) => matches(pathname, i.url))) return true;
   if (matches(pathname, KB_BASES_URL)) return access.kbAdmin;
   if (matches(pathname, PORTAL_SPEED_URL)) return any("portal.admin");
+  if (matches(pathname, MESSENGERS_URL)) return any("portal.admin");
   if (matches(pathname, "/import-1c")) return Object.values(access.studios).some((s) => s.owner);
   if (matches(pathname, "/access/log")) return any("audit.view", "roles.manage");
   if (matches(pathname, "/access/structure"))

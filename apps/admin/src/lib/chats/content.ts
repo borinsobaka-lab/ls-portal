@@ -170,6 +170,10 @@ export function systemText(
       return callSystemText({ ...system, type: "call" }, who);
     case "task_created":
       return taskCreatedText(system, who);
+    case "bridge_on":
+      return `${who} подключил(а) бота Telegram и MAX: сообщения чата уходят и в мессенджеры`;
+    case "bridge_off":
+      return `${who} отключил(а) бота Telegram и MAX`;
     default:
       return "";
   }

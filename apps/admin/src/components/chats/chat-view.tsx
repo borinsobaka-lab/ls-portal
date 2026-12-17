@@ -532,7 +532,7 @@ export function ChatView({
   // ---- Шапка ---------------------------------------------------------------------
 
   const peer = chat.kind === "direct" ? person(chat.peer_id) : undefined;
-  const subtitle =
+  const baseSubtitle =
     chat.kind === "self"
       ? "Заметки и пересланное для себя"
       : chat.kind === "direct"
@@ -542,6 +542,11 @@ export function ChatView({
         : chat.kind === "topic"
           ? `Тема в «${group?.title ?? "группе"}»${topicClosed ? " · закрыта" : ""}`
           : `${group ? "Общая тема · " : ""}${chat.member_count} ${plural(chat.member_count, "участник", "участника", "участников")}`;
+  // Группа с ботом Telegram и MAX: сообщения уходят и в мессенджеры.
+  const subtitle =
+    chat.settings?.bridge || group?.settings?.bridge
+      ? `${baseSubtitle} · с ботом Telegram и MAX`
+      : baseSubtitle;
   const muted =
     chat.notify !== "all" || (chat.muted_until && new Date(chat.muted_until) > new Date());
   const pins = pinned.data ?? [];

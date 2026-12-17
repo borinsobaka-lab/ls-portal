@@ -38,6 +38,7 @@ import { Route as AuthenticatedPackagesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedOtherSalesRouteImport } from './routes/_authenticated/other-sales'
 import { Route as AuthenticatedNpsRouteImport } from './routes/_authenticated/nps'
 import { Route as AuthenticatedNewsRouteImport } from './routes/_authenticated/news'
+import { Route as AuthenticatedMessengersRouteImport } from './routes/_authenticated/messengers'
 import { Route as AuthenticatedMembershipsRouteImport } from './routes/_authenticated/memberships'
 import { Route as AuthenticatedKbBasesRouteImport } from './routes/_authenticated/kb-bases'
 import { Route as AuthenticatedImport1cRouteImport } from './routes/_authenticated/import-1c'
@@ -66,6 +67,7 @@ import { Route as AuthenticatedCalendarIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedAnalyticsIndexRouteImport } from './routes/_authenticated/analytics/index'
 import { Route as AuthenticatedAccessIndexRouteImport } from './routes/_authenticated/access/index'
 import { Route as AuthenticatedAcademyIndexRouteImport } from './routes/_authenticated/academy/index'
+import { Route as ApiChatBridgeMaxRouteImport } from './routes/api/chat-bridge/max'
 import { Route as ApiAnalyticsOpenapiDotjsonRouteImport } from './routes/api/analytics/openapi[.]json'
 import { Route as AuthenticatedTasksTemplatesRouteImport } from './routes/_authenticated/tasks/templates'
 import { Route as AuthenticatedTasksTeamRouteImport } from './routes/_authenticated/tasks/team'
@@ -316,6 +318,11 @@ const AuthenticatedNewsRoute = AuthenticatedNewsRouteImport.update({
   path: '/news',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMessengersRoute = AuthenticatedMessengersRouteImport.update({
+  id: '/messengers',
+  path: '/messengers',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMembershipsRoute =
   AuthenticatedMembershipsRouteImport.update({
     id: '/memberships',
@@ -471,6 +478,11 @@ const AuthenticatedAcademyIndexRoute =
     path: '/academy/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiChatBridgeMaxRoute = ApiChatBridgeMaxRouteImport.update({
+  id: '/api/chat-bridge/max',
+  path: '/api/chat-bridge/max',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAnalyticsOpenapiDotjsonRoute =
   ApiAnalyticsOpenapiDotjsonRouteImport.update({
     id: '/api/analytics/openapi.json',
@@ -1105,6 +1117,7 @@ export interface FileRoutesByFullPath {
   '/import-1c': typeof AuthenticatedImport1cRoute
   '/kb-bases': typeof AuthenticatedKbBasesRoute
   '/memberships': typeof AuthenticatedMembershipsRoute
+  '/messengers': typeof AuthenticatedMessengersRoute
   '/news': typeof AuthenticatedNewsRoute
   '/nps': typeof AuthenticatedNpsRoute
   '/other-sales': typeof AuthenticatedOtherSalesRoute
@@ -1153,6 +1166,7 @@ export interface FileRoutesByFullPath {
   '/tasks/team': typeof AuthenticatedTasksTeamRoute
   '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
+  '/api/chat-bridge/max': typeof ApiChatBridgeMaxRoute
   '/academy/': typeof AuthenticatedAcademyIndexRoute
   '/access/': typeof AuthenticatedAccessIndexRoute
   '/analytics/': typeof AuthenticatedAnalyticsIndexRoute
@@ -1265,6 +1279,7 @@ export interface FileRoutesByTo {
   '/import-1c': typeof AuthenticatedImport1cRoute
   '/kb-bases': typeof AuthenticatedKbBasesRoute
   '/memberships': typeof AuthenticatedMembershipsRoute
+  '/messengers': typeof AuthenticatedMessengersRoute
   '/news': typeof AuthenticatedNewsRoute
   '/nps': typeof AuthenticatedNpsRoute
   '/other-sales': typeof AuthenticatedOtherSalesRoute
@@ -1314,6 +1329,7 @@ export interface FileRoutesByTo {
   '/tasks/team': typeof AuthenticatedTasksTeamRoute
   '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
+  '/api/chat-bridge/max': typeof ApiChatBridgeMaxRoute
   '/academy': typeof AuthenticatedAcademyIndexRoute
   '/access': typeof AuthenticatedAccessIndexRoute
   '/analytics': typeof AuthenticatedAnalyticsIndexRoute
@@ -1428,6 +1444,7 @@ export interface FileRoutesById {
   '/_authenticated/import-1c': typeof AuthenticatedImport1cRoute
   '/_authenticated/kb-bases': typeof AuthenticatedKbBasesRoute
   '/_authenticated/memberships': typeof AuthenticatedMembershipsRoute
+  '/_authenticated/messengers': typeof AuthenticatedMessengersRoute
   '/_authenticated/news': typeof AuthenticatedNewsRoute
   '/_authenticated/nps': typeof AuthenticatedNpsRoute
   '/_authenticated/other-sales': typeof AuthenticatedOtherSalesRoute
@@ -1477,6 +1494,7 @@ export interface FileRoutesById {
   '/_authenticated/tasks/team': typeof AuthenticatedTasksTeamRoute
   '/_authenticated/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
+  '/api/chat-bridge/max': typeof ApiChatBridgeMaxRoute
   '/_authenticated/academy/': typeof AuthenticatedAcademyIndexRoute
   '/_authenticated/access/': typeof AuthenticatedAccessIndexRoute
   '/_authenticated/analytics/': typeof AuthenticatedAnalyticsIndexRoute
@@ -1592,6 +1610,7 @@ export interface FileRouteTypes {
     | '/import-1c'
     | '/kb-bases'
     | '/memberships'
+    | '/messengers'
     | '/news'
     | '/nps'
     | '/other-sales'
@@ -1640,6 +1659,7 @@ export interface FileRouteTypes {
     | '/tasks/team'
     | '/tasks/templates'
     | '/api/analytics/openapi.json'
+    | '/api/chat-bridge/max'
     | '/academy/'
     | '/access/'
     | '/analytics/'
@@ -1752,6 +1772,7 @@ export interface FileRouteTypes {
     | '/import-1c'
     | '/kb-bases'
     | '/memberships'
+    | '/messengers'
     | '/news'
     | '/nps'
     | '/other-sales'
@@ -1801,6 +1822,7 @@ export interface FileRouteTypes {
     | '/tasks/team'
     | '/tasks/templates'
     | '/api/analytics/openapi.json'
+    | '/api/chat-bridge/max'
     | '/academy'
     | '/access'
     | '/analytics'
@@ -1914,6 +1936,7 @@ export interface FileRouteTypes {
     | '/_authenticated/import-1c'
     | '/_authenticated/kb-bases'
     | '/_authenticated/memberships'
+    | '/_authenticated/messengers'
     | '/_authenticated/news'
     | '/_authenticated/nps'
     | '/_authenticated/other-sales'
@@ -1963,6 +1986,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tasks/team'
     | '/_authenticated/tasks/templates'
     | '/api/analytics/openapi.json'
+    | '/api/chat-bridge/max'
     | '/_authenticated/academy/'
     | '/_authenticated/access/'
     | '/_authenticated/analytics/'
@@ -2069,6 +2093,7 @@ export interface RootRouteChildren {
   QuizSlugRoute: typeof QuizSlugRoute
   QuizIndexRoute: typeof QuizIndexRoute
   ApiAnalyticsOpenapiDotjsonRoute: typeof ApiAnalyticsOpenapiDotjsonRoute
+  ApiChatBridgeMaxRoute: typeof ApiChatBridgeMaxRoute
   ApiAnalyticsFitbaseSessionRoute: typeof ApiAnalyticsFitbaseSessionRoute
   ApiAnalyticsQuizLeadsRoute: typeof ApiAnalyticsQuizLeadsRoute
   ApiAnalyticsV1SplatRoute: typeof ApiAnalyticsV1SplatRoute
@@ -2281,6 +2306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedNewsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/messengers': {
+      id: '/_authenticated/messengers'
+      path: '/messengers'
+      fullPath: '/messengers'
+      preLoaderRoute: typeof AuthenticatedMessengersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/memberships': {
       id: '/_authenticated/memberships'
       path: '/memberships'
@@ -2476,6 +2508,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/academy/'
       preLoaderRoute: typeof AuthenticatedAcademyIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/chat-bridge/max': {
+      id: '/api/chat-bridge/max'
+      path: '/api/chat-bridge/max'
+      fullPath: '/api/chat-bridge/max'
+      preLoaderRoute: typeof ApiChatBridgeMaxRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/analytics/openapi.json': {
       id: '/api/analytics/openapi.json'
@@ -3218,6 +3257,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedImport1cRoute: typeof AuthenticatedImport1cRoute
   AuthenticatedKbBasesRoute: typeof AuthenticatedKbBasesRoute
   AuthenticatedMembershipsRoute: typeof AuthenticatedMembershipsRoute
+  AuthenticatedMessengersRoute: typeof AuthenticatedMessengersRoute
   AuthenticatedNewsRoute: typeof AuthenticatedNewsRoute
   AuthenticatedNpsRoute: typeof AuthenticatedNpsRoute
   AuthenticatedOtherSalesRoute: typeof AuthenticatedOtherSalesRoute
@@ -3365,6 +3405,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedImport1cRoute: AuthenticatedImport1cRoute,
   AuthenticatedKbBasesRoute: AuthenticatedKbBasesRoute,
   AuthenticatedMembershipsRoute: AuthenticatedMembershipsRoute,
+  AuthenticatedMessengersRoute: AuthenticatedMessengersRoute,
   AuthenticatedNewsRoute: AuthenticatedNewsRoute,
   AuthenticatedNpsRoute: AuthenticatedNpsRoute,
   AuthenticatedOtherSalesRoute: AuthenticatedOtherSalesRoute,
@@ -3554,6 +3595,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuizSlugRoute: QuizSlugRoute,
   QuizIndexRoute: QuizIndexRoute,
   ApiAnalyticsOpenapiDotjsonRoute: ApiAnalyticsOpenapiDotjsonRoute,
+  ApiChatBridgeMaxRoute: ApiChatBridgeMaxRoute,
   ApiAnalyticsFitbaseSessionRoute: ApiAnalyticsFitbaseSessionRoute,
   ApiAnalyticsQuizLeadsRoute: ApiAnalyticsQuizLeadsRoute,
   ApiAnalyticsV1SplatRoute: ApiAnalyticsV1SplatRoute,
