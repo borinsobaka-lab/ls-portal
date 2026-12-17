@@ -492,7 +492,7 @@ export function AppShellSkeleton() {
         {/* Нижняя панель телефона (components/mobile-nav.tsx) — её место. */}
         <div
           aria-hidden
-          className="h-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] shrink-0 bg-rail md:hidden"
+          className="h-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] shrink-0 mobile-tabbar md:hidden"
         />
       </div>
     </div>

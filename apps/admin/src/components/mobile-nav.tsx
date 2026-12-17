@@ -114,7 +114,7 @@ function TabBadge({ count, left = false }: { count?: number; left?: boolean }) {
       count={count}
       aria-hidden
       className={cn(
-        "absolute -top-1.5 min-w-4 px-1 leading-4 ring-2 ring-rail",
+        "absolute -top-1.5 min-w-4 px-1 leading-4 ring-2 ring-(--mobile-tabbar-bg)",
         left ? "-left-3" : "-right-3",
       )}
     />
@@ -168,7 +168,7 @@ export function MobileTabBar() {
         aria-label="Разделы"
         data-mobile-tabbar=""
         className={cn(
-          "shrink-0 border-t border-white/10 bg-rail px-1 pb-[env(safe-area-inset-bottom)] md:hidden",
+          "mobile-tabbar shrink-0 border-t border-transparent px-1 pb-[env(safe-area-inset-bottom)] md:hidden",
           typing && "hidden",
         )}
       >
@@ -220,7 +220,7 @@ export function MobileTabBar() {
                   {moreBadge && (
                     <span
                       aria-hidden
-                      className="absolute -top-0.5 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-rail"
+                      className="absolute -top-0.5 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-(--mobile-tabbar-bg)"
                     />
                   )}
                 </span>
@@ -267,7 +267,7 @@ function TabPill({
       {menu && (
         <span
           aria-hidden
-          className="inline-flex size-4 items-center justify-center rounded-full bg-white text-rail"
+          className="inline-flex size-4 items-center justify-center rounded-full bg-white text-(--mobile-tabbar-bg)"
         >
           <ChevronUp className="size-3" strokeWidth={3} />
         </span>

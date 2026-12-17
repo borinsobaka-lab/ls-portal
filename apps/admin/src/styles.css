@@ -654,6 +654,16 @@ input[type="number"]::-webkit-outer-spin-button {
     --mobile-tabbar-h: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
   }
 }
+/* Нижняя панель телефона — в цвет шапки (решение владельца 2026-12-17):
+   внизу цвета PWA и полосы навигации Android (#1a2027, как theme-color),
+   к верху — тем же градиентом на тон светлее, что у шапки, зеркально.
+   Класс — у панели MobileTabBar и её болванки в ShellSkeleton. */
+@media (max-width: 767px) {
+  .mobile-tabbar {
+    --mobile-tabbar-bg: #1a2027;
+    background: linear-gradient(0deg, #1a2027 0%, #1a2027 35%, #283240 100%);
+  }
+}
 /* Шапка раздела на телефоне — тёмная (решение владельца 2026-12-17): вверху
    цвета строки состояния (theme-color #1a2027 в __root.tsx), книзу —
    градиентом на тон светлее. Токены внутри — тёмные: кнопки меню,
