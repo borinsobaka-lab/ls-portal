@@ -14,6 +14,7 @@ import { MessagesSquare } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { ChatInfo } from "@/components/chats/chat-info";
+import { ChatFolderChips } from "@/components/chats/chat-folders-menu";
 import { ChatList } from "@/components/chats/chat-list";
 import { ChatView } from "@/components/chats/chat-view";
 import { TopicsPane } from "@/components/chats/topics-pane";
@@ -106,6 +107,8 @@ export function ChatsPage({
             group && "lg:max-xl:w-80",
           )}
         >
+          {/* Телефон: папки строкой над списком (на компьютере — в меню раздела). */}
+          <ChatFolderChips className="md:hidden" />
           {me && (
             <ChatList
               activeId={group?.id ?? chatId}

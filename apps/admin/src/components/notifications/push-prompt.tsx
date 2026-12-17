@@ -99,7 +99,7 @@ export function PushPrompt() {
       aria-label="Уведомления портала"
       // На телефоне — внизу над жестовой полосой; с md — справа сверху, не
       // поверх «Сообщить об ошибке» и действий страницы в нижнем углу.
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] z-50 rounded-xl border bg-background p-4 shadow-lg md:inset-x-auto md:top-16 md:right-4 md:bottom-auto md:w-96"
+      className="fixed inset-x-3 bottom-[calc(var(--mobile-tabbar-h,env(safe-area-inset-bottom,0px))+0.75rem)] z-50 rounded-xl border bg-background p-4 shadow-lg md:inset-x-auto md:top-16 md:right-4 md:bottom-auto md:w-96"
     >
       <button
         type="button"

@@ -5,7 +5,7 @@
  * кнопкой — «Прочитать всё» (Д.3), у своей папки — «Изменить» и «Удалить».
  * Блоки не сворачиваются. Выбранное — в адресе `?f=`.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -53,6 +53,7 @@ import {
 } from "@/lib/chats/folders";
 import { mergeTopics } from "@/lib/chats/topics";
 import type { ChatFolder } from "@/lib/chats/types";
+import { cn } from "@/lib/utils";
 
 // Иконки — Solar, как во всех меню второго уровня (`sidebar-nav.tsx`).
 const ICONS = {
@@ -65,15 +66,17 @@ const ICONS = {
   task: ClipboardCheck,
 } as const;
 
-export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
-  const qc = useQueryClient();
-  const navigate = useNavigate();
+type FolderItem = { key: FolderKey; title: string; folder?: ChatFolder };
+
+/**
+ * Папки раздела «Чаты» — виды чатов (пустые виды скрыты) и свои папки; общие
+ * у меню раздела и строки папок над списком на телефоне (`ChatFolderChips`).
+ */
+function useChatFolderItems() {
   const { data: all = [] } = useChatList();
   // Темы — в строке своей группы: папки и счётчики считают группу один раз.
   const chats = useMemo(() => mergeTopics(all), [all]);
   const { data: folders = [] } = useQuery(chatFoldersQuery);
-  const { confirm, confirmDialog } = useConfirm();
-  const [editing, setEditing] = useState<Partial<ChatFolder> | null>(null);
   const location = useRouterState({ select: (s) => s.location });
   const current = ((location.search as { f?: string }).f ?? "all") as FolderKey;
   const chatPath = location.pathname.startsWith("/chats/") ? location.pathname : "/chats";
@@ -83,15 +86,89 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
   const hasProjectChats = chats.some((c) => c.kind === "project");
   const hasEventChats = chats.some((c) => c.kind === "event");
   const hasChannels = chats.some(isChannel);
-  type Item = { key: FolderKey; title: string; folder?: ChatFolder };
-  const kinds: Item[] = SYSTEM_FOLDERS.filter(
+  const kinds: FolderItem[] = SYSTEM_FOLDERS.filter(
     (f) =>
       (f.key !== "task" || hasTaskChats || current === "task") &&
       (f.key !== "project" || hasProjectChats || current === "project") &&
       (f.key !== "event" || hasEventChats || current === "event") &&
       (f.key !== "channel" || hasChannels || current === "channel"),
   );
-  const own: Item[] = folders.map((f) => ({ key: f.id, title: f.title, folder: f }));
+  const own: FolderItem[] = folders.map((f) => ({ key: f.id, title: f.title, folder: f }));
+  const unreadOf = (key: FolderKey) => folderUnread(chats, folderFilter(key, folders));
+  return { all, chats, folders, current, chatPath, kinds, own, unreadOf };
+}
+
+/**
+ * Папки строкой над списком чатов на телефоне (решение владельца 2026-12-17:
+ * переключать папки — не открывая меню раздела, как вкладки в мессенджерах).
+ * Строка листается вбок, выбранная папка — тёмная; у папки — число чатов с
+ * новым. Создать и править папки — в меню раздела (повторное нажатие на
+ * «Чаты» внизу).
+ */
+export function ChatFolderChips({ className }: { className?: string }) {
+  const { current, chatPath, kinds, own, unreadOf } = useChatFolderItems();
+  const items = [...kinds, ...own];
+  const rowRef = useRef<HTMLElement>(null);
+  // Выбранная папка — в видимой части строки (листаем только саму строку).
+  useEffect(() => {
+    const row = rowRef.current;
+    const el = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !el) return;
+    if (
+      el.offsetLeft < row.scrollLeft ||
+      el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth
+    )
+      row.scrollLeft = el.offsetLeft - 8;
+  }, [current, items.length]);
+  if (items.length < 2) return null;
+  return (
+    <nav
+      ref={rowRef}
+      aria-label="Папки чатов"
+      className={cn(
+        "flex shrink-0 gap-1.5 overflow-x-auto border-b px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        className,
+      )}
+    >
+      {items.map((it) => {
+        const active = current === it.key;
+        const unread = unreadOf(it.key);
+        return (
+          <Link
+            key={it.key}
+            to={chatPath}
+            search={it.key === "all" ? {} : { f: it.key }}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/80",
+            )}
+          >
+            {it.title}
+            {unread > 0 && (
+              <span
+                className={cn(
+                  "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
+                  active ? "bg-white/20" : "bg-foreground/10",
+                )}
+              >
+                {unread}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { all, chats, folders, current, chatPath, kinds, own, unreadOf } = useChatFolderItems();
+  const { confirm, confirmDialog } = useConfirm();
+  const [editing, setEditing] = useState<Partial<ChatFolder> | null>(null);
+  type Item = FolderItem;
 
   const readAll = (key: FolderKey) => {
     const groups = new Set(chats.filter(folderFilter(key, folders)).map((c) => c.id));
@@ -117,7 +194,7 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   const row = (it: Item) => {
-    const unread = folderUnread(chats, folderFilter(it.key, folders));
+    const unread = unreadOf(it.key);
     const icon = ICONS[it.key as keyof typeof ICONS] ?? Folder;
     const active = current === it.key;
     return (

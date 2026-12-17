@@ -11,6 +11,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
+import { MobileTabBar } from "@/components/mobile-nav";
 import { AdminShell } from "@/components/admin-shell";
 import { StudioBranding } from "@/components/studio-branding";
 import { AppShellSkeleton, RoutePendingSkeleton } from "@/components/skeletons";
@@ -286,6 +287,8 @@ function AuthenticatedLayout() {
         <AppSidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-xl">
           <AccessGate />
+          {/* Телефон: разделы — внизу, под рабочей областью (components/mobile-nav.tsx). */}
+          <MobileTabBar />
         </div>
       </div>
     </SidebarProvider>

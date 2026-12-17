@@ -637,6 +637,14 @@ input[type="number"]::-webkit-outer-spin-button {
 :root:has(.preview-stripe) {
   --preview-stripe-h: 2.25rem;
 }
+/* Нижняя панель телефона (components/mobile-nav.tsx): её высота — для
+   плавающего поверх страницы (подсказка про уведомления, свёрнутый звонок,
+   метка стенда), чтобы не закрывать панель. */
+@media (max-width: 767px) {
+  :root:has(nav[data-mobile-tabbar]:not(.hidden)) {
+    --mobile-tabbar-h: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
 .admin-main {
   padding-bottom: 5.5rem;
 }

@@ -7,7 +7,7 @@
  * (`--preview-stripe-h`).
  */
 export const FLOATING_STACK_CLASS =
-  "pointer-events-none fixed right-4 bottom-[calc(1rem+var(--preview-stripe-h,0px))] z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-3 sm:right-6 sm:bottom-[calc(1.5rem+var(--preview-stripe-h,0px))] lg:right-8 lg:bottom-[calc(2rem+var(--preview-stripe-h,0px))]";
+  "pointer-events-none fixed right-4 bottom-[calc(1rem+var(--preview-stripe-h,0px)+var(--mobile-tabbar-h,0px))] z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-3 sm:right-6 sm:bottom-[calc(1.5rem+var(--preview-stripe-h,0px)+var(--mobile-tabbar-h,0px))] lg:right-8 lg:bottom-[calc(2rem+var(--preview-stripe-h,0px)+var(--mobile-tabbar-h,0px))]";
 
 /**
  * Кнопка «Сообщить об ошибке»: с sm — пилюля с подписью, на телефоне —

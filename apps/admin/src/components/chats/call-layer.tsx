@@ -327,7 +327,7 @@ function CallFrame({ active, me }: { active: ActiveCall; me: string }) {
       className={cn(
         "fixed z-50 flex flex-col overflow-hidden bg-neutral-950 text-white shadow-2xl",
         min
-          ? "right-3 bottom-3 h-56 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl sm:right-5 sm:bottom-5"
+          ? "right-3 bottom-[calc(var(--mobile-tabbar-h,0px)+0.75rem)] h-56 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl sm:right-5 sm:bottom-[calc(var(--mobile-tabbar-h,0px)+1.25rem)]"
           : "inset-0",
       )}
     >

@@ -92,6 +92,7 @@ const ICONS: Record<string, string> = {
   UsersGroupRounded: "users",
   WalletMoney: "money",
   Widget3: "settings",
+  HamburgerMenu: "ui",
   Widget5: "settings",
   AddCircle: "ui",
   AddFolder: "folders",

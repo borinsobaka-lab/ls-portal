@@ -8,7 +8,7 @@ import { StudioSwitcher } from "@/components/studio-switcher";
 import { Button } from "@/components/ui/button";
 import { HeaderClientSearch } from "@/components/header-client-search";
 import { BugReportButton } from "@/components/bug-report";
-import { useNotifUnread } from "@/lib/notifications/data";
+import { useHideBottomNav } from "@/lib/bottom-nav-store";
 import { FLOATING_STACK_CLASS } from "@/lib/floating-layout";
 import { KbBaseTabs, KbHeaderSearch } from "@/components/kb/kb-header";
 import { WorkdayButton } from "@/components/workday/workday-button";
@@ -65,21 +65,14 @@ export function FloatingActions({ children }: { children: ReactNode }) {
 }
 
 /**
- * Кнопка меню на узком экране (меню и рейка — в шторке). Есть непрочитанные
- * уведомления — красная точка: раздел «Уведомления» в рейке, а рейку на
- * телефоне без шторки не видно.
+ * Кнопка меню раздела на узком экране (папки чатов, дерево базы знаний…):
+ * шторка снизу. Разделы и непрочитанные уведомления — в нижней панели
+ * (components/mobile-nav.tsx); туда же ведёт повторное нажатие на раздел.
  */
 function MenuTrigger() {
-  const unread = useNotifUnread();
   return (
     <span className="relative -ml-1 inline-flex shrink-0 md:hidden">
-      <SidebarTrigger className="size-10" />
-      {unread > 0 && (
-        <span
-          aria-label={`Непрочитанных уведомлений: ${unread}`}
-          className="pointer-events-none absolute top-1.5 right-1.5 size-2.5 rounded-full bg-destructive ring-2 ring-background"
-        />
-      )}
+      <SidebarTrigger className="size-10" aria-label="Меню раздела" />
     </span>
   );
 }
@@ -107,6 +100,8 @@ export function AdminShell({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  // Страница во весь экран телефона (открытый чат) — без нижней панели.
+  useHideBottomNav(hideHeaderOnMobile);
   const [kateOpen, setKateOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });

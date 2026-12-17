@@ -1,37 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useAdminAccess } from "@/hooks/use-admin-access";
-import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useClubRequestsBadge } from "@/hooks/use-client-requests";
-import { useOpenBugReports } from "@/hooks/use-bug-reports";
-import { useNotifUnread } from "@/lib/notifications/data";
-import { useChatUnread } from "@/lib/chats/data";
-import { useTaskCounters } from "@/lib/tasks/data";
-import { useCalCounters } from "@/lib/calendar/data";
-import {
-  ADMIN_SECTIONS,
-  MANAGE_GROUPS,
-  SECTIONS,
-  canOpenPath,
-  canOpenSection,
-  isPreviewSection,
-  railSectionKey,
-  type RailSection,
-} from "@/lib/nav-sections";
-import { canOpenRail } from "@/lib/admin-access";
+import { ADMIN_SECTIONS, SECTIONS, isPreviewSection, type RailSection } from "@/lib/nav-sections";
+import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
 import { cn } from "@/lib/utils";
 import { RailSkeleton } from "@/components/skeletons";
 import { RailAccount } from "@/components/rail-account";
 import { CountBadge } from "@/components/ui/status-chip";
 import { PREVIEW_ICON_CLASS } from "@/components/preview-mark";
-
-/** Что считает счётчик раздела — для aria-label ссылки. */
-const BADGE_LABELS: Record<string, string> = {
-  academy: "ждут внимания",
-  dev: "новых заявок на доработки",
-  notifications: "непрочитанных",
-  chats: "чатов с новыми сообщениями",
-  tasks: "задач ждут внимания",
-};
 
 function RailItem({
   section,
@@ -114,9 +88,7 @@ function RailItem({
       }
       // Счётчик внутри ссылки aria-label глушит — число добавляем сюда.
       aria-label={
-        badge
-          ? `${section.fullTitle}, ${BADGE_LABELS[section.key] ?? "новых заявок"}: ${badge}`
-          : section.fullTitle
+        badge ? `${section.fullTitle}, ${railBadgeLabel(section.key)}: ${badge}` : section.fullTitle
       }
       aria-current={active ? "page" : undefined}
       className={cn(itemClass, "group/rail")}
@@ -132,79 +104,26 @@ function RailItem({
  * под ней. Меню справа — пункты клуба («Клуб» — всё, что относится к
  * студии, и общие для студий «Сотрудники») или своё меню раздела
  * («Мобильное приложение», «База знаний», «Управление») — общее для всех
- * студий.
+ * студий. На телефоне рейки нет — разделы в нижней панели (mobile-nav.tsx).
  */
 export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = useRouterState({ select: (router) => router.location.pathname });
-  const activeKey = railSectionKey(pathname);
-  const access = useAdminAccess();
-  const studioId = useActiveStudioId();
-  const openRequests = useClubRequestsBadge();
-  // Новые заявки на доработки (статус «Новое») — на «Разработке».
-  const openBugReports = useOpenBugReports(canOpenSection(access, "dev"));
-  const unreadNotifs = useNotifUnread();
-  // Разделы в разработке — только тем, кому открыты (фокус-группе).
-  const unreadChats = useChatUnread(canOpenSection(access, "chats")).chats;
-  const taskBadge = useTaskCounters(canOpenSection(access, "tasks")).badge;
-  const calendarBadge = useCalCounters(canOpenSection(access, "calendar")).invites;
-
-  // Разделы, закрытые сотруднику в «Доступах», не показываем; заготовки без
-  // url — как есть. «Клуб» виден, если открыт раздел рейки, — даже когда
-  // в активной студии ему не открыт ни один пункт (студию можно сменить), —
-  // или «Сотрудники»: они в меню клуба.
-  const visible = (section: RailSection) =>
-    !section.url ||
-    (!!access &&
-      (section.key === "club"
-        ? canOpenPath(access, null, section.url) || canOpenRail(access, "staff")
-        : canOpenPath(access, studioId, section.url)));
-
-  // «Управление» ведёт на первую открытую страницу своего меню: не
-  // владельцу «Знания» и «Доступы» закрыты, остаются «Клубы».
-  const withUrl = (section: RailSection): RailSection => {
-    if (section.key !== "manage" || !access) return section;
-    const url = MANAGE_GROUPS.flatMap((g) => g.items.map((i) => i.url)).find((u) =>
-      canOpenPath(access, studioId, u),
-    );
-    return { ...section, url: url ?? section.url };
-  };
+  const { activeKey, main, admin } = useRailEntries();
 
   // Пока права грузятся — скелетоны на месте разделов: иначе рейка сначала
   // пустая, а потом разделы «выпрыгивают».
-  const renderGroup = (sections: RailSection[]) =>
-    !access ? (
-      <RailSkeleton items={sections.length} />
+  const renderGroup = (entries: RailEntry[] | null, count: number) =>
+    !entries ? (
+      <RailSkeleton items={count} />
     ) : (
-      sections
-        .map(withUrl)
-        .filter(visible)
-        .map((section) => (
-          <RailItem
-            key={section.key}
-            section={section}
-            active={section.key === activeKey}
-            badge={
-              section.key === "club"
-                ? openRequests
-                : section.key === "academy"
-                  ? (access.academy?.my_open ?? 0) +
-                    (access.academy?.to_review ?? 0) +
-                    (access.academy?.new_completions ?? 0)
-                  : section.key === "dev"
-                    ? openBugReports
-                    : section.key === "notifications"
-                      ? unreadNotifs
-                      : section.key === "chats"
-                        ? unreadChats
-                        : section.key === "tasks"
-                          ? taskBadge
-                          : section.key === "calendar"
-                            ? calendarBadge
-                            : undefined
-            }
-            onNavigate={onNavigate}
-          />
-        ))
+      entries.map(({ section, badge }) => (
+        <RailItem
+          key={section.key}
+          section={section}
+          active={section.key === activeKey}
+          badge={badge}
+          onNavigate={onNavigate}
+        />
+      ))
     );
 
   return (
@@ -217,10 +136,12 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
         justify-center: когда разделов станет больше высоты экрана,
         justify-center обрезал бы верхние без возможности прокрутить к ним.
       */}
-      <div className="my-auto flex w-full flex-col items-center gap-1">{renderGroup(SECTIONS)}</div>
+      <div className="my-auto flex w-full flex-col items-center gap-1">
+        {renderGroup(main, SECTIONS.length)}
+      </div>
       {/* Внизу: «Управление» и в самом низу — кто вошёл (аватарка, по нажатию — выход). */}
       <div className="flex w-full flex-col items-center gap-1 border-t border-white/10 pt-2">
-        {renderGroup(ADMIN_SECTIONS)}
+        {renderGroup(admin, ADMIN_SECTIONS.length)}
         <RailAccount />
       </div>
     </nav>

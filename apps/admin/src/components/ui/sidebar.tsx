@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, X } from "lucide-react";
 
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -14,9 +14,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 // Ширина панели вместе с рейкой разделов слева (--rail-width в styles.css):
-// само меню — 12rem, в шторке на телефоне — 16rem.
+// само меню — 12rem. На телефоне меню раздела — шторкой снизу во всю ширину.
 const SIDEBAR_WIDTH = "calc(var(--rail-width) + 12rem)";
-const SIDEBAR_WIDTH_MOBILE = "calc(var(--rail-width) + 16rem)";
 const SIDEBAR_WIDTH_ICON = "3rem";
 
 type SidebarContextProps = {
@@ -138,29 +137,34 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Меню на телефоне — шторка сбоку. Не Radix Sheet (2026-12-14, жалоба
- * владельца на медленное меню): тот при каждом открытии строил всё меню
- * заново (рейка, пункты, иконки — на телефоне 100–200 мс до первого кадра),
- * выезжал полсекунды и размывал страницу под собой. Здесь меню строится один
- * раз — в простое после загрузки или при первом открытии — и дальше только
- * сдвигается (translate идёт мимо основного потока: шторка едет плавно, даже
- * когда под ней уже рисуется новая страница); закрытая — `inert` и
- * невидима. Окна и меню Radix внутри шторки работают как прежде: они в
- * порталах поверх неё.
+ * Меню раздела на телефоне — шторка снизу (решение владельца 2026-12-17: до
+ * меню у верхнего края не дотянуться одной рукой). Разделы — в нижней панели
+ * (components/mobile-nav.tsx), здесь — меню открытого раздела: папки чатов,
+ * дерево базы знаний, фильтры календаря… Открывают его повторное нажатие на
+ * раздел в нижней панели и кнопка меню в шапке страницы; закрывают — фон,
+ * Escape, «Закрыть» и смахивание вниз за верх шторки.
+ *
+ * Не Radix Sheet (2026-12-14, жалоба владельца на медленное меню): тот при
+ * каждом открытии строил всё меню заново (100–200 мс на телефоне до первого
+ * кадра) и размывал страницу. Здесь меню строится один раз — в простое после
+ * загрузки или при первом открытии — и дальше только сдвигается (translate
+ * идёт мимо основного потока); закрытая — `inert` и невидима. Окна и меню
+ * Radix внутри шторки работают как прежде: они в порталах поверх неё.
  */
 function MobileSidebar({
   open,
   onOpenChange,
-  side,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  side: "left" | "right";
   children: React.ReactNode;
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
   const [built, setBuilt] = React.useState(false);
+  // Смахивание вниз: насколько шторку утянули пальцем (null — не тянут).
+  const [drag, setDrag] = React.useState<number | null>(null);
+  const dragStart = React.useRef<{ y: number; t: number } | null>(null);
   // Открыли раньше, чем дошла очередь в простое, — строим сразу и насовсем.
   if (open && !built) setBuilt(true);
 
@@ -226,6 +230,26 @@ function MobileSidebar({
     };
   }, [open, onOpenChange]);
 
+  // Тянут за «ручку» вверху: ниже трети высоты или резко вниз — закрыть.
+  const onHandleDown = (e: React.PointerEvent) => {
+    dragStart.current = { y: e.clientY, t: e.timeStamp };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onHandleMove = (e: React.PointerEvent) => {
+    if (!dragStart.current) return;
+    setDrag(Math.max(0, e.clientY - dragStart.current.y));
+  };
+  const onHandleUp = (e: React.PointerEvent) => {
+    const start = dragStart.current;
+    dragStart.current = null;
+    setDrag(null);
+    if (!start) return;
+    const dy = e.clientY - start.y;
+    const speed = dy / Math.max(1, e.timeStamp - start.t);
+    const height = panelRef.current?.offsetHeight ?? 400;
+    if (dy > height / 3 || (dy > 30 && speed > 0.5)) onOpenChange(false);
+  };
+
   return (
     <>
       <div
@@ -240,29 +264,45 @@ function MobileSidebar({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Меню"
+        aria-label="Меню раздела"
         tabIndex={-1}
         inert={!open}
         data-sidebar="sidebar"
         data-mobile="true"
         data-state={open ? "open" : "closed"}
         className={cn(
-          "fixed inset-y-0 z-50 flex h-full w-(--sidebar-width) max-w-full flex-col overscroll-contain bg-sidebar text-sidebar-foreground shadow-lg outline-none",
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--app-height,100dvh)*0.88)] flex-col overflow-hidden overscroll-contain rounded-t-2xl bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-lg outline-none",
           "ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform motion-reduce:transition-none",
-          side === "left" ? "left-0" : "right-0",
           // Закрытая скрыта (visibility) — но только когда уехала: у закрытия
           // visibility в переходе. У открытия её там нет: в первый миг
           // перехода элемент ещё «невидим», и фокус в шторку не вставал.
-          open
-            ? "visible translate-x-0 transition-[translate] duration-200"
-            : cn(
-                "invisible transition-[translate,visibility] duration-150",
-                side === "left" ? "-translate-x-full" : "translate-x-full",
-              ),
+          drag !== null
+            ? "visible transition-none"
+            : open
+              ? "visible translate-y-0 transition-[translate] duration-200"
+              : "invisible translate-y-full transition-[translate,visibility] duration-150",
         )}
-        style={{ "--sidebar-width": SIDEBAR_WIDTH_MOBILE } as React.CSSProperties}
+        style={drag !== null ? { translate: `0 ${drag}px` } : undefined}
       >
-        {built && children}
+        {/* «Ручка»: за неё шторку смахивают вниз; справа — «Закрыть». */}
+        <div
+          className="relative flex h-6 shrink-0 touch-none items-center justify-center"
+          onPointerDown={onHandleDown}
+          onPointerMove={onHandleMove}
+          onPointerUp={onHandleUp}
+          onPointerCancel={onHandleUp}
+        >
+          <span aria-hidden className="h-1 w-10 rounded-full bg-white/25" />
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenChange(false)}
+          className="absolute top-2 right-2 z-10 inline-flex size-9 items-center justify-center rounded-full text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/40"
+        >
+          <X className="size-5" />
+          <span className="sr-only">Закрыть</span>
+        </button>
+        <div className="flex min-h-0 flex-1 flex-col">{built && children}</div>
       </div>
     </>
   );
@@ -312,7 +352,7 @@ const Sidebar = React.forwardRef<
 
     if (isMobile) {
       return (
-        <MobileSidebar open={openMobile} onOpenChange={setOpenMobile} side={side}>
+        <MobileSidebar open={openMobile} onOpenChange={setOpenMobile}>
           {children}
         </MobileSidebar>
       );
