@@ -22,8 +22,12 @@ export function BugReportButton({
   variant = "floating",
 }: {
   className?: string;
-  /** header — кружок с обводкой в шапке, как прочие кнопки шапки (страницы во всю высоту: чаты). */
-  variant?: "floating" | "header";
+  /**
+   * header — кружок с обводкой в шапке, как прочие кнопки шапки (страницы во всю высоту: чаты);
+   * stripe — компактная оранжевая кнопка с подписью в полосе «Раздел в разработке»
+   * (решение владельца 2026-12-17, components/preview-mark.tsx).
+   */
+  variant?: "floating" | "header" | "stripe";
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -37,12 +41,23 @@ export function BugReportButton({
         className={cn(
           variant === "header"
             ? cn(buttonVariants({ variant: "outline", size: "icon" }), "shrink-0")
-            : cn(BUG_BUTTON_CLASS, "pointer-events-auto"),
+            : variant === "stripe"
+              ? "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-orange-500 px-2.5 text-xs font-medium whitespace-nowrap text-white shadow-sm transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-1 focus-visible:outline-none"
+              : cn(BUG_BUTTON_CLASS, "pointer-events-auto"),
           className,
         )}
       >
-        <Bug className={variant === "header" ? undefined : "size-5 sm:size-4"} />
+        <Bug
+          className={
+            variant === "header"
+              ? undefined
+              : variant === "stripe"
+                ? "size-3.5"
+                : "size-5 sm:size-4"
+          }
+        />
         {variant === "floating" && <span className="max-sm:sr-only">Сообщить об ошибке</span>}
+        {variant === "stripe" && <span>Сообщить об ошибке</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
