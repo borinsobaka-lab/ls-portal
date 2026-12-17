@@ -69,6 +69,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
+import { playSound } from "@/lib/sounds";
 import { canEditKb } from "@/lib/kb/access";
 import {
   invalidateKb,
@@ -1135,6 +1136,7 @@ function ArticleView({
         else next.delete(blockId);
         return next;
       });
+      if (on) void playSound("tick");
       const { error } = on
         ? await supabase
             .from("kb_checks")
@@ -1194,6 +1196,7 @@ function ArticleView({
         toast.error(kbErrorText(error.message));
         return;
       }
+      void playSound("success");
       await invalidateKb(qc, baseId);
       setEditing(false);
       toast.success("Опубликовано — читатели видят новый текст");

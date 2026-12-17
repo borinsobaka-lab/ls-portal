@@ -11,6 +11,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
+import { toast } from "sonner";
+import { installErrorSound } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { UpdateBanner } from "@/components/update-banner";
 import { isStaleChunkError } from "@/lib/update-check";
@@ -173,6 +175,9 @@ function RootComponent() {
   // Свой сбор ошибок и замеров скорости («Управление» → «Скорость и
   // ошибки»): здесь — только слушатели ошибок, сам сборщик грузится в простое.
   useEffect(() => startTelemetry(router), [router]);
+
+  // Звук ошибки — у каждого toast.error портала (lib/sounds.ts).
+  useEffect(() => installErrorSound(toast), []);
 
   // Service worker — только в прод-сборке: в дев-режиме он перехватывал бы
   // переходы и мешал HMR. Сбой регистрации не ломает админку, лишь отключает

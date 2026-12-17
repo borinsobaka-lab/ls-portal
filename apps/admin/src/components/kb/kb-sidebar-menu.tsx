@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useDragRow } from "@/hooks/use-drag-row";
 import { supabase } from "@/integrations/supabase/client";
+import { playSound } from "@/lib/sounds";
 import { canEditKb } from "@/lib/kb/access";
 import { invalidateKb, kbBasesQuery, kbErrorText, useKbDrafts, useKbTree } from "@/lib/kb/data";
 import {
@@ -154,6 +155,7 @@ export function KbSidebarMenu({ baseId, onNavigate }: { baseId: string; onNaviga
       toast.error(kbErrorText(error.message));
       return;
     }
+    void playSound("success");
     await invalidateKb(qc, baseId);
     toast.success("Статья опубликована");
   };

@@ -15,6 +15,7 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
+import { playSound } from "@/lib/sounds";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { useShellPart, type ChatUnread } from "@/lib/shell/counts";
 import { useRealtimeConnected } from "./realtime-state";
@@ -253,6 +254,8 @@ export async function sendMessage(
   input: SendInput,
   clientId: string = crypto.randomUUID(),
 ) {
+  // Звук отправки — сразу, вместе с сообщением на экране.
+  void playSound("send");
   const key = messagesKey(input.chatId);
   const local: LocalMessage = {
     id: `local:${clientId}`,

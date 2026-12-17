@@ -15,6 +15,7 @@ import {
   acadAnswersFolder,
   acadCourseViewQuery,
   acadLessonQuery,
+  soundIfCourseCompleted,
   acadQuizQuery,
   invalidateAcademy,
 } from "@/lib/academy/data";
@@ -106,6 +107,7 @@ export function CoursePlayer({
             ) : current?.kind === "lesson" ? (
               <LessonView
                 key={current.id}
+                courseId={courseId}
                 step={current}
                 learner={view.learner}
                 onPrev={nav.onPrev}
@@ -258,11 +260,13 @@ function StepList({
 }
 
 function LessonView({
+  courseId,
   step,
   learner,
   onPrev,
   onNext,
 }: {
+  courseId: string;
   step: AcadViewStep;
   learner: boolean;
   onPrev?: () => void;
@@ -277,6 +281,7 @@ function LessonView({
     try {
       const { error: err } = await supabase.rpc("acad_lesson_complete", { p_step: step.id });
       if (err) throw new Error(err.message);
+      await soundIfCourseCompleted(qc, courseId);
       await invalidateAcademy(qc);
       onNext?.();
     } catch (e) {
@@ -436,6 +441,7 @@ function QuizForm({
         p_answers: quiz.questions.map((q) => answers[q.id]),
       });
       if (err) throw new Error(err.message);
+      void soundIfCourseCompleted(qc, courseId);
       // Сначала уйти с теста, потом сбросить кэш: иначе открытый тест
       // перезапросил бы acad_quiz_start и на миг показал «Тест уже сдан».
       await navigate({ to: "/academy/attempts/$attemptId", params: { attemptId: data as string } });
