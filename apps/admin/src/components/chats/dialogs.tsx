@@ -9,6 +9,7 @@ import { Check, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { ChatAvatar } from "@/components/chats/chat-avatar";
+import { ChatPhotoDraft } from "@/components/chats/chat-photo";
 import { StaffAvatar } from "@/components/employee-photo";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ import {
   openDirect,
 } from "@/lib/chats/data";
 import { usePeople } from "@/lib/chats/people";
+import { applyChatPhoto } from "@/lib/chats/photo";
 import type { ChatMessage, ChatRow, ChatSource } from "@/lib/chats/types";
 import { matchPerson } from "@/lib/company";
 import { cn } from "@/lib/utils";
@@ -187,6 +189,7 @@ function NewChatForm({
   const [selected, setSelected] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
   // Состав по умолчанию пуст: «Вся компания» у канала и первое подразделение
   // «с подразделениями ниже» у чата разослали бы чат почти всем сотрудникам
   // одним нажатием «Создать». Кого добавить — выбирают явно.
@@ -252,6 +255,7 @@ function NewChatForm({
               members: selected,
               sources,
             });
+      await applyChatPhoto(chatId, photo);
       await qc.invalidateQueries({ queryKey: ["chat_list"] });
       onOpened(chatId);
       onClose();
@@ -299,6 +303,9 @@ function NewChatForm({
             placeholder={text.placeholder}
             autoFocus
           />
+        </FormField>
+        <FormField label="Картинка" optional htmlFor={null}>
+          <ChatPhotoDraft file={photo} onChange={setPhoto} />
         </FormField>
         {mode !== "group" && (
           <>

@@ -74,6 +74,8 @@ export type ChatSettings = {
   /** Тема: цвет (ключ `TOPIC_COLORS`) и «закрыта» — пишут только админы. */
   color?: string;
   closed?: boolean;
+  /** Группа и канал: картинка — путь в `chat-files` (`<чат>/photo-<uuid>.webp`). */
+  photo?: string;
 };
 
 export type ChatRow = {

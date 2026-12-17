@@ -1,7 +1,8 @@
 /**
  * Сведения о чате — шторка справа: уведомления чата, участники и роли,
  * медиа / файлы / ссылки (бриф 2.14, боль № 33), настройки группы (кто
- * закрепляет, кто пишет, кто добавляет), выход и удаление группы.
+ * закрепляет, кто пишет, кто добавляет; картинка — `ChatPhotoSettings`),
+ * выход и удаление группы.
  */
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -21,6 +22,7 @@ import { toast } from "sonner";
 
 import { FileCard } from "@/components/chats/attachments";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
+import { ChatPhotoSettings } from "@/components/chats/chat-photo";
 import { ChatSourcesBlock } from "@/components/chats/chat-sources";
 import { AddMembersDialog } from "@/components/chats/dialogs";
 import { VoicePlayer } from "@/components/chats/voice-player";
@@ -413,6 +415,12 @@ function GroupSettings({ chat, onSaved }: { chat: ChatRow; onSaved: () => Promis
     void save({ settings: { [key]: value } });
   return (
     <div className="space-y-3 border-b p-4">
+      <FormField
+        label={chat.settings?.channel ? "Картинка канала" : "Картинка группы"}
+        htmlFor={null}
+      >
+        <ChatPhotoSettings chat={chat} title={chat.title ?? ""} onSaved={onSaved} />
+      </FormField>
       <FormField label={chat.settings?.channel ? "Название канала" : "Название группы"}>
         <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
       </FormField>

@@ -1732,6 +1732,15 @@ DEPLOY.md.
   чат удаляется целиком у обоих, файлы и уведомления — как у удалённой группы
   (`chat_chats_cleanup_ad`); следующее сообщение заводит новый чат. Кнопка —
   «Информация» → «Удалить переписку». Тесты — `db/deletion-cleanup.test.ts`.
+  Картинка группы и канала (решение владельца 2026-12-17):
+  `db/migrations/2026-12-17_z_chat_photo.sql` — `chat_chats.settings.photo`
+  (путь `<чат>/photo-<uuid>.webp` в `chat-files`, папка чата — читают
+  участники); ставят и убирают владелец и админы группы через `chat_update`
+  (`p.photo` — путь или null; файл должен быть в бакете, иначе
+  `chat_photo_invalid`); прежняя картинка — в `storage_purge_queue` (триггер
+  `chat_chats_photo_au`), действующую держит `storage_file_referenced`.
+  Актуальные определения `chat_update`, `storage_file_referenced` — здесь.
+  Тесты — `db/chat-photo.test.ts`.
   **Задачи, этап 2: подзадачи, задача из сообщения, результат**
   (TASKS_CHATS_PLAN.md, этап 2, 2026-11-08):
   `db/migrations/2026-11-08_zzzz_task_subtasks_results.sql` — подзадачи

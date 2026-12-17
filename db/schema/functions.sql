@@ -15326,6 +15326,22 @@ begin
 end;
 $function$;
 
+-- chat_chats_photo_au() — выдана: —
+CREATE OR REPLACE FUNCTION public.chat_chats_photo_au()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if old.settings->>'photo' is not null
+     and old.settings->>'photo' is distinct from new.settings->>'photo' then
+    perform public.storage_purge_enqueue('chat-files', array[old.settings->>'photo']);
+  end if;
+  return null;
+end;
+$function$;
+
 -- chat_check_attachments(p_chat uuid, p_attachments jsonb) — выдана: —
 CREATE OR REPLACE FUNCTION public.chat_check_attachments(p_chat uuid, p_attachments jsonb)
  RETURNS jsonb
@@ -17622,6 +17638,7 @@ declare
   c public.chat_chats;
   v_title text;
   v_settings jsonb;
+  v_photo text;
 begin
   select * into c from public.chat_chats where id = p_chat;
   if v_role is null then
@@ -17640,6 +17657,19 @@ begin
       'pin', case when p->'settings'->>'pin' in ('admins', 'all') then p->'settings'->>'pin' end,
       'post', case when p->'settings'->>'post' in ('admins', 'all') then p->'settings'->>'post' end,
       'add', case when p->'settings'->>'add' in ('admins', 'all') then p->'settings'->>'add' end));
+  end if;
+  if p ? 'photo' then
+    v_photo := nullif(btrim(coalesce(p->>'photo', '')), '');
+    if v_photo is null then
+      v_settings := v_settings - 'photo';
+    else
+      if v_photo !~ ('^' || p_chat::text || '/photo-[0-9a-f-]{36}\.(webp|jpg|jpeg|png)$')
+         or not exists (select 1 from storage.objects o
+                         where o.bucket_id = 'chat-files' and o.name = v_photo) then
+        raise exception 'chat_photo_invalid' using errcode = '22023';
+      end if;
+      v_settings := v_settings || jsonb_build_object('photo', v_photo);
+    end if;
   end if;
   update public.chat_chats
      set title = v_title,
@@ -27917,7 +27947,11 @@ begin
           or exists (select 1 from public.chat_scheduled s
                       where s.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
           or exists (select 1 from public.chat_scheduled s
-                      where s.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)));
+                      where s.attachments @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
+          or (p_name like '%/photo-%'
+              and exists (select 1 from public.chat_chats c
+                           where c.id::text = split_part(p_name, '/', 1)
+                             and c.settings->>'photo' = p_name));
     when 'task-files' then
       return exists (select 1 from public.task_files f where f.path = p_name)
           or exists (select 1 from public.task_files f where f.thumb_path = p_name);

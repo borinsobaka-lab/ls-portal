@@ -7777,6 +7777,13 @@
     "definer": true
    }
   ],
+  "chat_chats_photo_au": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "chat_check_attachments": [
    {
     "args": [

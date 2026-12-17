@@ -3530,6 +3530,7 @@ CREATE INDEX chat_chats_parent_idx ON public.chat_chats USING btree (parent_id) 
 -- RLS: включена
 CREATE TRIGGER chat_chats_channel_biu BEFORE INSERT OR UPDATE OF settings ON chat_chats FOR EACH ROW EXECUTE FUNCTION chat_chats_channel_biu();
 CREATE TRIGGER chat_chats_cleanup_ad AFTER DELETE ON chat_chats FOR EACH ROW EXECUTE FUNCTION chat_chats_cleanup_ad();
+CREATE TRIGGER chat_chats_photo_au AFTER UPDATE OF settings ON chat_chats FOR EACH ROW EXECUTE FUNCTION chat_chats_photo_au();
 -- права anon: нет
 -- права authenticated: нет
 

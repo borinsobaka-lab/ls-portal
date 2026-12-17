@@ -1,12 +1,14 @@
 /**
  * Аватарка чата: личный — фото собеседника с точкой «в сети», группа —
  * инициалы названия на цвете по id, проект — папка на цвете по id, задача —
- * значок списка, «Избранное» — закладка.
+ * значок списка, «Избранное» — закладка. У группы и канала с картинкой
+ * (`settings.photo`, db/migrations/2026-12-17_z_chat_photo.sql) — она.
  */
 import { Bookmark, CalendarDays, FolderOpen, Hash, ListChecks, Users } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
 import { isOnline } from "@/lib/company";
+import { useChatFileUrl } from "@/lib/chats/files";
 import { usePeople } from "@/lib/chats/people";
 import type { ChatRow } from "@/lib/chats/types";
 import { cn } from "@/lib/utils";
@@ -23,7 +25,19 @@ export function ChatAvatar({
   size?: "sm" | "md";
 }) {
   const { person } = usePeople();
+  const photoPath = chat.kind === "group" ? chat.settings?.photo : null;
+  const photo = useChatFileUrl(photoPath);
   const box = size === "sm" ? "size-9 text-xs" : "size-11 text-sm";
+  if (photoPath && photo.data) {
+    return (
+      <img
+        src={photo.data}
+        alt=""
+        loading="lazy"
+        className={cn("shrink-0 rounded-full bg-muted object-cover", box)}
+      />
+    );
+  }
   if (chat.kind === "self") {
     return (
       <span

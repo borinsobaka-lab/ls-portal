@@ -20,6 +20,8 @@ import {
   type UploadOptions,
   type UploadState,
 } from "@/lib/resumable-upload";
+import { supabase } from "@/integrations/supabase/client";
+import { squareImage } from "@/lib/storage";
 import type { ChatAttachment } from "./types";
 
 export const CHAT_BUCKET = "chat-files";
@@ -67,3 +69,19 @@ export const useChatTileUrl = (file: ChatAttachment | null | undefined) =>
 
 /** Скачать под исходным именем. */
 export const downloadChatFile = (a: ChatAttachment) => downloadStorageFile(CHAT_BUCKET, a);
+
+/**
+ * Картинка группы или канала (db/migrations/2026-12-17_z_chat_photo.sql):
+ * квадрат 512 px WebP в папке чата — `<чат>/photo-<uuid>.webp`. Возвращает
+ * путь; поставить его чату — `setChatPhoto`.
+ */
+export async function uploadChatPhoto(chatId: string, file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("chat_photo_invalid");
+  const square = await squareImage(file, 512);
+  const path = `${chatId}/photo-${crypto.randomUUID()}.webp`;
+  const { error } = await supabase.storage
+    .from(CHAT_BUCKET)
+    .upload(path, square, { upsert: false, contentType: "image/webp" });
+  if (error) throw new Error(error.message);
+  return path;
+}

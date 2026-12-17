@@ -510,6 +510,10 @@ export const chatSourcesQuery = (chatId: string) =>
     staleTime: 30_000,
   });
 
+/** Картинка группы или канала: путь из `uploadChatPhoto` или null — убрать. */
+export const setChatPhoto = (chatId: string, path: string | null) =>
+  rpc<void>("chat_update", { p_chat: chatId, p: { photo: path } });
+
 export const createChatEx = (p: {
   title: string;
   description?: string;
@@ -693,6 +697,7 @@ export function chatErrorText(e: unknown): string {
     chat_edit_forbidden: "Изменить можно только своё сообщение",
     chat_delete_forbidden: "Удалить это сообщение нельзя",
     chat_title_invalid: "Название — от 1 до 100 символов",
+    chat_photo_invalid: "Картинка не загрузилась — выберите её ещё раз",
     chat_user_unknown: "Этого человека нет на портале",
     chat_file_invalid: "Файл не подходит",
     chat_too_many_files: "Не больше 20 файлов в сообщении",
