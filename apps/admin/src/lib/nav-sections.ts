@@ -64,6 +64,7 @@ import {
   Widget3,
   Widget5,
   type NavIcon,
+  ChecklistMinimalistic,
 } from "@/components/nav-icons";
 import {
   canOpenClubSection,
@@ -767,11 +768,16 @@ export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
  * Готово» (components/dev/). Самым первым в рейке, иконка жёлтая. Открыт по
  * праву `preview.dev` блока «Тестовые разделы» (суперадминистратору — сам);
  * гаечного ключа и полосы «в разработке» у него нет. Прежний адрес
- * «Сообщений об ошибках» (/bug-reports) ведёт сюда.
+ * «Сообщений об ошибках» (/bug-reports) ведёт в «Доработки».
  */
 export const DEV_URL = "/dev";
 export const BUG_REPORTS_URL = "/bug-reports";
-export const DEV_ITEMS: NavItem[] = [{ title: "Доработки", url: DEV_URL, icon: Bug }];
+export const DEV_BOARD_URL = "/dev/board";
+/** Подразделы (решение владельца 2026-12-17): чек-листы и доска заявок. */
+export const DEV_ITEMS: NavItem[] = [
+  { title: "Что тестировать", url: DEV_URL, icon: ChecklistMinimalistic, exact: true },
+  { title: "Доработки", url: DEV_BOARD_URL, icon: Bug },
+];
 
 /** Разделы, открытые по сетевому праву, — без метки «в разработке». */
 const RIGHT_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {

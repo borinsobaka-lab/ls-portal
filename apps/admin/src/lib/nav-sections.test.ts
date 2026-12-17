@@ -68,6 +68,8 @@ describe("«Разработка»", () => {
   test("открыта по праву preview.dev, прежний адрес — её страница", () => {
     expect(canOpenPath(person([]), null, "/dev")).toBe(false);
     expect(canOpenPath(person(["preview.dev"]), null, "/dev")).toBe(true);
+    expect(canOpenPath(person(["preview.dev"]), null, "/dev/board")).toBe(true);
+    expect(canOpenPath(person([]), null, "/dev/board")).toBe(false);
     expect(railSectionKey("/bug-reports")).toBe("dev");
   });
   test("«Сообщений об ошибках» в «Управлении» больше нет", () => {

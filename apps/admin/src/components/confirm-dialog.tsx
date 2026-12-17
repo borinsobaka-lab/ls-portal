@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { confirmSound, playSound, preloadSound, type PortalSound } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
 export type ConfirmOptions = {
@@ -28,6 +29,11 @@ export type ConfirmOptions = {
    * confirmLabel («Понятно»), промис всё равно отдаёт true / false.
    */
   hideCancel?: boolean;
+  /**
+   * Звук при подтверждении. Не задан — по надписи кнопки: «Удалить…»,
+   * «В корзину», «Убрать», «Очистить» — звук удаления; null — без звука.
+   */
+  sound?: PortalSound | null;
 };
 
 /**
@@ -56,6 +62,13 @@ export function useConfirm() {
   }, []);
 
   const destructive = options?.destructive ?? true;
+  const confirmLabel = options?.confirmLabel ?? "Удалить";
+  const sound = options ? confirmSound(confirmLabel, options.sound) : null;
+
+  // Окно открыто — скачать звук, чтобы он прозвучал сразу по нажатию.
+  useEffect(() => {
+    if (sound) preloadSound(sound);
+  }, [sound]);
 
   const confirmDialog = (
     <AlertDialog
@@ -79,10 +92,13 @@ export function useConfirm() {
             </AlertDialogCancel>
           )}
           <AlertDialogAction
-            onClick={() => settle(true)}
+            onClick={() => {
+              if (sound) void playSound(sound);
+              settle(true);
+            }}
             className={cn(destructive && buttonVariants({ variant: "destructive" }))}
           >
-            {options?.confirmLabel ?? "Удалить"}
+            {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
