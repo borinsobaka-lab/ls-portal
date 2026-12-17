@@ -9,7 +9,7 @@ import {
   SquircleAvatarFallback,
   SquircleAvatarImage,
 } from "@/components/ui/squircle-avatar";
-import { useLocalize, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { FormattedText } from "@/lib/formatted-text";
 import { mediaUrl } from "@/lib/media";
 import { trainerInitials } from "./entries";
@@ -164,11 +164,9 @@ function TrainerCardSkeleton() {
   );
 }
 
-function TrainerCard({ trainer: row }: { trainer: StudioTrainer }) {
+function TrainerCard({ trainer }: { trainer: StudioTrainer }) {
   const t = useT();
-  const loc = useLocalize();
-  const trainer = loc(row);
-  const role = staffRole(row);
+  const role = staffRole(trainer);
   const text = STAFF_ROLE_TEXT[role];
   const photo = mediaUrl(trainer.photo_url, "trainer-photos");
   const tipUrl = trainer.tip_url?.trim() ?? "";
@@ -179,10 +177,10 @@ function TrainerCard({ trainer: row }: { trainer: StudioTrainer }) {
   // же запрос показывает их во вкладке.
   const withReviews = !!text.rate && !!user;
   const [tab, setTab] = useState<"about" | "reviews">("about");
-  const reviews = useQuery({ ...publishedTrainerCommentsQuery(row.id), enabled: withReviews });
+  const reviews = useQuery({ ...publishedTrainerCommentsQuery(trainer.id), enabled: withReviews });
   // Свой комментарий («на модерации») — заранее: вкладка «Отзывы» откроется
   // уже с кнопкой или плашкой, без подгрузки.
-  useQuery({ ...myTrainerCommentQuery(row.id, user?.id ?? null), enabled: withReviews });
+  useQuery({ ...myTrainerCommentQuery(trainer.id, user?.id ?? null), enabled: withReviews });
   return (
     <div className="content-enter">
       <div className="flex items-center gap-4">
@@ -193,7 +191,7 @@ function TrainerCard({ trainer: row }: { trainer: StudioTrainer }) {
           </SquircleAvatarFallback>
         </SquircleAvatar>
         <div className="min-w-0">
-          <div className="text-sm text-muted-foreground">{t(staffRoleLabel(row))}</div>
+          <div className="text-sm text-muted-foreground">{t(staffRoleLabel(trainer))}</div>
           <DrawerPrimitive.Title className="text-2xl font-semibold leading-tight">
             {trainer.full_name}
           </DrawerPrimitive.Title>

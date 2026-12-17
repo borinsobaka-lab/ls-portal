@@ -15,7 +15,7 @@ import { SegmentedSwitch } from "@/components/segmented-switch";
 import { WorkoutDrawer, type WorkoutDrawerData } from "@/components/workout-drawer";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormatStudios } from "@/hooks/use-viewed-studio";
-import { useLocalize, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { mediaUrl } from "@/lib/media";
 import { diagnosticsStateQuery, diagnosticsTodoQuery } from "../diagnostics/data";
 import { DiagnosticFillFooter } from "../diagnostics/trainer-fill";
@@ -73,7 +73,6 @@ function dayTitle(iso: string, t: ReturnType<typeof useT>) {
 export function TrainerMySchedule() {
   const { user } = useAuth();
   const t = useT();
-  const loc = useLocalize();
   const { data: me } = useQuery(trainerMeQuery(user?.id ?? null));
   const [limit, setLimit] = useState(MY_SCHEDULE_STEP);
   const { data, isLoading, isError, isFetching } = useQuery(
@@ -111,7 +110,7 @@ export function TrainerMySchedule() {
   if (!me) return null;
   // Студия — на каждой карточке, всегда (решение владельца 2026-11-16: иначе
   // тренер может перепутать студию).
-  const studioName = (id: string) => loc(studios.find((s) => s.id === id))?.name ?? null;
+  const studioName = (id: string) => studios.find((s) => s.id === id)?.name ?? null;
 
   const renderCard = (e: PackEntry) => (
     <PackWorkoutCard
@@ -249,8 +248,7 @@ export function TrainerMySchedule() {
  */
 function DayAdminRow({ admin, studioName }: { admin: DayAdmin; studioName: string | null }) {
   const t = useT();
-  const loc = useLocalize();
-  const name = loc(admin).full_name ?? "";
+  const name = admin.full_name ?? "";
   const photo = mediaUrl(admin.photo_url, "trainer-photos");
   const href = telegramHref(admin.telegram);
   const body = (

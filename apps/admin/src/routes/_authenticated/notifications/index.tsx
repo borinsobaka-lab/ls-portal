@@ -17,6 +17,7 @@ import {
 } from "@/lib/notifications/data";
 import { groupByDay } from "@/lib/notifications/present";
 import { NOTIFICATIONS_SETTINGS_URL, NOTIFICATIONS_URL } from "@/lib/nav-sections";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
  * Все уведомления человека (TASKS_CHATS_PLAN.md, «Уведомления»): лента за 90
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/notifications/")({
 type Filter = "all" | "unread";
 
 function NotificationsPage() {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useRememberedState<Filter>("notifications", "filter", "all");
   const feed = useNotifFeed(filter === "unread");
   const unread = useNotifUnread();
   const markRead = useMarkNotifRead();

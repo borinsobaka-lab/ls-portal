@@ -96,7 +96,7 @@ export function DeleteStudioForm({
           Клуб «{studio.name}» будет удалён вместе со всеми его данными. Отменить это нельзя.
         </DialogDescription>
       </DialogHeader>
-      <DialogForm onSubmit={handleDelete}>
+      <DialogForm confirmClose={false} onSubmit={handleDelete}>
         <DialogBody>
           <div className="space-y-4">
             {counts?.heir ? (

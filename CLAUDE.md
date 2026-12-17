@@ -2263,15 +2263,16 @@ DEPLOY.md.
   Галерея главы «Массажный кабинет» (июнь 2026) —
   `app_about_settings.massage_photos`
   (`db/migrations/2026-10-12_zzzzzzz_app_about_massage.sql`).
-  Переводы контента (решение владельца 2026-10-12: клиентское приложение
-  на английском, грузинском и русском):
+  Переводы контента (Base40, 2026-10-12):
   `db/migrations/2026-10-12_zzzzzz_content_translations.sql` — колонка
-  `translations jsonb` (`{"en": {поле: текст}, "ka": {…}}`, русский — в
-  прежних колонках) у `news`, `services`, `push_notifications`,
-  `memberships`, `workouts`, `trainers`, `studio_app_settings`, `studios`
-  (у `studios` — в публичном гранте колонок); админка пишет её из окон
-  редактирования (переключатель языков в шапке), клиент показывает язык
-  клиента → английский → русский (`apps/client/CLAUDE.md`, «Языки»).
+  `translations jsonb` у `news`, `services`, `push_notifications`,
+  `memberships`, `workouts`, `trainers`, `studio_app_settings`, `studios`,
+  `push_triggers`. **С 2026-12-17 не используется** (решение владельца:
+  портал и клиентское приложение только по-русски, мультиязычность из
+  Base40 вырезана): админка её не пишет, приложение и пуши не читают, письма
+  с кодом — по-русски. Колонки и функции базы, которые её ещё упоминают
+  (`push_tr`, `push_trigger_send` и др.), оставлены как есть — на русские
+  тексты они не влияют.
   Форматы и брендинг студий: `db/migrations/2026-10-09_studio_formats.sql` (`format`, `brand_color`,
   `logo_url`, публичное чтение `studios`, RPC `create_studio`, бакет
   `studio-logos`). Удаление студии — RPC `delete_studio`

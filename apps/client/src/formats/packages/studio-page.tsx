@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/squircle-avatar";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormatStudios, useViewedStudioId } from "@/hooks/use-viewed-studio";
-import { msg, useLocalize, useT } from "@/i18n";
+import { msg, useT } from "@/i18n";
 import { mediaUrl } from "@/lib/media";
 import { trainerInitials } from "./entries";
 import { AboutTab } from "./about-page";
@@ -70,11 +70,10 @@ const STAFF_TEXT: Record<StaffRole, { subtitle: string; empty: string }> = {
 
 export function PackagesStudioPage() {
   const t = useT();
-  const loc = useLocalize();
   const [tab, setTab] = useState<TabKey>("trainer");
   const { studioId } = useViewedStudioId();
   const { data: studios = [] } = useFormatStudios();
-  const studioName = loc(studios.find((s) => s.id === studioId))?.name ?? null;
+  const studioName = studios.find((s) => s.id === studioId)?.name ?? null;
   const tabs = useMemo(() => TABS.map((x) => ({ ...x, label: t(x.label) })), [t]);
 
   return (
@@ -117,7 +116,6 @@ function StaffTab({ role }: { role: StaffRole }) {
   // id, а не строка: после оценки список перезагружается с новым рейтингом.
   const [openId, setOpenId] = useState<string | null>(null);
   const t = useT();
-  const loc = useLocalize();
   const { data: rows, isPending, error } = useQuery(studioStaffQuery(studioId, studioReady));
   // «N отзывов клиентов» под рейтингом — тем, кого оценивают, и только
   // вошедшему (опубликованные читает вошедший).
@@ -130,19 +128,15 @@ function StaffTab({ role }: { role: StaffRole }) {
     [rows, role],
   );
   const { data: reviewCounts } = useQuery(trainerCommentCountsQuery(ratedIds, !!user));
-  // Имена — на языке клиента, порядок — руководитель студии первым, дальше
-  // по переведённому имени.
+  // Порядок — руководитель студии первым, дальше по имени.
   const data = useMemo(
     () =>
       rows
         ?.filter((row) => staffRole(row) === role)
-        .map((row) => ({ row, tr: loc(row) }))
         .sort(
-          (a, b) =>
-            staffOrder(a.row) - staffOrder(b.row) ||
-            a.tr.full_name.localeCompare(b.tr.full_name, t.intl),
+          (a, b) => staffOrder(a) - staffOrder(b) || a.full_name.localeCompare(b.full_name, t.intl),
         ),
-    [rows, role, loc, t],
+    [rows, role, t],
   );
 
   if (!studioReady || (isPending && !!studioId)) {
@@ -180,7 +174,7 @@ function StaffTab({ role }: { role: StaffRole }) {
   return (
     <>
       <div className="space-y-3">
-        {data.map(({ tr }) => {
+        {data.map((tr) => {
           const photo = mediaUrl(tr.photo_url, "trainer-photos");
           return (
             <button

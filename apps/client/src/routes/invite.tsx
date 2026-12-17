@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils";
 import { getTranslator, useT, type Translator } from "@/i18n";
 
 export const Route = createFileRoute("/invite")({
-  head: ({ match }) => {
-    const t = getTranslator(match.context.locale);
+  head: () => {
+    const t = getTranslator();
     return {
       meta: [
         { title: t("Пригласи подругу — {brand}", { brand: APP_BRAND }) },

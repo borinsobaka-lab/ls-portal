@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { useI18n, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { detectPlatform } from "@/lib/pwa-install";
 import { enablePush, prefetchPushKey, readPushPermission, usePushPermission } from "@/lib/push";
 import { APP_BRAND, IS_PACKAGES } from "@/lib/terms";
@@ -20,7 +20,6 @@ import { APP_BRAND, IS_PACKAGES } from "@/lib/terms";
  */
 function useEnablePush() {
   const { user } = useAuth();
-  const { locale } = useI18n();
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -37,7 +36,7 @@ function useEnablePush() {
     const before = readPushPermission();
     setBusy(true);
     try {
-      const { permission, subscribed } = await enablePush(user.id, locale);
+      const { permission, subscribed } = await enablePush(user.id);
       if (permission === "granted") {
         if (subscribed) toast.success(t("Уведомления включены"));
         else toast.error(t("Не удалось включить уведомления. Попробуйте ещё раз"));

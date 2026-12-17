@@ -1,7 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { APP_FORMAT } from "@/lib/app-format";
 import { APP_VERSION } from "@/lib/app-version";
-import { readDocumentLocale } from "@/i18n/locales";
 
 /**
  * Вход по номеру телефона (решение владельца 2026-11-07): второй способ
@@ -49,7 +48,7 @@ async function call(body: Record<string, unknown>): Promise<Record<string, unkno
     const res = await fetch(`${AUTH_API_URL}/api/phone-login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, format: APP_FORMAT, locale: readDocumentLocale() }),
+      body: JSON.stringify({ ...body, format: APP_FORMAT, locale: "ru" }),
       signal: AbortSignal.timeout(20_000),
     });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;

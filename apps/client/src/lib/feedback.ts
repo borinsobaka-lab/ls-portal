@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { APP_FORMAT } from "@/lib/app-format";
 import { untypedDb } from "@/lib/untyped-db";
-import { msg, type ContentTranslations } from "@/i18n";
+import { msg } from "@/i18n";
 
 /**
  * Обратная связь (решение владельца 2026-10-15): своя форма вместо внешнего
@@ -38,7 +38,6 @@ export const FEEDBACK_LIMITS = { message: 4000, name: 200, contact: 200 } as con
 export type FeedbackStudio = {
   id: string;
   name: string;
-  translations?: ContentTranslations | null;
 };
 
 /**
@@ -50,7 +49,7 @@ export const feedbackStudiosQuery = queryOptions({
   queryFn: async (): Promise<FeedbackStudio[]> => {
     const { data, error } = await supabase
       .from("studios")
-      .select("id, name, translations")
+      .select("id, name")
       .eq("format", APP_FORMAT)
       .order("name");
     if (error) throw error;

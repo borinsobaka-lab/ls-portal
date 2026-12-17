@@ -31,6 +31,8 @@ function ProjectRoute() {
   const navigate = Route.useNavigate();
   return (
     <ProjectPage
+      // Свой проект — свои фильтры (помнятся по проекту).
+      key={projectId}
       projectId={projectId}
       tab={tab ?? "tasks"}
       view={view ?? "list"}

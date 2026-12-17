@@ -115,31 +115,9 @@ export function needsClubMembership(payload: HookPayload, fromAdminApp: boolean)
 export const NOT_A_CLUB_MEMBER = "not_a_club_member";
 
 // ---------------------------------------------------------------------------
-// Язык письма клиенту (решение владельца 2026-10-18): язык, выбранный в
-// приложении, иначе английский — как и само приложение по умолчанию.
-// Источники по порядку: ?lang= в redirect_to (экран входа добавляет язык,
-// выбранный сейчас, — apps/client, use-auth.tsx), user_metadata.locale (его
-// пишет signInWithOtp при создании учётной записи; у существующей GoTrue
-// метаданные из запроса не обновляет). Письма админки — по-русски:
-// интерфейс админки только русский.
+// Письма — только по-русски (решение владельца 2026-12-17: портал и
+// клиентское приложение без других языков).
 // ---------------------------------------------------------------------------
-
-export type EmailLocale = "en" | "ka" | "ru";
-
-const isEmailLocale = (value: unknown): value is EmailLocale =>
-  value === "en" || value === "ka" || value === "ru";
-
-export function emailLocale(payload: HookPayload, fromAdminApp: boolean): EmailLocale {
-  if (fromAdminApp) return "ru";
-  try {
-    const lang = new URL(payload.email_data.redirect_to).searchParams.get("lang");
-    if (isEmailLocale(lang)) return lang;
-  } catch {
-    // нет redirect_to или не URL — смотрим метаданные
-  }
-  const meta = payload.user.user_metadata?.locale;
-  return isEmailLocale(meta) ? meta : "en";
-}
 
 type EmailTexts = {
   ignore: string;
@@ -164,75 +142,27 @@ type EmailTexts = {
   confirmTitle: string;
 };
 
-const TEXTS: Record<EmailLocale, EmailTexts> = {
-  ru: {
-    ignore: "Если вы не запрашивали это письмо — просто проигнорируйте его.",
-    validFor: "Код действует 1 час.",
-    validForPrivate: "Код действует 1 час. Никому его не сообщайте.",
-    codeSubject: (name) => `Код подтверждения — ${name}`,
-    welcomeTitle: (name) => `Добро пожаловать в ${name}!`,
-    codeLead: "Ваш код подтверждения:",
-    signInSubject: (name) => `Код для входа — ${name}`,
-    signInTitle: (name) => `Вход в ${name}`,
-    signInLead: "Ваш код для входа в приложение:",
-    recoverySubject: (name) => `Восстановление доступа — ${name}`,
-    recoveryTitle: "Восстановление доступа",
-    recoveryLead: "Ваш код для восстановления доступа:",
-    inviteSubject: (name) => `Приглашение в ${name}`,
-    inviteTitle: (name) => `Вас пригласили в ${name}`,
-    inviteLead: "Ваш код для принятия приглашения:",
-    emailChangeSubject: (name) => `Подтверждение смены почты — ${name}`,
-    emailChangeTitle: "Смена почты",
-    emailChangeOldLead: "Код для подтверждения смены почты (с текущего адреса):",
-    emailChangeNewLead: "Код для подтверждения новой почты:",
-    confirmTitle: "Подтверждение действия",
-  },
-  en: {
-    ignore: "If you didn't request this email, just ignore it.",
-    validFor: "The code is valid for 1 hour.",
-    validForPrivate: "The code is valid for 1 hour. Don't share it with anyone.",
-    codeSubject: (name) => `Verification code — ${name}`,
-    welcomeTitle: (name) => `Welcome to ${name}!`,
-    codeLead: "Your verification code:",
-    signInSubject: (name) => `Your sign-in code — ${name}`,
-    signInTitle: (name) => `Sign in to ${name}`,
-    signInLead: "Your code to sign in to the app:",
-    recoverySubject: (name) => `Account recovery — ${name}`,
-    recoveryTitle: "Account recovery",
-    recoveryLead: "Your account recovery code:",
-    inviteSubject: (name) => `Invitation to ${name}`,
-    inviteTitle: (name) => `You've been invited to ${name}`,
-    inviteLead: "Your code to accept the invitation:",
-    emailChangeSubject: (name) => `Confirm your email change — ${name}`,
-    emailChangeTitle: "Email change",
-    emailChangeOldLead: "Code to confirm the email change (from your current address):",
-    emailChangeNewLead: "Code to confirm your new email:",
-    confirmTitle: "Confirm the action",
-  },
-  // Название бренда латиницей — без грузинских падежных окончаний: «{name}
-  // გიწვევთ», «{name} — შესვლა».
-  ka: {
-    ignore: "თუ ეს წერილი არ მოგითხოვიათ, უბრალოდ უგულებელყავით.",
-    validFor: "კოდი მოქმედებს 1 საათის განმავლობაში.",
-    validForPrivate: "კოდი მოქმედებს 1 საათის განმავლობაში. არავის გაუზიაროთ.",
-    codeSubject: (name) => `დადასტურების კოდი — ${name}`,
-    welcomeTitle: (name) => `${name} მოგესალმებათ!`,
-    codeLead: "თქვენი დადასტურების კოდი:",
-    signInSubject: (name) => `შესვლის კოდი — ${name}`,
-    signInTitle: (name) => `${name} — შესვლა`,
-    signInLead: "თქვენი კოდი აპლიკაციაში შესასვლელად:",
-    recoverySubject: (name) => `წვდომის აღდგენა — ${name}`,
-    recoveryTitle: "წვდომის აღდგენა",
-    recoveryLead: "თქვენი კოდი წვდომის აღსადგენად:",
-    inviteSubject: (name) => `მოწვევა — ${name}`,
-    inviteTitle: (name) => `${name} გიწვევთ`,
-    inviteLead: "თქვენი კოდი მოწვევის მისაღებად:",
-    emailChangeSubject: (name) => `ელფოსტის შეცვლის დადასტურება — ${name}`,
-    emailChangeTitle: "ელფოსტის შეცვლა",
-    emailChangeOldLead: "კოდი ელფოსტის შეცვლის დასადასტურებლად (მიმდინარე მისამართიდან):",
-    emailChangeNewLead: "კოდი ახალი ელფოსტის დასადასტურებლად:",
-    confirmTitle: "მოქმედების დადასტურება",
-  },
+const TX: EmailTexts = {
+  ignore: "Если вы не запрашивали это письмо — просто проигнорируйте его.",
+  validFor: "Код действует 1 час.",
+  validForPrivate: "Код действует 1 час. Никому его не сообщайте.",
+  codeSubject: (name) => `Код подтверждения — ${name}`,
+  welcomeTitle: (name) => `Добро пожаловать в ${name}!`,
+  codeLead: "Ваш код подтверждения:",
+  signInSubject: (name) => `Код для входа — ${name}`,
+  signInTitle: (name) => `Вход в ${name}`,
+  signInLead: "Ваш код для входа в приложение:",
+  recoverySubject: (name) => `Восстановление доступа — ${name}`,
+  recoveryTitle: "Восстановление доступа",
+  recoveryLead: "Ваш код для восстановления доступа:",
+  inviteSubject: (name) => `Приглашение в ${name}`,
+  inviteTitle: (name) => `Вас пригласили в ${name}`,
+  inviteLead: "Ваш код для принятия приглашения:",
+  emailChangeSubject: (name) => `Подтверждение смены почты — ${name}`,
+  emailChangeTitle: "Смена почты",
+  emailChangeOldLead: "Код для подтверждения смены почты (с текущего адреса):",
+  emailChangeNewLead: "Код для подтверждения новой почты:",
+  confirmTitle: "Подтверждение действия",
 };
 
 // ---------------------------------------------------------------------------
@@ -367,7 +297,7 @@ export function buildEmails(
 ): OutgoingEmail[] {
   const { user, email_data } = payload;
   const b: EmailBrand = fromAdminApp ? portalBrand() : brand;
-  const tx = TEXTS[emailLocale(payload, fromAdminApp)];
+  const tx = TX;
   const codeEmail = CODE_EMAIL[b];
   if (email_data.email_action_type === "email_change") {
     const newEmail = user.new_email || null;
@@ -400,7 +330,7 @@ export function buildEmail(
   // Портал (админка) — всегда бренд портала, какой бы бренд ни передали.
   const b: EmailBrand = fromAdminApp ? portalBrand() : brand;
   const name = brandName(b);
-  const tx = TEXTS[emailLocale(payload, fromAdminApp)];
+  const tx = TX;
   const code = (title: string, lead: string) => CODE_EMAIL[b](title, lead, token, tx);
 
   switch (email_action_type) {

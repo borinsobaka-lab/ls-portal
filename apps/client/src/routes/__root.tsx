@@ -48,8 +48,7 @@ import { usePushSync } from "@/hooks/use-push-sync";
 import { useAppActivity } from "@/hooks/use-app-activity";
 import { NpsSurveyHost } from "@/components/nps-survey";
 import { buttonVariants } from "@/components/ui/button";
-import { I18nProvider, getTranslator, loadDictionary, useLocalize, useT } from "@/i18n";
-import { getRequestLocale } from "@/i18n/request-locale";
+import { getTranslator, useT } from "@/i18n";
 import { installScrollPerf } from "@/lib/scroll-perf";
 import { installPressFeedback } from "@/lib/press-feedback";
 
@@ -153,21 +152,14 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  // Язык интерфейса (cookie) и его словарь — до рендера: сервер сразу рисует
-  // страницу на нём. В браузере словарь уже в памяти (hydrate в router.tsx).
-  beforeLoad: async () => {
-    const locale = getRequestLocale();
-    await loadDictionary(locale);
-    return { locale };
-  },
   // Иконка и подпись приложения из админки (src/lib/app-install.ts) — для
   // фавикона и установки на рабочий стол. Грузятся при серверном рендере;
   // переходы внутри приложения их не перезапрашивают.
   loader: () => fetchAppInstall(),
   staleTime: Infinity,
-  head: ({ loaderData, match }) => {
+  head: ({ loaderData }) => {
     const app = loaderData ?? DEFAULT_APP_INSTALL;
-    const t = getTranslator(match.context.locale);
+    const t = getTranslator();
     const description = t(
       "Клиентское приложение {brand} — расписание, бронирование и результаты тренировок.",
       { brand: APP_BRAND },
@@ -226,10 +218,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
-  const { locale } = Route.useRouteContext();
   return (
     // Формат приложения — для фирменного цвета (styles.css, --brand).
-    <html lang={locale} data-app-format={APP_FORMAT}>
+    <html lang="ru" data-app-format={APP_FORMAT}>
       <head>
         <HeadContent />
       </head>
@@ -242,7 +233,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient, locale } = Route.useRouteContext();
+  const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
     const onPreloadError = (event: Event) => {
@@ -270,18 +261,16 @@ function RootComponent() {
   }, []);
 
   return (
-    <I18nProvider initialLocale={locale}>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <SolarProvider value={{ weight: "BoldDuotone" }}>
-            <InstallGate>
-              <AppShell />
-            </InstallGate>
-            <Toaster />
-          </SolarProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    </I18nProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <SolarProvider value={{ weight: "BoldDuotone" }}>
+          <InstallGate>
+            <AppShell />
+          </InstallGate>
+          <Toaster />
+        </SolarProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -349,7 +338,6 @@ function useInternalNavigationScrollReset() {
  */
 function OtherAppScreen({ studio }: { studio: Studio }) {
   const t = useT();
-  const loc = useLocalize();
   const { signOut } = useAuth();
   const url = FORMAT_APP_URL[studio.format];
   return (
@@ -358,7 +346,7 @@ function OtherAppScreen({ studio }: { studio: Studio }) {
         <h1 className="text-xl font-semibold">{t("Ваша студия — в другом приложении")}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {t("Студия «{name}» работает в приложении {app}. Войдите там с той же почтой.", {
-            name: loc(studio).name,
+            name: studio.name,
             app: url.replace(/^https?:\/\//, ""),
           })}
         </p>

@@ -1,5 +1,4 @@
 import { clubWall } from "@/lib/club-time";
-import type { ContentTranslations } from "@/i18n";
 
 /**
  * История посещений клиента (главная → «История посещений»): прошедшие
@@ -28,7 +27,6 @@ export const HISTORY_LOG_STATUSES = [
 export type VisitTrainer = {
   id: string;
   full_name: string | null;
-  translations?: ContentTranslations | null;
 };
 
 export type VisitWorkout = {
@@ -36,7 +34,6 @@ export type VisitWorkout = {
   name: string;
   type?: string | null;
   color?: string | null;
-  translations?: ContentTranslations | null;
 };
 
 export type VisitRow = {
@@ -50,7 +47,7 @@ export type VisitRow = {
   workout_type: string | null;
   duration_min: number | null;
   calories: number | null;
-  /** Тренировка с переводами — догружается по workout_id, если видна клиенту. */
+  /** Тренировка — догружается по workout_id, если видна клиенту. */
   workout: VisitWorkout | null;
   /** Тренеры занятия — догружаются по entry_id, если занятие видно клиенту. */
   trainers: VisitTrainer[];

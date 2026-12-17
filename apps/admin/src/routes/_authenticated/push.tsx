@@ -43,9 +43,6 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { RowContextMenu } from "@/components/row-context-menu";
 import { PushPageSkeleton } from "@/components/page-skeletons";
 import { AppStudiosField, StudioNamesCell } from "@/components/app-studios-field";
-import { ContentLangLabel, ContentLangNote, ContentLangSwitch } from "@/components/content-lang";
-import { useContentTranslations } from "@/hooks/use-content-translations";
-import type { ContentTranslations } from "@/lib/content-i18n";
 import { splitStudioIds, useDefaultStudioIds, useMyStudioIds } from "@/hooks/use-app-studios";
 import { getPushServiceStatus, kickPushQueue } from "@/lib/push.functions";
 
@@ -54,8 +51,7 @@ import { getPushServiceStatus, kickPushQueue } from "@/lib/push.functions";
  * 2026-10-15: настоящая рассылка). Форма сохраняет уведомление
  * запланированным (сейчас или на дату) — отправляет сервер админки
  * (lib/push/push-worker.server.ts), статус и счётчики ведёт он же; схема —
- * db/migrations/2026-10-15_push_delivery.sql. Пуш приходит клиенту на языке
- * приложения на его телефоне; кто не включил уведомления — увидит его в
+ * db/migrations/2026-10-15_push_delivery.sql. Кто не включил уведомления — увидит его в
  * разделе «Уведомления» приложения.
  */
 
@@ -90,8 +86,6 @@ type PushNotification = {
   title: string;
   message: string | null;
   action_url: string | null;
-  /** Переводы для приложения: {en|ka: {title, message}}. */
-  translations: ContentTranslations;
   segments: Segment[];
   scheduled_at: string | null;
   sent_at: string | null;
@@ -468,7 +462,6 @@ function PushForm({
   const [title, setTitle] = useState(source?.title ?? "");
   const [message, setMessage] = useState(source?.message ?? "");
   const [actionUrl, setActionUrl] = useState(source?.action_url ?? "");
-  const tr = useContentTranslations(source?.translations);
   const [allSelected, setAllSelected] = useState(initialSegments.includes("all"));
   const [segments, setSegments] = useState<ClubStatus[]>(() =>
     initialSegments.includes("all")
@@ -492,7 +485,6 @@ function PushForm({
 
   const handleSave = async () => {
     if (!title.trim()) {
-      tr.setLang("ru");
       toast.error("Укажите заголовок");
       return;
     }
@@ -534,7 +526,6 @@ function PushForm({
     const payload = {
       title: title.trim(),
       message: message.trim() || null,
-      translations: tr.cleaned(),
       segments: audienceSegments,
       studio_ids: [...studioIds, ...locked],
       action_url: actionUrl.trim() || null,
@@ -577,33 +568,30 @@ function PushForm({
               : "Новое пуш-уведомление"}
         </DialogTitle>
         <DialogDescription>
-          Уведомление будет отправлено клиентам выбранных клубов в мобильное приложение — на языке
-          приложения на телефоне клиента.
+          Уведомление будет отправлено клиентам выбранных клубов в мобильное приложение.
         </DialogDescription>
-        <ContentLangSwitch tr={tr} />
       </DialogHeader>
       <DialogForm onSubmit={handleSave}>
         <DialogBody>
           <div className="space-y-4">
-            <ContentLangNote lang={tr.lang} />
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Заголовок</ContentLangLabel>}
-              tip={TIPS.title}
-              required={tr.lang === "ru"}
-            >
+            <FormField label="Заголовок" tip={TIPS.title} required>
               <Input
-                {...tr.input("title", title, setTitle, "Например: Скидка 20% на абонементы")}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Например: Скидка 20% на абонементы"
                 maxLength={150}
               />
             </FormField>
 
             <FormField
-              label={<ContentLangLabel lang={tr.lang}>Сообщение</ContentLangLabel>}
+              label="Сообщение"
               tip="На экране блокировки видно 2–3 строки — главное пишите в начале. В разделе «Уведомления» приложения текст виден целиком."
               optional
             >
               <Textarea
-                {...tr.input("message", message, setMessage, "Текст пуш-уведомления")}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Текст пуш-уведомления"
                 rows={4}
                 maxLength={1000}
               />

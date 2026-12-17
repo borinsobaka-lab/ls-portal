@@ -43,14 +43,14 @@ export async function closeNpsSurvey(survey: NpsSurvey) {
 /** Ответ: имя и клуб база берёт из карточки клиента. */
 export async function submitNpsResponse(
   survey: NpsSurvey,
-  answer: { score: number; comment: string; language: string },
+  answer: { score: number; comment: string },
 ) {
   const { error } = await untypedDb.rpc("submit_nps_response", {
     p_survey_type: survey.survey_type,
     p_occasion: survey.occasion,
     p_score: answer.score,
     p_comment: answer.comment.trim(),
-    p_language: answer.language,
+    p_language: "ru",
   });
   if (error) throw error;
 }

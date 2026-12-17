@@ -172,31 +172,18 @@ export function CalendarIntegrationPage({
   );
 }
 
-/** Значок Google Календаря (четыре цвета Google). */
+/** Логотип Google Календаря (`public/logos/google-calendar.png`). */
 function GoogleMark() {
   return (
-    <span
+    <img
+      src="/logos/google-calendar.png"
+      alt=""
       aria-hidden
-      className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background"
-    >
-      <svg viewBox="0 0 24 24" className="size-6">
-        <rect
-          x="3"
-          y="4"
-          width="18"
-          height="17"
-          rx="2.5"
-          fill="#fff"
-          stroke="#4285F4"
-          strokeWidth="1.6"
-        />
-        <path d="M3 8.5h18" stroke="#4285F4" strokeWidth="1.6" />
-        <path d="M8 2.5v3M16 2.5v3" stroke="#EA4335" strokeWidth="1.6" strokeLinecap="round" />
-        <rect x="7" y="11" width="3" height="3" rx=".6" fill="#34A853" />
-        <rect x="14" y="11" width="3" height="3" rx=".6" fill="#FBBC04" />
-        <rect x="7" y="16" width="3" height="3" rx=".6" fill="#4285F4" />
-      </svg>
-    </span>
+      width={40}
+      height={40}
+      className="size-10 shrink-0 select-none object-contain"
+      draggable={false}
+    />
   );
 }
 

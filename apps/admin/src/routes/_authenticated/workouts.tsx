@@ -15,9 +15,6 @@ import { Input } from "@/components/ui/input";
 import { ColorInput } from "@/components/ui/color-input";
 import { FormField } from "@/components/ui/form-field";
 import { FormattedTextarea } from "@/components/formatted-textarea";
-import { ContentLangLabel, ContentLangNote, ContentLangSwitch } from "@/components/content-lang";
-import { useContentTranslations } from "@/hooks/use-content-translations";
-import type { ContentTranslations } from "@/lib/content-i18n";
 import { stripFormatting } from "@/lib/formatted-text";
 import {
   Table,
@@ -76,8 +73,6 @@ type Workout = {
   met_value: number | null;
   /** Цвет полоски в расписании (#rrggbb). */
   color: string | null;
-  /** Переводы для приложения: {en|ka: {name, description}}. */
-  translations: ContentTranslations;
 };
 
 type WorkoutCapacity = { studio_id: string; capacity: number | null };
@@ -350,13 +345,11 @@ function WorkoutForm({
       )?.hex ??
       WORKOUT_COLORS[0].hex,
   );
-  const tr = useContentTranslations(workout?.translations);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     if (!studioId) return;
     if (!name.trim()) {
-      tr.setLang("ru");
       toast.error("Укажите название");
       return;
     }
@@ -396,7 +389,6 @@ function WorkoutForm({
       const payload: Record<string, unknown> = {
         name: name.trim(),
         description: description.trim() || null,
-        translations: tr.cleaned(),
         ...(defaultCapacity !== undefined ? { capacity: defaultCapacity } : {}),
         met_value: metNum,
         type: null,
@@ -445,33 +437,24 @@ function WorkoutForm({
         <DialogDescription>
           Тренировка общая для всех клубов: изменения сразу видны во всех клубах.
         </DialogDescription>
-        <ContentLangSwitch tr={tr} />
       </DialogHeader>
       <DialogForm onSubmit={handleSave}>
         <DialogBody>
           <div className="space-y-4">
-            <ContentLangNote lang={tr.lang} />
-
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Название</ContentLangLabel>}
-              required={tr.lang === "ru"}
-            >
-              <Input {...tr.input("name", name, setName, "Например: Силовая базовая")} />
+            <FormField label="Название" required>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Например: Силовая базовая"
+              />
             </FormField>
 
-            <FormField
-              label={<ContentLangLabel lang={tr.lang}>Описание</ContentLangLabel>}
-              tip={TIPS.description}
-              optional
-            >
+            <FormField label="Описание" tip={TIPS.description} optional>
               <FormattedTextarea
                 rows={4}
-                {...tr.text(
-                  "description",
-                  description,
-                  setDescription,
-                  "Краткое описание тренировки",
-                )}
+                value={description}
+                onChange={setDescription}
+                placeholder="Краткое описание тренировки"
               />
             </FormField>
 

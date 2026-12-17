@@ -50,7 +50,6 @@ type Claimed = {
   endpoint: string;
   p256dh: string;
   auth: string;
-  locale: string;
   app_format: string | null;
 };
 
@@ -190,7 +189,7 @@ async function loadContent(
   const rows = check(
     await admin
       .from("push_notifications")
-      .select("id, title, message, action_url, translations")
+      .select("id, title, message, action_url")
       .in("id", missing),
   ) as PushContent[] | null;
   for (const id of missing) cache.set(id, null);
@@ -265,7 +264,6 @@ async function tick() {
         return { id: d.delivery_id, result: "failed", error: "Уведомление удалено" };
       const payload = buildPushPayload(
         notification,
-        d.locale,
         d.delivery_id,
         (d.app_format && icons?.[d.app_format]) || null,
       );

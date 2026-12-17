@@ -921,6 +921,7 @@ function AskTextForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <DialogForm
+      confirmClose={false}
       onSubmit={async () => {
         if (ask.required && !text.trim()) {
           setError("Напишите пару слов");

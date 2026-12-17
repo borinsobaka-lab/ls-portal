@@ -28,7 +28,7 @@ import {
   SquircleAvatarImage,
 } from "@/components/ui/squircle-avatar";
 import { useAuth } from "@/hooks/use-auth";
-import { msg, useLocalize, useT, type Translator } from "@/i18n";
+import { msg, useT, type Translator } from "@/i18n";
 import { mediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { trainerInitials } from "../entries";
@@ -159,8 +159,7 @@ function unitOf(key: MetricKey, t: Translator) {
 }
 
 function TrainerAvatar({ d, size = 40 }: { d: BodyDiagnostic; size?: number }) {
-  const loc = useLocalize();
-  const tr = d.trainer ? loc(d.trainer) : null;
+  const tr = d.trainer ?? null;
   const name = tr?.full_name ?? d.trainer_name ?? "";
   const photo = mediaUrl(tr?.photo_url ?? null, "trainer-photos");
   return (
@@ -183,11 +182,10 @@ function LatestCard({
   onOpen: () => void;
 }) {
   const t = useT();
-  const loc = useLocalize();
   const first = list.length === 1;
   const tiles = TILE_METRICS.filter((k) => metricValue(d, k) != null);
   const stage = STAGES.find((s) => s.key === d.stage);
-  const name = (d.trainer ? loc(d.trainer).full_name : null) ?? d.trainer_name;
+  const name = d.trainer?.full_name ?? d.trainer_name;
 
   return (
     <Card className="overflow-hidden rounded-2xl">
@@ -560,8 +558,7 @@ function DetailBlock({
 
 function DiagnosticDetails({ d, list }: { d: BodyDiagnostic; list: BodyDiagnostic[] }) {
   const t = useT();
-  const loc = useLocalize();
-  const name = (d.trainer ? loc(d.trainer).full_name : null) ?? d.trainer_name;
+  const name = d.trainer?.full_name ?? d.trainer_name;
   const tiles = TILE_METRICS.filter((k) => metricValue(d, k) != null);
   const index = list.findIndex((x) => x.id === d.id);
   const { data: urls } = useQuery(diagnosticPhotosQuery(d.photo_paths));

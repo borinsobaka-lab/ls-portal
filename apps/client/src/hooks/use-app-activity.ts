@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useRouterState } from "@tanstack/react-router";
 
 import { useAuth } from "@/hooks/use-auth";
-import { useI18n } from "@/i18n";
 import { countScreen, sendAppPing } from "@/lib/app-activity";
 import { screenKey } from "@/lib/device-info";
 import { usePushPermission } from "@/lib/push";
@@ -16,13 +15,12 @@ const HEARTBEAT_MS = 5 * 60_000;
  * (AppShell, __root.tsx), только у вошедшего:
  *
  * - открыл раздел — просмотр копится на телефоне;
- * - запуск, вход, смена языка или разрешения на уведомления, возвращение в
+ * - запуск, вход, смена разрешения на уведомления, возвращение в
  *   приложение и уход из него, раз в 5 минут, пока открыто, — пинг
  *   (частые вызовы sendAppPing пропускает сам).
  */
 export function useAppActivity() {
   const { user } = useAuth();
-  const { locale } = useI18n();
   const permission = usePushPermission();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const userId = user?.id ?? null;
@@ -37,7 +35,7 @@ export function useAppActivity() {
   useEffect(() => {
     if (!userId) return;
     const ping = () => {
-      void sendAppPing(userId, locale);
+      void sendAppPing(userId);
     };
     ping();
     // Вернулись — новое открытие (база решит сама); ушли — отдаём накопленное.
@@ -49,5 +47,5 @@ export function useAppActivity() {
       document.removeEventListener("visibilitychange", ping);
       window.clearInterval(timer);
     };
-  }, [userId, locale, permission]);
+  }, [userId, permission]);
 }

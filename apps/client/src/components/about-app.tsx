@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { useAuth } from "@/hooks/use-auth";
 import { useClientStudio } from "@/hooks/use-studios";
-import { LOCALES, msg, useI18n, useLocalize, useT } from "@/i18n";
+import { msg, useT } from "@/i18n";
 import { APP_VERSION } from "@/lib/app-version";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -26,8 +26,7 @@ import { IS_PACKAGES } from "@/lib/terms";
  * снизу выдвигается шторка (как у новостей и тренировок) — плашка
  * разработчика, технические данные для разбора проблем клиента и закреплённая
  * внизу «Скопировать техническую информацию» (клиент отправляет текст
- * администратору в мессенджер). Копируется то же, что на экране, на языке
- * приложения. Без ID учётной записи, карточки и студии, адреса и сборки
+ * администратору в мессенджер). Копируется то же, что на экране. Без ID учётной записи, карточки и студии, адреса и сборки
  * (решение владельца 2026-10-15). Новое поле — строкой в useTechRows ниже
  * (подпись — msg()).
  */
@@ -90,8 +89,6 @@ export function AboutAppRow() {
  */
 function useTechRows(): TechRow[] {
   const t = useT();
-  const loc = useLocalize();
-  const { locale } = useI18n();
   const { user } = useAuth();
   const studio = useClientStudio();
   const { data: pushDevice } = useQuery({
@@ -105,14 +102,12 @@ function useTechRows(): TechRow[] {
   const [now] = useState(() => new Date());
 
   const platform = detectPlatform(navigator.userAgent, navigator.maxTouchPoints);
-  const languageName = LOCALES.find((l) => l.code === locale)?.name ?? locale;
   const dash = "—";
 
   return [
     { label: t("Версия"), value: APP_VERSION },
     { label: t("Почта"), value: user?.email ?? dash },
-    { label: IS_PACKAGES ? t("Студия") : t("Клуб"), value: studio ? loc(studio).name : dash },
-    { label: t("Язык приложения"), value: `${languageName} (${locale})` },
+    { label: IS_PACKAGES ? t("Студия") : t("Клуб"), value: studio ? studio.name : dash },
     { label: t("Язык устройства"), value: navigator.language || dash },
     {
       label: t("Устройство"),

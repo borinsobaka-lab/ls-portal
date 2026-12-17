@@ -54,6 +54,7 @@ import { CLIENT_TIPS, clientSourceLabel } from "@/lib/client-fields";
 import { GOAL_LABELS, GOAL_OPTIONS } from "@/lib/client-profile";
 import { formatPhoneDisplay } from "@/lib/contacts";
 import { ClientsPageSkeleton } from "@/components/page-skeletons";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -140,8 +141,8 @@ function ClientsPage() {
   const studioId = useActiveStudioId();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [goalFilter, setGoalFilter] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [goalFilter, setGoalFilter] = useRememberedState<string>("clients", "goalFilter", "");
+  const [statusFilter, setStatusFilter] = useRememberedState<string>("clients", "statusFilter", "");
   const [regRange, setRegRange] = useState<DateRange | undefined>();
   const [visitRange, setVisitRange] = useState<DateRange | undefined>();
   const [appRange, setAppRange] = useState<DateRange | undefined>();
