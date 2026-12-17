@@ -4,8 +4,10 @@ import {
   canFinish,
   detailLines,
   devTestErrorText,
+  personProgressText,
   planProgress,
   splitPeople,
+  toggleOpenPlan,
   withChecked,
   withFinished,
   type DevTestPlan,
@@ -66,5 +68,20 @@ describe("«Что тестировать»", () => {
       "Отметьте все пункты, прежде чем закончить",
     );
     expect(devTestErrorText("что-то ещё")).toBe("что-то ещё");
+  });
+});
+
+describe("свёрнутый чек-лист", () => {
+  test("прогресс тестирующего", () => {
+    expect(personProgressText({ user_id: "u", checked: 0, finished_at: null }, 6)).toBe(
+      "не начинал(а)",
+    );
+    expect(personProgressText({ user_id: "u", checked: 3, finished_at: null }, 6)).toBe("3 из 6");
+  });
+
+  test("раскрытые помнятся без повторов", () => {
+    expect(toggleOpenPlan([], "a", true)).toEqual(["a"]);
+    expect(toggleOpenPlan(["a"], "a", true)).toEqual(["a"]);
+    expect(toggleOpenPlan(["a", "b"], "a", false)).toEqual(["b"]);
   });
 });

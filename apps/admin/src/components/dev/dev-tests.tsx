@@ -3,19 +3,23 @@
  * фокус-группы. Пункт — что посмотреть и о чём подумать (удобство, а не
  * каждая кнопка — решение владельца 2026-12-17); отметки свои
  * у каждого, «Закончить тестирование» — когда отмечено всё. У чек-листа —
- * кто протестировал и кто ещё тестирует. Логика — lib/dev/tests.ts, схема —
+ * кто протестировал и кто ещё тестирует. Чек-лист сворачивается (решение
+ * владельца 2026-12-17): свёрнутый — название, мой прогресс и люди коротко,
+ * раскрытые помнятся на устройстве. Логика — lib/dev/tests.ts, схема —
  * db/migrations/2026-12-16_zzzzzz_dev_test_plans.sql.
  */
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Bug, CheckCircle2, RotateCcw } from "lucide-react";
+import { Bug, CheckCircle2, ChevronDown, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { DevTestsSkeleton } from "@/components/page-skeletons";
 import { PersonChip } from "@/components/people/person-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InfoNote } from "@/components/ui/form-field";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,8 +28,10 @@ import {
   detailLines,
   DEV_TESTS_KEY,
   devTestErrorText,
+  personProgressText,
   planProgress,
   splitPeople,
+  toggleOpenPlan,
   withChecked,
   withFinished,
   type DevTestPerson,
@@ -69,8 +75,35 @@ function useDevTestActions() {
   };
 }
 
+const OPEN_KEY = "dev_tests_open";
+
+/** Раскрытые чек-листы — на этом устройстве (по умолчанию все свёрнуты). */
+function useOpenPlans() {
+  const [open, setOpen] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(OPEN_KEY) ?? "[]");
+      if (Array.isArray(raw)) setOpen(raw.filter((v): v is string => typeof v === "string"));
+    } catch {
+      /* испорченная запись — все свёрнуты */
+    }
+  }, []);
+  const set = (id: string, value: boolean) =>
+    setOpen((prev) => {
+      const next = toggleOpenPlan(prev, id, value);
+      try {
+        window.localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+      } catch {
+        /* хранилище недоступно — помним до перезагрузки */
+      }
+      return next;
+    });
+  return { isOpen: (id: string) => open.includes(id), set };
+}
+
 export function DevTests({ plans, pending }: { plans: DevTestPlan[]; pending: boolean }) {
   const actions = useDevTestActions();
+  const openPlans = useOpenPlans();
   if (pending) return <DevTestsSkeleton />;
   if (plans.length === 0)
     return (
@@ -84,6 +117,8 @@ export function DevTests({ plans, pending }: { plans: DevTestPlan[]; pending: bo
         <DevTestCard
           key={plan.id}
           plan={plan}
+          open={openPlans.isOpen(plan.id)}
+          onOpenChange={(v) => openPlans.set(plan.id, v)}
           onCheck={(id, v) => void actions.check(id, v)}
           onFinish={(v) => {
             void actions.finish(plan.id, v).then((ok) => {
@@ -98,10 +133,14 @@ export function DevTests({ plans, pending }: { plans: DevTestPlan[]; pending: bo
 
 function DevTestCard({
   plan,
+  open,
+  onOpenChange,
   onCheck,
   onFinish,
 }: {
   plan: DevTestPlan;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onCheck: (itemId: string, checked: boolean) => void;
   onFinish: (finished: boolean) => void;
 }) {
@@ -111,120 +150,179 @@ function DevTestCard({
   const ready = canFinish(plan);
 
   return (
-    <section
-      aria-label={`Что тестировать: ${plan.title}`}
-      className="space-y-4 rounded-lg border bg-background p-4 shadow-xs"
-    >
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h3 className="text-base font-semibold">{plan.title}</h3>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            Отмечено {done} из {total}
-          </span>
-          {finished && (
-            <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="size-4" />
-              Вы протестировали
+    <Collapsible open={open} onOpenChange={onOpenChange} asChild>
+      <section
+        aria-label={`Что тестировать: ${plan.title}`}
+        className="rounded-lg border bg-background shadow-xs"
+      >
+        <CollapsibleTrigger className="group/plan flex w-full cursor-pointer items-start gap-3 rounded-lg p-4 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <ChevronDown className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]/plan:-rotate-90" />
+          <span className="min-w-0 flex-1 space-y-2">
+            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-base font-semibold">{plan.title}</span>
+              <span className="text-sm text-muted-foreground tabular-nums">
+                Отмечено {done} из {total}
+              </span>
+              {finished && (
+                <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="size-4" />
+                  Вы протестировали
+                </span>
+              )}
             </span>
-          )}
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-          <div
-            className={cn(
-              "h-full rounded-full transition-[width]",
-              done === total ? "bg-emerald-500" : "bg-brand",
-            )}
-            style={{ width: `${total ? (done / total) * 100 : 0}%` }}
-          />
-        </div>
-        {plan.description && <p className="text-sm text-muted-foreground">{plan.description}</p>}
-      </header>
-
-      <ul className="divide-y rounded-md border">
-        {plan.items.map((item) => {
-          const lines = detailLines(item.details);
-          return (
-            <li key={item.id}>
-              <label
+            <span className="block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span
                 className={cn(
-                  "flex gap-3 p-3 transition-colors",
-                  finished ? "cursor-default" : "cursor-pointer hover:bg-muted/40",
+                  "block h-full rounded-full transition-[width]",
+                  done === total ? "bg-emerald-500" : "bg-brand",
                 )}
-              >
-                <Checkbox
-                  className="mt-0.5"
-                  checked={item.checked}
-                  disabled={finished}
-                  onCheckedChange={(v) => onCheck(item.id, v === true)}
-                />
-                <span className="min-w-0 space-y-1">
-                  <span
+                style={{ width: `${total ? (done / total) * 100 : 0}%` }}
+              />
+            </span>
+          </span>
+        </CollapsibleTrigger>
+
+        {!open && (
+          <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:pl-12">
+            <PeopleSummary title="Протестировали" people={people.finished} empty="Пока никто" />
+            <PeopleSummary
+              title="Ещё тестируют"
+              people={people.testing}
+              empty="Все закончили"
+              total={total}
+            />
+          </div>
+        )}
+
+        <CollapsibleContent className="space-y-4 px-4 pb-4">
+          {plan.description && <p className="text-sm text-muted-foreground">{plan.description}</p>}
+
+          <ul className="divide-y rounded-md border">
+            {plan.items.map((item) => {
+              const lines = detailLines(item.details);
+              return (
+                <li key={item.id}>
+                  <label
                     className={cn(
-                      "block text-sm font-medium",
-                      item.checked && "text-muted-foreground line-through decoration-1",
+                      "flex gap-3 p-3 transition-colors",
+                      finished ? "cursor-default" : "cursor-pointer hover:bg-muted/40",
                     )}
                   >
-                    {item.title}
-                  </span>
-                  {lines.length > 0 && (
-                    <ul className="list-disc space-y-0.5 pl-4 text-sm text-muted-foreground marker:text-muted-foreground/60">
-                      {lines.map((l, i) => (
-                        <li key={i}>{l}</li>
-                      ))}
-                    </ul>
-                  )}
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={item.checked}
+                      disabled={finished}
+                      onCheckedChange={(v) => onCheck(item.id, v === true)}
+                    />
+                    <span className="min-w-0 space-y-1">
+                      <span
+                        className={cn(
+                          "block text-sm font-medium",
+                          item.checked && "text-muted-foreground line-through decoration-1",
+                        )}
+                      >
+                        {item.title}
+                      </span>
+                      {lines.length > 0 && (
+                        <ul className="list-disc space-y-0.5 pl-4 text-sm text-muted-foreground marker:text-muted-foreground/60">
+                          {lines.map((l, i) => (
+                            <li key={i}>{l}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {finished ? (
+              <>
+                <span className="text-sm text-muted-foreground">
+                  Вы закончили тестирование {when(plan.finished_at!)}
                 </span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="flex flex-wrap items-center gap-3">
-        {finished ? (
-          <>
-            <span className="text-sm text-muted-foreground">
-              Вы закончили тестирование {when(plan.finished_at!)}
-            </span>
-            <Button variant="outline" onClick={() => onFinish(false)}>
-              <RotateCcw />
-              Вернуться к тестированию
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button disabled={!ready} onClick={() => onFinish(true)}>
-              <CheckCircle2 />
-              Закончить тестирование
-            </Button>
-            {!ready && (
-              <span className="text-xs text-muted-foreground">
-                Станет доступна, когда отметите все пункты
-              </span>
+                <Button variant="outline" onClick={() => onFinish(false)}>
+                  <RotateCcw />
+                  Вернуться к тестированию
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button disabled={!ready} onClick={() => onFinish(true)}>
+                  <CheckCircle2 />
+                  Закончить тестирование
+                </Button>
+                {!ready && (
+                  <span className="text-xs text-muted-foreground">
+                    Станет доступна, когда отметите все пункты
+                  </span>
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
 
-      <InfoNote variant="warning" className="flex items-start gap-2 text-sm">
-        <Bug className="mt-0.5 size-4 shrink-0" />
-        <span>
-          Главное — ваши впечатления: что удобно, что неудобно или непонятно, чего не хватает.
-          Пишите их через «Сообщить об ошибке» (кнопка с жучком в правом нижнем углу любого раздела,
-          в «Чатах» — в шапке), ошибки — тоже туда, со скриншотом. Всё попадёт в «Доработки» ниже.
-        </span>
-      </InfoNote>
+          <InfoNote variant="warning" className="flex items-start gap-2 text-sm">
+            <Bug className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Главное — ваши впечатления: что удобно, что неудобно или непонятно, чего не хватает.
+              Пишите их через «Сообщить об ошибке» (кнопка с жучком в правом нижнем углу любого
+              раздела, в «Чатах» — в шапке), ошибки — тоже туда, со скриншотом. Всё попадёт в
+              «Доработки» ниже.
+            </span>
+          </InfoNote>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <PeopleList title="Протестировали" people={people.finished} empty="Пока никто" />
-        <PeopleList
-          title="Ещё тестируют"
-          people={people.testing}
-          empty="Все закончили"
-          total={total}
-        />
-      </div>
-    </section>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PeopleList title="Протестировали" people={people.finished} empty="Пока никто" />
+            <PeopleList
+              title="Ещё тестируют"
+              people={people.testing}
+              empty="Все закончили"
+              total={total}
+            />
+          </div>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
+  );
+}
+
+/** Свёрнутый чек-лист: люди коротко — аватарка и имя, у тестирующих — прогресс. */
+function PeopleSummary({
+  title,
+  people,
+  empty,
+  total,
+}: {
+  title: string;
+  people: DevTestPerson[];
+  empty: string;
+  total?: number;
+}) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <h4 className="flex items-baseline gap-2 text-xs font-semibold text-muted-foreground uppercase">
+        {title}
+        <span className="font-normal tabular-nums">{people.length}</span>
+      </h4>
+      {people.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-x-3 gap-y-1.5">
+          {people.map((p) => (
+            <li key={p.user_id} className="flex min-w-0 max-w-full items-center gap-1.5">
+              <PersonChip userId={p.user_id} size="xs" className="text-sm" />
+              {total !== undefined && (
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {personProgressText(p, total)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -256,9 +354,7 @@ function PeopleList({
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {total === undefined
                   ? p.finished_at && when(p.finished_at)
-                  : p.checked === 0
-                    ? "не начинал(а)"
-                    : `${p.checked} из ${total}`}
+                  : personProgressText(p, total)}
               </span>
             </li>
           ))}

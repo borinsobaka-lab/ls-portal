@@ -63,6 +63,17 @@ export function splitPeople(plan: DevTestPlan): {
   return { finished, testing };
 }
 
+/** Прогресс тестирующего: «не начинал(а)» или «N из M». */
+export function personProgressText(person: DevTestPerson, total: number): string {
+  return person.checked === 0 ? "не начинал(а)" : `${person.checked} из ${total}`;
+}
+
+/** Раскрыть / свернуть чек-лист в списке раскрытых. */
+export function toggleOpenPlan(open: string[], id: string, value: boolean): string[] {
+  const rest = open.filter((v) => v !== id);
+  return value ? [...rest, id] : rest;
+}
+
 /** Отметка пункта — сразу на экране (и в своей строке людей). */
 export function withChecked(
   plans: DevTestPlan[],
