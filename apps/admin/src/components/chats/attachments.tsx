@@ -101,7 +101,7 @@ export function FileCard({ file, mine = false }: { file: ChatAttachment; mine?: 
     >
       <span className="relative flex size-10 shrink-0 items-center justify-center rounded-md bg-chat-accent-soft text-chat-accent">
         <FileText className="size-5" />
-        <span className="absolute -bottom-1 rounded bg-background px-1 text-[9px] font-bold leading-3 ring-1 ring-border">
+        <span className="absolute -bottom-1 rounded bg-background px-1 text-xs font-bold leading-4 ring-1 ring-border">
           {ext.slice(0, 4)}
         </span>
       </span>

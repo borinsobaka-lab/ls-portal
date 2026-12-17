@@ -97,11 +97,7 @@ export function PeoplePicker({
                   busyId && busyId !== p.user_id && "opacity-50",
                 )}
               >
-                <StaffAvatar
-                  value={p.avatar_url}
-                  name={p.full_name}
-                  className="size-8 text-[10px]"
-                />
+                <StaffAvatar value={p.avatar_url} name={p.full_name} className="size-8 text-xs" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{p.full_name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
@@ -463,7 +459,7 @@ export function ReceiptsDialog({
                   <StaffAvatar
                     value={person(id)?.avatar_url}
                     name={name(id)}
-                    className="size-7 text-[10px]"
+                    className="size-7 text-xs"
                   />
                   {name(id)}
                 </li>

@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { ActiveIndicator } from "@/components/ui/active-indicator";
+import { CountBadge } from "@/components/ui/status-chip";
 import { useActiveIndicator } from "@/hooks/use-active-indicator";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,10 @@ export type SegmentedOption<T extends string> = {
    * её смысл для скринридера.
    */
   dot?: string;
+  /** Счётчик после подписи (`CountBadge`): ноль и пусто не показываются. */
+  count?: number;
+  /** Что считает счётчик — подсказкой при наведении и для скринридера. */
+  countTitle?: string;
 };
 
 /**
@@ -107,6 +112,9 @@ export function SegmentedControl<T extends string>({
           >
             {o.icon && <o.icon />}
             {!iconOnly && o.label}
+            {!!o.count && (
+              <CountBadge count={o.count} title={o.countTitle} aria-label={o.countTitle} />
+            )}
             {o.dot && (
               <span className="size-1.5 shrink-0 rounded-full bg-brand">
                 <span className="sr-only">{o.dot}</span>

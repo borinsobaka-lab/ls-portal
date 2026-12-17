@@ -116,7 +116,7 @@ export function PersonLine({
       <StaffAvatar
         value={person(id)?.avatar_url ?? null}
         name={name(id)}
-        className={size === "xs" ? "size-6 text-[9px]" : "size-7 text-[10px]"}
+        className={size === "xs" ? "size-6 text-xs" : "size-7 text-xs"}
       />
       <span className="truncate" title={name(id)}>
         {name(id)}

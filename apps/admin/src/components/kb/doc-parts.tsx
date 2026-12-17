@@ -58,7 +58,7 @@ export function FileCard({
     <div className="kb-file w-full" contentEditable={false}>
       <div className="flex items-center gap-3 rounded-lg border bg-background p-3">
         <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-md text-[10px] font-bold tracking-wide text-white"
+          className="flex size-10 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"
           style={{ background: kind.color }}
         >
           {kind.ext}

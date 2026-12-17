@@ -898,7 +898,7 @@ export function ChatView({
         >
           <ArrowDown className="size-5" />
           {chat.unread > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 rounded-full bg-chat-accent px-1.5 text-[10px] font-semibold leading-4 text-chat-accent-foreground">
+            <span className="absolute -top-1.5 -right-1.5 rounded-full bg-chat-accent px-1.5 text-xs font-semibold leading-4 text-chat-accent-foreground">
               {chat.unread > 99 ? "99+" : chat.unread}
             </span>
           )}

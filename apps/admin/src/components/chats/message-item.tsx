@@ -312,7 +312,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
           )}
         </>
       )}
-      <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none max-md:text-[0.8125rem] text-chat-meta">
+      <div className="mt-1 flex items-center justify-end gap-1 text-xs leading-none text-chat-meta">
         {m.pinned && <Pin className="size-3" aria-label="Закреплено" />}
         {m.edited_at && !m.deleted && <span>изменено</span>}
         <span>{timeOf(m.created_at)}</span>
@@ -420,7 +420,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
               <StaffAvatar
                 value={avatar(m.author_id)}
                 name={name(m.author_id)}
-                className="size-8 text-[10px]"
+                className="size-8 text-xs"
               />
             </PersonButton>
           )}

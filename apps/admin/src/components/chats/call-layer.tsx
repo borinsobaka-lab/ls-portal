@@ -345,7 +345,7 @@ function CallFrame({ active, me }: { active: ActiveCall; me: string }) {
                   key={m.user_id}
                   value={person(m.user_id)?.avatar_url}
                   name={person(m.user_id)?.full_name ?? ""}
-                  className="size-7 text-[10px] ring-2 ring-neutral-950"
+                  className="size-7 text-xs ring-2 ring-neutral-950"
                 />
               ))}
             </span>

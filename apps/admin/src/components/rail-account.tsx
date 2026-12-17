@@ -23,11 +23,11 @@ export function RailAccount() {
       >
         <Avatar className="size-8 ring-2 ring-white/20 transition group-hover/rail:ring-white/50">
           {src && <AvatarImage src={src} alt={name} className="object-cover" />}
-          <AvatarFallback className="text-[11px] font-semibold" style={avatarStyle(name)}>
+          <AvatarFallback className="text-xs font-semibold" style={avatarStyle(name)}>
             {initials(name, "?")}
           </AvatarFallback>
         </Avatar>
-        <span className="text-[11px] leading-tight font-medium text-white/70 group-hover/rail:text-white">
+        <span className="text-xs leading-tight font-medium text-white/70 group-hover/rail:text-white">
           Выход
         </span>
       </button>

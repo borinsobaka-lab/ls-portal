@@ -1266,7 +1266,7 @@ export const Composer = forwardRef<
                 i === suggest.index ? "bg-muted" : "hover:bg-muted/60",
               )}
             >
-              <StaffAvatar value={c.avatar} name={c.name} className="size-7 text-[10px]" />
+              <StaffAvatar value={c.avatar} name={c.name} className="size-7 text-xs" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{c.name}</span>
                 {c.hint && (

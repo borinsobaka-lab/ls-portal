@@ -456,7 +456,7 @@ export function PollView({ m, canManage }: { m: ChatMessage; canManage: boolean 
                           key={u}
                           value={person(u)?.avatar_url ?? null}
                           name={name(u)}
-                          className="size-5 text-[8px] ring-2 ring-background"
+                          className="size-5 text-xs ring-2 ring-background"
                         />
                       ))}
                     </span>
