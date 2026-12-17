@@ -407,7 +407,7 @@ const Card = memo(function Card({
                 <CalendarClock className="size-4" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-52 p-1">
+            <PopoverContent mobileSheet align="end" className="w-52 p-1">
               {COLUMNS.filter((c) => c.key !== "overdue" && c.key !== "later").map((c) => (
                 <button
                   key={c.key}

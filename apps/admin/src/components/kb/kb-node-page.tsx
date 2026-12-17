@@ -944,7 +944,7 @@ function NodeMenu({
             <Ellipsis />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-60 p-1">
+        <PopoverContent mobileSheet align="end" className="w-60 p-1">
           {item(
             isFolder
               ? node.parent_id === null

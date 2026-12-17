@@ -138,7 +138,7 @@ export function BulkBar({ tasks, onClear }: { tasks: TaskRow[]; onClear: () => v
                 <FolderOpen className="size-4" /> Проект
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="max-h-80 w-64 overflow-y-auto p-1">
+            <PopoverContent mobileSheet align="start" className="max-h-80 w-64 overflow-y-auto p-1">
               <BulkOption
                 onClick={() => {
                   setProjectOpen(false);

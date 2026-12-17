@@ -2512,7 +2512,7 @@ function EntryActionsMenu({
           <ChevronDown />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-1">
+      <PopoverContent mobileSheet align="start" className="w-72 p-1">
         {cancelLabel && (
           <ListItemButton
             className="items-start"

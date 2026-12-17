@@ -24,7 +24,7 @@ const ListItemButton = React.forwardRef<
     type={type ?? "button"}
     aria-current={active ? "true" : undefined}
     className={cn(
-      "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+      "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm max-md:min-h-12 max-md:gap-3 max-md:px-4 max-md:[&_svg]:size-5 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
       variant === "outline" && "border border-input bg-background",
       // Текущий пункт темнее наведения (bg-accent = bg-muted): иначе их
       // различал только вес шрифта.

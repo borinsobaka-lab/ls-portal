@@ -134,13 +134,13 @@ function ReactionsRow({
           onClick={() => onReact(r.emoji)}
           title={r.users.map((u) => (u === me ? "Вы" : name(u))).join(", ")}
           className={cn(
-            "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors",
+            "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs max-md:h-8 max-md:px-2.5 transition-colors",
             r.mine
               ? "border-chat-accent/40 bg-chat-accent-soft text-chat-accent font-semibold"
               : "bg-background hover:bg-muted",
           )}
         >
-          <span className="text-sm leading-none">{r.emoji}</span>
+          <span className="text-sm leading-none max-md:text-lg max-md:leading-none">{r.emoji}</span>
           {r.count}
         </button>
       ))}
@@ -295,7 +295,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
                 className={
                   // Сообщение из одних эмодзи (до трёх) — крупно.
                   m.attachments.length === 0 && !m.reply && isEmojiOnly(m.text)
-                    ? "text-4xl leading-tight"
+                    ? "text-4xl leading-tight max-md:text-4xl max-md:leading-tight"
                     : undefined
                 }
               />
@@ -312,7 +312,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
           )}
         </>
       )}
-      <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none text-chat-meta">
+      <div className="mt-1 flex items-center justify-end gap-1 text-[11px] leading-none max-md:text-[0.8125rem] text-chat-meta">
         {m.pinned && <Pin className="size-3" aria-label="Закреплено" />}
         {m.edited_at && !m.deleted && <span>изменено</span>}
         <span>{timeOf(m.created_at)}</span>
@@ -441,12 +441,13 @@ export const MessageItem = memo(function MessageItem(p: Props) {
           // переводим — его ставит само действие.
           <ContextMenu modal={false}>
             <ContextMenuTrigger asChild>{bubble}</ContextMenuTrigger>
-            <ContextMenuContent className="w-56" onCloseAutoFocus={(e) => e.preventDefault()}>
-              <div className="mb-1 flex justify-between gap-0.5 border-b px-1 pb-1">
+            <ContextMenuContent className="w-72" onCloseAutoFocus={(e) => e.preventDefault()}>
+              {/* Реакции делят ширину поровну — все видны на любом экране. */}
+              <div className="mb-1 grid auto-cols-fr grid-flow-col border-b pb-1 max-md:pb-2">
                 {QUICK_REACTIONS.map((e) => (
                   <ContextMenuItem
                     key={e}
-                    className="p-1 text-lg"
+                    className="justify-center p-1 text-lg leading-none max-md:min-h-12 max-md:px-0 max-md:text-[1.75rem]"
                     onSelect={() => actions.react(m, e)}
                   >
                     {e}

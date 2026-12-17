@@ -108,7 +108,7 @@ export function TaskTagsField({
       {!disabled && !full && (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+            <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs max-md:h-9">
               <Plus className="size-3.5" /> Тег
             </Button>
           </PopoverTrigger>

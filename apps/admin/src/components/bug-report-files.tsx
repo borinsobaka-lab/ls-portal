@@ -67,13 +67,13 @@ export function BugReportUploads({
               ) : (
                 <span className="flex size-full flex-col items-center justify-center gap-1 p-1 text-center">
                   <Video className="size-6 text-muted-foreground" />
-                  <span className="line-clamp-2 text-[11px] leading-tight break-all text-muted-foreground">
+                  <span className="line-clamp-2 text-[11px] max-md:text-[0.8125rem] leading-tight break-all text-muted-foreground">
                     {u.name}
                   </span>
                 </span>
               )}
               {!u.file && (
-                <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-background/85 px-1.5 py-0.5 text-[11px]">
+                <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-background/85 px-1.5 py-0.5 text-[11px] max-md:text-[0.8125rem]">
                   {u.error ? (
                     <span className="truncate text-destructive">Не загрузилось</span>
                   ) : u.waiting ? (

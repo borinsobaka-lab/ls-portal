@@ -416,7 +416,7 @@ function Menu({
           <MoreHorizontal className="size-4" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-52 p-1">
+      <PopoverContent mobileSheet align="end" className="w-52 p-1">
         {heading && (
           <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{heading}</p>
         )}

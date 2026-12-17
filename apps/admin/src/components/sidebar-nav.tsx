@@ -91,7 +91,7 @@ export function SidebarNavGroup({
   if (!collapsible) {
     return (
       <SidebarGroup className="py-1">
-        <SidebarGroupLabel className="h-7 gap-2 text-[13px] text-white/50">
+        <SidebarGroupLabel className="h-7 gap-2 text-[13px] max-md:text-sm text-white/50">
           <span className="shrink-0">{label}</span>
           <span className="h-px flex-1 bg-white/15" />
         </SidebarGroupLabel>
@@ -105,7 +105,7 @@ export function SidebarNavGroup({
     <Collapsible open={open} onOpenChange={setOpen}>
       <SidebarGroup className="py-1">
         <SidebarGroupLabel asChild>
-          <CollapsibleTrigger className="group/label h-7 w-full cursor-pointer gap-2 text-[13px] text-white/50 hover:text-white/70">
+          <CollapsibleTrigger className="group/label h-7 w-full cursor-pointer gap-2 text-[13px] max-md:text-sm text-white/50 hover:text-white/70">
             <span className="shrink-0">{label}</span>
             <span className="h-px flex-1 bg-white/15" />
             <ChevronUp className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-data-[state=closed]/label:rotate-180" />

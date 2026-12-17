@@ -469,6 +469,101 @@ input[type="number"]::-webkit-outer-spin-button {
   margin: 0;
 }
 
+/* ── Размер текста на телефоне (до md) ────────────────────────────────────
+
+   Шкала 12/14 рассчитана на монитор; с телефона она мелкая (решение владельца
+   2026-12-17). До md ступени text-xs…text-lg крупнее — как в мобильных
+   приложениях: подписи 14, основной текст 16, ввод и заголовки больше.
+   Меняются сами токены Tailwind, на страницах ничего добавлять не нужно; свой
+   text-[11px] на месте шкала не видит — ему нужен вариант max-md:. */
+@media (width < 48rem) {
+  :root {
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.35;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.4;
+    --text-base: 1.0625rem;
+    --text-base--line-height: 1.45;
+    --text-lg: 1.1875rem;
+    --text-lg--line-height: 1.4;
+  }
+}
+
+/* Широкие сводки «Аналитики» (Table mobileCards={false}) на телефоне
+   прокручиваются вбок: с текстом 16 в экран попадала бы пара колонок. */
+@media (width < 48rem) {
+  table[data-mobile-scroll] {
+    font-size: 0.875rem;
+  }
+}
+
+/* ── Меню действий на телефоне — лист снизу (решение владельца 2026-12-17) ──
+
+   Меню у пальца обрезалось краем экрана и реакции в него не влезали. До md
+   ContextMenuContent и PopoverContent mobileSheet (метка data-mobile-sheet)
+   встают во всю ширину внизу с затемнением. Место задаёт обёртка Radix
+   инлайн-стилями — поэтому !important; will-change снимаем, иначе затемнение
+   (fixed) считалось бы от обёртки, а не от экрана. */
+@keyframes mobile-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes mobile-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@media (width < 48rem) {
+  [data-radix-popper-content-wrapper]:has(> [data-mobile-sheet]) {
+    position: fixed !important;
+    inset: auto 0 var(--keyboard-inset, 0px) !important;
+    min-width: 0 !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+  [data-radix-popper-content-wrapper]:has(> [data-mobile-sheet][data-state="open"])::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 0.4);
+  }
+  [data-mobile-sheet] {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    max-height: calc(var(--app-height, 100dvh) * 0.85);
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    overscroll-behavior: contain;
+    animation: mobile-sheet-in 200ms ease-out;
+  }
+  /* Пункты-кнопки меню «⋯» — высотой под палец, как у контекстного меню. */
+  [data-mobile-sheet] > button {
+    min-height: 3rem;
+    padding-inline: 1rem;
+    gap: 0.75rem;
+  }
+  [data-mobile-sheet] > button > svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  [data-mobile-sheet][data-state="closed"] {
+    animation: mobile-sheet-out 150ms ease-in forwards;
+  }
+}
+
+/* Окно-шторка до sm: не выше видимой части экрана и над клавиатурой. Safari
+   не ужимает страницу под клавиатуру — кнопки подвала оставались под ней
+   (--app-height, --keyboard-inset — hooks/use-keyboard-viewport.ts). */
+@media (width < 40rem) {
+  [data-dialog-content] {
+    bottom: var(--keyboard-inset, 0px);
+    max-height: calc(var(--app-height, 100dvh) * 0.92);
+  }
+}
+
 /* ── Мобильная вёрстка (до md, 768px) ─────────────────────────────────────
 
    Таблицы → карточки. Таблица на 7–13 колонок на телефоне превращалась в
@@ -499,7 +594,7 @@ input[type="number"]::-webkit-outer-spin-button {
     width: auto;
     max-width: none;
     min-height: 1.75rem;
-    padding: 0.25rem 0 0.25rem 7.75rem;
+    padding: 0.25rem 0 0.25rem 8.75rem;
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -509,12 +604,12 @@ input[type="number"]::-webkit-outer-spin-button {
     position: absolute;
     left: 0;
     top: 0.25rem;
-    width: 7rem;
+    width: 8.25rem;
     overflow: hidden;
     color: var(--muted-foreground);
-    font-size: 0.75rem;
+    font-size: 0.875rem;
     font-weight: 400;
-    line-height: 1.25rem;
+    line-height: 1.375rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -534,7 +629,7 @@ input[type="number"]::-webkit-outer-spin-button {
   table[data-mobile-cards] > tbody > tr > td:first-child:not([data-full]) {
     padding-right: 2rem;
     padding-bottom: 0.375rem;
-    font-size: 0.9375rem;
+    font-size: 1.0625rem;
   }
   table[data-mobile-cards] > tbody > tr > td[data-full] {
     padding: 1.5rem 0;
@@ -1270,6 +1365,12 @@ body[data-sidebar-resizing] {
   --fc-non-business-color: transparent;
   --fc-small-font-size: 0.75rem;
   font-size: 0.8125rem;
+}
+@media (width < 48rem) {
+  .cal-grid {
+    --fc-small-font-size: 0.8125rem;
+    font-size: 0.875rem;
+  }
 }
 .cal-grid .fc {
   height: 100%;

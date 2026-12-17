@@ -439,7 +439,7 @@ export function PollView({ m, canManage }: { m: ChatMessage; canManage: boolean 
             return (
               <div key={o.id} className="space-y-1">
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums">
+                  <span className="w-9 shrink-0 text-right text-xs max-md:w-11 font-semibold tabular-nums">
                     {share}%
                   </span>
                   <span className={cn("min-w-0 flex-1 break-words", o.mine && "font-medium")}>
@@ -506,7 +506,7 @@ export function PollView({ m, canManage }: { m: ChatMessage; canManage: boolean 
         {poll.multiple && !showResults && (
           <Button
             size="sm"
-            className="h-7 px-3 text-xs"
+            className="h-7 px-3 text-xs max-md:h-9"
             disabled={busy || picked.length === 0}
             onClick={() => vote(picked)}
           >

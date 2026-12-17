@@ -51,7 +51,7 @@ export function WorkdayButton({ className }: { className?: string }) {
         {summary.overdue > 0 && (
           <span
             aria-hidden
-            className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-destructive text-xs leading-none font-bold text-white"
+            className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-destructive text-xs leading-none max-md:text-[0.75rem] max-md:leading-none font-bold text-white"
           >
             !
           </span>

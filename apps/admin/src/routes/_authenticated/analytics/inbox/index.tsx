@@ -612,7 +612,7 @@ function QueueItem({
             {d.favorite ? "★ " : ""}
             {name}
           </b>
-          <time className="shrink-0 text-[11px] text-muted-foreground">
+          <time className="shrink-0 text-[11px] max-md:text-[0.8125rem] text-muted-foreground">
             {inboxTime(d.last_sent_at || d.last_message_at)}
           </time>
         </span>
@@ -628,7 +628,7 @@ function QueueItem({
         <span
           title={title}
           className={cn(
-            "mt-1 inline-block text-[11px]",
+            "mt-1 inline-block text-[11px] max-md:text-[0.8125rem]",
             d.has_unread ? "font-semibold text-brand-on-light" : "text-muted-foreground",
           )}
         >

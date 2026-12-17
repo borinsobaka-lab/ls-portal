@@ -26,6 +26,11 @@ export function useKeyboardViewport() {
       // Вверх, а не round: высота дробная (780.57), и при округлении вниз под
       // нижней панелью оставалась щель с белым фоном страницы (Android).
       root.style.setProperty("--app-height", `${Math.ceil(vv.height)}px`);
+      // Сколько низа экрана закрыто клавиатурой: окна и меню, прибитые к низу
+      // (styles.css), встают над ней. На Android страница ужимается сама — 0;
+      // мелкая разница (панель браузера) — тоже не клавиатура.
+      const covered = root.clientHeight - vv.height - vv.offsetTop;
+      root.style.setProperty("--keyboard-inset", `${covered > 60 ? Math.round(covered) : 0}px`);
       // Safari прокручивает документ, чтобы поле было над клавиатурой; каркас
       // уже по высоте видимой части — возвращаем страницу к началу.
       if (window.scrollY !== 0) window.scrollTo(0, 0);
@@ -41,6 +46,7 @@ export function useKeyboardViewport() {
       vv.removeEventListener("resize", schedule);
       vv.removeEventListener("scroll", schedule);
       root.style.removeProperty("--app-height");
+      root.style.removeProperty("--keyboard-inset");
     };
   }, []);
 }

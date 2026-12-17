@@ -375,7 +375,7 @@ export function KbSidebarMenu({ baseId, onNavigate }: { baseId: string; onNaviga
                   onClick={onNavigate}
                   title={l.icon === "analytics" ? "Кто что прочитал, время, поиск" : undefined}
                   className={cn(
-                    "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium text-white/85 hover:bg-white/10 hover:text-white",
+                    "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] max-md:text-[0.8125rem] font-medium text-white/85 hover:bg-white/10 hover:text-white",
                     here && "bg-white/10 text-white",
                   )}
                 >
@@ -612,7 +612,7 @@ function TreeRow({
                 <Ellipsis className="size-4" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" side="right" className="w-60 p-1">
+            <PopoverContent mobileSheet align="start" side="right" className="w-60 p-1">
               {menu.map((item) => (
                 <ListItemButton
                   key={item.label}

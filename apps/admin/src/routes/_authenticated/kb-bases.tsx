@@ -211,7 +211,7 @@ function BaseRow({
               <Ellipsis />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 p-1">
+          <PopoverContent mobileSheet align="end" className="w-56 p-1">
             <ListItemButton
               onClick={() => {
                 setMenuOpen(false);

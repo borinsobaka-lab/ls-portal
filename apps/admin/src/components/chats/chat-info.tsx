@@ -537,7 +537,7 @@ function MediaThumb({ file, onClick }: { file: ChatAttachment; onClick: () => vo
           className="size-full object-cover"
         />
       ) : (
-        <span className="flex size-full items-center justify-center p-1 text-[10px] text-muted-foreground">
+        <span className="flex size-full items-center justify-center p-1 text-[10px] max-md:text-[0.8125rem] text-muted-foreground">
           {file.name}
         </span>
       )}

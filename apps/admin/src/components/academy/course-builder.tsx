@@ -265,7 +265,7 @@ function CourseHead({ course, canEdit }: { course: AcadCourse; canEdit: boolean 
                     <Ellipsis />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent align="start" className="w-56 p-1">
+                <PopoverContent mobileSheet align="start" className="w-56 p-1">
                   {course.status === "published" && (
                     <ListItemButton onClick={() => void setStatus("draft")}>
                       Снять с публикации

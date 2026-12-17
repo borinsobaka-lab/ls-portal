@@ -325,7 +325,7 @@ export function AckBar({
             <Check className="size-3.5" /> Вы прочитали
           </span>
         ) : (
-          <Button size="sm" className="h-7 px-3 text-xs" onClick={onAck}>
+          <Button size="sm" className="h-7 px-3 text-xs max-md:h-9" onClick={onAck}>
             <Check className="size-3.5" /> Прочитал(а)
           </Button>
         ))}

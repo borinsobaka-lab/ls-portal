@@ -44,6 +44,8 @@ const DialogContent = React.forwardRef<
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      // Высота и низ шторки на телефоне — с учётом клавиатуры (styles.css).
+      data-dialog-content=""
       className={cn(
         // От sm — окно по центру. На телефоне — шторка снизу во всю ширину:
         // кнопки подвала под большим пальцем, а поля не зажаты отступами по
@@ -52,7 +54,7 @@ const DialogContent = React.forwardRef<
         // (разные варианты), а медиа-вариант в CSS идёт позже.
         "fixed z-50 flex flex-col overflow-hidden border bg-background shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         "inset-x-0 bottom-0 max-h-[92dvh] w-full max-w-lg rounded-t-xl max-sm:max-w-none data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-        "sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:max-h-[85vh] sm:w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-lg sm:data-[state=closed]:slide-out-to-bottom-0 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95",
+        "sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:max-h-[85dvh] sm:w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-lg sm:data-[state=closed]:slide-out-to-bottom-0 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95",
         anchor === "top" && "sm:top-[7vh] sm:translate-y-0",
         className,
       )}
@@ -61,8 +63,8 @@ const DialogContent = React.forwardRef<
       {children}
       {/* Крестик — полноценная кнопка 32px (раньше голая иконка 16px, в которую
           трудно попасть); стоит по центру строки заголовка шапки. */}
-      <DialogPrimitive.Close className="absolute right-3 top-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
-        <X className="h-4 w-4" />
+      <DialogPrimitive.Close className="absolute right-3 top-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none max-sm:right-2 max-sm:top-2 max-sm:size-11">
+        <X className="size-4 max-sm:size-5" />
         <span className="sr-only">Закрыть</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
@@ -135,7 +137,7 @@ DialogForm.displayName = "DialogForm";
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3 max-sm:[&>*]:flex-1 sm:px-6 sm:py-4",
+      "flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] max-sm:[&>*]:flex-1 sm:px-6 sm:py-4",
       className,
     )}
     {...props}

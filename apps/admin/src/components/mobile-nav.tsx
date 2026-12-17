@@ -96,8 +96,8 @@ function TabLabel({ text, active }: { text: string; active: boolean }) {
     <span
       className={cn(
         "w-full truncate px-0.5 text-center leading-tight",
-        // «Уведомления», «База знаний» — мельче, иначе обрезаются на 360px.
-        text.length > 10 ? "text-[10px] tracking-tight" : "text-[11px]",
+        // «Уведомления», «База знаний» — чуть плотнее, иначе обрезаются на 360px.
+        text.length > 10 ? "text-[11px] tracking-tighter" : "text-xs",
         active ? "font-semibold text-white" : "font-medium text-white/65",
       )}
     >
@@ -346,7 +346,7 @@ function MoreSheet({
                     </span>
                     <span
                       className={cn(
-                        "line-clamp-2 w-full text-center text-xs leading-tight hyphens-manual",
+                        "line-clamp-2 w-full text-center text-[0.75rem] leading-tight hyphens-manual",
                         active ? "font-semibold" : "text-foreground/80",
                       )}
                     >

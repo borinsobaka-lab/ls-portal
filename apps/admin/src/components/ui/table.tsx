@@ -91,6 +91,7 @@ const Table = React.forwardRef<
         <table
           ref={innerRef}
           data-mobile-cards={mobileCards ? "" : undefined}
+          data-mobile-scroll={mobileCards ? undefined : ""}
           className={cn("w-full caption-bottom text-sm", className)}
           {...props}
         />

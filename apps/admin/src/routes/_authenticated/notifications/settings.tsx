@@ -434,10 +434,14 @@ function KindsCard({ settings, update }: { settings: PortalSettings; update: Upd
         <div key={group} className="space-y-2">
           <div className="flex items-end gap-3 px-3">
             <h3 className="flex-1 text-sm font-semibold text-muted-foreground">{group}</h3>
-            <span className="w-14 text-center text-xs text-muted-foreground">Пуш</span>
-            <span className="w-14 text-center text-xs text-muted-foreground">Почта</span>
+            <span className="w-14 text-center text-xs max-md:text-[0.75rem] text-muted-foreground">
+              Пуш
+            </span>
+            <span className="w-14 text-center text-xs max-md:text-[0.75rem] text-muted-foreground">
+              Почта
+            </span>
             {messenger && (
-              <span className="w-14 text-center text-xs text-muted-foreground">
+              <span className="w-14 text-center text-xs max-md:text-[0.75rem] text-muted-foreground">
                 Мессен&shy;джер
               </span>
             )}

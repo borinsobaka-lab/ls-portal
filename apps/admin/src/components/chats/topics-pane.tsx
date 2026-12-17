@@ -306,7 +306,7 @@ function TopicMenu({
             <MoreHorizontal className="size-4" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-56 p-1">
+        <PopoverContent mobileSheet align="end" className="w-56 p-1">
           <button
             type="button"
             className={MENU_ITEM}

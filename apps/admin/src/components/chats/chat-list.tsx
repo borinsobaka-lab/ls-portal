@@ -221,7 +221,7 @@ export function ChatList({
               <Plus />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-52 p-1">
+          <PopoverContent mobileSheet align="end" className="w-52 p-1">
             <button
               type="button"
               className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-muted"
