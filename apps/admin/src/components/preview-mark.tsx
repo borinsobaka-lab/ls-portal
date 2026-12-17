@@ -1,7 +1,7 @@
 /**
  * Метки разделов в разработке (решение владельца 2026-12-16; какие разделы —
- * `PREVIEW_SECTIONS` в lib/nav-sections.ts): гаечный ключ у иконки раздела
- * в рейке и цветная полоса внизу рабочей области (не под шапкой —
+ * `PREVIEW_SECTIONS` в lib/nav-sections.ts): жёлтая иконка раздела в рейке
+ * (с 2026-12-17; был гаечный ключ) и цветная полоса внизу рабочей области (не под шапкой —
  * решение владельца 2026-12-16) — чтобы фокус-группа видела,
  * какие разделы готовы, а какие на тестировании.
  */
@@ -9,22 +9,12 @@ import { useRouterState } from "@tanstack/react-router";
 import { Wrench } from "lucide-react";
 
 import { isPreviewSection, railSectionKey } from "@/lib/nav-sections";
-import { cn } from "@/lib/utils";
 
-/** Значок у иконки раздела в рейке (снизу справа; счётчик — сверху справа). */
-export function PreviewBadge({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "absolute -right-2 -bottom-1 inline-flex size-3.5 items-center justify-center rounded-full bg-amber-400 text-amber-950 ring-2 ring-rail",
-        className,
-      )}
-    >
-      <Wrench className="size-2.5" strokeWidth={2.5} />
-    </span>
-  );
-}
+/**
+ * Цвет иконки раздела в разработке в рейке — как у «Разработки»
+ * (решение владельца 2026-12-17: вместо гаечного ключа у иконки).
+ */
+export const PREVIEW_ICON_CLASS = "text-yellow-300";
 
 /**
  * Полоса внизу рабочей области раздела в разработке. Высота постоянная:
