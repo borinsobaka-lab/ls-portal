@@ -2,7 +2,7 @@
  * Аватарка чата: личный — фото собеседника с точкой «в сети», группа —
  * инициалы названия на цвете по id, проект — папка на цвете по id, задача —
  * значок списка, «Избранное» — закладка. У группы и канала с картинкой
- * (`settings.photo`, db/migrations/2026-12-17_z_chat_photo.sql) — она.
+ * (`settings.photo`, db/migrations/2026-12-17_zz_chat_photo.sql) — она.
  */
 import { Bookmark, CalendarDays, FolderOpen, Hash, ListChecks, Users } from "lucide-react";
 

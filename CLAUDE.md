@@ -1737,7 +1737,7 @@ DEPLOY.md.
   (`chat_chats_cleanup_ad`); следующее сообщение заводит новый чат. Кнопка —
   «Информация» → «Удалить переписку». Тесты — `db/deletion-cleanup.test.ts`.
   Картинка группы и канала (решение владельца 2026-12-17):
-  `db/migrations/2026-12-17_z_chat_photo.sql` — `chat_chats.settings.photo`
+  `db/migrations/2026-12-17_zz_chat_photo.sql` — `chat_chats.settings.photo`
   (путь `<чат>/photo-<uuid>.webp` в `chat-files`, папка чата — читают
   участники); ставят и убирают владелец и админы группы через `chat_update`
   (`p.photo` — путь или null; файл должен быть в бакете, иначе

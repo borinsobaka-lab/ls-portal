@@ -71,7 +71,7 @@ export const useChatTileUrl = (file: ChatAttachment | null | undefined) =>
 export const downloadChatFile = (a: ChatAttachment) => downloadStorageFile(CHAT_BUCKET, a);
 
 /**
- * Картинка группы или канала (db/migrations/2026-12-17_z_chat_photo.sql):
+ * Картинка группы или канала (db/migrations/2026-12-17_zz_chat_photo.sql):
  * квадрат 512 px WebP в папке чата — `<чат>/photo-<uuid>.webp`. Возвращает
  * путь; поставить его чату — `setChatPhoto`.
  */

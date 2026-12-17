@@ -1,6 +1,6 @@
 /**
  * Картинка нового группового чата или канала: загрузить после создания
- * (db/migrations/2026-12-17_z_chat_photo.sql).
+ * (db/migrations/2026-12-17_zz_chat_photo.sql).
  */
 import { toast } from "sonner";
 
