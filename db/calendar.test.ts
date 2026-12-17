@@ -195,9 +195,8 @@ describe.skipIf(!url)("календарь (база)", () => {
       ]);
       await as(tx, a);
       await save(tx, ev, { attendees: [] });
+      // В одной транзакции у строк одно время — порядок не задан, проверяем набор.
       const change = await notifs(tx, b, "cal.change");
-      // Внутри одной транзакции у строк ленты одно created_at — порядок не
-      // определён: проверяем, что уведомление есть, а не что оно последнее.
       expect(change.map((x) => x.title)).toContain("Вас убрали из встречи");
       await as(tx, a);
       const [{ e }] = await tx`select cal_event_get(${ev}, null) as e`;

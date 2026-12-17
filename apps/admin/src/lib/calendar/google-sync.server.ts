@@ -8,8 +8,12 @@
  *   хэшам (`exportPlan`), не больше 150 действий за проход — остальное в
  *   следующий.
  * Доступ отозван — подключение «revoked», цикл его больше не трогает.
- * `PUSH_WORKER=off` (сайт без фоновых задач) — цикла нет, «Синхронизировать
- * сейчас» и подключение будят контейнер фоновых задач (`calgoogle`).
+ *
+ * Цикл идёт в каждом контейнере, где заданы ключи Google, и при
+ * `PUSH_WORKER=off` тоже (2026-12-16: у сайта ключи есть всегда — без них не
+ * подключиться, а у контейнера фоновых задач их могло не быть, и ничего не
+ * синхронизировалось). Двойной работы нет: подключение берётся арендой
+ * (`cal_google_claim`, 3 минуты, `skip locked`), после прохода она снимается.
  */
 import { createHash } from "node:crypto";
 
@@ -54,15 +58,15 @@ const g = globalThis as typeof globalThis & {
 const state = (g.__calGoogleSync ??= { started: false, busy: false, again: false });
 
 export function startCalendarGoogleSync() {
-  if (state.started || !runsBackgroundWork() || !googleCalendarConfigured()) return;
+  if (state.started || !googleCalendarConfigured()) return;
   state.started = true;
   setInterval(() => void runGoogleSync(), TICK_MS);
 }
 
-/** Будить синхронизацию: здесь же или в контейнере фоновых задач. */
+/** Будить синхронизацию: здесь же, а без ключей Google — в контейнере фоновых задач. */
 export async function kickGoogleSync() {
-  if (runsBackgroundWork()) void runGoogleSync();
-  else await requestWorkerKick("calgoogle");
+  if (googleCalendarConfigured()) void runGoogleSync();
+  else if (!runsBackgroundWork()) await requestWorkerKick("calgoogle");
 }
 
 /** Один проход по тем, кому пора (повторный вызов во время прохода — ещё один после). */
@@ -76,14 +80,22 @@ export async function runGoogleSync(): Promise<void> {
   try {
     do {
       state.again = false;
-      const { data, error } = await getSupabaseAdmin().rpc("cal_google_due", { p_limit: 20 });
+      const { data, error } = await getSupabaseAdmin().rpc("cal_google_claim", { p_limit: 20 });
       if (error) {
         // Нет функции (миграция ещё не выполнена) — тихо до следующего прохода.
-        if (!/cal_google_due/.test(error.message)) console.error("[google] due:", error.message);
+        if (!/cal_google_claim/.test(error.message))
+          console.error("[google] claim:", error.message);
         return;
       }
       for (const d of (data as { user_id: string; import: boolean; export: boolean }[]) ?? []) {
-        await syncAccount(d.user_id, { import: d.import, export: d.export });
+        try {
+          await syncAccount(d.user_id, { import: d.import, export: d.export });
+        } finally {
+          await getSupabaseAdmin()
+            .from("cal_google_accounts")
+            .update({ sync_lease_until: null })
+            .eq("user_id", d.user_id);
+        }
       }
     } while (state.again);
   } catch (e) {

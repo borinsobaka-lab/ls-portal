@@ -283,9 +283,7 @@ describe.skipIf(!url)("календарь: Google (база)", () => {
       expect(await failure(tx, () => tx`select cal_google_export_rows(${b})`)).toContain(
         "permission denied",
       );
-      expect(await failure(tx, () => tx`select cal_google_due(10)`)).toContain(
-        "permission denied",
-      );
+      expect(await failure(tx, () => tx`select cal_google_due(10)`)).toContain("permission denied");
       expect(
         await failure(tx, () => tx`select cal_google_import_store(${b}, 'x', '[]'::jsonb)`),
       ).toContain("permission denied");
@@ -300,8 +298,32 @@ describe.skipIf(!url)("календарь: Google (база)", () => {
       await tx`select cal_google_sync_request()`;
       await asServer(tx);
       [{ d }] = await tx`select cal_google_due(10) as d`;
-      expect((d as { user_id: string; import: boolean; export: boolean }[]).find((x) => x.user_id === b))
-        .toMatchObject({ import: true, export: true });
+      expect(
+        (d as { user_id: string; import: boolean; export: boolean }[]).find((x) => x.user_id === b),
+      ).toMatchObject({ import: true, export: true });
+    });
+  });
+
+  test("аренда: подключение берёт в работу один контейнер", async () => {
+    await scenario(async (tx) => {
+      const { b } = await people(tx);
+      await connect(tx, b);
+      await as(tx, b);
+      expect(await failure(tx, () => tx`select cal_google_claim(10)`)).toContain(
+        "permission denied",
+      );
+      await asServer(tx);
+      await tx`update cal_google_accounts set import_due_at = now() - interval '1 minute' where user_id = ${b}`;
+      type Due = { user_id: string; import: boolean }[];
+      let [{ d }] = await tx`select cal_google_claim(10) as d`;
+      expect((d as Due).find((x) => x.user_id === b)).toMatchObject({ import: true });
+      // Пока аренда не снята, второй раз не отдаётся.
+      [{ d }] = await tx`select cal_google_claim(10) as d`;
+      expect((d as Due).some((x) => x.user_id === b)).toBe(false);
+      // Сняли (или истекла) — снова отдаётся, если пора.
+      await tx`update cal_google_accounts set sync_lease_until = null where user_id = ${b}`;
+      [{ d }] = await tx`select cal_google_claim(10) as d`;
+      expect((d as Due).some((x) => x.user_id === b)).toBe(true);
     });
   });
 });
