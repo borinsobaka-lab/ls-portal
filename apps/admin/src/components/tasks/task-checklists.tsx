@@ -59,15 +59,20 @@ export function TaskChecklists({
             </span>
           )}
         </h3>
-        {canWork && !adding && (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setAdding(true)}>
-            <Plus className="size-4" /> Чек-лист
-          </Button>
-        )}
       </div>
       {task.checklists.map((l) => (
         <ChecklistBlock key={l.id} list={l} canWork={canWork} me={me} call={call} toggle={toggle} />
       ))}
+      {canWork && !task.checklists.length && !adding && <FirstItem task={task} />}
+      {canWork && task.checklists.length > 0 && !adding && (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          onClick={() => setAdding(true)}
+        >
+          <Plus className="size-4" /> Ещё чек-лист
+        </button>
+      )}
       {adding && (
         <form
           className="flex gap-2"
@@ -92,6 +97,7 @@ export function TaskChecklists({
             placeholder="Название чек-листа"
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setAdding(false)}
+            onBlur={() => !title.trim() && setAdding(false)}
           />
           <Button type="submit">Добавить</Button>
         </form>
@@ -99,6 +105,65 @@ export function TaskChecklists({
     </section>
   );
 }
+
+/**
+ * Чек-листов ещё нет: сразу поле «Добавить пункт» — первый пункт заводит
+ * чек-лист «Чек-лист» (переименовать — нажатием на название).
+ */
+/** Чек-лист, заведённый полем «Добавить пункт», — его поле получит курсор. */
+let focusListId: string | null = null;
+
+function FirstItem({ task }: { task: TaskFull }) {
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const value = text.trim();
+        if (!value || busy) return;
+        setBusy(true);
+        try {
+          const list = await taskAction(qc, "task_checklist_save", {
+            p_task: task.id,
+            p_id: null,
+            p_title: "Чек-лист",
+          });
+          focusListId = String(list);
+          await taskAction(qc, "task_check_item_save", {
+            p_checklist: list,
+            p_id: null,
+            p_text: value,
+            p_assignee: null,
+          });
+          setText("");
+        } catch (err) {
+          toast.error(taskErrorText(err));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Input
+        value={text}
+        disabled={busy}
+        aria-label="Добавить пункт чек-листа"
+        placeholder="Добавить пункт"
+        onChange={(e) => setText(e.target.value)}
+      />
+    </form>
+  );
+}
+
+const takeFocus = (id: string) => {
+  if (focusListId !== id) return false;
+  // Снимаем после отрисовки: повторный проход того же рендера тоже получит true.
+  window.setTimeout(() => {
+    if (focusListId === id) focusListId = null;
+  }, 0);
+  return true;
+};
 
 function ChecklistBlock({
   list,
@@ -206,9 +271,10 @@ function ChecklistBlock({
           }}
         >
           <Input
-            className="h-8 border-dashed"
+            autoFocus={takeFocus(list.id)}
             value={text}
-            placeholder="Новый пункт — Enter"
+            aria-label={`Добавить пункт в «${list.title}»`}
+            placeholder="Добавить пункт"
             onChange={(e) => setText(e.target.value)}
           />
         </form>

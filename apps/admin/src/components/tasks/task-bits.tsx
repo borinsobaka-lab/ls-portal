@@ -27,6 +27,13 @@ import { cn } from "@/lib/utils";
 export const TASK_BLOCK = "rounded-xl border bg-card p-4 shadow-xs sm:p-5";
 /** Раздел внутри плашки основной колонки: отступы до и после линии. */
 export const TASK_SECTION = "py-5 first:pt-0 last:pb-0";
+/**
+ * Поле карточки задачи (решение владельца 2026-12-17: вместо кнопок
+ * «Изменить», «Написать», «+ Чек-лист» — поля с обводкой, нажатие сразу
+ * открывает правку): описание, результат, «Добавить пункт», вложения.
+ */
+export const TASK_FIELD =
+  "block w-full rounded-lg border border-input bg-background px-3 py-2 text-left text-sm transition-colors hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
 
 /** Подпись группы полей сбоку карточки («Сроки», «Люди», «Настройки»). */
 export function TaskBlockTitle({ children }: { children: ReactNode }) {

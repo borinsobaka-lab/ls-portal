@@ -3,21 +3,23 @@
  * откуда задача — родительская и сообщение чата (1.18). Части карточки
  * задачи (`task-card.tsx`); проверки прав — у базы.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { CornerLeftUp, MessageSquareText, Pencil, Plus, Unlink } from "lucide-react";
+import { CornerLeftUp, MessageSquareText, Plus, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import {
   DeadlineText,
   PersonLine,
+  TASK_FIELD,
   TASK_SECTION,
   TaskStatusChip,
   UrgentMark,
 } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/format";
 import { taskErrorText, updateTask } from "@/lib/tasks/data";
 import { plural } from "@/lib/tasks/logic";
@@ -93,9 +95,6 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
             {task.subtasks_done} из {task.subtasks_total}
           </span>
         )}
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setAdding(true)}>
-          <Plus className="size-4" /> Добавить
-        </Button>
       </div>
       {task.subtasks.length > 0 ? (
         <ul className="divide-y rounded-lg border bg-background">
@@ -123,17 +122,23 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {hidden ? "" : "Нет — разбейте большую задачу на шаги с исполнителями и сроками"}
-        </p>
-      )}
+      ) : null}
       {hidden > 0 && (
         <p className="text-xs text-muted-foreground">
           Ещё {hidden} {plural(hidden, "подзадача", "подзадачи", "подзадач")} — видны только их
           участникам
         </p>
       )}
+      <button
+        type="button"
+        className={cn(TASK_FIELD, "flex items-center gap-2 text-muted-foreground")}
+        onClick={() => setAdding(true)}
+      >
+        <Plus className="size-4" />
+        {task.subtasks.length || hidden
+          ? "Добавить подзадачу"
+          : "Добавить подзадачу — разбейте задачу на шаги с исполнителями и сроками"}
+      </button>
       <NewTaskDialog
         open={adding}
         onClose={() => setAdding(false)}
@@ -150,17 +155,37 @@ export function TaskResult({
   task,
   canWrite,
   doer,
-  onEdit,
+  onSave,
 }: {
   task: TaskFull;
   canWrite: boolean;
   /** Исполнитель или соисполнитель — ему блок виден и без результата. */
   doer: boolean;
-  onEdit: () => void;
+  onSave: (text: string) => Promise<void>;
 }) {
   const { name } = usePeople();
+  const [edit, setEdit] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const open = task.status !== "done" && task.status !== "cancelled";
   if (!task.result && !task.result_required && !(doer && open)) return null;
+  const writable = canWrite && task.status !== "cancelled";
+  const save = async () => {
+    if (edit === null || saving) return;
+    const text = edit.trim();
+    if (text === (task.result?.text ?? "")) {
+      setEdit(null);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(text);
+      setEdit(null);
+    } catch {
+      // Ошибку показал onSave; набранное остаётся в поле.
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <section className={cn(TASK_SECTION, "space-y-3")}>
       <div className="flex items-center gap-2">
@@ -168,34 +193,82 @@ export function TaskResult({
         {task.result_required && !task.result && (
           <span className="text-sm text-amber-700 dark:text-amber-400">нужен для завершения</span>
         )}
-        {canWrite && task.status !== "cancelled" && (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onEdit}>
-            {task.result ? (
-              <>
-                <Pencil className="size-4" /> Изменить
-              </>
-            ) : (
-              <>
-                <Plus className="size-4" /> Написать
-              </>
-            )}
-          </Button>
-        )}
       </div>
-      {task.result ? (
-        <div className="space-y-1 rounded-lg border border-emerald-600/30 bg-emerald-50/60 px-4 py-3 dark:bg-emerald-950/20">
+      {edit !== null ? (
+        <div className="space-y-2">
+          <Textarea
+            autoFocus
+            rows={4}
+            value={edit}
+            maxLength={10000}
+            aria-label="Результат"
+            placeholder="Что сделано: итог, ссылки, цифры"
+            onChange={(e) => setEdit(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setEdit(null);
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
+            }}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setEdit(null)}>
+              Отмена
+            </Button>
+            <Button size="sm" disabled={saving} onClick={() => void save()}>
+              Сохранить
+            </Button>
+          </div>
+        </div>
+      ) : task.result ? (
+        <ResultBox
+          clickable={writable}
+          onClick={() => setEdit(task.result?.text ?? "")}
+          className="space-y-1 border-emerald-600/30 bg-emerald-50/60 px-4 py-3 dark:bg-emerald-950/20"
+        >
           <p className="text-sm break-words whitespace-pre-wrap">{task.result.text}</p>
           <p className="text-xs text-muted-foreground">
             {task.result.by ? name(task.result.by) : "—"} · {formatDateTime(task.result.at)}
           </p>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">
+        </ResultBox>
+      ) : writable ? (
+        <button
+          type="button"
+          className={cn(TASK_FIELD, "cursor-text text-muted-foreground")}
+          onClick={() => setEdit("")}
+        >
           {task.result_required
-            ? "Постановщик просит написать, что сделано, — без этого задачу не завершить"
-            : "Что сделано: итог, ссылки, цифры — постановщик увидит его в карточке"}
-        </p>
+            ? "Напишите, что сделано, — без этого задачу не завершить"
+            : "Что сделано: итог, ссылки, цифры — постановщик увидит в карточке"}
+        </button>
+      ) : (
+        <p className="text-sm text-muted-foreground">Результата пока нет</p>
       )}
     </section>
+  );
+}
+
+function ResultBox({
+  clickable,
+  onClick,
+  className,
+  children,
+}: {
+  clickable: boolean;
+  onClick: () => void;
+  className: string;
+  children: ReactNode;
+}) {
+  if (!clickable) return <div className={cn("rounded-lg border", className)}>{children}</div>;
+  return (
+    <button
+      type="button"
+      title="Изменить результат"
+      className={cn(
+        "block w-full cursor-text rounded-lg border text-left transition-colors hover:border-emerald-600/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+        className,
+      )}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }

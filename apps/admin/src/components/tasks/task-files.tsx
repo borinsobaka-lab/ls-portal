@@ -7,11 +7,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText, Loader2, Paperclip, RotateCw, WifiOff, X } from "lucide-react";
+import { FileText, Loader2, Paperclip, Plus, RotateCw, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { TASK_SECTION } from "@/components/tasks/task-bits";
-import { Button } from "@/components/ui/button";
+import { TASK_FIELD, TASK_SECTION } from "@/components/tasks/task-bits";
 import {
   downloadStorageFile,
   formatFileSize,
@@ -87,33 +86,33 @@ export function TaskFiles({
             <span className="text-sm font-normal text-muted-foreground">{task.files.length}</span>
           )}
         </h3>
-        {canWork && (
-          <>
-            <input
-              ref={input}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                add(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto"
-              onClick={() => input.current?.click()}
-            >
-              <Paperclip className="size-4" /> Прикрепить
-            </Button>
-          </>
-        )}
       </div>
+      {canWork && (
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            add(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+      )}
       {task.files.length === 0 && uploads.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-          Перетащите файлы сюда или нажмите «Прикрепить»
-        </p>
+        canWork && (
+          <button
+            type="button"
+            className={cn(
+              TASK_FIELD,
+              "flex items-center justify-center gap-2 border-dashed py-4 text-muted-foreground",
+            )}
+            onClick={() => input.current?.click()}
+          >
+            <Paperclip className="size-4" /> Добавить вложения
+            <span className="hidden sm:inline">— или перетащите файлы сюда</span>
+          </button>
+        )
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {task.files.map((f) => (
@@ -185,6 +184,15 @@ export function TaskFiles({
               )}
             </div>
           ))}
+          {canWork && (
+            <button
+              type="button"
+              className="flex h-24 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              onClick={() => input.current?.click()}
+            >
+              <Plus className="size-5" /> Добавить
+            </button>
+          )}
         </div>
       )}
     </section>
