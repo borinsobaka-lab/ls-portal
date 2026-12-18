@@ -1,26 +1,49 @@
 /**
- * «Новая задача» (TASKS_CHATS_PLAN.md, 4.1, 4.3): сверху — название,
- * исполнители, срок; «Ещё» — соисполнители, наблюдатели, описание,
- * чек-лист, файлы, срочность, «Требует проверки», напоминание. Несколько
+ * «Новая задача» (TASKS_CHATS_PLAN.md, 4.1, 4.3). Устроена как карточка
+ * задачи (task-card.tsx, решение владельца 2026-12-18 — окна единообразны):
+ * название, свойства строками в две колонки (люди, срок, проект, теги),
+ * разделы через линию — описание, чек-листы, файлы, настройки. Комментариев
+ * нет — задачи ещё нет. Несколько
  * исполнителей — «Одна общая задача» (первый — исполнитель, остальные —
  * соисполнители с пунктом чек-листа на каждого) или «Отдельная задача
- * каждому». «Всегда открывать полностью» — память браузера.
+ * каждому».
  * Подзадача (`parent`) и задача из сообщения чата (`fromMessage`: название,
  * описание со ссылкой на сообщение, файлы сообщения) — этап 2.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Loader2, Paperclip, Plus, RotateCw, WifiOff, X } from "lucide-react";
+import {
+  CalendarClock,
+  Eye,
+  FolderOpen,
+  ListChecks,
+  Loader2,
+  Paperclip,
+  RotateCw,
+  Tag,
+  UserPen,
+  UserRound,
+  Users,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
-import { AbsentNote, PeopleField } from "@/components/tasks/task-bits";
+import {
+  AbsentNote,
+  PeopleField,
+  PersonLine,
+  PropRow,
+  TASK_FIELD,
+  TASK_SECTION,
+  TaskBlockTitle,
+} from "@/components/tasks/task-bits";
 import { TaskTagsField } from "@/components/tasks/task-tags";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogBody,
@@ -33,7 +56,6 @@ import {
 } from "@/components/ui/dialog";
 import { FormField, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -69,8 +91,6 @@ import type { TaskBrief } from "@/lib/tasks/types";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import { cn } from "@/lib/utils";
-
-const FULL_KEY = "tasks_form_full";
 
 const NONE = "none";
 
@@ -152,7 +172,7 @@ export function NewTaskDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-4xl">
         {open && (
           <TaskForm
             onClose={onClose}
@@ -189,14 +209,6 @@ function TaskForm({
   const me = profile?.id ?? "";
   const { tz, workdayEnd } = useTaskClock();
   const calendar = useWorkCalendar(tz);
-  const [alwaysFull, setAlwaysFull] = useState(() => {
-    try {
-      return window.localStorage.getItem(FULL_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [full, setFull] = useState(alwaysFull || !!fromMessage);
   const [title, setTitle] = useState(() => (fromMessage ? titleFromMessage(fromMessage.text) : ""));
   const [assignees, setAssignees] = useState<string[]>(initialAssignee ? [initialAssignee] : []);
   const [mode, setMode] = useState<"shared" | "separate">("shared");
@@ -281,7 +293,6 @@ function TaskForm({
     }
     if (uploads.some((u) => !u.done)) {
       toast.info("Дождитесь загрузки файлов или уберите их");
-      setFull(true);
       return;
     }
     if (reminder !== "none" && reminder !== "0" && !deadline) {
@@ -343,6 +354,8 @@ function TaskForm({
     }
   };
 
+  const lateDeadline = !!deadline && new Date(deadline) < new Date();
+
   return (
     <DialogForm onSubmit={() => void submit()}>
       <DialogHeader className="border-b px-4 py-4 sm:px-6">
@@ -355,235 +368,255 @@ function TaskForm({
               : "Постановщик — вы: примете работу и увидите задачу в «Поручил»."}
         </DialogDescription>
       </DialogHeader>
-      <DialogBody className="space-y-4">
-        <FormField label="Что сделать" required error={titleError}>
-          <Input
-            autoFocus
-            value={title}
-            maxLength={300}
-            placeholder="Например: подготовить отчёт по Казани"
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setTitleError(null);
-            }}
-          />
-        </FormField>
-        {projects.length > 0 && (
-          <FormField label="Проект" tip={TIPS.project}>
-            <Select value={project} onValueChange={setProject}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Без проекта</SelectItem>
-                {projects.map((pr) => (
-                  <SelectItem key={pr.id} value={pr.id}>
-                    {pr.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
-        )}
-        <FormField
-          label="Исполнитель"
-          tip={TIPS.assignees}
-          hint={assignees.length ? undefined : "Не выбран — задача вам"}
-          htmlFor={null}
-        >
-          <PeopleField value={assignees} onChange={setAssignees} addLabel="Выбрать" />
-        </FormField>
-        <AbsentNote ids={[...assignees, ...coassignees]} until={deadline} />
-        {assignees.length > 1 && (
-          <SegmentedControl
-            aria-label="Как поставить нескольким"
-            fullWidth
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: "shared", label: "Одна общая задача" },
-              { value: "separate", label: `Отдельная каждому (${assignees.length})` },
-            ]}
-          />
-        )}
-        <FormField
-          label="Срок"
-          htmlFor="task-deadline"
-          hint={
-            deadline && new Date(deadline) < new Date() ? (
-              <span className="font-medium text-destructive">
-                Срок уже прошёл — задача сразу будет просроченной.
-              </span>
-            ) : undefined
-          }
-        >
-          <DeadlinePicker
-            id="task-deadline"
-            value={deadline}
-            onChange={setDeadline}
-            tz={tz}
-            workdayEnd={workdayEnd}
-            calendar={calendar}
-          />
-        </FormField>
+      <DialogBody className="py-5">
+        <div className="divide-y">
+          <section className={cn(TASK_SECTION, "space-y-1.5")}>
+            <Input
+              autoFocus
+              value={title}
+              maxLength={300}
+              aria-label="Название задачи"
+              aria-invalid={!!titleError}
+              placeholder="Что сделать? Например: подготовить отчёт по Казани"
+              className="h-auto px-3 py-2 text-xl font-semibold md:text-xl"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setTitleError(null);
+              }}
+            />
+            {titleError && <p className="text-sm text-destructive">{titleError}</p>}
+          </section>
 
-        {!full ? (
-          <Button variant="ghost" size="sm" onClick={() => setFull(true)}>
-            <ChevronDown className="size-4" /> Ещё: соисполнители, описание, чек-лист, файлы…
-          </Button>
-        ) : (
-          <div className="space-y-4 border-t pt-4">
-            <FormField label="Соисполнители" tip={TIPS.coassignees} htmlFor={null}>
-              <PeopleField value={coassignees} onChange={setCoassignees} exclude={assignees} />
-            </FormField>
-            <FormField label="Наблюдатели" tip={TIPS.watchers} htmlFor={null}>
-              <PeopleField
-                value={watchers}
-                onChange={setWatchers}
-                exclude={[...assignees, ...coassignees]}
-              />
-            </FormField>
-            <FormField label="Описание" htmlFor="task-description">
-              <DescriptionField
-                id="task-description"
-                initialDoc={descEditor}
-                onDocChange={(doc) => {
-                  setDescEditor(doc);
-                  setDescDoc(null);
-                }}
-                placeholder="Подробности, ссылки, что считать готовым"
-              />
-            </FormField>
-            <FormField label="Чек-листы" htmlFor={null}>
-              <ChecklistsEditor lists={lists} onChange={setLists} />
-            </FormField>
-            <FormField
-              label="Файлы"
-              hint="До 200 МБ; оборвётся связь — загрузка продолжится"
-              htmlFor={null}
-            >
-              <div className="space-y-2">
-                {uploads.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {uploads.map((u) => (
-                      <span
-                        key={u.key}
-                        className={cn(
-                          "relative flex max-w-64 items-center gap-2 overflow-hidden rounded-md border bg-background py-1 pr-1 pl-2 text-xs",
-                          u.error && "border-destructive text-destructive",
-                        )}
-                        title={u.error ?? u.name}
-                      >
-                        {u.waiting ? (
-                          <WifiOff className="size-3.5 shrink-0 text-amber-600" />
-                        ) : (
-                          !u.done &&
-                          !u.error && <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                        )}
-                        <span className="truncate">{u.name}</span>
-                        <span className="shrink-0 text-muted-foreground">
-                          {u.error
-                            ? "ошибка"
-                            : u.waiting
-                              ? `${Math.round(u.progress * 100)}% · нет связи`
-                              : formatFileSize(u.size)}
-                        </span>
-                        {u.waiting && (
-                          <button
-                            type="button"
-                            className="rounded p-0.5 hover:bg-muted"
-                            aria-label={`Повторить ${u.name}`}
-                            onClick={() => handles.current.get(u.key)?.resume()}
-                          >
-                            <RotateCw className="size-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="rounded p-0.5 hover:bg-muted"
-                          aria-label={`Убрать ${u.name}`}
-                          onClick={() => removeUpload(u.key)}
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                        {!u.done && !u.error && (
-                          <span
-                            className="absolute bottom-0 left-0 h-0.5 bg-chat-accent transition-[width]"
-                            style={{ width: `${Math.round(u.progress * 100)}%` }}
-                          />
-                        )}
-                      </span>
-                    ))}
+          {/* Свойства — строками в две колонки, как в карточке задачи. */}
+          <section className={cn(TASK_SECTION, "space-y-2")}>
+            <div className="grid gap-x-8 sm:grid-cols-2">
+              <div className="min-w-0">
+                <PropRow icon={UserPen} label="Постановщик">
+                  <PersonLine id={me} />
+                </PropRow>
+                <PropRow icon={UserRound} label="Исполнитель">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <PeopleField value={assignees} onChange={setAssignees} addLabel="Выбрать" />
+                    {assignees.length === 0 && (
+                      <span className="text-xs text-muted-foreground">не выбран — вам</span>
+                    )}
                   </div>
-                )}
-                <input
-                  ref={fileInput}
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    addFiles(Array.from(e.target.files ?? []));
-                    e.target.value = "";
-                  }}
-                />
-                <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-                  <Paperclip className="size-4" /> Прикрепить
-                </Button>
+                </PropRow>
+                <PropRow icon={Users} label="Соисполнители">
+                  <PeopleField value={coassignees} onChange={setCoassignees} exclude={assignees} />
+                </PropRow>
+                <PropRow icon={Eye} label="Наблюдатели">
+                  <PeopleField
+                    value={watchers}
+                    onChange={setWatchers}
+                    exclude={[...assignees, ...coassignees]}
+                  />
+                </PropRow>
               </div>
-            </FormField>
-            <FormField label="Теги" htmlFor={null} hint="Город, канал, тема — для фильтра в списке">
-              <TaskTagsField value={tags} onChange={setTags} />
-            </FormField>
-            <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
-            <SwitchRow
-              title="Требует проверки"
-              tip={TIPS.review}
-              checked={review}
-              onCheckedChange={setReview}
+              <div className="min-w-0">
+                <PropRow icon={CalendarClock} label="Срок">
+                  <DeadlinePicker
+                    id="task-deadline"
+                    value={deadline}
+                    onChange={setDeadline}
+                    tz={tz}
+                    workdayEnd={workdayEnd}
+                    calendar={calendar}
+                    className={cn("h-8", lateDeadline && "border-destructive text-destructive")}
+                  />
+                </PropRow>
+                {projects.length > 0 && (
+                  <PropRow icon={FolderOpen} label="Проект">
+                    <Select value={project} onValueChange={setProject}>
+                      <SelectTrigger aria-label="Проект" title={TIPS.project} className="h-8">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Без проекта</SelectItem>
+                        {projects.map((pr) => (
+                          <SelectItem key={pr.id} value={pr.id}>
+                            {pr.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </PropRow>
+                )}
+                <PropRow icon={Tag} label="Теги">
+                  <TaskTagsField value={tags} onChange={setTags} />
+                </PropRow>
+              </div>
+            </div>
+            {lateDeadline && (
+              <p className="text-sm font-medium text-destructive">
+                Срок уже прошёл — задача сразу будет просроченной.
+              </p>
+            )}
+            {assignees.length > 1 && (
+              <SegmentedControl
+                aria-label="Как поставить нескольким"
+                fullWidth
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: "shared", label: "Одна общая задача" },
+                  { value: "separate", label: `Отдельная каждому (${assignees.length})` },
+                ]}
+              />
+            )}
+            <AbsentNote ids={[...assignees, ...coassignees]} until={deadline} />
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-3")}>
+            <h3 className="font-semibold">Описание</h3>
+            <DescriptionField
+              id="task-description"
+              initialDoc={descEditor}
+              onDocChange={(doc) => {
+                setDescEditor(doc);
+                setDescDoc(null);
+              }}
+              placeholder="Подробности, ссылки, что считать готовым"
             />
-            <SwitchRow
-              title="Нужен результат"
-              tip={TIPS.result}
-              checked={resultRequired}
-              onCheckedChange={setResultRequired}
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-3")}>
+            <h3 className="flex items-center gap-2 font-semibold">
+              <ListChecks className="size-4 text-muted-foreground" /> Чек-листы
+            </h3>
+            <ChecklistsEditor lists={lists} onChange={setLists} />
+          </section>
+
+          <section
+            className={cn(TASK_SECTION, "space-y-3")}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              addFiles(Array.from(e.dataTransfer.files));
+            }}
+          >
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Paperclip className="size-4 text-muted-foreground" /> Файлы
+              {uploads.length > 0 && (
+                <span className="text-sm font-normal text-muted-foreground">{uploads.length}</span>
+              )}
+            </h3>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                addFiles(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
             />
-            <FormField label="Напомнить мне">
-              <Select value={reminder} onValueChange={setReminder}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {REMINDER_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
-          </div>
-        )}
+            {uploads.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {uploads.map((u) => (
+                  <span
+                    key={u.key}
+                    className={cn(
+                      "relative flex max-w-64 items-center gap-2 overflow-hidden rounded-md border bg-background py-1 pr-1 pl-2 text-xs",
+                      u.error && "border-destructive text-destructive",
+                    )}
+                    title={u.error ?? u.name}
+                  >
+                    {u.waiting ? (
+                      <WifiOff className="size-3.5 shrink-0 text-amber-600" />
+                    ) : (
+                      !u.done && !u.error && <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                    )}
+                    <span className="truncate">{u.name}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {u.error
+                        ? "ошибка"
+                        : u.waiting
+                          ? `${Math.round(u.progress * 100)}% · нет связи`
+                          : formatFileSize(u.size)}
+                    </span>
+                    {u.waiting && (
+                      <button
+                        type="button"
+                        className="rounded p-0.5 hover:bg-muted"
+                        aria-label={`Повторить ${u.name}`}
+                        onClick={() => handles.current.get(u.key)?.resume()}
+                      >
+                        <RotateCw className="size-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded p-0.5 hover:bg-muted"
+                      aria-label={`Убрать ${u.name}`}
+                      onClick={() => removeUpload(u.key)}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                    {!u.done && !u.error && (
+                      <span
+                        className="absolute bottom-0 left-0 h-0.5 bg-chat-accent transition-[width]"
+                        style={{ width: `${Math.round(u.progress * 100)}%` }}
+                      />
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className={cn(
+                TASK_FIELD,
+                "flex items-center justify-center gap-2 border-dashed py-4 text-muted-foreground",
+              )}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Paperclip className="size-4" /> Добавить вложения
+              <span className="hidden sm:inline">— или перетащите файлы сюда</span>
+            </button>
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-4")}>
+            <TaskBlockTitle>Настройки</TaskBlockTitle>
+            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <div className="min-w-0 space-y-3">
+                <SwitchRow
+                  title="Требует проверки"
+                  tip={TIPS.review}
+                  checked={review}
+                  onCheckedChange={setReview}
+                />
+                <SwitchRow
+                  title="Нужен результат"
+                  tip={TIPS.result}
+                  checked={resultRequired}
+                  onCheckedChange={setResultRequired}
+                />
+                <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
+              </div>
+              <div className="min-w-0">
+                <FormField label="Напомнить мне">
+                  <Select value={reminder} onValueChange={setReminder}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {REMINDER_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              </div>
+            </div>
+          </section>
+        </div>
       </DialogBody>
       <DialogFooter className="items-center">
-        <div className="mr-auto flex items-center gap-2 max-sm:hidden">
-          <Checkbox
-            id="task-form-full"
-            checked={alwaysFull}
-            onCheckedChange={(v) => {
-              const on = v === true;
-              setAlwaysFull(on);
-              if (on) setFull(true);
-              try {
-                window.localStorage.setItem(FULL_KEY, on ? "1" : "0");
-              } catch {
-                // без памяти
-              }
-            }}
-          />
-          <Label htmlFor="task-form-full" className="text-sm font-normal text-muted-foreground">
-            Всегда открывать полностью
-          </Label>
-        </div>
         <Button variant="outline" onClick={onClose}>
           Отмена
         </Button>
