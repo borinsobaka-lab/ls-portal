@@ -405,14 +405,15 @@ export function formatMoment(iso: string | null | undefined, tz: string): string
 
 export type ColumnKey = "overdue" | "today" | "tomorrow" | "week" | "next" | "later" | "none";
 
+/** Колонки «Сроков»: «Без срока» — первой (решение владельца 2026-12-18). */
 export const COLUMNS: { key: ColumnKey; title: string }[] = [
+  { key: "none", title: "Без срока" },
   { key: "overdue", title: "Просрочены" },
   { key: "today", title: "Сегодня" },
   { key: "tomorrow", title: "Завтра" },
   { key: "week", title: "Эта неделя" },
   { key: "next", title: "Следующая неделя" },
   { key: "later", title: "Позже" },
-  { key: "none", title: "Без срока" },
 ];
 
 export function deadlineColumn(deadline: string | null, now: Date, tz: string): ColumnKey {
