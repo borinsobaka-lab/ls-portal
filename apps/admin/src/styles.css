@@ -132,10 +132,8 @@
 
 :root {
   --radius: 0.625rem;
-  /* «Вдавленная» тёмная кнопка (btn-pressed ниже) и тень плавающих кнопок. */
+  /* «Вдавленная» кнопка (btn-pressed ниже) и тень плавающих кнопок. */
   --btn-pressed-gradient: linear-gradient(#0000 0%, #ffffff0d 50%, #ffffff26 100%);
-  --btn-pressed-inset:
-    inset 0 1px 1px #0000000d, inset 0 1px 4px #ffffff8c, inset 0 -2px 4px #000000f0;
   --fab-drop: 0 10px 24px -6px rgb(0 0 0 / 0.28), 0 2px 6px -1px rgb(0 0 0 / 0.12);
   --fab-drop-hover: 0 14px 28px -6px rgb(0 0 0 / 0.32), 0 3px 8px -1px rgb(0 0 0 / 0.14);
   --background: oklch(1 0 0);
@@ -1316,6 +1314,9 @@ body[data-sidebar-resizing] {
    (-hover, -active): у плавающих кнопок она крупнее — btn-pressed-float. */
 @utility btn-pressed {
   &:not(.dark *) {
+    --btn-pressed-inset:
+      inset 0 1px 1px #0000000d, inset 0 1px 4px var(--btn-pressed-shine, #ffffff8c),
+      inset 0 -2px 4px var(--btn-pressed-shade, #000000f0);
     background-image: var(--btn-pressed-gradient);
     box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop, 0 1px 4px #0003);
     transition-property: color, background-color, box-shadow, filter;
@@ -1330,6 +1331,9 @@ body[data-sidebar-resizing] {
   }
 }
 @utility btn-pressed-always {
+  --btn-pressed-inset:
+    inset 0 1px 1px #0000000d, inset 0 1px 4px var(--btn-pressed-shine, #ffffff8c),
+    inset 0 -2px 4px var(--btn-pressed-shade, #000000f0);
   background-image: var(--btn-pressed-gradient);
   box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop, 0 1px 4px #0003);
   transition-property: color, background-color, box-shadow, filter;
@@ -1341,6 +1345,13 @@ body[data-sidebar-resizing] {
   &:active {
     box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop-active, 0 1px 2px #0003);
   }
+}
+/* Цветная заливка (красная «Удалить», зелёная «Видеозвонок», success):
+   тень снизу мягче и блик слабее — почти чёрная тень образца «пачкала» цвет
+   (решение владельца 2026-12-18). */
+@utility btn-pressed-color {
+  --btn-pressed-shade: #0000004d;
+  --btn-pressed-shine: #ffffff73;
 }
 @utility btn-pressed-float {
   --btn-pressed-drop: var(--fab-drop);

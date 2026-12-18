@@ -622,6 +622,7 @@ export function ChatView({
           // с иконкой: подпись занимала шапку (решения владельца 2026-11-08).
           <Button
             size="sm"
+            variant="success"
             className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700 max-md:size-10 max-md:px-0"
             aria-label={inThisCall ? "Вы в звонке" : "Видеозвонок"}
             title={inThisCall ? "Вы уже в этом звонке" : "Начать видеозвонок"}
@@ -715,6 +716,7 @@ export function ChatView({
           </span>
           <Button
             size="sm"
+            variant="success"
             className="bg-emerald-600 text-white hover:bg-emerald-700"
             disabled={calling || !liveCall.data.ready}
             onClick={() => void callNow()}

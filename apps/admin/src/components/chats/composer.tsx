@@ -1146,7 +1146,7 @@ export const Composer = forwardRef<
                 className={cn(
                   "mb-0.5 size-9 shrink-0 touch-none rounded-full select-none [-webkit-touch-callout:none]",
                   rec?.phase === "hold"
-                    ? "scale-125 bg-red-500 text-white hover:bg-red-500"
+                    ? "btn-pressed-color scale-125 bg-red-500 text-white hover:bg-red-500"
                     : "bg-selected text-selected-foreground hover:bg-selected/90",
                 )}
                 aria-label={
