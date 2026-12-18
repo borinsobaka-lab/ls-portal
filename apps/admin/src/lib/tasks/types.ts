@@ -227,7 +227,8 @@ export type RecurrenceRule =
   | { freq: "daily" }
   | { freq: "workdays" }
   | { freq: "weekly"; weekdays: number[] }
-  | { freq: "monthly"; monthday: number }
+  /** `monthdays` — с 2026-12-18; `monthday` — у старых правил (одно число). */
+  | { freq: "monthly"; monthdays?: number[]; monthday?: number }
   | { freq: "after_close"; after_days: number };
 
 export type Recurrence = {

@@ -6,7 +6,7 @@
  * копятся: пока прежняя открыта, следующая ждёт её закрытия или прежняя
  * закрывается как пропущенная. Создаёт сервер (task_tick).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -18,7 +18,6 @@ import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { PeopleField, ProjectTag, TaskStatusChip } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogBody,
@@ -49,21 +48,66 @@ import {
   useMyProjects,
   useTaskClock,
 } from "@/lib/tasks/data";
-import { cleanLists, formatMoment, hhmm, recurrenceText, type DraftList } from "@/lib/tasks/logic";
+import {
+  cleanLists,
+  formatMoment,
+  hhmm,
+  recurrenceText,
+  ruleMonthdays,
+  type DraftList,
+} from "@/lib/tasks/logic";
+import { cn } from "@/lib/utils";
 import type { Recurrence, RecurrenceRule, RecurrenceTask } from "@/lib/tasks/types";
 
-const FREQS: { value: RecurrenceRule["freq"]; label: string }[] = [
-  { value: "daily", label: "Каждый день" },
-  { value: "workdays", label: "По рабочим дням" },
-  { value: "weekly", label: "По дням недели" },
-  { value: "monthly", label: "Каждый месяц" },
-  { value: "after_close", label: "Через N дней после закрытия прежней" },
+/** Повтор — сегментами, как в «Календаре» (решение владельца 2026-12-18). */
+const FREQS: { value: RecurrenceRule["freq"]; label: string; title: string }[] = [
+  { value: "daily", label: "День", title: "Каждый день" },
+  { value: "workdays", label: "Будни", title: "По рабочим дням" },
+  { value: "weekly", label: "Неделя", title: "По дням недели" },
+  { value: "monthly", label: "Месяц", title: "По числам месяца" },
+  { value: "after_close", label: "После закрытия", title: "Через N дней после закрытия прежней" },
 ];
-const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+/** Что значит выбранный повтор — строкой под сегментами. */
+const FREQ_HINTS: Record<RecurrenceRule["freq"], string> = {
+  daily: "Каждый день, включая выходные.",
+  workdays: "С понедельника по пятницу, кроме праздников производственного календаря.",
+  weekly: "В отмеченные дни недели.",
+  monthly: "В отмеченные числа. Если в месяце нет такого числа — в последний день месяца.",
+  after_close:
+    "Следующая задача появится, когда закроют прежнюю, — через указанное число дней, во время ниже.",
+};
+const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
+
+/** Кнопка-кружок дня недели или числа месяца — как в форме события календаря. */
+function DayToggle({
+  on,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      className={cn(
+        "h-9 min-w-9 rounded-full border text-sm font-medium tabular-nums transition-colors",
+        on ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted",
+      )}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
 
 const NONE = "none";
 
 const TIPS = {
+  startNow:
+    "Обычно первая задача появляется в ближайший день и час по расписанию. Включите — и она появится в течение минуты после сохранения, а следующие пойдут по расписанию.",
   mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
 };
 
@@ -232,7 +276,9 @@ function RecurrenceForm({
   const rule = initial.rule;
   const [freq, setFreq] = useState<RecurrenceRule["freq"]>(rule?.freq ?? "weekly");
   const [weekdays, setWeekdays] = useState<number[]>(rule?.freq === "weekly" ? rule.weekdays : [1]);
-  const [monthday, setMonthday] = useState(String(rule?.freq === "monthly" ? rule.monthday : 1));
+  const [monthdays, setMonthdays] = useState<number[]>(
+    rule?.freq === "monthly" ? ruleMonthdays(rule) : [new Date().getDate()],
+  );
   const [afterDays, setAfterDays] = useState(
     String(rule?.freq === "after_close" ? rule.after_days : 1),
   );
@@ -243,10 +289,7 @@ function RecurrenceForm({
 
   const build = (): RecurrenceRule | null => {
     if (freq === "weekly") return weekdays.length ? { freq, weekdays } : null;
-    if (freq === "monthly") {
-      const d = Number(monthday);
-      return d >= 1 && d <= 31 ? { freq, monthday: d } : null;
-    }
+    if (freq === "monthly") return monthdays.length ? { freq, monthdays } : null;
     if (freq === "after_close") {
       const d = Number(afterDays);
       return d >= 0 && d <= 365 ? { freq, after_days: d } : null;
@@ -259,7 +302,14 @@ function RecurrenceForm({
       onSubmit={async () => {
         const r = build();
         if (!title.trim()) return void setTitleError("Что сделать");
-        if (!r) return void toast.info("Проверьте расписание");
+        if (!r)
+          return void toast.info(
+            freq === "weekly"
+              ? "Отметьте хотя бы один день недели"
+              : freq === "monthly"
+                ? "Отметьте хотя бы одно число месяца"
+                : "Проверьте расписание",
+          );
         setSaving(true);
         try {
           const n = days.trim() === "" ? null : Math.max(0, Math.min(365, Number(days)));
@@ -404,50 +454,60 @@ function RecurrenceForm({
         <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
         <SwitchRow title="Требует проверки" checked={review} onCheckedChange={setReview} />
         <h3 className="border-t pt-4 text-sm font-semibold">Расписание</h3>
-        <FormField label="Повторять">
-          <Select value={freq} onValueChange={(v) => setFreq(v as RecurrenceRule["freq"])}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {FREQS.map((f) => (
-                <SelectItem key={f.value} value={f.value}>
-                  {f.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <FormField label="Повторять" hint={FREQ_HINTS[freq]} htmlFor={null}>
+          <SegmentedControl
+            aria-label="Повторять"
+            fullWidth
+            value={freq}
+            onChange={setFreq}
+            options={FREQS}
+          />
         </FormField>
         {freq === "weekly" && (
-          <div className="flex flex-wrap gap-3">
-            {WEEKDAYS.map((w, i) => (
-              <label key={w} className="flex items-center gap-1.5 text-sm">
-                <Checkbox
-                  checked={weekdays.includes(i + 1)}
-                  onCheckedChange={(v) =>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Дни недели">
+            {WEEKDAYS.map((w, i) => {
+              const on = weekdays.includes(i + 1);
+              return (
+                <DayToggle
+                  key={w}
+                  on={on}
+                  onClick={() =>
                     setWeekdays((d) =>
-                      v === true ? [...d, i + 1].sort() : d.filter((x) => x !== i + 1),
+                      on ? d.filter((x) => x !== i + 1) : [...d, i + 1].sort((a, b) => a - b),
                     )
                   }
-                />
-                {w}
-              </label>
-            ))}
+                >
+                  {w}
+                </DayToggle>
+              );
+            })}
           </div>
         )}
         {freq === "monthly" && (
-          <FormField label="Число месяца" hint="31 — в последний день месяца, если дней меньше">
-            <Input
-              type="number"
-              min={1}
-              max={31}
-              value={monthday}
-              onChange={(e) => setMonthday(e.target.value)}
-            />
-          </FormField>
+          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Числа месяца">
+            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+              const on = monthdays.includes(d);
+              return (
+                <DayToggle
+                  key={d}
+                  on={on}
+                  onClick={() =>
+                    setMonthdays((m) =>
+                      on ? m.filter((x) => x !== d) : [...m, d].sort((a, b) => a - b),
+                    )
+                  }
+                >
+                  {d}
+                </DayToggle>
+              );
+            })}
+          </div>
         )}
         {freq === "after_close" && (
-          <FormField label="Через сколько дней после закрытия">
+          <FormField
+            label="Через сколько дней после закрытия"
+            hint="0 — в тот же день, как только закроют прежнюю"
+          >
             <Input
               type="number"
               min={0}
@@ -472,7 +532,13 @@ function RecurrenceForm({
             ]}
           />
         </FormField>
-        <SwitchRow title="Первую задачу — сразу" checked={startNow} onCheckedChange={setStartNow} />
+        <SwitchRow
+          title="Первую задачу — сразу"
+          hint="Не ждать расписания: первая задача появится в течение минуты после сохранения"
+          tip={TIPS.startNow}
+          checked={startNow}
+          onCheckedChange={setStartNow}
+        />
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>

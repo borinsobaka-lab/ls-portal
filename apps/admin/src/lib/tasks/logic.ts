@@ -94,6 +94,12 @@ export const PROJECT_COLORS = [
 const WEEKDAY_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 
 /** «Каждый день в 09:00», «По пн, ср в 10:00», «Через 2 дня после закрытия». */
+/** Числа месяца правила «Каждый месяц»: новые — `monthdays`, старые — `monthday`. */
+export function ruleMonthdays(rule: { monthdays?: number[]; monthday?: number }): number[] {
+  const days = rule.monthdays?.length ? rule.monthdays : [rule.monthday ?? 1];
+  return [...new Set(days)].sort((a, b) => a - b);
+}
+
 export function recurrenceText(rule: RecurrenceRule, time: string): string {
   const at = `в ${hhmm(time)}`;
   switch (rule.freq) {
@@ -107,7 +113,7 @@ export function recurrenceText(rule: RecurrenceRule, time: string): string {
         .map((d) => WEEKDAY_SHORT[d - 1])
         .join(", ")} ${at}`;
     case "monthly":
-      return `Каждый месяц ${rule.monthday}-го ${at}`;
+      return `Каждый месяц ${ruleMonthdays(rule).join(", ")}-го ${at}`;
     case "after_close":
       return rule.after_days === 0
         ? `Сразу после закрытия прежней, ${at}`
@@ -458,14 +464,15 @@ export function formatMoment(iso: string | null | undefined, tz: string): string
 
 export type ColumnKey = "overdue" | "today" | "tomorrow" | "week" | "next" | "later" | "none";
 
+/** Колонки «Сроков»: «Без срока» — первой (решение владельца 2026-12-18). */
 export const COLUMNS: { key: ColumnKey; title: string }[] = [
+  { key: "none", title: "Без срока" },
   { key: "overdue", title: "Просрочены" },
   { key: "today", title: "Сегодня" },
   { key: "tomorrow", title: "Завтра" },
   { key: "week", title: "Эта неделя" },
   { key: "next", title: "Следующая неделя" },
   { key: "later", title: "Позже" },
-  { key: "none", title: "Без срока" },
 ];
 
 export function deadlineColumn(deadline: string | null, now: Date, tz: string): ColumnKey {

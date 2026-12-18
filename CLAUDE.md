@@ -2237,6 +2237,12 @@ DEPLOY.md.
   `storage_file_referenced`, `kb_file_gc_candidates` (картинки описания
   держит регулярная) — здесь. Тесты — `db/task-projects.test.ts`,
   `db/deletion-cleanup.test.ts`.
+  Повтор регулярной задачи — сегментами, как в «Календаре» (решение
+  владельца 2026-12-18): «Каждый месяц» — по нескольким числам,
+  `rule.monthdays` (прежний `monthday` действует);
+  `db/migrations/2026-12-18_z_task_recurrence_monthdays.sql` — актуальные
+  определения `task_rec_next` и `task_rec_valid`. Тесты —
+  `db/task-projects.test.ts`.
   **Доски задач: «Входящие» … «Готово»** (решения владельца 2026-12-17, по
   образцу его таск-трекера): `db/migrations/2026-12-17_zzzzzzzzz_task_boards.sql`
   — у каждой канбан-доски первый этап «Входящие» и последний «Готово»: их не
