@@ -455,7 +455,8 @@ describe.skipIf(!url)("задачи (база)", () => {
       expect(t4).toMatchObject({ overdue: 0 });
       // «Поставили» — своей строкой (не затирается); прочее по задаче — одной строкой
       // с последним событием; пуши — на каждое.
-      expect((await notifs(tx, b)).map((n) => n.kind)).toEqual(["task.assigned", "task.overdue"]);
+      // Обе строки созданы в одной транзакции (одно время) — порядок между ними не задан.
+      expect((await notifs(tx, b)).map((n) => n.kind).sort()).toEqual(["task.assigned", "task.overdue"]);
       // В тексте — номер, название и срок в поясе получателя.
       const [overdue] =
         await tx`select body from notif_items where user_id = ${b} and kind = 'task.overdue'`;

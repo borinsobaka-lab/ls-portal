@@ -131,8 +131,11 @@ export function TasksListPage({
                 options={ROLE_TABS.map((t) => ({
                   value: t.key,
                   label: t.title,
-                  count:
-                    t.key === "do"
+                  // В «Пунктах на мне» чисел нет: они считают все мои задачи, а
+                  // список здесь — только задачи с моим пунктом чек-листа.
+                  count: filters.mine
+                    ? undefined
+                    : t.key === "do"
                       ? counters.overdue
                       : t.key === "assigned"
                         ? counters.review
