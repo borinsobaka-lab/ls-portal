@@ -1,7 +1,7 @@
 /**
  * Меню раздела «Задачи» в боковой панели: «Список» (счётчик — просроченные
  * и ждущие моей проверки; роли — вкладками над списком), «Мой план»,
- * «Сроки», «Пункты на мне»; блок «Аналитика» — «Подчинённые» (руководителю;
+ * «Пункты на мне»; блок «Аналитика» — «Подчинённые» (руководителю;
  * решение владельца 2026-12-18); «Проекты» и сохранённые фильтры (правой
  * кнопкой — удалить).
  */
@@ -17,7 +17,6 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  CalendarMark,
   ChecklistMinimalistic,
   ClipboardList,
   Filter,
@@ -34,7 +33,7 @@ import {
   SIDEBAR_NAV_LINK_CLASS,
 } from "@/components/sidebar-nav";
 import { SidebarContent, SidebarMenuItem } from "@/components/ui/sidebar";
-import { TASKS_DEADLINES_URL, TASKS_URL } from "@/lib/nav-sections";
+import { TASKS_URL } from "@/lib/nav-sections";
 import {
   taskAction,
   taskErrorText,
@@ -126,13 +125,6 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           icon={Widget3}
           title="Мой план"
           active={location.pathname.startsWith("/tasks/plan")}
-          onNavigate={onNavigate}
-        />
-        <MenuLink
-          to={TASKS_DEADLINES_URL}
-          icon={CalendarMark}
-          title="Сроки"
-          active={location.pathname.startsWith(TASKS_DEADLINES_URL)}
           onNavigate={onNavigate}
         />
         <MenuLink
