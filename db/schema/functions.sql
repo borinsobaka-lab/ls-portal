@@ -19794,15 +19794,30 @@ begin
       from public.portal_bug_reports r
      where r.status <> 'done'
      union all
-    select * from (
-      select r.id, r.user_id, r.author_name, r.author_email, r.page_path, r.page_title,
-             r.message, r.app_version, r.user_agent, r.viewport, r.created_at,
-             r.status, r.status_at, r.resolved_at, r.resolved_by_name, r.attachments
-        from public.portal_bug_reports r
-       where r.status = 'done'
-       order by coalesce(r.status_at, r.created_at) desc
-       limit 300
-    ) d;
+    select * from public.dev_board_done(0, 50);
+end;
+$function$;
+
+-- dev_board_done(p_offset integer, p_limit integer) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.dev_board_done(p_offset integer, p_limit integer DEFAULT 100)
+ RETURNS TABLE(id uuid, user_id uuid, author_name text, author_email text, page_path text, page_title text, message text, app_version text, user_agent text, viewport text, created_at timestamp with time zone, status text, status_at timestamp with time zone, resolved_at timestamp with time zone, resolved_by_name text, attachments jsonb)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.dev_can_view(auth.uid()) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+    select r.id, r.user_id, r.author_name, r.author_email, r.page_path, r.page_title,
+           r.message, r.app_version, r.user_agent, r.viewport, r.created_at,
+           r.status, r.status_at, r.resolved_at, r.resolved_by_name, r.attachments
+      from public.portal_bug_reports r
+     where r.status = 'done'
+     order by coalesce(r.status_at, r.created_at) desc, r.id
+     limit least(greatest(coalesce(p_limit, 100), 1), 500)
+    offset greatest(coalesce(p_offset, 0), 0);
 end;
 $function$;
 
@@ -32163,6 +32178,40 @@ begin
 end;
 $function$;
 
+-- task_plan_done(p_offset integer, p_limit integer) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_plan_done(p_offset integer, p_limit integer DEFAULT 100)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_offset integer := greatest(coalesce(p_offset, 0), 0);
+  v_limit integer := least(greatest(coalesce(p_limit, 100), 1), 500);
+  v_cards jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object('column_id', null, 'sort_order', 0, 'added', d.added,
+                                               'task', public.task_json(d.tr, v_uid))
+                            order by d.completed_at desc nulls last, d.created_at desc), '[]'::jsonb)
+    into v_cards
+    from (
+      select t as tr, t.completed_at, t.created_at, coalesce(i.added, false) as added
+        from public.tasks t
+        left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
+       where t.status = 'done'
+         and (exists (select 1 from public.task_members m
+                       where m.task_id = t.id and m.user_id = v_uid and m.role in ('assignee', 'coassignee'))
+              or (coalesce(i.added, false) and cardinality(public.task_roles(t.id, v_uid)) > 0))
+       order by t.completed_at desc nulls last, t.created_at desc
+       limit v_limit + 1 offset v_offset) d;
+  return jsonb_build_object(
+    'cards', (select coalesce(jsonb_agg(c order by n), '[]'::jsonb)
+                from jsonb_array_elements(v_cards) with ordinality x(c, n) where n <= v_limit),
+    'has_more', jsonb_array_length(v_cards) > v_limit);
+end;
+$function$;
+
 -- task_plan_get() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_plan_get()
  RETURNS jsonb
@@ -32218,7 +32267,7 @@ begin
                                where m.task_id = t.id and m.user_id = v_uid and m.role in ('assignee', 'coassignee'))
                       or (coalesce(i.added, false) and cardinality(public.task_roles(t.id, v_uid)) > 0))
                order by t.completed_at desc nulls last, t.created_at desc
-               limit 300) d
+               limit 50) d
         ) x), '[]'::jsonb));
 end;
 $function$;

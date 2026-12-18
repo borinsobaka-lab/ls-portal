@@ -4,7 +4,7 @@
  * Переносит суперадминистратор — перетаскиванием карточки (с компьютера) или
  * статусом в окне заявки; фокус-группа смотрит. Логика — lib/dev/board.ts.
  */
-import { useState, type DragEvent } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Paperclip, Trash2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { InfoNote } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { CountBadge } from "@/components/ui/status-chip";
@@ -47,6 +48,7 @@ import {
   useBoardTouchDrag,
   useCoarsePointer,
 } from "@/lib/board-touch-drag";
+import { useChunkedList } from "@/hooks/use-chunked-list";
 import { cn } from "@/lib/utils";
 
 export const DEV_BOARD_KEY = ["portal_bug_reports", "dev-board"] as const;
@@ -94,7 +96,16 @@ function useDevActions() {
   return { move, remove };
 }
 
-export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolean }) {
+export function DevBoard({
+  rows,
+  canEdit,
+  doneMore,
+}: {
+  rows: DevReport[];
+  canEdit: boolean;
+  /** Сделанные сверх загруженных — догрузить, когда «Готово» долистали. */
+  doneMore?: { hasMore: boolean; onLoadMore: () => void };
+}) {
   const { move, remove } = useDevActions();
   const { confirm, confirmDialog } = useConfirm();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -156,39 +167,37 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
               ) : (
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                   {columns[status].length}
+                  {status === "done" && doneMore?.hasMore ? "+" : ""}
                 </span>
               )}
             </header>
-            <div className="flex flex-col gap-2">
-              {columns[status].length === 0 ? (
-                <p className="px-1.5 py-4 text-center text-xs text-muted-foreground">
-                  {canEdit ? "Перетащите сюда заявку" : "Пусто"}
-                </p>
-              ) : (
-                columns[status].map((r) => (
-                  <DevCard
-                    key={r.id}
-                    report={r}
-                    draggable={canEdit}
-                    dragging={dragId === r.id}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", r.id);
-                      startBoardDrag(e);
-                      setDragId(r.id);
-                    }}
-                    onDragEnd={(e) => {
-                      endBoardDrag(e);
-                      setDragId(null);
-                      setOver(null);
-                    }}
-                    onOpen={() => setSelectedId(r.id)}
-                    onTouchDrop={(to) => {
-                      if (isDevStatus(to)) void move(r.id, to);
-                    }}
-                  />
-                ))
+            <DevColumnCards
+              rows={columns[status]}
+              more={status === "done" ? doneMore : undefined}
+              empty={canEdit ? "Перетащите сюда заявку" : "Пусто"}
+              render={(r) => (
+                <DevCard
+                  key={r.id}
+                  report={r}
+                  draggable={canEdit}
+                  dragging={dragId === r.id}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/plain", r.id);
+                    startBoardDrag(e);
+                    setDragId(r.id);
+                  }}
+                  onDragEnd={(e) => {
+                    endBoardDrag(e);
+                    setDragId(null);
+                    setOver(null);
+                  }}
+                  onOpen={() => setSelectedId(r.id)}
+                  onTouchDrop={(to) => {
+                    if (isDevStatus(to)) void move(r.id, to);
+                  }}
+                />
               )}
-            </div>
+            />
           </section>
         ))}
       </div>
@@ -211,6 +220,39 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
       </Dialog>
       {confirmDialog}
     </>
+  );
+}
+
+/** Карточки колонки — частями (hooks/use-chunked-list.ts). */
+function DevColumnCards({
+  rows,
+  more,
+  empty,
+  render,
+}: {
+  rows: DevReport[];
+  more?: { hasMore: boolean; onLoadMore: () => void };
+  empty: string;
+  render: (r: DevReport) => ReactNode;
+}) {
+  const chunked = useChunkedList({
+    total: rows.length,
+    hasMore: more?.hasMore,
+    onLoadMore: more?.onLoadMore,
+  });
+  return (
+    <div className="flex flex-col gap-2">
+      {rows.length === 0 ? (
+        <p className="px-1.5 py-4 text-center text-xs text-muted-foreground">{empty}</p>
+      ) : (
+        rows.slice(0, chunked.limit).map(render)
+      )}
+      {chunked.more && (
+        <div ref={chunked.sentinelRef}>
+          <Skeleton className="h-16 w-full" />
+        </div>
+      )}
+    </div>
   );
 }
 

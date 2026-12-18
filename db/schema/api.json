@@ -9940,6 +9940,24 @@
     "definer": true
    }
   ],
+  "dev_board_done": [
+   {
+    "args": [
+     {
+      "name": "p_offset",
+      "required": true
+     },
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "dev_board_set_status": [
    {
     "args": [
@@ -15462,6 +15480,24 @@
      {
       "name": "p_ids",
       "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_plan_done": [
+   {
+    "args": [
+     {
+      "name": "p_offset",
+      "required": true
+     },
+     {
+      "name": "p_limit",
+      "required": false
      }
     ],
     "roles": [

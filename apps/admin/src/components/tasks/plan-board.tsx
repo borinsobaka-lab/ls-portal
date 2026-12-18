@@ -48,6 +48,7 @@ import {
   planAction,
   setTaskStatus,
   taskErrorText,
+  usePlanDone,
   useTaskClock,
   useTaskPlan,
 } from "@/lib/tasks/data";
@@ -88,7 +89,14 @@ export function PlanBoard({
     "created",
   );
   const columns = useMemo(() => data?.columns ?? [], [data]);
-  const cards = useMemo(() => data?.cards ?? [], [data]);
+  const first = useMemo(() => data?.cards ?? [], [data]);
+  // Завершённые сверх первых 50 — догружаются, когда «Готово» долистали.
+  const doneMore = usePlanDone(first.filter((c) => c.task.status === "done").length);
+  const cards = useMemo(() => {
+    if (!doneMore.cards.length) return first;
+    const ids = new Set(first.map((c) => c.task.id));
+    return [...first, ...doneMore.cards.filter((c) => !ids.has(c.task.id))];
+  }, [first, doneMore.cards]);
   /** В работе: у них место на доске; на проверке — свой этап; завершённые — в «Готово». */
   const open = useMemo(
     () => cards.filter((c) => c.task.status !== "done" && c.task.status !== "review"),
@@ -276,6 +284,8 @@ export function PlanBoard({
                 over={over}
                 dropKey={lane.key}
                 ordered={lane.key !== DONE && lane.key !== REVIEW}
+                hasMore={lane.key === DONE ? doneMore.hasMore : undefined}
+                onLoadMore={lane.key === DONE ? doneMore.loadMore : undefined}
                 isPending={isPending}
                 empty={
                   lane.key === INBOX

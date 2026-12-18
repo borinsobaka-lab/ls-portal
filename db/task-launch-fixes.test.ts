@@ -354,4 +354,34 @@ describe.skipIf(!url)("задачи: правки перед запуском (�
       expect(c2?.returned ?? null).toBeNull();
     });
   });
+
+  test("«Готово» копит все: «Мой план» — частями, проект и поручения — без срока давности", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      await as(tx, a);
+      const pr = await project(tx, { title: "Архив", members: [b] });
+      for (let i = 0; i < 60; i++)
+        await create(tx, { title: `Задача ${i}`, assignees: [b], project_id: pr });
+      await asServer(tx);
+      // Все завершены, давно — больше года назад, по минуте друг от друга.
+      await tx`update tasks set status = 'done',
+                 completed_at = '2024-01-01'::timestamptz + make_interval(mins => number::int)
+               where project_id = ${pr}`;
+      await as(tx, b);
+      const [{ plan }] = await tx`select task_plan_get() as plan`;
+      const done = (plan as { cards: { task: { status: string } }[] }).cards.filter(
+        (c) => c.task.status === "done",
+      );
+      expect(done).toHaveLength(50);
+      const [{ more }] = await tx`select task_plan_done(50, 100) as more`;
+      expect(more.cards).toHaveLength(10);
+      expect(more.has_more).toBe(false);
+      const [{ first }] = await tx`select task_plan_done(0, 10) as first`;
+      expect(first.has_more).toBe(true);
+      // Канбан проекта и «Мои поручения» берут завершённые отдельным списком — все.
+      expect(await list(tx, { project: pr, statuses: ["done"], limit: 100 })).toHaveLength(60);
+      await as(tx, a);
+      expect(await list(tx, { role: "assigned", statuses: ["done"], limit: 100 })).toHaveLength(60);
+    });
+  });
 });

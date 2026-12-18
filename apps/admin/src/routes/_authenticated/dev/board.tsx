@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { AdminShell } from "@/components/admin-shell";
 import { DevBoard, DEV_BOARD_KEY } from "@/components/dev/dev-board";
+import { useDevDoneMore } from "@/hooks/use-dev-done-more";
 import { DevIntro } from "@/components/dev/dev-intro";
 import { DevBoardPageSkeleton, DevBoardSkeleton } from "@/components/page-skeletons";
 import { useAdminAccess } from "@/hooks/use-admin-access";
@@ -33,7 +34,13 @@ function DevBoardPage() {
     queryFn: () => unwrap<DevReport[]>(supabase.rpc("dev_board")),
     meta: { errorMessage: "Не удалось загрузить заявки на доработки" },
   });
-  const rows = board.data ?? [];
+  const first = board.data ?? [];
+  // Сделанные копятся все: первые 50 — с доской, дальше — при прокрутке «Готово».
+  const doneMore = useDevDoneMore(first.filter((r) => r.status === "done").length);
+  const ids = new Set(first.map((r) => r.id));
+  const rows = doneMore.rows.length
+    ? [...first, ...doneMore.rows.filter((r) => !ids.has(r.id))]
+    : first;
   const open = rows.filter((r) => r.status !== "done").length;
 
   return (
@@ -44,7 +51,11 @@ function DevBoardPage() {
           {!board.isPending && (
             <p className="text-sm text-muted-foreground">Не готово — {devCountLabel(open)}</p>
           )}
-          {board.isPending ? <DevBoardSkeleton /> : <DevBoard rows={rows} canEdit={canEdit} />}
+          {board.isPending ? (
+            <DevBoardSkeleton />
+          ) : (
+            <DevBoard rows={rows} canEdit={canEdit} doneMore={doneMore} />
+          )}
           {canEdit && !board.isPending && (
             <p className="text-xs text-muted-foreground">
               Перетащите карточку в другую колонку или смените статус в окне заявки. Фокус-группа
