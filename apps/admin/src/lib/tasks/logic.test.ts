@@ -320,10 +320,10 @@ describe("группировка списка", () => {
       task("без срока", {}),
     ];
     expect(groupTasks(rows, "deadline", ctx).map((g) => g.title)).toEqual([
+      "Без срока",
       "Просрочены",
       "Сегодня",
       "Позже",
-      "Без срока",
       "Завершены",
     ]);
     expect(groupTasks(rows, "status", ctx).map((g) => g.title)).toEqual([
