@@ -31789,7 +31789,7 @@ begin
                'total', count(*),
                'done', count(*) filter (where b.status = 'done'),
                'cancelled', count(*) filter (where b.status = 'cancelled'),
-               'overdue', count(*) filter (where b.status not in ('done', 'cancelled')
+               'overdue', count(*) filter (where b.status in ('new', 'in_progress', 'deferred')
                                              and b.deadline < now()))
         from public.tasks b where b.batch_id = t.batch_id));
   end if;
@@ -31969,7 +31969,8 @@ begin
        and (v_done_to is null or t.status = 'done' and t.completed_at < v_done_to)
        and (v_statuses is null or t.status = any (v_statuses))
        and (v_deadline is null
-            or v_deadline = 'overdue' and t.deadline < now() and t.status not in ('done', 'cancelled')
+            or v_deadline = 'overdue' and t.deadline < now()
+                 and t.status in ('new', 'in_progress', 'deferred')
             or v_deadline = 'today' and t.deadline >= v_today and t.deadline < v_tomorrow
             or v_deadline = 'week' and t.deadline >= v_today and t.deadline < v_week_end
             or v_deadline = 'none' and t.deadline is null
@@ -32487,7 +32488,7 @@ AS $function$
     'open_count', (select count(*) from public.tasks t
                     where t.project_id = pr.id and t.status not in ('done', 'cancelled')),
     'overdue_count', (select count(*) from public.tasks t
-                       where t.project_id = pr.id and t.status not in ('done', 'cancelled')
+                       where t.project_id = pr.id and t.status in ('new', 'in_progress', 'deferred')
                          and t.deadline < now()))
 $function$;
 

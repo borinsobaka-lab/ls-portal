@@ -198,6 +198,34 @@ export function TasksListPage({
           />
         </TableToolbar>
         {/* Под плашкой: на телефоне она закреплена и должна стоять первой. */}
+        {!filters.team && !filters.mine && (counters.overdue > 0 || counters.review > 0) && (
+          <p className="rounded-lg border bg-background px-4 py-2.5 text-sm text-muted-foreground">
+            Требует внимания:{" "}
+            {counters.overdue > 0 && (
+              <button
+                type="button"
+                className="font-medium text-destructive underline-offset-2 hover:underline"
+                title="Показать просроченные задачи, где вы исполнитель"
+                onClick={() => set({ role: "do", deadline: "overdue", status: undefined })}
+              >
+                просрочено у вас — {counters.overdue}
+              </button>
+            )}
+            {counters.overdue > 0 && counters.review > 0 && " · "}
+            {counters.review > 0 && (
+              <button
+                type="button"
+                className="font-medium text-foreground underline-offset-2 hover:underline"
+                title="Показать задачи, которые вы поставили и которые сдали на проверку"
+                onClick={() => set({ role: "assigned", status: ["review"], deadline: undefined })}
+              >
+                ждут вашей проверки — {counters.review}
+              </button>
+            )}
+            . Эти же числа — красным на вкладках «Делаю» и «Поручил». Задача, сданная на проверку,
+            просроченной не считается.
+          </p>
+        )}
         {filters.mine && (
           <p className="text-sm text-muted-foreground">
             Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи

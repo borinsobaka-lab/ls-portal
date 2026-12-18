@@ -10,6 +10,7 @@ import {
   localDay,
   localTime,
   parseTaskFilters,
+  isOverdue,
   quickDeadlines,
   taskPerms,
   zoned,
@@ -62,6 +63,18 @@ describe("производственный календарь", () => {
     expect(yearsToLoad([], new Date("2026-03-01T00:00:00Z"))).toEqual([2026]);
     expect(yearsToLoad([2026], new Date("2026-10-15T00:00:00Z"))).toEqual([2027]);
     expect(yearsToLoad([2026, 2027], new Date("2026-12-01T00:00:00Z"))).toEqual([]);
+  });
+});
+
+describe("просрочка", () => {
+  const past = "2026-11-01T10:00:00Z";
+  const now = new Date("2026-11-12T09:00:00Z");
+  test("открытая со сроком в прошлом — просрочена, сданная на проверку и закрытая — нет", () => {
+    expect(isOverdue({ deadline: past, status: "in_progress" }, now)).toBe(true);
+    expect(isOverdue({ deadline: past, status: "deferred" }, now)).toBe(true);
+    expect(isOverdue({ deadline: past, status: "review" }, now)).toBe(false);
+    expect(isOverdue({ deadline: past, status: "done" }, now)).toBe(false);
+    expect(isOverdue({ deadline: null, status: "new" }, now)).toBe(false);
   });
 });
 

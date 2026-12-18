@@ -384,4 +384,41 @@ describe.skipIf(!url)("задачи: правки перед запуском (�
       expect(await list(tx, { role: "assigned", statuses: ["done"], limit: 100 })).toHaveLength(60);
     });
   });
+  // db/migrations/2026-12-18_zzzzzzzz_task_review_not_overdue.sql
+  test("на проверке — не просрочена: сводка «отдельно каждому», фильтр, проект", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c } = await people(tx);
+      await as(tx, a);
+      const pr = await project(tx, { title: "Проект", members: [b, c] });
+      const r = await create(tx, {
+        title: "Отчёт",
+        assignees: [b, c],
+        mode: "separate",
+        project_id: pr,
+        requires_review: true,
+      });
+      await asServer(tx);
+      await tx`update tasks set deadline = now() - interval '1 day' where batch_id = ${r.batch_id}`;
+      const [{ id: bTask }] =
+        await tx`select t.id from tasks t join task_members m on m.task_id = t.id and m.role = 'assignee'
+                  where t.batch_id = ${r.batch_id} and m.user_id = ${b}`;
+
+      await as(tx, a);
+      expect((await get(tx, r.tasks[0].number)).batch?.overdue).toBe(2);
+      expect((await list(tx, { role: "assigned", deadline: "overdue" })).length).toBe(2);
+
+      // Борис сдал на проверку — его задача больше не просрочена, Верина — да.
+      await as(tx, b);
+      await tx`select task_set_status(${bTask}, 'complete')`;
+      expect(await status(tx, bTask)).toBe("review");
+
+      await as(tx, a);
+      expect((await get(tx, r.tasks[0].number)).batch?.overdue).toBe(1);
+      const late = await list(tx, { role: "assigned", deadline: "overdue" });
+      expect(late.map((t) => t.id)).not.toContain(bTask);
+      expect(late.length).toBe(1);
+      const [{ n }] = await tx`select (task_project_get(${pr}) ->> 'overdue_count')::int as n`;
+      expect(n).toBe(1);
+    });
+  });
 });
