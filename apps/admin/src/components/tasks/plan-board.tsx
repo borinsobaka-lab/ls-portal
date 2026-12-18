@@ -2,7 +2,9 @@
  * «Мой план» (TASKS_CHATS_PLAN.md, этап 2, бриф 1.32; доска — по правилам
  * всех досок, решение владельца 2026-12-17): личная канбан-доска задач.
  * Первый этап — «Входящие» (новые задачи, где я исполнитель или
- * соисполнитель, и добавленные мной, пока я их никуда не перенёс), дальше —
+ * соисполнитель, пока я их никуда не перенёс; сами, без «добавить» —
+ * решение владельца 2026-12-18; добавленные раньше вручную остаются, их
+ * можно убрать из плана), дальше —
  * свои этапы (по умолчанию «В планах нужно сделать», «Запланировано»,
  * «В процессе»: переименовать, сдвинуть, отсортировать, удалить, добавить),
  * последний — «Готово»: туда переносом задача завершается, завершённые
@@ -13,7 +15,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, Search, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -27,18 +29,7 @@ import {
 } from "@/components/tasks/board-kit";
 import { TaskModal } from "@/components/tasks/task-card";
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import { DeadlineText } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { SearchInput } from "@/components/ui/search-input";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   DONE_TITLE,
@@ -53,7 +44,6 @@ import {
   setTaskStatus,
   taskErrorText,
   useTaskClock,
-  useTaskList,
   useTaskPlan,
 } from "@/lib/tasks/data";
 import { planColumnCards, planMoveOrder, taskPerms } from "@/lib/tasks/logic";
@@ -79,7 +69,6 @@ export function PlanBoard({
   const { data, isPending } = useTaskPlan();
   const { confirm, confirmDialog } = useConfirm();
   const [creating, setCreating] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -211,12 +200,9 @@ export function PlanBoard({
       <div className="space-y-3">
         <TableToolbar>
           <p className="toolbar-full mr-auto px-1 text-sm text-muted-foreground">
-            Новые задачи — во «{INBOX_TITLE}», разложите их по своим этапам. Перенесите в «
-            {DONE_TITLE}» — задача завершится.
+            Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
+            разложите их по своим этапам. Перенесите в «{DONE_TITLE}» — задача завершится.
           </p>
-          <Button variant="outline" onClick={() => setAdding(true)}>
-            <Search className="size-4" /> Добавить существующую
-          </Button>
         </TableToolbar>
         <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
           {lanes.map((lane, li) => {
@@ -305,86 +291,7 @@ export function PlanBoard({
         onClose={() => setCreating(false)}
         onCreated={() => undefined}
       />
-      <AddTaskDialog
-        open={adding}
-        inPlan={new Set(cards.map((c) => c.task.id))}
-        onClose={() => setAdding(false)}
-      />
       {confirmDialog}
     </AdminShell>
-  );
-}
-
-/** Добавить в план видимую задачу (например, из «Поручил»). */
-function AddTaskDialog({
-  open,
-  inPlan,
-  onClose,
-}: {
-  open: boolean;
-  inPlan: Set<string>;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-lg">
-        {open && <AddTaskList inPlan={inPlan} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AddTaskList({ inPlan }: { inPlan: Set<string> }) {
-  const qc = useQueryClient();
-  const { tz } = useTaskClock();
-  const [q, setQ] = useState("");
-  const query = useDebouncedValue(q.trim(), 300);
-  const { data, isPending } = useTaskList({ role: "all", q: query || undefined });
-  const rows = (data?.rows ?? []).filter((t) => !inPlan.has(t.id));
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Добавить существующую задачу в план</DialogTitle>
-        <DialogDescription>
-          Свои задачи как исполнителя уже на доске; здесь — остальные: поручил, наблюдаю, проекты.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody className="space-y-3">
-        <SearchInput
-          autoFocus
-          value={q}
-          onChange={setQ}
-          placeholder="Номер или название"
-          aria-label="Поиск задачи"
-        />
-        {isPending ? (
-          <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
-        ) : rows.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Ничего не нашлось</p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {rows.slice(0, 50).map((t) => (
-              <li key={t.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{t.title}</span>
-                  <DeadlineText task={t} tz={tz} className="text-xs" />
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void planAction(qc, "task_plan_add", { p_task: t.id })
-                      .then(() => toast.success(`«${t.title}» — во «${INBOX_TITLE}»`))
-                      .catch((e) => toast.error(taskErrorText(e)))
-                  }
-                >
-                  <Plus className="size-3.5" /> В план
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </DialogBody>
-    </>
   );
 }
