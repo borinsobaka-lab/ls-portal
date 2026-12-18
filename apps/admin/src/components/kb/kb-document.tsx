@@ -870,7 +870,7 @@ function UploadOnlyFilePanel({ blockId }: FilePanelProps) {
           <button
             type="button"
             onClick={() => input.current?.click()}
-            className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 btn-pressed rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="size-4" />
             Выбрать файл
