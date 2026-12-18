@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { TableSkeletonRows } from "@/components/skeletons";
-import { TaskTagChip } from "@/components/tasks/task-tags";
+import { TaskTagsLine } from "@/components/tasks/task-tags";
 import {
   DeadlineText,
   PersonLine,
@@ -347,6 +347,7 @@ const TaskLine = memo(function TaskLine({
         </TableCell>
       )}
       <TableCell>
+        <TaskTagsLine tags={task.tags} className={cn("mb-1", nested && "pl-4")} />
         <div className={cn("flex items-center gap-2", nested && "pl-4")}>
           {task.unseen && (
             <span
@@ -370,7 +371,6 @@ const TaskLine = memo(function TaskLine({
           task.files_count > 0 ||
           task.subtasks_total > 0 ||
           task.parent_number != null ||
-          task.tags.length > 0 ||
           (showProject && task.project)) && (
           <div
             className={cn(
@@ -379,9 +379,6 @@ const TaskLine = memo(function TaskLine({
             )}
           >
             {showProject && task.project && <ProjectTag project={task.project} />}
-            {task.tags.map((g) => (
-              <TaskTagChip key={g.id} tag={g} className="py-0" />
-            ))}
             {task.parent_number != null && (
               <span className="inline-flex items-center gap-1" title="Подзадача">
                 <CornerLeftUp className="size-3.5" />

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TaskTagsLine } from "@/components/tasks/task-tags";
 import { BOARD_DRAG_SOURCE_CLASS, endBoardDrag, startBoardDrag } from "@/lib/board-drag";
 import { usePeople } from "@/lib/chats/people";
 import { assigneeOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
@@ -363,6 +364,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
           "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded before:bg-chat-accent",
       )}
     >
+      <TaskTagsLine tags={t.tags} className="mb-1.5" />
       <p
         className={cn(
           "leading-snug font-medium break-words",
