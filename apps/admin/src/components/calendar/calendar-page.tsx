@@ -59,6 +59,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useConfirm } from "@/components/confirm-dialog";
 import { openTaskWindow } from "@/lib/tasks/task-window";
+import { InfoNote } from "@/components/ui/form-field";
 
 const CalendarGrid = lazy(() => import("@/components/calendar/calendar-grid"));
 
@@ -344,13 +345,13 @@ export function CalendarPage({
           )}
         </div>
         {/* Справа — запас под плавающие кнопки: ссылка «Сменить пояс» уходила под них. */}
-        <p className="pr-56 text-xs text-muted-foreground max-md:hidden">
+        <InfoNote variant="help" className="mr-56 max-md:hidden">
           Выделите время на сетке — новое событие; перетащите своё событие — перенести. Время — по
           вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
           <Link to="/notifications/settings" className="underline underline-offset-2">
             Сменить пояс
           </Link>
-        </p>
+        </InfoNote>
       </div>
 
       <EventFormDialog

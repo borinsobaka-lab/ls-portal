@@ -741,9 +741,9 @@ function PositionsTab({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
+        <InfoNote variant="help" className="min-w-0 flex-1">
           Должность стоит в карточке человека. Роль, выданная должности, действует на всех с ней.
-        </p>
+        </InfoNote>
         {canEdit && (
           <Button size="sm" onClick={() => setEditing("new")}>
             <Plus /> Должность

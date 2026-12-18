@@ -19,6 +19,7 @@ import {
 } from "@/lib/messengers/data";
 import { MESSENGER_LABEL, type Messenger, botLink } from "@/lib/messengers/logic";
 import { formatDate } from "@/lib/format";
+import { InfoNote } from "@/components/ui/form-field";
 
 export function MessengerAccounts() {
   const qc = useQueryClient();
@@ -84,11 +85,11 @@ export function MessengerAccounts() {
   };
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
+      <InfoNote variant="help">
         Как почта: бот присылает копию уведомлений портала — сообщения чатов, задачи, встречи. Пока
         вы смотрите на портал, копии не приходят; в «Не беспокоить» и тихие часы — без звука.
         Ответить можно только в портале. Какие уведомления присылать — колонка «Мессенджер» ниже.
-      </p>
+      </InfoNote>
       {bots.map((b) => {
         const acc = accounts.find((a) => a.messenger === b.messenger);
         return (

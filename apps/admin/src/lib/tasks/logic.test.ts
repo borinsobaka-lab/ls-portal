@@ -539,11 +539,13 @@ describe("фильтры доски в браузере", () => {
   const task = (deadline: string | null, extra: Record<string, unknown> = {}) => ({
     deadline,
     status: "new" as const,
+    urgent: false,
     project_id: "p1",
     tags: [{ id: "g1", name: "касса", color: null }],
     members: [
       { user_id: "u-creator", role: "creator" as const },
       { user_id: "u-me", role: "assignee" as const },
+      { user_id: "u-co", role: "coassignee" as const },
     ],
     ...extra,
   });
@@ -558,6 +560,10 @@ describe("фильтры доски в браузере", () => {
     expect(m(task(null), { creator: "u-creator" })).toBe(true);
     expect(m(task(null), { creator: "u-me" })).toBe(false);
     expect(m(task(null), { assignee: "u-me" })).toBe(true);
+    expect(m(task(null), { coassignee: "u-co" })).toBe(true);
+    expect(m(task(null), { coassignee: "u-me" })).toBe(false);
+    expect(m(task(null), { urgent: true })).toBe(false);
+    expect(m(task(null, { urgent: true }), { urgent: true })).toBe(true);
   });
 
   test("срок — как в базе", () => {

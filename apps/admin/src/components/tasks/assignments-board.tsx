@@ -30,6 +30,7 @@ import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filt
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { BoardLimitNote } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
+import { InfoNote } from "@/components/ui/form-field";
 import {
   Dialog,
   DialogContent,
@@ -198,11 +199,11 @@ export function AssignmentsBoard({
             onReset={() => setFilters(cleanFilters({ group: filters.group }))}
           />
         </TableToolbar>
-        <p className="px-1 text-xs text-muted-foreground">
+        <InfoNote variant="help">
           Задачи, которые вы поставили другим. Перенесите задачу из «На проверке» в «{DONE_TITLE}» —
           примете её, в «В работе» — вернёте на доработку с комментарием. Остальное двигает
           исполнитель.
-        </p>
+        </InfoNote>
         {!lanes || isPending ? (
           <Lane rows={rows} batches more={more} isPending={isPending} tz={tz} onOpen={onTask} />
         ) : groups.length === 0 ? (

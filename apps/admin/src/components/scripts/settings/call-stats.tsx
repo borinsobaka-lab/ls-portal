@@ -58,6 +58,7 @@ import type { SortGetters } from "@/lib/table-sort";
 import { PeriodFilter } from "./period-filter";
 import { Bar, LoadMore, StatTile } from "./shared";
 import { afterCursor, PAGE_SIZE, usePaged, type Cursor } from "./use-paged";
+import { InfoNote } from "@/components/ui/form-field";
 
 const ALL = "all";
 
@@ -152,11 +153,11 @@ export function CallStatsTab({ toolbarTabs }: { toolbarTabs?: ReactNode } = {}) 
         </Tabs>
       </TableToolbar>
 
-      <p className="text-sm text-muted-foreground">
+      <InfoNote variant="help">
         {view === "summary"
           ? "До какого этапа доходит разговор и на каком блоке заканчивается — где сценарий теряет клиентов."
           : "Каждый звонок: когда, кто, до какого этапа дошёл и где закончился. Нажмите — весь путь."}
-      </p>
+      </InfoNote>
 
       {isPending ? (
         view === "summary" ? (

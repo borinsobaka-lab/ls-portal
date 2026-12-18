@@ -716,7 +716,7 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
     const v = str(k);
     if (v && DAY_RE.test(v)) f[k] = v;
   }
-  for (const k of ["creator", "assignee", "project", "tag"] as const) {
+  for (const k of ["creator", "assignee", "coassignee", "project", "tag"] as const) {
     const v = str(k);
     if (v && UUID_RE.test(v)) f[k] = v;
   }
@@ -727,6 +727,7 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
   if (flag("mine")) f.mine = true;
   if (flag("all")) f.all = true;
   if (flag("team")) f.team = true;
+  if (flag("urgent")) f.urgent = true;
   const sort = str("sort");
   if (sort === "urgent" || sort === "created") f.sort = sort;
   const group = str("group");
@@ -770,18 +771,21 @@ export function hasExtraFilters(f: TaskFilters): boolean {
 
 /**
  * Подходит ли задача под фильтры — для досок, где все задачи уже в браузере
- * («Мой план»): проект, тег, постановщик, исполнитель, срок — так же, как
+ * («Мой план»): проект, тег, срочность, постановщик, исполнитель,
+ * соисполнитель, срок — так же, как
  * считает `task_list` в базе (день и неделя — в поясе человека, неделя — до
  * конца воскресенья; «Просрочены» — только открытые, `isOverdue`).
  */
 export function matchTaskFilters(
-  t: Pick<TaskRow, "deadline" | "status" | "project_id" | "tags" | "members">,
+  t: Pick<TaskRow, "deadline" | "status" | "urgent" | "project_id" | "tags" | "members">,
   f: TaskFilters,
   now: Date,
   tz: string,
 ): boolean {
   if (f.project && t.project_id !== f.project) return false;
   if (f.tag && !t.tags.some((g) => g.id === f.tag)) return false;
+  if (f.urgent && !t.urgent) return false;
+  if (f.coassignee && !memberIds(t, "coassignee").includes(f.coassignee)) return false;
   if (f.creator && !memberIds(t, "creator").includes(f.creator)) return false;
   if (f.assignee && !memberIds(t, "assignee").includes(f.assignee)) return false;
   if (!f.deadline) return true;
