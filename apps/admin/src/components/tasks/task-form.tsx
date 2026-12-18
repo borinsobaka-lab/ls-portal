@@ -77,6 +77,7 @@ import {
   TASK_BUCKET,
   createTask,
   taskErrorText,
+  updateTask,
   useMyProjects,
   useTaskClock,
   useWorkCalendar,
@@ -91,6 +92,11 @@ import {
 import type { TaskBrief } from "@/lib/tasks/types";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
+import {
+  hasPendingImages,
+  uploadPendingImages,
+  withoutPendingImages,
+} from "@/lib/rich-text/pending-images";
 import { cn } from "@/lib/utils";
 
 const NONE = "none";
@@ -149,6 +155,32 @@ type Upload = {
   error?: string;
   waiting?: boolean;
 };
+
+/**
+ * Картинки описания из окна постановки — в папку каждой поставленной задачи
+ * (`kb-media`, `tasks/<задача>/`) и описание целиком следом (задача уже
+ * поставлена без них). Не вышло — предупреждение, задача остаётся.
+ */
+async function attachDescriptionImages(
+  qc: ReturnType<typeof useQueryClient>,
+  tasks: { id: string; number: number }[],
+  description: unknown[],
+) {
+  let failed = 0;
+  for (const t of tasks) {
+    try {
+      const up = await uploadPendingImages(description, `tasks/${t.id}`);
+      failed += up.failed;
+      await updateTask(qc, t, { description: up.blocks });
+    } catch {
+      failed++;
+    }
+  }
+  if (failed)
+    toast.warning(
+      "Задача поставлена, но не все картинки описания загрузились — добавьте их в карточке",
+    );
+}
 
 export function NewTaskDialog({
   open,
@@ -301,6 +333,10 @@ function TaskForm({
       return;
     }
     setSaving(true);
+    // Картинки описания ещё не в хранилище (папки задачи нет): задача
+    // ставится без них, они грузятся в её папку следом (pending-images.ts).
+    const description = descDoc ?? pmToBlocks(descEditor);
+    const withImages = description && hasPendingImages(description) ? description : null;
     try {
       const r = await createTask(qc, {
         title: title.trim(),
@@ -309,7 +345,7 @@ function TaskForm({
         deadline,
         coassignees,
         watchers,
-        description: descDoc ?? pmToBlocks(descEditor),
+        description: withImages ? withoutPendingImages(withImages) : description,
         checklists: cleanLists(lists),
         project_id: project === NONE ? null : project,
         parent_id: parent?.id ?? null,
@@ -329,6 +365,7 @@ function TaskForm({
       });
       handles.current.clear();
       onClose();
+      if (withImages) void attachDescriptionImages(qc, r.tasks, withImages);
       if (r.tagsFailed)
         toast.warning("Задача поставлена, но теги не сохранились — добавьте их в карточке задачи");
       if (onCreated) {
@@ -476,6 +513,7 @@ function TaskForm({
             <DescriptionField
               id="task-description"
               initialDoc={descEditor}
+              images="deferred"
               onDocChange={(doc) => {
                 setDescEditor(doc);
                 setDescDoc(null);

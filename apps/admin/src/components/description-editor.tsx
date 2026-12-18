@@ -5,7 +5,8 @@
  * `MarkdownDescription`, в Google — Markdown → HTML, lib/calendar/google.ts)
  * и у задачи и шаблона в окне постановки (хранится документ BlockNote:
  * `initialDoc` / `onDocChange` — документ TipTap, перевод —
- * lib/rich-text/blocknote.ts). Отдельный чанк: грузить через `lazy`.
+ * lib/rich-text/blocknote.ts; картинки в тексте — `images`,
+ * `components/description-images.tsx`). Отдельный чанк: грузить через `lazy`.
  */
 import { useRef } from "react";
 import {
@@ -33,6 +34,12 @@ import {
 } from "lucide-react";
 
 import { BLOCKNOTE_EXTENSIONS } from "@/components/description-embeds";
+import {
+  TrailingParagraph,
+  imagePasteDrop,
+  type ImageTarget,
+} from "@/components/description-image-ops";
+import { ImageButton } from "@/components/description-images";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -45,10 +52,22 @@ type Props = {
   /** Курсор в поле сразу (комментарий задачи). */
   autoFocus?: boolean;
 } & (
-  | { value: string; onChange: (markdown: string) => void; initialDoc?: never; onDocChange?: never }
+  | {
+      value: string;
+      onChange: (markdown: string) => void;
+      initialDoc?: never;
+      onDocChange?: never;
+      images?: never;
+    }
   | {
       initialDoc: JSONContent | null;
       onDocChange: (doc: JSONContent | null) => void;
+      /**
+       * Картинки в тексте (описание задачи): кнопка «Картинка», вставка из
+       * буфера и перетаскивание — `components/description-images.tsx`. Нет —
+       * картинок не вставить.
+       */
+      images?: ImageTarget;
       value?: never;
       onChange?: never;
     }
@@ -83,12 +102,16 @@ export default function DescriptionEditor(props: Props) {
       Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
       // Описание задачи — документ BlockNote: его картинки, файлы, упоминания,
       // цвета и id блоков сохраняются как есть.
-      ...(docMode ? BLOCKNOTE_EXTENSIONS : []),
+      ...(docMode ? [...BLOCKNOTE_EXTENSIONS, TrailingParagraph] : []),
     ],
     ...(docMode
       ? { content: props.initialDoc ?? "" }
       : { content: props.value, contentType: "markdown" as const }),
     editorProps: {
+      ...imagePasteDrop(
+        () => editorRef.current,
+        () => onChangeRef.current.images,
+      ),
       attributes: {
         ...(id ? { id } : {}),
         class:
@@ -103,16 +126,18 @@ export default function DescriptionEditor(props: Props) {
       else p.onChange?.(ed.isEmpty ? "" : ed.getMarkdown());
     },
   });
+  const editorRef = useRef<Editor | null>(null);
+  editorRef.current = editor;
 
   return (
     <div className="overflow-hidden rounded-md border border-input bg-field transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50">
-      <Toolbar editor={editor} />
+      <Toolbar editor={editor} images={props.images} />
       <EditorContent editor={editor} />
     </div>
   );
 }
 
-function Toolbar({ editor }: { editor: Editor | null }) {
+function Toolbar({ editor, images }: { editor: Editor | null; images?: ImageTarget }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: ed }) =>
@@ -230,6 +255,12 @@ function Toolbar({ editor }: { editor: Editor | null }) {
             <t.icon className="size-4" />
           </button>
         ),
+      )}
+      {images && (
+        <>
+          <span className="mx-0.5 h-5 w-px bg-border" />
+          <ImageButton editor={editor} target={images} />
+        </>
       )}
     </div>
   );
