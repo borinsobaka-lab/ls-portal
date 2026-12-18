@@ -139,6 +139,8 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           icon={ChecklistMinimalistic}
           title="Пункты на мне"
           active={onList && !!current.mine && !savedActive}
+          count={counters.checklist}
+          countTitle="Задачи, где на вас невыполненный пункт чек-листа"
           onNavigate={onNavigate}
         />
         {counters.leader && (

@@ -265,8 +265,22 @@ describe.skipIf(!url)("задачи (база)", () => {
       expect(await failure(tx, () => tx`select task_check_item_save(${l}, null, 'Ещё')`)).toContain("task_forbidden");
       expect(await failure(tx, () => tx`select task_check_item_toggle(${i}, true)`)).toContain("task_forbidden");
       await as(tx, c);
+      expect((await list(tx, { checklist_mine: true })).map((x) => x.id)).toEqual([id]);
+      const [{ c: before }] = await tx`select task_counters() as c`;
+      expect(before.checklist).toBe(1);
       await tx`select task_check_item_toggle(${i}, true)`;
       expect((await list(tx, { checklist_mine: true })).map((x) => x.id)).toEqual([]);
+      const [{ c: after }] = await tx`select task_counters() as c`;
+      expect(after.checklist).toBe(0);
+      // Пункт себе у постановщика (он и исполнитель) — тоже «на мне».
+      await as(tx, a);
+      const own = await create(tx, { title: "Своя задача", assignees: [a] });
+      const [{ l: ol }] = await tx`select task_checklist_save(${own.tasks[0].id}, null, 'Шаги') as l`;
+      await tx`select task_check_item_save(${ol}, null, 'Позвонить', ${a})`;
+      const [{ c: self }] = await tx`select task_counters() as c`;
+      expect(self.checklist).toBe(1);
+      expect((await list(tx, { checklist_mine: true })).map((x) => x.id)).toEqual([own.tasks[0].id]);
+      await as(tx, c);
       await as(tx, a);
       t = await get(tx, r.tasks[0].number);
       expect(t.checklists![0].title).toBe("Подготовка к открытию");
