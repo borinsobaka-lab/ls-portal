@@ -96,7 +96,7 @@ describe.skipIf(!url)("подробные уведомления о задача
       const n = (await notifs(tx, b)).find((x) => x.kind === "task.assigned")!;
       expect(n.title).toBe("Срочно: вам поставили задачу");
       const lines = n.body!.split("\n");
-      expect(lines[0]).toBe(`#${t.number} Заказать вывеску`);
+      expect(lines[0]).toBe(`Заказать вывеску`);
       expect(lines[1]).toStartWith("Срок: ");
       expect(lines[1]).toEndWith(" · Проект: Открытие Казани");
       expect(n.url).toBe(`/tasks/${t.number}`);
@@ -112,13 +112,13 @@ describe.skipIf(!url)("подробные уведомления о задача
       await tx`select task_set_result(${t.id}, 'Отчёт в папке «Финансы»')`;
       await tx`select task_set_status(${t.id}, 'complete')`;
       const review = (await notifs(tx, a)).find((x) => x.kind === "task.review")!;
-      expect(review.body).toBe(`#${t.number} Отчёт за ноябрь\nРезультат: Отчёт в папке «Финансы»`);
+      expect(review.body).toBe(`Отчёт за ноябрь\nРезультат: Отчёт в папке «Финансы»`);
 
       await as(tx, a);
       await tx`select task_set_status(${t.id}, 'return', 'Добавь сравнение с октябрём')`;
       const returned = (await notifs(tx, b)).find((x) => x.kind === "task.returned")!;
       expect(returned.title).toBe("Задачу вернули на доработку");
-      expect(returned.body).toBe(`#${t.number} Отчёт за ноябрь\nКомментарий: Добавь сравнение с октябрём`);
+      expect(returned.body).toBe(`Отчёт за ноябрь\nКомментарий: Добавь сравнение с октябрём`);
     });
   });
 
@@ -129,7 +129,7 @@ describe.skipIf(!url)("подробные уведомления о задача
       const t = await create(tx, { title: "Обсудить акцию", assignees: [b] });
       const [{ x }] = await tx`select task_comment_add(${t.id}, 'Скидку делаем 15%') as x`;
       const n = (await notifs(tx, b)).find((y) => y.kind === "task.comment")!;
-      expect(n.title).toBe(`Анна Постановщик · #${t.number} Обсудить акцию`);
+      expect(n.title).toBe(`Анна Постановщик · Обсудить акцию`);
       expect(n.body).toBe("Скидку делаем 15%");
       expect(n.url).toBe(`/tasks/${t.number}?comment=${x.id}`);
       const [{ push }] = await tx`select notif_default_push('task.comment') as push`;

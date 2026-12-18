@@ -23,7 +23,8 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 /**
  * Все уведомления человека (TASKS_CHATS_PLAN.md, «Уведомления»): лента за 90
  * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», «Прочитать все».
- * Строка — прочитано и переход.
+ * Уведомление — карточка (NotifRow): что случилось, о чём крупно,
+ * подробности; нажатие — прочитано и переход.
  */
 export const Route = createFileRoute("/_authenticated/notifications/")({
   head: () => ({ meta: [{ title: `Уведомления — ${PORTAL_NAME}` }] }),
@@ -95,32 +96,30 @@ function NotificationsPage() {
           }
         />
 
-        <div className="rounded-xl border bg-background p-1.5">
-          {feed.isLoading ? (
-            <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-              <Loader2 className="mr-2 size-4 animate-spin" /> Загружаем…
-            </div>
-          ) : items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-sm text-muted-foreground">
-              {filter === "unread"
-                ? "Непрочитанных нет."
-                : "Пока уведомлений нет. Здесь появятся упоминания и ответы в чатах, задачи, сроки и встречи. Сами сообщения чатов — в «Чатах»."}
-            </div>
-          ) : (
-            groupByDay(items).map((group) => (
-              <section key={group.label} aria-label={group.label}>
-                <h2 className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {feed.isLoading ? (
+          <div className="flex h-40 items-center justify-center rounded-xl border bg-background text-sm text-muted-foreground">
+            <Loader2 className="mr-2 size-4 animate-spin" /> Загружаем…
+          </div>
+        ) : items.length === 0 ? (
+          <div className="rounded-xl border bg-background px-6 py-12 text-center text-sm text-muted-foreground">
+            {filter === "unread"
+              ? "Непрочитанных нет."
+              : "Пока уведомлений нет. Здесь появятся упоминания и ответы в чатах, задачи, сроки и встречи. Сами сообщения чатов — в «Чатах»."}
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {groupByDay(items).map((group) => (
+              <section key={group.label} aria-label={group.label} className="space-y-2">
+                <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {group.label}
                 </h2>
-                <div className="divide-y">
-                  {group.items.map((item) => (
-                    <NotifRow key={item.id} item={item} onOpen={openItem} />
-                  ))}
-                </div>
+                {group.items.map((item) => (
+                  <NotifRow key={item.id} item={item} onOpen={openItem} />
+                ))}
               </section>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
 
         {feed.hasNextPage && (
           <div className="flex justify-center">
