@@ -24,6 +24,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import {
   AddStageTile,
   BoardColumn,
+  BoardScroller,
   BoardTaskCard,
   type CardMenu,
 } from "@/components/tasks/board-kit";
@@ -204,7 +205,7 @@ export function PlanBoard({
             разложите их по своим этапам. Перенесите в «{DONE_TITLE}» — задача завершится.
           </p>
         </TableToolbar>
-        <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+        <BoardScroller>
           {lanes.map((lane, li) => {
             const over = drop?.lane === lane.key;
             const ci = li - 1;
@@ -283,7 +284,7 @@ export function PlanBoard({
               }
             />
           )}
-        </div>
+        </BoardScroller>
       </div>
       <TaskModal number={task} onClose={() => onTask(undefined)} />
       <NewTaskDialog
