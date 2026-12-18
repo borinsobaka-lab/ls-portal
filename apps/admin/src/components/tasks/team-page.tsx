@@ -147,6 +147,7 @@ export function TeamPage({
 
   return (
     <AdminShell
+      dock
       title="Подчинённые"
       actions={
         <>

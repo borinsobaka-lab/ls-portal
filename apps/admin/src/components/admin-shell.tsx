@@ -91,6 +91,7 @@ export function AdminShell({
   children,
   fill = false,
   hideHeaderOnMobile = false,
+  dock = false,
 }: {
   title: string;
   actions?: ReactNode;
@@ -105,6 +106,13 @@ export function AdminShell({
   fill?: boolean;
   /** На телефоне без шапки портала (у открытого чата — своя с «Назад»). */
   hideHeaderOnMobile?: boolean;
+  /**
+   * С md плавающие кнопки не лежат на содержимом (решение владельца
+   * 2026-12-18, список задач: кнопки закрывали последние строки, пока не
+   * прокрутишь): они стоят в ряд на полосе фона внизу рабочей области, список
+   * уходит под полосу. Для страниц-списков; на телефоне — как везде.
+   */
+  dock?: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -325,6 +333,7 @@ export function AdminShell({
         <main
           className={cn(
             "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
+            dock && "admin-main-dock",
             // С md — мягкий градиент сверху на канве, как на входе (решение
             // владельца 2026-12-17), и в базе знаний: там текст, шапка раздела
             // и оглавление — на белых плашках (KB_PLAQUE). На телефоне главная
@@ -334,9 +343,11 @@ export function AdminShell({
           )}
         >
           {children}
+          {/* Полоса фона под плавающими кнопками (dock): прилипает к низу. */}
+          {dock && <div aria-hidden className="admin-dock-strip" />}
           {/* Правый нижний угол: действия страницы, под ними — «Сообщить об
               ошибке» (во всех разделах, решение владельца 2026-11-01). */}
-          <div className={FLOATING_STACK_CLASS}>
+          <div className={cn(FLOATING_STACK_CLASS, dock && "md:flex-row md:items-center")}>
             {actions && <FloatingActions>{actions}</FloatingActions>}
             <BugReportButton />
           </div>

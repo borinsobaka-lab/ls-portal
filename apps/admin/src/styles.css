@@ -920,6 +920,39 @@ html:has([data-app-shell]) body {
     padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px));
   }
 }
+/* Страница-список с `dock` (AdminShell): с md кнопки стоят в ряд на полосе
+   фона, прилипшей к низу рабочей области, — строки списка уходят под полосу,
+   а не под кнопки. Запас снизу — сама полоса. */
+.admin-dock-strip {
+  display: none;
+}
+@media (min-width: 768px) {
+  .admin-main.admin-main-dock,
+  .admin-main.admin-main-dock:has(.fab-actions) {
+    padding-bottom: 0;
+  }
+  .admin-dock-strip {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    height: 5rem;
+    margin-top: 0.75rem;
+    margin-inline: -1rem;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--canvas) 0%, transparent) 0,
+      var(--canvas) 0.75rem
+    );
+    pointer-events: none;
+  }
+}
+@media (min-width: 1024px) {
+  .admin-dock-strip {
+    height: 6rem;
+    margin-inline: -1.5rem;
+  }
+}
 /* Стрелки пагинации — левее плавающих кнопок: пока таблица не докручена до
    конца, кнопки лежали прямо на них. --fab-width ставит FloatingActions.
    На телефоне пагинация — одна узкая строка, а кнопки переносятся: там
