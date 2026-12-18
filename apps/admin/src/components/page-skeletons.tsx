@@ -4130,13 +4130,19 @@ export function NotificationsPageSkeleton() {
           search={false}
           tabs={<TabsSkeleton labels={["Все", "Непрочитанные"]} />}
         />
-        <div className="divide-y rounded-xl border bg-background p-1.5">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="flex items-start gap-3 px-3 py-3">
-              <Skeleton className="size-9 rounded-full" />
-              <div className="flex-1 space-y-1.5">
-                <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-4 w-2/3" />
+        <div className="space-y-2">
+          <Skeleton className="mx-1 h-3 w-20" />
+          {Array.from({ length: 5 }, (_, i) => (
+            <div
+              key={i}
+              className="flex items-start gap-3 rounded-xl border bg-background p-3.5 sm:gap-4 sm:p-4"
+            >
+              <Skeleton className="size-11 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3 w-32" />
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-6 w-40 rounded-md" />
+                <Skeleton className="h-3 w-24" />
               </div>
             </div>
           ))}
