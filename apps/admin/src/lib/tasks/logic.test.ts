@@ -471,3 +471,62 @@ test("запоминаются фильтры задач без поиска и 
   ).toEqual({ role: "do", status: ["new"], assignee: "x", group: "project" });
   expect(rememberedTaskFilters({ deadline: "week" })).toEqual({ deadline: "week" });
 });
+
+describe("меню карточки и цвет этапа", () => {
+  test("копия задачи: люди, чек-листы без отметок, теги, без файлов", async () => {
+    const { taskCopyDraft } = await import("./logic");
+    const t = {
+      title: "Убрать баннер",
+      description: [{ type: "paragraph" }],
+      deadline: "2026-12-20T15:00:00Z",
+      urgent: true,
+      requires_review: true,
+      result_required: false,
+      project_id: "p1",
+      members: [
+        { user_id: "a", role: "creator" },
+        { user_id: "b", role: "assignee" },
+        { user_id: "c", role: "coassignee" },
+        { user_id: "d", role: "watcher" },
+      ],
+      checklists: [
+        {
+          id: "x",
+          title: "Шаги",
+          items: [{ id: "i", text: "Раз", assignee_id: "c", done_at: "2026-12-01", done_by: "c" }],
+        },
+      ],
+      tags: [{ id: "g1", name: "Сайт", color: null }],
+      files: [{ id: "f" }],
+    } as unknown as Parameters<typeof taskCopyDraft>[0];
+    expect(taskCopyDraft(t, "me")).toEqual({
+      title: "Убрать баннер (копия)",
+      description: [{ type: "paragraph" }],
+      deadline: "2026-12-20T15:00:00Z",
+      urgent: true,
+      requires_review: true,
+      result_required: false,
+      assignees: ["b"],
+      coassignees: ["c"],
+      watchers: ["d"],
+      checklists: [{ title: "Шаги", items: [{ text: "Раз", assignee_id: "c" }] }],
+      project_id: "p1",
+      tags: ["g1"],
+    });
+    // Без исполнителя — копирующий; длинное название не вылезает за 300.
+    const long = { ...t, title: "я".repeat(300), members: [], checklists: [], description: [] };
+    const d = taskCopyDraft(long, "me");
+    expect(d.assignees).toEqual(["me"]);
+    expect(d.title.length).toBe(300);
+    expect(d.title.endsWith(" (копия)")).toBe(true);
+    expect(d.description).toBeNull();
+  });
+
+  test("цвет этапа по ключу", async () => {
+    const { stageColorHex, STAGE_COLORS } = await import("./board");
+    expect(STAGE_COLORS).toHaveLength(10);
+    expect(stageColorHex("green")).toBe("#74cc9a");
+    expect(stageColorHex("teal")).toBeNull();
+    expect(stageColorHex(null)).toBeNull();
+  });
+});

@@ -255,7 +255,12 @@ export type Recurrence = {
 export type SavedFilter = { id: string; name: string; params: TaskFilters; sort_order: number };
 
 /** «Мой план» — личная доска (task_plan_get). */
-export type PlanColumn = { id: string; title: string };
+export type PlanColumn = {
+  id: string;
+  title: string;
+  /** Цвет этапа — ключ `STAGE_COLORS` (lib/tasks/board.ts); null — без цвета. */
+  color?: string | null;
+};
 export type PlanCard = {
   /** null — «Входящие» (у завершённой — всегда null: она в «Готово»). */
   column_id: string | null;

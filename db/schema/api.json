@@ -15152,6 +15152,20 @@
     "definer": true
    }
   ],
+  "task_delete": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "task_event": [
    {
     "args": [
@@ -15437,6 +15451,24 @@
     "args": [
      {
       "name": "p_task",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_plan_column_color": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_color",
       "required": true
      }
     ],
@@ -21443,7 +21475,8 @@
     "user_id",
     "title",
     "sort_order",
-    "created_at"
+    "created_at",
+    "color"
    ]
   },
   "task_plan_items": {

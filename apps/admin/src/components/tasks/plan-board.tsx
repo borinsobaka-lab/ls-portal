@@ -64,7 +64,13 @@ export const REVIEW_TITLE = "На проверке";
 const REVIEW_HINT = "Задача у постановщика на проверке — дождитесь его решения";
 const MAX_COLUMNS = 10;
 
-type Lane = { key: string; title: string; column: string | null; cards: PlanCard[] };
+type Lane = {
+  key: string;
+  title: string;
+  column: string | null;
+  color?: string | null;
+  cards: PlanCard[];
+};
 type Drop = { lane: string; before: string | null };
 
 export function PlanBoard({
@@ -116,6 +122,7 @@ export function PlanBoard({
         key: c.id,
         title: c.title,
         column: c.id,
+        color: c.color ?? null,
         cards: planColumnCards(open, c.id),
       })),
       ...(review.length
@@ -193,22 +200,20 @@ export function PlanBoard({
   );
   const menuFor = useStableCallback((t: TaskRow): CardMenu => {
     const here = laneOf.get(t.id);
-    const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onTask(t.number) }];
-    if (t.status !== "done" && t.status !== "review") {
-      const to = lanes.filter((l) => l.key !== here && l.key !== REVIEW);
-      if (to.length) items.push("-");
-      for (const l of to) items.push({ label: l.title, run: () => void moveTo(t, l.key, null) });
-    }
+    const menu: CardMenu = {};
+    if (t.status !== "done" && t.status !== "review")
+      menu.moveTo = lanes
+        .filter((l) => l.key !== here && l.key !== REVIEW)
+        .map((l) => ({ label: l.title, run: () => void moveTo(t, l.key, null) }));
     if (added.has(t.id))
-      items.push("-", {
-        label: "Убрать из плана",
-        icon: X,
-        run: () => run(planAction(qc, "task_plan_remove", { p_task: t.id })),
-      });
-    return {
-      heading: t.status === "done" || t.status === "review" ? undefined : "Переместить в этап",
-      items,
-    };
+      menu.extra = [
+        {
+          label: "Убрать из плана",
+          icon: X,
+          run: () => run(planAction(qc, "task_plan_remove", { p_task: t.id })),
+        },
+      ];
+    return menu;
   });
   /** Пометка карточки: кто проверяет; вернули на доработку — с комментарием. */
   const noteOf = (c: PlanCard): { text: string; tone: "muted" | "warning" } | null => {
@@ -280,6 +285,18 @@ export function PlanBoard({
               <BoardColumn
                 key={lane.key}
                 title={lane.title}
+                color={lane.color}
+                onColor={
+                  lane.column
+                    ? (color) =>
+                        run(
+                          planAction(qc, "task_plan_column_color", {
+                            p_id: lane.column,
+                            p_color: color,
+                          }),
+                        )
+                    : undefined
+                }
                 count={lane.cards.length}
                 over={over}
                 dropKey={lane.key}

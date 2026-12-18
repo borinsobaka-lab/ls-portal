@@ -12,6 +12,29 @@ export const DONE_TITLE = "Готово";
 
 export type StageSort = "deadline" | "created";
 
+/**
+ * Цвета своих этапов «Моего плана» (решение владельца 2026-12-18, по образцу
+ * его таск-трекера): полоска сверху колонки. Ключи — как в базе
+ * (`task_plan_columns_color_check`).
+ */
+export const STAGE_COLORS = [
+  { key: "green", label: "Зелёный", hex: "#74cc9a" },
+  { key: "yellow", label: "Жёлтый", hex: "#efcf5e" },
+  { key: "orange", label: "Оранжевый", hex: "#f2a66a" },
+  { key: "red", label: "Красный", hex: "#e87a6e" },
+  { key: "purple", label: "Фиолетовый", hex: "#a193e8" },
+  { key: "blue", label: "Синий", hex: "#6a9cf6" },
+  { key: "sky", label: "Голубой", hex: "#82c0de" },
+  { key: "lime", label: "Салатовый", hex: "#a3c95e" },
+  { key: "pink", label: "Розовый", hex: "#d97cb8" },
+  { key: "gray", label: "Серый", hex: "#8a93a3" },
+] as const;
+
+/** Цвет этапа по ключу; неизвестный или пустой — null. */
+export function stageColorHex(key: string | null | undefined): string | null {
+  return STAGE_COLORS.find((c) => c.key === key)?.hex ?? null;
+}
+
 /** Порядок карточек этапа: по сроку (без срока — в конце) или по дате создания. */
 export function sortBoardTasks<T extends Pick<TaskRow, "deadline" | "created_at" | "number">>(
   rows: T[],

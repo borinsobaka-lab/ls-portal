@@ -7399,6 +7399,8 @@ create table task_plan_columns (
   title text not null,
   sort_order integer default 0 not null,
   created_at timestamp with time zone default now() not null,
+  color text,
+  constraint task_plan_columns_color_check CHECK (color IS NULL OR (color = ANY (ARRAY['green'::text, 'yellow'::text, 'orange'::text, 'red'::text, 'purple'::text, 'blue'::text, 'sky'::text, 'lime'::text, 'pink'::text, 'gray'::text]))),
   constraint task_plan_columns_pkey PRIMARY KEY (id),
   constraint task_plan_columns_title_check CHECK (char_length(btrim(title)) >= 1 AND char_length(btrim(title)) <= 40),
   constraint task_plan_columns_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE

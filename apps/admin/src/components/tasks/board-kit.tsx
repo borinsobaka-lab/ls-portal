@@ -2,13 +2,17 @@
  * Общие части канбан-досок задач (решения владельца 2026-12-17, по образцу его
  * таск-трекера): колонка-этап — название, число задач в этапе и «⋯» с
  * действиями (переименовать, сдвинуть влево / вправо, сортировать по сроку /
- * по дате создания, удалить); справа от этапов — плашка «Добавить этап»;
+ * по дате создания, удалить; у своих этапов «Моего плана» — цвет, полоска
+ * сверху колонки, решение владельца 2026-12-18); справа от этапов — плашка
+ * «Добавить этап»;
  * карточка — название, внизу слева срок (просроченный — красным) и значки
  * (описание, комментарии — красным, если есть новые, чек-лист, срочно),
  * внизу справа — аватарка исполнителя. Наведение карточку не меняет, нажатие
  * открывает задачу; в руке карточка наклоняется (`lib/board-drag.ts`). На
  * телефоне карточку тащат пальцем — подержать и повести
- * (`lib/board-touch-drag.ts`), подержать и отпустить — меню «Переместить в этап».
+ * (`lib/board-touch-drag.ts`). Правая кнопка (на телефоне — подержать и
+ * отпустить) — окно быстрой правки карточки (`card-quick-edit.tsx`: название,
+ * метки, участники, срок, перенос, копия, удаление).
  * Пользуются канбан проекта (`project-page.tsx`), «Мой план»
  * (`plan-board.tsx`). Доску листают вбок, зажав мышь на пустом месте
  * (`BoardScroller`, решение владельца 2026-12-18): у мыши на Windows нет
@@ -29,6 +33,7 @@ import {
   AlignLeft,
   CalendarDays,
   Check,
+  X,
   ListChecks,
   MessageSquare,
   MoreHorizontal,
@@ -40,16 +45,9 @@ import { StaffAvatar } from "@/components/employee-photo";
 import { useChunkedList } from "@/hooks/use-chunked-list";
 import { useDragScroll } from "@/hooks/use-drag-scroll";
 import { Input } from "@/components/ui/input";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CardQuickEdit, type CardMenu } from "@/components/tasks/card-quick-edit";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
 import { BOARD_DRAG_SOURCE_CLASS, endBoardDrag, startBoardDrag } from "@/lib/board-drag";
 import {
@@ -60,7 +58,7 @@ import {
 } from "@/lib/board-touch-drag";
 import { usePeople } from "@/lib/chats/people";
 import { assigneeOf, creatorOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
-import type { ColumnAction } from "@/lib/tasks/board";
+import { STAGE_COLORS, stageColorHex, type ColumnAction } from "@/lib/tasks/board";
 import type { TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +66,8 @@ import { cn } from "@/lib/utils";
 
 export function BoardColumn({
   title,
+  color,
+  onColor,
   count,
   over,
   actions,
@@ -87,6 +87,10 @@ export function BoardColumn({
   children,
 }: {
   title: string;
+  /** Цвет этапа (ключ `STAGE_COLORS`) — полоска сверху колонки. */
+  color?: string | null;
+  /** Можно выбрать цвет — блок «Изменить цвет этапа» в «⋯». */
+  onColor?: (color: string | null) => void;
   count: number;
   /** Над колонкой несут карточку. */
   over?: boolean;
@@ -119,6 +123,7 @@ export function BoardColumn({
     onLoadMore,
     paused: isPending,
   });
+  const stripe = stageColorHex(color);
   return (
     <section
       aria-label={title}
@@ -128,11 +133,12 @@ export function BoardColumn({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
-        "flex w-72 shrink-0 flex-col self-start rounded-xl border bg-muted transition-colors",
+        "flex w-72 shrink-0 flex-col self-start overflow-hidden rounded-xl border bg-muted transition-colors",
         BOARD_TOUCH_OVER_CLASS,
         over && "border-chat-accent bg-chat-accent-soft",
       )}
     >
+      {stripe && <div aria-hidden className="h-1.5 shrink-0" style={{ background: stripe }} />}
       <header className="flex min-h-11 items-center gap-2 py-1.5 pr-1.5 pl-3">
         {renaming && onRename ? (
           <RenameInput value={title} onSave={onRename} onCancel={() => onCancelRename?.()} />
@@ -151,7 +157,12 @@ export function BoardColumn({
           </span>
         )}
         {!renaming && actions && actions.length > 0 && (
-          <ColumnMenu label={`Действия с этапом «${title}»`} actions={actions} />
+          <ColumnMenu
+            label={`Действия с этапом «${title}»`}
+            actions={actions}
+            color={color ?? null}
+            onColor={onColor}
+          />
         )}
       </header>
       <div className={cn("flex flex-col gap-2 px-2 pb-2", compact ? "min-h-10" : "min-h-24")}>
@@ -215,8 +226,25 @@ function RenameInput({
   );
 }
 
-function ColumnMenu({ label, actions }: { label: string; actions: (ColumnAction | "-")[] }) {
+function ColumnMenu({
+  label,
+  actions,
+  color,
+  onColor,
+}: {
+  label: string;
+  actions: (ColumnAction | "-")[];
+  color: string | null;
+  onColor?: (color: string | null) => void;
+}) {
   const [open, setOpen] = useState(false);
+  // Цвет — перед «Удалить этап» (последней группой пунктов), как в образце владельца.
+  const cut =
+    onColor && actions.length > 1 && actions[actions.length - 2] === "-"
+      ? actions.length - 2
+      : actions.length;
+  const main = actions.slice(0, cut);
+  const tail = actions.slice(cut);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -233,34 +261,79 @@ function ColumnMenu({ label, actions }: { label: string; actions: (ColumnAction 
         <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
           Действия с этапом
         </p>
-        {actions.map((it, i) =>
-          it === "-" ? (
-            <div key={`sep-${i}`} role="separator" className="my-1 h-px bg-border" />
-          ) : (
-            <button
-              key={it.label}
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                it.run();
-              }}
-              className={cn(
-                "flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted",
-                it.danger && "text-destructive",
-              )}
-            >
-              {it.icon ? (
-                <it.icon className="size-4 shrink-0" />
-              ) : (
-                <span className="size-4 shrink-0" />
-              )}
-              <span className="min-w-0 flex-1">{it.label}</span>
-              {it.checked && <Check className="size-4 shrink-0 text-muted-foreground" />}
-            </button>
-          ),
+        <MenuRows items={main} onPick={() => setOpen(false)} />
+        {onColor && (
+          <>
+            <div role="separator" className="my-1 h-px bg-border" />
+            <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
+              Изменить цвет этапа
+            </p>
+            <div className="grid grid-cols-5 gap-1.5 px-2.5 pb-1.5">
+              {STAGE_COLORS.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  title={c.label}
+                  aria-label={`Цвет: ${c.label}`}
+                  aria-pressed={color === c.key}
+                  onClick={() => {
+                    setOpen(false);
+                    onColor(c.key);
+                  }}
+                  className={cn(
+                    "flex h-7 items-center justify-center rounded-md text-white transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    color === c.key &&
+                      "ring-2 ring-foreground/70 ring-offset-1 ring-offset-popover",
+                  )}
+                  style={{ background: c.hex }}
+                >
+                  {color === c.key && <Check className="size-4" />}
+                </button>
+              ))}
+            </div>
+            <div className="px-2.5 pb-1.5">
+              <button
+                type="button"
+                disabled={!color}
+                onClick={() => {
+                  setOpen(false);
+                  onColor(null);
+                }}
+                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-muted text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+              >
+                <X className="size-3.5" /> Без цвета
+              </button>
+            </div>
+          </>
         )}
+        <MenuRows items={tail} onPick={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+function MenuRows({ items, onPick }: { items: (ColumnAction | "-")[]; onPick: () => void }) {
+  return items.map((it, i) =>
+    it === "-" ? (
+      <div key={`sep-${i}`} role="separator" className="my-1 h-px bg-border" />
+    ) : (
+      <button
+        key={it.label}
+        type="button"
+        onClick={() => {
+          onPick();
+          it.run();
+        }}
+        className={cn(
+          "flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted",
+          it.danger && "text-destructive",
+        )}
+      >
+        {it.icon ? <it.icon className="size-4 shrink-0" /> : <span className="size-4 shrink-0" />}
+        <span className="min-w-0 flex-1">{it.label}</span>
+        {it.checked && <Check className="size-4 shrink-0 text-muted-foreground" />}
+      </button>
+    ),
   );
 }
 
@@ -387,7 +460,8 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   onTouchDrop?: (t: TaskRow, dropKey: string, beforeId: string | null) => void;
   /**
    * Меню карточки по правой кнопке; на телефоне — подержать карточку и
-   * отпустить, не сдвигая («Переместить в этап»). Зовётся при открытии меню.
+   * отпустить, не сдвигая: окно быстрой правки (`card-quick-edit.tsx`) с
+   * действиями доски («Переместить в этап»…). Зовётся при открытии меню.
    */
   menuFor?: (t: TaskRow) => CardMenu;
 }) {
@@ -398,27 +472,17 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   const comments = t.comments_count ?? 0;
   const fresh = t.comments_new ?? 0;
   const coarse = useCoarsePointer();
-  // Меню по нашему «подержал и отпустил» — синтетическим contextmenu (его ловит Radix).
-  const menuOpening = useRef(false);
+  // Окно быстрой правки: где стоит карточка и что доска добавляет в меню.
+  const [quick, setQuick] = useState<{ rect: DOMRect; menu: CardMenu } | null>(null);
+  const openQuick = () => {
+    const el = cardRef.current;
+    if (!el || !menuFor) return;
+    setQuick({ rect: el.getBoundingClientRect(), menu: menuFor(t) });
+  };
   const touch = useBoardTouchDrag<HTMLDivElement>({
     enabled: draggable && !!onTouchDrop,
     onDrop: (key, before) => onTouchDrop?.(t, key, before),
-    onHoldRelease: menuFor
-      ? (x, y) => {
-          const el = cardRef.current;
-          if (!el) return;
-          menuOpening.current = true;
-          el.dispatchEvent(
-            new MouseEvent("contextmenu", {
-              bubbles: true,
-              cancelable: true,
-              clientX: x,
-              clientY: y,
-            }),
-          );
-          menuOpening.current = false;
-        }
-      : undefined,
+    onHoldRelease: menuFor ? () => openQuick() : undefined,
   });
   const cardRef = useRef<HTMLDivElement | null>(null);
   const touchRef = touch.ref;
@@ -448,7 +512,13 @@ export const BoardTaskCard = memo(function BoardTaskCard({
       }}
       onContextMenu={(e) => {
         // «Родное» меню долгого нажатия Android — пока карточку держат пальцем.
-        if (!menuOpening.current && touch.touchBusy()) e.preventDefault();
+        if (touch.touchBusy()) {
+          e.preventDefault();
+          return;
+        }
+        if (!menuFor) return;
+        e.preventDefault();
+        openQuick();
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -572,39 +642,23 @@ export const BoardTaskCard = memo(function BoardTaskCard({
       </div>
     </div>
   );
-  if (!menuFor) return card;
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
-      <CardMenuContent menu={() => menuFor(t)} />
-    </ContextMenu>
+    <>
+      {card}
+      {quick && (
+        <CardQuickEdit
+          task={t}
+          rect={quick.rect}
+          menu={quick.menu}
+          onOpen={onOpen}
+          onClose={() => setQuick(null)}
+        />
+      )}
+    </>
   );
 });
 
-export type CardMenu = { heading?: string; items: (ColumnAction | "-")[] };
-
-function CardMenuContent({ menu }: { menu: () => CardMenu }) {
-  const m = menu();
-  return (
-    <ContextMenuContent className="w-60">
-      {m.heading && <ContextMenuLabel>{m.heading}</ContextMenuLabel>}
-      {m.items.map((it, i) =>
-        it === "-" ? (
-          <ContextMenuSeparator key={i} />
-        ) : (
-          <ContextMenuItem
-            key={it.label}
-            onSelect={it.run}
-            className={cn(it.danger && "text-destructive")}
-          >
-            {it.icon ? <it.icon className="size-4" /> : null}
-            {it.label}
-          </ContextMenuItem>
-        ),
-      )}
-    </ContextMenuContent>
-  );
-}
+export type { CardMenu };
 
 /** Строка этапов доски: прокрутка вбок колесом, тачпадом и «зажал и тяни» мышью. */
 export function BoardScroller({ children }: { children: ReactNode }) {

@@ -6,6 +6,7 @@
  */
 import type { StatusTone } from "@/components/ui/status-chip-styles";
 
+import type { NewTask } from "./data";
 import { dayKind, type DayKind } from "./work-calendar";
 import type {
   DeadlineRule,
@@ -15,6 +16,7 @@ import type {
   RoleTab,
   TaskEvent,
   TaskFilters,
+  TaskFull,
   TaskGroupBy,
   TaskRole,
   TaskRow,
@@ -799,4 +801,33 @@ export function cleanLists(lists: DraftList[]): DraftList[] {
       items: l.items.filter((i) => i.text.trim()).map((i) => ({ ...i, text: i.text.trim() })),
     }))
     .filter((l) => l.items.length > 0);
+}
+
+/**
+ * Копия задачи (меню карточки на досках): название с «(копия)», описание,
+ * люди, срок, проект, срочность, проверка и результат, чек-листы без отметок,
+ * теги. Файлы и комментарии не копируются. Постановщик копии — тот, кто
+ * копирует.
+ */
+export function taskCopyDraft(t: TaskFull, me: string): NewTask {
+  const of = (role: string) => t.members.filter((m) => m.role === role).map((m) => m.user_id);
+  const assignee = of("assignee")[0] ?? me;
+  const suffix = " (копия)";
+  return {
+    title: t.title.slice(0, 300 - suffix.length) + suffix,
+    description: t.description?.length ? t.description : null,
+    deadline: t.deadline,
+    urgent: t.urgent,
+    requires_review: t.requires_review,
+    result_required: t.result_required,
+    assignees: [assignee],
+    coassignees: of("coassignee").filter((x) => x !== assignee),
+    watchers: of("watcher").filter((x) => x !== assignee),
+    checklists: t.checklists.map((c) => ({
+      title: c.title,
+      items: c.items.map((i) => ({ text: i.text, assignee_id: i.assignee_id })),
+    })),
+    project_id: t.project_id,
+    tags: t.tags.map((g) => g.id),
+  };
 }

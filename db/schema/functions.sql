@@ -31505,6 +31505,24 @@ begin
 end;
 $function$;
 
+-- task_delete(p_task uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_delete(p_task uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid;
+  v_roles text[];
+begin
+  select uid, roles into v_uid, v_roles from public.task_require(p_task, 'boss');
+  -- Открытые доски участников убирают карточку сразу.
+  perform public.task_broadcast(p_task);
+  delete from public.tasks where id = p_task;
+end;
+$function$;
+
 -- task_event(p_task uuid, p_actor uuid, p_kind text, p_data jsonb, p_reason text) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.task_event(p_task uuid, p_actor uuid, p_kind text, p_data jsonb DEFAULT '{}'::jsonb, p_reason text DEFAULT NULL::text)
  RETURNS void
@@ -32119,6 +32137,27 @@ begin
 end;
 $function$;
 
+-- task_plan_column_color(p_id uuid, p_color text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_plan_column_color(p_id uuid, p_color text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  if p_color is not null and p_color not in ('green', 'yellow', 'orange', 'red', 'purple',
+                                             'blue', 'sky', 'lime', 'pink', 'gray') then
+    raise exception 'task_plan_column_invalid' using errcode = '22023';
+  end if;
+  update public.task_plan_columns set color = p_color where id = p_id and user_id = v_uid;
+  if not found then
+    raise exception 'task_plan_column_not_found' using errcode = '42501';
+  end if;
+end;
+$function$;
+
 -- task_plan_column_delete(p_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_plan_column_delete(p_id uuid)
  RETURNS void
@@ -32235,7 +32274,8 @@ begin
   end if;
   return jsonb_build_object(
     'columns', coalesce((
-      select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title) order by c.sort_order, c.created_at)
+      select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'color', c.color)
+                       order by c.sort_order, c.created_at)
         from public.task_plan_columns c where c.user_id = v_uid), '[]'::jsonb),
     'cards', coalesce((
       select jsonb_agg(x.card order by x.ord)

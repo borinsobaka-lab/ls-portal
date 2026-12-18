@@ -577,6 +577,13 @@ export async function createTask(qc: QueryClient, t: NewTask) {
   return { ...r, tagsFailed, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
 }
 
+/** Удалить задачу навсегда (меню карточки на досках; постановщик). */
+export async function deleteTask(qc: QueryClient, t: Pick<TaskRow, "id" | "number">) {
+  await taskRpc("task_delete", { p_task: t.id });
+  qc.removeQueries({ queryKey: cardKey(t.number), exact: true });
+  void invalidateTasks(qc);
+}
+
 /**
  * Записать и положить свежую карточку в кэш. Саму карточку после этого не
  * перезапрашиваем — ответ записи и есть свежая карточка.

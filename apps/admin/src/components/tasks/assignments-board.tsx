@@ -12,7 +12,7 @@
  */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus, Users } from "lucide-react";
+import { Check, ChevronRight, Plus, Undo2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -296,16 +296,17 @@ function Lane({
   };
   const onMove = useStableCallback(move);
   const open = useStableCallback(onOpen);
-  const menuFor = useStableCallback((t: TaskRow): CardMenu => {
-    const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onOpen(t.number) }];
-    if (t.status === "review")
-      items.push(
-        "-",
-        { label: "Принять", run: () => accept(t) },
-        { label: "Вернуть на доработку", run: () => giveBack(t) },
-      );
-    return { items };
-  });
+  const menuFor = useStableCallback(
+    (t: TaskRow): CardMenu =>
+      t.status === "review"
+        ? {
+            extra: [
+              { label: "Принять", icon: Check, run: () => accept(t) },
+              { label: "Вернуть на доработку", icon: Undo2, run: () => giveBack(t) },
+            ],
+          }
+        : {},
+  );
   const batch = openBatch
     ? (Object.values(cols)
         .flat()

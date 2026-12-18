@@ -436,14 +436,13 @@ function Board({
   const onMove = useStableCallback((t: TaskRow, stage: string) => void move(t, stage));
   const open = useStableCallback(onOpen);
   const menuFor = useStableCallback((t: TaskRow): CardMenu => {
+    if (t.status === "done") return {};
     const here = t.stage_id ?? first;
-    const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onOpen(t.number) }];
-    if (t.status !== "done") {
-      const to = stages.filter((s) => s.id !== here);
-      if (to.length) items.push("-");
-      for (const s of to) items.push({ label: s.title, run: () => void move(t, s.id) });
-    }
-    return { heading: t.status === "done" ? undefined : "Переместить в этап", items };
+    return {
+      moveTo: stages
+        .filter((s) => s.id !== here)
+        .map((s) => ({ label: s.title, run: () => void move(t, s.id) })),
+    };
   });
   const lane = (laneRows: TaskRow[], withAdd: boolean) => (
     <BoardScroller>

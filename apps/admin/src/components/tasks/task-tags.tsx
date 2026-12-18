@@ -139,7 +139,7 @@ export function TaskTagsField({
 
 type Editing = { id: string | null; name: string; color: string };
 
-function TagPicker({
+export function TagPicker({
   tags,
   value,
   onChange,
