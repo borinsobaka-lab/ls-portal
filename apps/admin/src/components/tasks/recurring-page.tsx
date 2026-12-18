@@ -38,8 +38,9 @@ import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import {
   PeopleField,
   PersonLine,
-  PropRow,
   ProjectTag,
+  PropRow,
+  SeveralModeHint,
   TASK_SECTION,
   TaskBlockTitle,
   TaskStatusChip,
@@ -69,6 +70,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { usePeople } from "@/lib/chats/people";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
   recurrencesQuery,
@@ -146,9 +148,35 @@ const TIPS = {
   mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
 };
 
+/** Кому ставится регулярная: «Исполнитель: Игорь · соисполнители: Ирина · срок в тот же день». */
+function whoText(t: RecurrenceTask, name: (id: string) => string): string {
+  const list = (ids: string[]) =>
+    ids.length <= 3
+      ? ids.map(name).join(", ")
+      : `${ids.slice(0, 2).map(name).join(", ")} и ещё ${ids.length - 2}`;
+  const a = t.assignees ?? [];
+  const co = t.coassignees ?? [];
+  const parts: string[] = [];
+  if (a.length === 0) parts.push("Исполнитель — вы");
+  else if (a.length === 1) parts.push(`Исполнитель: ${name(a[0])}`);
+  else if (t.mode === "separate") parts.push(`Отдельная каждому (${a.length}): ${list(a)}`);
+  else parts.push(`Общая задача: ${list(a)}`);
+  if (co.length) parts.push(`соисполнители: ${list(co)}`);
+  const d = t.deadline_days;
+  parts.push(
+    d == null
+      ? "без срока"
+      : d === 0
+        ? "срок — в день постановки"
+        : `срок — через ${d} ${plural(d, "рабочий день", "рабочих дня", "рабочих дней")}`,
+  );
+  return parts.join(" · ");
+}
+
 export function RecurringPage() {
   const qc = useQueryClient();
   const { tz } = useTaskClock();
+  const { name } = usePeople();
   const { data = [], isPending } = useQuery(recurrencesQuery);
   const { confirm, confirmDialog } = useConfirm();
   const [editing, setEditing] = useState<Partial<Recurrence> | null>(null);
@@ -198,6 +226,7 @@ export function RecurringPage() {
                   {recurrenceText(r.rule, r.at_time)}
                   {r.mode === "skip" ? " · незакрытая прежняя закрывается" : ""}
                 </div>
+                <div className="text-sm text-muted-foreground">{whoText(r.task, name)}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {r.active && r.next_run_at && (
                     <span>Следующая: {formatMoment(r.next_run_at, tz)}</span>
@@ -507,6 +536,7 @@ function RecurrenceForm({
                 ]}
               />
             )}
+            {assignees.length > 1 && <SeveralModeHint mode={taskMode} count={assignees.length} />}
           </section>
 
           <section className={cn(TASK_SECTION, "space-y-3")}>
@@ -588,7 +618,7 @@ function RecurrenceForm({
                 </PropRow>
               </div>
               <div className="min-w-0">
-                <PropRow icon={History} label="Прежняя открыта">
+                <PropRow icon={History} label="Не закрыта">
                   <Select value={mode} onValueChange={(v) => setMode(v as "wait" | "skip")}>
                     <SelectTrigger
                       aria-label="Если прежняя задача ещё открыта"

@@ -11,6 +11,7 @@ import {
   FileText,
   ListChecks,
   ListTodo,
+  Repeat,
 } from "lucide-react";
 
 import { TableSkeletonRows } from "@/components/skeletons";
@@ -348,7 +349,7 @@ const TaskLine = memo(function TaskLine({
       )}
       <TableCell>
         <TaskTagsLine tags={task.tags} className={cn("mb-1", nested && "pl-4")} />
-        <div className={cn("flex items-center gap-2", nested && "pl-4")}>
+        <div className={cn("flex items-center gap-2 max-md:flex-wrap", nested && "pl-4")}>
           {task.unseen && (
             <span
               aria-label="Есть новое"
@@ -371,6 +372,7 @@ const TaskLine = memo(function TaskLine({
           task.files_count > 0 ||
           task.subtasks_total > 0 ||
           task.parent_number != null ||
+          task.recurrence_id != null ||
           (showProject && task.project)) && (
           <div
             className={cn(
@@ -379,6 +381,15 @@ const TaskLine = memo(function TaskLine({
             )}
           >
             {showProject && task.project && <ProjectTag project={task.project} />}
+            {task.recurrence_id != null && (
+              <span
+                className="inline-flex items-center gap-1"
+                title="Поставлена регулярной задачей"
+              >
+                <Repeat className="size-3.5" />
+                Регулярная
+              </span>
+            )}
             {task.parent_number != null && (
               <span className="inline-flex items-center gap-1" title="Подзадача">
                 <CornerLeftUp className="size-3.5" />
@@ -458,6 +469,7 @@ function BatchLines({
   const first = tasks[0];
   const Chevron = open ? ChevronDown : ChevronRight;
   const picked = selected ? tasks.filter((t) => selected.has(t.id)).length : 0;
+  const lateCount = tasks.filter((t) => isOverdue(t)).length;
   return (
     <>
       <TableRow className="cursor-pointer" onClick={() => onToggleOpen(id)}>
@@ -475,18 +487,23 @@ function BatchLines({
             />
           </TableCell>
         )}
-        <TableCell className="text-muted-foreground">
-          <Chevron className="size-4" />
-        </TableCell>
         <TableCell>
-          <div className="font-medium">{first.title}</div>
-          <div className="text-xs text-muted-foreground">
-            {first.batch ? batchText(first.batch) : `${tasks.length} задач`} · отдельно каждому
-            {showAssignee ? "" : ` · ${tasks.length} исполнителей`}
+          <div className="flex items-start gap-2">
+            <Chevron className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <div className="font-medium break-words">{first.title}</div>
+              <div className="text-xs text-muted-foreground">
+                {first.batch ? batchText(first.batch) : `${tasks.length} задач`} · отдельно каждому
+                {showAssignee ? "" : ` · ${tasks.length} исполнителей`}
+              </div>
+            </div>
           </div>
         </TableCell>
         <TableCell>
           <DeadlineText task={first} tz={tz} />
+          {lateCount > 0 && (
+            <div className="text-xs font-medium text-destructive">Просрочено: {lateCount}</div>
+          )}
         </TableCell>
         {showAssignee && (
           <TableCell className="text-muted-foreground">{tasks.length} исполнителей</TableCell>

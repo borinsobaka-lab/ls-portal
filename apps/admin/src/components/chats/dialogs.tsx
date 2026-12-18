@@ -44,6 +44,20 @@ import { cn } from "@/lib/utils";
 
 // ---- Выбор людей ----------------------------------------------------------------
 
+/**
+ * Подпись человека в списке: должность, город, подразделение. Город — только у
+ * тех, у кого он один-два (собственник, сотрудник клуба): у сотрудника УК с
+ * ролью во всех клубах первый попавшийся город сбивал с толку.
+ */
+function personSubtitle(p: {
+  position_name: string | null;
+  units: { name: string }[];
+  cities: string[];
+}): string {
+  const city = p.cities.length > 0 && p.cities.length <= 2 ? p.cities.join(", ") : null;
+  return [p.position_name, city, p.units[0]?.name].filter(Boolean).join(" · ");
+}
+
 export function PeoplePicker({
   selected,
   onToggle,
@@ -51,6 +65,7 @@ export function PeoplePicker({
   single = false,
   autoFocus = true,
   busyId = null,
+  onAddMany,
 }: {
   selected: string[];
   onToggle: (id: string) => void;
@@ -60,6 +75,11 @@ export function PeoplePicker({
   autoFocus?: boolean;
   /** Кого открываем (личный чат): у строки — индикатор, остальные ждут. */
   busyId?: string | null;
+  /**
+   * Добавить сразу всех найденных («Собственники», город, отдел) — кнопка под
+   * поиском. Без него выбирают по одному.
+   */
+  onAddMany?: (ids: string[]) => void;
 }) {
   const { people, loading } = usePeople();
   const [q, setQ] = useState("");
@@ -67,6 +87,11 @@ export function PeoplePicker({
     () => people.filter((p) => !exclude.includes(p.user_id) && matchPerson(p, q)).slice(0, 200),
     [people, q, exclude],
   );
+  const rest = useMemo(
+    () => list.filter((p) => !selected.includes(p.user_id)).map((p) => p.user_id),
+    [list, selected],
+  );
+  const canAddMany = !!onAddMany && !single && q.trim().length > 1 && rest.length > 1;
   return (
     <div className="space-y-2">
       <SearchInput
@@ -75,6 +100,16 @@ export function PeoplePicker({
         placeholder="Имя, должность, отдел, город"
         autoFocus={autoFocus}
       />
+      {canAddMany && (
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 rounded-md border border-dashed px-3 py-2 text-left text-sm font-medium hover:bg-muted"
+          onClick={() => onAddMany?.(rest)}
+        >
+          <Users className="size-4 shrink-0 text-muted-foreground" />
+          Выбрать всех найденных ({rest.length})
+        </button>
+      )}
       <div className="max-h-80 overflow-y-auto rounded-md border">
         {loading ? (
           <div className="flex h-24 items-center justify-center">
@@ -89,7 +124,11 @@ export function PeoplePicker({
               <button
                 key={p.user_id}
                 type="button"
-                onClick={() => onToggle(p.user_id)}
+                onClick={() => {
+                  onToggle(p.user_id);
+                  // Нашли одного и выбрали — поиск очищается: следующего набирают сразу.
+                  if (!single && !on && list.length === 1) setQ("");
+                }}
                 disabled={!!busyId}
                 className={cn(
                   "flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted",
@@ -101,7 +140,7 @@ export function PeoplePicker({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{p.full_name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {[p.position_name, p.units[0]?.name, p.cities[0]].filter(Boolean).join(" · ")}
+                    {personSubtitle(p)}
                   </span>
                 </span>
                 {busyId === p.user_id && (

@@ -418,9 +418,12 @@ export function quickDeadlines(
   const today = localDay(now, tz);
   const todayEnd = zoned(today, end, tz) > now ? zoned(today, end, tz) : zoned(today, "23:59", tz);
   const next = nextWorkingDay(addDays(today, 1), cal);
+  // Конец рабочего дня пятницы уже прошёл — «конец недели» это следующая неделя,
+  // а не срок в прошлом.
+  const thisWeek = lastWorkingOfWeek(today, today, cal);
   const weekEnd =
-    lastWorkingOfWeek(today, today, cal) ??
-    lastWorkingOfWeek(addDays(today, 7), today, cal) ??
+    (thisWeek && zoned(thisWeek, end, tz) > now ? thisWeek : null) ??
+    lastWorkingOfWeek(addDays(today, 7), addDays(today, 1), cal) ??
     next;
   let plus5 = today;
   for (let i = 0; i < 5; i++) plus5 = nextWorkingDay(addDays(plus5, 1), cal);

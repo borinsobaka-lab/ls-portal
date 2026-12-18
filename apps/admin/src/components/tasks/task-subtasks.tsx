@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { CornerLeftUp, MessageSquareText, Plus, Unlink } from "lucide-react";
+import { CornerLeftUp, MessageSquareText, Plus, Repeat, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 import { NewTaskDialog } from "@/components/tasks/task-form";
@@ -34,9 +34,18 @@ const closed = (s: TaskBrief["status"]) => s === "done" || s === "cancelled";
 export function TaskOrigin({ task, canEdit }: { task: TaskFull; canEdit: boolean }) {
   const qc = useQueryClient();
   const parent = task.parent;
-  if (!parent && !task.source) return null;
+  if (!parent && !task.source && !task.recurrence_id) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      {task.recurrence_id && (
+        <span
+          className="inline-flex items-center gap-1.5"
+          title="Задачу поставила регулярная задача — по расписанию"
+        >
+          <Repeat className="size-4 shrink-0" />
+          Регулярная задача
+        </span>
+      )}
       {parent && (
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <CornerLeftUp className="size-4 shrink-0" />

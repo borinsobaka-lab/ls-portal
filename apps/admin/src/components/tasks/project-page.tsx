@@ -228,7 +228,7 @@ export function ProjectPage({
               />
             )}
             {tab === "tasks" && (
-              <ToolbarSearch value={q} onChange={setQ} placeholder="Номер, название, описание" />
+              <ToolbarSearch value={q} onChange={setQ} placeholder="Название, описание" />
             )}
             {tab === "tasks" &&
               taskFilterItems({

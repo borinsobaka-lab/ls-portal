@@ -147,7 +147,7 @@ export function TasksListPage({
             )
           }
         >
-          <ToolbarSearch value={q} onChange={setQ} placeholder="Номер, название, описание" />
+          <ToolbarSearch value={q} onChange={setQ} placeholder="Название, описание" />
           {taskFilterItems({
             filters,
             set,
