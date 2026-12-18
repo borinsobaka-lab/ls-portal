@@ -5,17 +5,45 @@
  * месяца, через N дней после закрытия), время в моём поясе. Задачи не
  * копятся: пока прежняя открыта, следующая ждёт её закрытия или прежняя
  * закрывается как пропущенная. Создаёт сервер (task_tick).
+ * Окно устроено как «Новая задача» (решение владельца 2026-12-18): название,
+ * свойства строками в две колонки, расписание, описание, чек-листы, настройки.
  */
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  Clock,
+  Eye,
+  FolderOpen,
+  Hourglass,
+  History,
+  ListChecks,
+  Loader2,
+  Pencil,
+  Plus,
+  Repeat,
+  Tag,
+  Trash2,
+  UserPen,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
-import { PeopleField, ProjectTag, TaskStatusChip } from "@/components/tasks/task-bits";
+import {
+  PeopleField,
+  PersonLine,
+  PropRow,
+  ProjectTag,
+  TASK_SECTION,
+  TaskBlockTitle,
+  TaskStatusChip,
+} from "@/components/tasks/task-bits";
 import { TaskTagsField } from "@/components/tasks/task-tags";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +68,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
   recurrencesQuery,
@@ -52,6 +81,7 @@ import {
   cleanLists,
   formatMoment,
   hhmm,
+  plural,
   recurrenceText,
   REMINDER_OPTIONS,
   ruleMonthdays,
@@ -108,6 +138,9 @@ function DayToggle({
 const NONE = "none";
 
 const TIPS = {
+  review: "Исполнитель не завершит задачу сам — отправит на проверку, вы примете или вернёте.",
+  deadline:
+    "Считается в рабочих днях со дня постановки. Пусто — без срока; 0 — в тот же день. Без времени — к концу рабочего дня.",
   result: "Исполнитель не завершит задачу, пока не напишет результат: что сделано, ссылка, цифры.",
   reminder: "Напоминание вам — от срока каждой поставленной задачи. Без срока не работает.",
   mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
@@ -234,7 +267,7 @@ function RecurrenceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-4xl">
         {open && initial && (
           <RecurrenceForm key={initial.id ?? "new"} initial={initial} onClose={onClose} />
         )}
@@ -252,6 +285,8 @@ function RecurrenceForm({
 }) {
   const qc = useQueryClient();
   const projects = useMyProjects();
+  const { data: profile } = useStaffProfile();
+  const me = profile?.id ?? "";
   const t: RecurrenceTask = initial.task ?? { title: "" };
   const [title, setTitle] = useState(t.title ?? "");
   const [project, setProject] = useState(t.project_id || NONE);
@@ -288,6 +323,12 @@ function RecurrenceForm({
   const [time, setTime] = useState(hhmm(initial.at_time ?? "09:00"));
   const [mode, setMode] = useState<"wait" | "skip">(initial.mode ?? "wait");
   const [saving, setSaving] = useState(false);
+
+  const dn = Number(days);
+  const deadlineText =
+    days.trim() === ""
+      ? "Срок: без срока."
+      : `Срок: ${dn === 0 ? "в день постановки" : `через ${dn} ${plural(dn, "рабочий день", "рабочих дня", "рабочих дней")}`}, ${deadlineTime ? `к ${deadlineTime}` : "к концу рабочего дня"}.`;
 
   const build = (): RecurrenceRule | null => {
     if (freq === "weekly") return weekdays.length ? { freq, weekdays } : null;
@@ -335,7 +376,7 @@ function RecurrenceForm({
                 tags,
                 reminder: reminder === "none" ? null : { before_minutes: Number(reminder) },
                 deadline_days: n,
-                deadline_time: deadlineTime || null,
+                deadline_time: n === null ? null : deadlineTime || null,
               },
               rule: r,
               at_time: time,
@@ -358,209 +399,271 @@ function RecurrenceForm({
           Задачу ставите вы: сама, по расписанию, в вашем часовом поясе.
         </DialogDescription>
       </DialogHeader>
-      <DialogBody className="space-y-4">
-        <FormField label="Что сделать" required error={titleError}>
-          <Input
-            autoFocus
-            value={title}
-            maxLength={300}
-            placeholder="Например: отчёт за неделю"
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setTitleError(null);
-            }}
-          />
-        </FormField>
-        {projects.length > 0 && (
-          <FormField label="Проект">
-            <Select value={project} onValueChange={setProject}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Без проекта</SelectItem>
-                {projects.map((pr) => (
-                  <SelectItem key={pr.id} value={pr.id}>
-                    {pr.title}
-                  </SelectItem>
-                ))}
-                {project !== NONE && !projects.some((pr) => pr.id === project) && (
-                  <SelectItem value={project}>Проект недоступен</SelectItem>
+      <DialogBody className="py-5">
+        <div className="divide-y">
+          <section className={cn(TASK_SECTION, "space-y-1.5")}>
+            <Input
+              autoFocus
+              value={title}
+              maxLength={300}
+              aria-label="Название задачи"
+              aria-invalid={!!titleError}
+              placeholder="Что сделать? Например: отчёт за неделю"
+              className="h-auto px-3 py-2 text-xl font-semibold md:text-xl"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setTitleError(null);
+              }}
+            />
+            {titleError && <p className="text-sm text-destructive">{titleError}</p>}
+          </section>
+
+          {/* Свойства — строками в две колонки, как в «Новой задаче». */}
+          <section className={cn(TASK_SECTION, "space-y-2")}>
+            <div className="grid gap-x-8 sm:grid-cols-2">
+              <div className="min-w-0">
+                <PropRow icon={UserPen} label="Постановщик">
+                  <PersonLine id={me} />
+                </PropRow>
+                <PropRow icon={UserRound} label="Исполнитель">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <PeopleField value={assignees} onChange={setAssignees} addLabel="Выбрать" />
+                    {assignees.length === 0 && (
+                      <span className="text-xs text-muted-foreground">не выбран — вам</span>
+                    )}
+                  </div>
+                </PropRow>
+                <PropRow icon={Users} label="Соисполнители">
+                  <PeopleField value={coassignees} onChange={setCoassignees} exclude={assignees} />
+                </PropRow>
+                <PropRow icon={Eye} label="Наблюдатели">
+                  <PeopleField
+                    value={watchers}
+                    onChange={setWatchers}
+                    exclude={[...assignees, ...coassignees]}
+                  />
+                </PropRow>
+              </div>
+              <div className="min-w-0">
+                <PropRow icon={CalendarClock} label="Срок">
+                  <div className="flex flex-wrap items-center gap-2 text-sm" title={TIPS.deadline}>
+                    <span className="text-muted-foreground">через</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={days}
+                      placeholder="—"
+                      aria-label="Срок: через сколько рабочих дней"
+                      className="h-8 w-16"
+                      onChange={(e) => setDays(e.target.value)}
+                    />
+                    <span className="text-muted-foreground">раб. дн. к</span>
+                    <Input
+                      type="time"
+                      value={deadlineTime}
+                      aria-label="Срок: ко времени"
+                      className="h-8 w-28"
+                      disabled={days.trim() === ""}
+                      onChange={(e) => setDeadlineTime(e.target.value)}
+                    />
+                  </div>
+                </PropRow>
+                {projects.length > 0 && (
+                  <PropRow icon={FolderOpen} label="Проект">
+                    <Select value={project} onValueChange={setProject}>
+                      <SelectTrigger aria-label="Проект" className="h-8">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Без проекта</SelectItem>
+                        {projects.map((pr) => (
+                          <SelectItem key={pr.id} value={pr.id}>
+                            {pr.title}
+                          </SelectItem>
+                        ))}
+                        {project !== NONE && !projects.some((pr) => pr.id === project) && (
+                          <SelectItem value={project}>Проект недоступен</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </PropRow>
                 )}
-              </SelectContent>
-            </Select>
-          </FormField>
-        )}
-        <FormField
-          label="Исполнитель"
-          hint={assignees.length ? undefined : "Не выбран — вы"}
-          htmlFor={null}
-        >
-          <PeopleField value={assignees} onChange={setAssignees} addLabel="Выбрать" />
-        </FormField>
-        {assignees.length > 1 && (
-          <SegmentedControl
-            aria-label="Как поставить нескольким"
-            fullWidth
-            value={taskMode}
-            onChange={setTaskMode}
-            options={[
-              { value: "shared", label: "Одна общая задача" },
-              { value: "separate", label: "Отдельная каждому" },
-            ]}
-          />
-        )}
-        <FormField label="Соисполнители" htmlFor={null}>
-          <PeopleField value={coassignees} onChange={setCoassignees} exclude={assignees} />
-        </FormField>
-        <FormField label="Наблюдатели" htmlFor={null}>
-          <PeopleField
-            value={watchers}
-            onChange={setWatchers}
-            exclude={[...assignees, ...coassignees]}
-          />
-        </FormField>
-        <FormField label="Описание" optional htmlFor="recurring-description">
-          <DescriptionField
-            id="recurring-description"
-            initialDoc={descEditor}
-            onDocChange={(d) => {
-              setDescEditor(d);
-              setDescDoc(null);
-            }}
-            placeholder="Подробности, ссылки, что считать готовым"
-          />
-        </FormField>
-        <FormField label="Чек-листы" htmlFor={null}>
-          <ChecklistsEditor lists={lists} onChange={setLists} />
-        </FormField>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <FormField
-            label="Срок: через сколько рабочих дней"
-            hint="Считается со дня постановки. Пусто — без срока; 0 — в тот же день"
-          >
-            <Input
-              type="number"
-              min={0}
-              max={365}
-              value={days}
-              onChange={(e) => setDays(e.target.value)}
+                <PropRow icon={Tag} label="Теги">
+                  <TaskTagsField value={tags} onChange={setTags} />
+                </PropRow>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{deadlineText}</p>
+            {assignees.length > 1 && (
+              <SegmentedControl
+                aria-label="Как поставить нескольким"
+                fullWidth
+                value={taskMode}
+                onChange={setTaskMode}
+                options={[
+                  { value: "shared", label: "Одна общая задача" },
+                  { value: "separate", label: `Отдельная каждому (${assignees.length})` },
+                ]}
+              />
+            )}
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-3")}>
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Repeat className="size-4 text-muted-foreground" /> Расписание
+            </h3>
+            <SegmentedControl
+              aria-label="Повторять"
+              fullWidth
+              value={freq}
+              onChange={setFreq}
+              options={FREQS}
             />
-          </FormField>
-          <FormField label="Ко времени" hint="Пусто — к концу рабочего дня">
-            <Input
-              type="time"
-              value={deadlineTime}
-              onChange={(e) => setDeadlineTime(e.target.value)}
+            <p className="text-xs text-muted-foreground">{FREQ_HINTS[freq]}</p>
+            {freq === "weekly" && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Дни недели">
+                {WEEKDAYS.map((w, i) => {
+                  const on = weekdays.includes(i + 1);
+                  return (
+                    <DayToggle
+                      key={w}
+                      on={on}
+                      onClick={() =>
+                        setWeekdays((d) =>
+                          on ? d.filter((x) => x !== i + 1) : [...d, i + 1].sort((a, b) => a - b),
+                        )
+                      }
+                    >
+                      {w}
+                    </DayToggle>
+                  );
+                })}
+              </div>
+            )}
+            {freq === "monthly" && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Числа месяца">
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                  const on = monthdays.includes(d);
+                  return (
+                    <DayToggle
+                      key={d}
+                      on={on}
+                      onClick={() =>
+                        setMonthdays((m) =>
+                          on ? m.filter((x) => x !== d) : [...m, d].sort((a, b) => a - b),
+                        )
+                      }
+                    >
+                      {d}
+                    </DayToggle>
+                  );
+                })}
+              </div>
+            )}
+            <div className="grid gap-x-8 sm:grid-cols-2">
+              <div className="min-w-0">
+                {freq === "after_close" && (
+                  <PropRow icon={Hourglass} label="Через дней">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={afterDays}
+                      title="0 — в тот же день, как только закроют прежнюю"
+                      aria-label="Через сколько дней после закрытия"
+                      className="h-8 w-20"
+                      onChange={(e) => setAfterDays(e.target.value)}
+                    />
+                  </PropRow>
+                )}
+                <PropRow icon={Clock} label="Во сколько">
+                  <Input
+                    type="time"
+                    value={time}
+                    aria-label="Во сколько ставить"
+                    className="h-8 w-28"
+                    onChange={(e) => setTime(e.target.value)}
+                  />
+                </PropRow>
+              </div>
+              <div className="min-w-0">
+                <PropRow icon={History} label="Прежняя открыта">
+                  <Select value={mode} onValueChange={(v) => setMode(v as "wait" | "skip")}>
+                    <SelectTrigger
+                      aria-label="Если прежняя задача ещё открыта"
+                      title={TIPS.mode}
+                      className="h-8"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="wait">Ждать её закрытия</SelectItem>
+                      <SelectItem value="skip">Закрыть, поставить новую</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </PropRow>
+              </div>
+            </div>
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-3")}>
+            <h3 className="font-semibold">Описание</h3>
+            <DescriptionField
+              id="recurring-description"
+              initialDoc={descEditor}
+              onDocChange={(d) => {
+                setDescEditor(d);
+                setDescDoc(null);
+              }}
+              placeholder="Подробности, ссылки, что считать готовым"
             />
-          </FormField>
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-3")}>
+            <h3 className="flex items-center gap-2 font-semibold">
+              <ListChecks className="size-4 text-muted-foreground" /> Чек-листы
+            </h3>
+            <ChecklistsEditor lists={lists} onChange={setLists} />
+          </section>
+
+          <section className={cn(TASK_SECTION, "space-y-4")}>
+            <TaskBlockTitle>Настройки</TaskBlockTitle>
+            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <div className="min-w-0 space-y-3">
+                <SwitchRow
+                  title="Требует проверки"
+                  tip={TIPS.review}
+                  checked={review}
+                  onCheckedChange={setReview}
+                />
+                <SwitchRow
+                  title="Нужен результат"
+                  tip={TIPS.result}
+                  checked={resultRequired}
+                  onCheckedChange={setResultRequired}
+                />
+                <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
+              </div>
+              <div className="min-w-0">
+                <FormField label="Напомнить мне" hint={TIPS.reminder}>
+                  <Select value={reminder} onValueChange={setReminder}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {REMINDER_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              </div>
+            </div>
+          </section>
         </div>
-        <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
-        <SwitchRow title="Требует проверки" checked={review} onCheckedChange={setReview} />
-        <SwitchRow
-          title="Нужен результат"
-          tip={TIPS.result}
-          checked={resultRequired}
-          onCheckedChange={setResultRequired}
-        />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Теги" htmlFor={null}>
-            <TaskTagsField value={tags} onChange={setTags} />
-          </FormField>
-          <FormField label="Напомнить мне" hint={TIPS.reminder}>
-            <Select value={reminder} onValueChange={setReminder}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {REMINDER_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
-        </div>
-        <h3 className="border-t pt-4 text-sm font-semibold">Расписание</h3>
-        <FormField label="Повторять" hint={FREQ_HINTS[freq]} htmlFor={null}>
-          <SegmentedControl
-            aria-label="Повторять"
-            fullWidth
-            value={freq}
-            onChange={setFreq}
-            options={FREQS}
-          />
-        </FormField>
-        {freq === "weekly" && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Дни недели">
-            {WEEKDAYS.map((w, i) => {
-              const on = weekdays.includes(i + 1);
-              return (
-                <DayToggle
-                  key={w}
-                  on={on}
-                  onClick={() =>
-                    setWeekdays((d) =>
-                      on ? d.filter((x) => x !== i + 1) : [...d, i + 1].sort((a, b) => a - b),
-                    )
-                  }
-                >
-                  {w}
-                </DayToggle>
-              );
-            })}
-          </div>
-        )}
-        {freq === "monthly" && (
-          <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Числа месяца">
-            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-              const on = monthdays.includes(d);
-              return (
-                <DayToggle
-                  key={d}
-                  on={on}
-                  onClick={() =>
-                    setMonthdays((m) =>
-                      on ? m.filter((x) => x !== d) : [...m, d].sort((a, b) => a - b),
-                    )
-                  }
-                >
-                  {d}
-                </DayToggle>
-              );
-            })}
-          </div>
-        )}
-        {freq === "after_close" && (
-          <FormField
-            label="Через сколько дней после закрытия"
-            hint="0 — в тот же день, как только закроют прежнюю"
-          >
-            <Input
-              type="number"
-              min={0}
-              max={365}
-              value={afterDays}
-              onChange={(e) => setAfterDays(e.target.value)}
-            />
-          </FormField>
-        )}
-        <FormField label="Во сколько ставить">
-          <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-        </FormField>
-        <FormField label="Если прежняя задача ещё открыта" tip={TIPS.mode} htmlFor={null}>
-          <SegmentedControl
-            aria-label="Если прежняя открыта"
-            fullWidth
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: "wait", label: "Ждать её закрытия" },
-              { value: "skip", label: "Закрыть прежнюю, поставить новую" },
-            ]}
-          />
-        </FormField>
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
