@@ -321,6 +321,11 @@ export function PlanBoard({
       }
     >
       <div className="space-y-3">
+        <InfoNote variant="help">
+          Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
+          разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
+          задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
+        </InfoNote>
         <TableToolbar>
           {taskFilterItems({
             filters,
@@ -331,11 +336,6 @@ export function PlanBoard({
           })}
           <ToolbarReset active={filtered} onReset={() => setFilters({})} />
         </TableToolbar>
-        <InfoNote variant="help">
-          Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
-          разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
-          задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
-        </InfoNote>
         <BoardScroller>
           {shownLanes.map((lane, li) => {
             // Сортировка и удаление этапа — по всем его задачам, не только под фильтр.

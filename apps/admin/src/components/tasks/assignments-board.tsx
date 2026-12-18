@@ -184,6 +184,11 @@ export function AssignmentsBoard({
       }
     >
       <div className="space-y-3">
+        <InfoNote variant="help">
+          Задачи, которые вы поставили другим. Перенесите задачу из «На проверке» в «{DONE_TITLE}» —
+          примете её, в «В работе» — вернёте на доработку с комментарием. Остальное двигает
+          исполнитель.
+        </InfoNote>
         <TableToolbar>
           {taskFilterItems({
             filters: shown,
@@ -199,11 +204,6 @@ export function AssignmentsBoard({
             onReset={() => setFilters(cleanFilters({ group: filters.group }))}
           />
         </TableToolbar>
-        <InfoNote variant="help">
-          Задачи, которые вы поставили другим. Перенесите задачу из «На проверке» в «{DONE_TITLE}» —
-          примете её, в «В работе» — вернёте на доработку с комментарием. Остальное двигает
-          исполнитель.
-        </InfoNote>
         {!lanes || isPending ? (
           <Lane rows={rows} batches more={more} isPending={isPending} tz={tz} onOpen={onTask} />
         ) : groups.length === 0 ? (
