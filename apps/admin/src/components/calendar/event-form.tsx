@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Loader2, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { DescriptionField } from "@/components/description-field";
@@ -23,7 +23,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
+import { fieldTriggerClass } from "@/components/ui/field-styles";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -262,30 +264,39 @@ function EventFormBody({
           />
         </FormField>
 
-        <FormField label="Календарь" required tip={TIPS.calendar}>
-          <Select
-            value={f.calendarId}
-            disabled={calendarLocked}
-            onValueChange={(v) => set({ calendarId: v })}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Календарь" />
-            </SelectTrigger>
-            <SelectContent>
-              {calOptions.map((c) => (
-                <SelectItem key={c.id} value={c.id} disabled={c.level === "view"}>
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: calColor(c.color) }}
-                    />
-                    {c.name}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FormField>
+        <div className="flex items-start gap-3">
+          <FormField label="Календарь" required tip={TIPS.calendar} className="min-w-0 flex-1">
+            <Select
+              value={f.calendarId}
+              disabled={calendarLocked}
+              onValueChange={(v) => set({ calendarId: v })}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Календарь" />
+              </SelectTrigger>
+              <SelectContent>
+                {calOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id} disabled={c.level === "view"}>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: calColor(c.color) }}
+                      />
+                      {c.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormField>
+          <FormField label="Цвет" htmlFor={null} tip={TIPS.color} className="shrink-0">
+            <ColorPicker
+              value={f.color}
+              calendarColor={currentCal?.color ?? editing?.calendar.color}
+              onChange={(color) => set({ color })}
+            />
+          </FormField>
+        </div>
 
         <FormField label="Срок" required htmlFor={null} error={timeProblem}>
           <WhenField f={f} tz={tz} set={set} />
@@ -436,14 +447,6 @@ function EventFormBody({
           checked={f.video}
           onCheckedChange={(video) => set({ video })}
         />
-
-        <FormField label="Цвет" htmlFor={null} tip={TIPS.color}>
-          <ColorPicker
-            value={f.color}
-            calendarColor={currentCal?.color ?? editing?.calendar.color}
-            onChange={(color) => set({ color })}
-          />
-        </FormField>
 
         <FormField label="Описание" optional htmlFor="cal-description">
           <DescriptionField
@@ -716,7 +719,10 @@ function WhenField({
   );
 }
 
-/** Цвет события: «Цвет календаря» или один из цветов палитры Google. */
+/**
+ * Цвет события: кнопка с кружком текущего цвета, по нажатию — палитра
+ * кружочками (как в Google Календаре). «По умолчанию» — цвет календаря.
+ */
 function ColorPicker({
   value,
   calendarColor,
@@ -726,34 +732,62 @@ function ColorPicker({
   calendarColor?: string;
   onChange: (v: string | null) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const current = eventColorOf(value);
+  const pick = (v: string | null) => {
+    onChange(v);
+    setOpen(false);
+  };
+  const dot = (hex: string) => (
+    <span className="size-4 shrink-0 rounded-full" style={{ backgroundColor: hex }} />
+  );
   return (
-    <Select
-      value={current ? current.key : "calendar"}
-      onValueChange={(v) => onChange(v === "calendar" ? null : v)}
-    >
-      <SelectTrigger aria-label="Цвет события">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="max-h-80">
-        <SelectItem value="calendar">
-          <span className="inline-flex items-center gap-2">
-            <span
-              className="size-3.5 shrink-0 rounded-full"
-              style={{ backgroundColor: calColor(calendarColor) }}
-            />
-            Цвет календаря
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Цвет события"
+          className={cn(fieldTriggerClass, "w-auto max-w-44")}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {dot(current ? current.hex : calColor(calendarColor))}
+            <span className="truncate">{current ? current.name : "По умолчанию"}</span>
           </span>
-        </SelectItem>
-        {EVENT_COLORS.map((c) => (
-          <SelectItem key={c.key} value={c.key}>
-            <span className="inline-flex items-center gap-2">
-              <span className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: c.hex }} />
-              {c.name}
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          <ChevronDown className="size-4 shrink-0 opacity-50" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-auto p-3">
+        <div className="grid grid-cols-6 gap-2">
+          {EVENT_COLORS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              title={c.name}
+              aria-label={c.name}
+              aria-pressed={current?.key === c.key}
+              onClick={() => pick(c.key)}
+              className="flex size-8 items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              style={{ backgroundColor: c.hex }}
+            >
+              {current?.key === c.key && <Check className="size-4 text-white" strokeWidth={3} />}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-pressed={!current}
+          onClick={() => pick(null)}
+          className={cn(
+            "mt-3 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent",
+            !current && "bg-muted font-medium",
+          )}
+        >
+          {dot(calColor(calendarColor))}
+          По умолчанию
+          <span className="text-xs text-muted-foreground">— цвет календаря</span>
+          {!current && <Check className="ml-auto size-4" />}
+        </button>
+      </PopoverContent>
+    </Popover>
   );
 }
