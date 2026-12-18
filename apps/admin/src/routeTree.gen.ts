@@ -72,6 +72,7 @@ import { Route as AuthenticatedTasksTeamRouteImport } from './routes/_authentica
 import { Route as AuthenticatedTasksRecurringRouteImport } from './routes/_authenticated/tasks/recurring'
 import { Route as AuthenticatedTasksPlanRouteImport } from './routes/_authenticated/tasks/plan'
 import { Route as AuthenticatedTasksDeadlinesRouteImport } from './routes/_authenticated/tasks/deadlines'
+import { Route as AuthenticatedTasksAssignedRouteImport } from './routes/_authenticated/tasks/assigned'
 import { Route as AuthenticatedTasksNumberRouteImport } from './routes/_authenticated/tasks/$number'
 import { Route as AuthenticatedScriptsSettingsRouteImport } from './routes/_authenticated/scripts/settings'
 import { Route as AuthenticatedScriptsSectionIdRouteImport } from './routes/_authenticated/scripts/$sectionId'
@@ -500,6 +501,12 @@ const AuthenticatedTasksDeadlinesRoute =
   AuthenticatedTasksDeadlinesRouteImport.update({
     id: '/tasks/deadlines',
     path: '/tasks/deadlines',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTasksAssignedRoute =
+  AuthenticatedTasksAssignedRouteImport.update({
+    id: '/tasks/assigned',
+    path: '/tasks/assigned',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedTasksNumberRoute =
@@ -1144,6 +1151,7 @@ export interface FileRoutesByFullPath {
   '/scripts/$sectionId': typeof AuthenticatedScriptsSectionIdRoute
   '/scripts/settings': typeof AuthenticatedScriptsSettingsRoute
   '/tasks/$number': typeof AuthenticatedTasksNumberRoute
+  '/tasks/assigned': typeof AuthenticatedTasksAssignedRoute
   '/tasks/deadlines': typeof AuthenticatedTasksDeadlinesRoute
   '/tasks/plan': typeof AuthenticatedTasksPlanRoute
   '/tasks/recurring': typeof AuthenticatedTasksRecurringRoute
@@ -1305,6 +1313,7 @@ export interface FileRoutesByTo {
   '/scripts/$sectionId': typeof AuthenticatedScriptsSectionIdRoute
   '/scripts/settings': typeof AuthenticatedScriptsSettingsRoute
   '/tasks/$number': typeof AuthenticatedTasksNumberRoute
+  '/tasks/assigned': typeof AuthenticatedTasksAssignedRoute
   '/tasks/deadlines': typeof AuthenticatedTasksDeadlinesRoute
   '/tasks/plan': typeof AuthenticatedTasksPlanRoute
   '/tasks/recurring': typeof AuthenticatedTasksRecurringRoute
@@ -1468,6 +1477,7 @@ export interface FileRoutesById {
   '/_authenticated/scripts/$sectionId': typeof AuthenticatedScriptsSectionIdRoute
   '/_authenticated/scripts/settings': typeof AuthenticatedScriptsSettingsRoute
   '/_authenticated/tasks/$number': typeof AuthenticatedTasksNumberRoute
+  '/_authenticated/tasks/assigned': typeof AuthenticatedTasksAssignedRoute
   '/_authenticated/tasks/deadlines': typeof AuthenticatedTasksDeadlinesRoute
   '/_authenticated/tasks/plan': typeof AuthenticatedTasksPlanRoute
   '/_authenticated/tasks/recurring': typeof AuthenticatedTasksRecurringRoute
@@ -1631,6 +1641,7 @@ export interface FileRouteTypes {
     | '/scripts/$sectionId'
     | '/scripts/settings'
     | '/tasks/$number'
+    | '/tasks/assigned'
     | '/tasks/deadlines'
     | '/tasks/plan'
     | '/tasks/recurring'
@@ -1792,6 +1803,7 @@ export interface FileRouteTypes {
     | '/scripts/$sectionId'
     | '/scripts/settings'
     | '/tasks/$number'
+    | '/tasks/assigned'
     | '/tasks/deadlines'
     | '/tasks/plan'
     | '/tasks/recurring'
@@ -1954,6 +1966,7 @@ export interface FileRouteTypes {
     | '/_authenticated/scripts/$sectionId'
     | '/_authenticated/scripts/settings'
     | '/_authenticated/tasks/$number'
+    | '/_authenticated/tasks/assigned'
     | '/_authenticated/tasks/deadlines'
     | '/_authenticated/tasks/plan'
     | '/_authenticated/tasks/recurring'
@@ -2516,6 +2529,13 @@ declare module '@tanstack/react-router' {
       path: '/tasks/deadlines'
       fullPath: '/tasks/deadlines'
       preLoaderRoute: typeof AuthenticatedTasksDeadlinesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tasks/assigned': {
+      id: '/_authenticated/tasks/assigned'
+      path: '/tasks/assigned'
+      fullPath: '/tasks/assigned'
+      preLoaderRoute: typeof AuthenticatedTasksAssignedRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/tasks/$number': {
@@ -3252,6 +3272,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedScriptsSectionIdRoute: typeof AuthenticatedScriptsSectionIdRoute
   AuthenticatedScriptsSettingsRoute: typeof AuthenticatedScriptsSettingsRoute
   AuthenticatedTasksNumberRoute: typeof AuthenticatedTasksNumberRoute
+  AuthenticatedTasksAssignedRoute: typeof AuthenticatedTasksAssignedRoute
   AuthenticatedTasksDeadlinesRoute: typeof AuthenticatedTasksDeadlinesRoute
   AuthenticatedTasksPlanRoute: typeof AuthenticatedTasksPlanRoute
   AuthenticatedTasksRecurringRoute: typeof AuthenticatedTasksRecurringRoute
@@ -3397,6 +3418,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedScriptsSectionIdRoute: AuthenticatedScriptsSectionIdRoute,
   AuthenticatedScriptsSettingsRoute: AuthenticatedScriptsSettingsRoute,
   AuthenticatedTasksNumberRoute: AuthenticatedTasksNumberRoute,
+  AuthenticatedTasksAssignedRoute: AuthenticatedTasksAssignedRoute,
   AuthenticatedTasksDeadlinesRoute: AuthenticatedTasksDeadlinesRoute,
   AuthenticatedTasksPlanRoute: AuthenticatedTasksPlanRoute,
   AuthenticatedTasksRecurringRoute: AuthenticatedTasksRecurringRoute,

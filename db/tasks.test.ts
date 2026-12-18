@@ -453,15 +453,16 @@ describe.skipIf(!url)("задачи (база)", () => {
       expect(t3).toMatchObject({ overdue: 1 });
       const [{ t4 }] = await tx`select task_tick(${new Date("2030-03-04T13:01:00Z")}) as t4`;
       expect(t4).toMatchObject({ overdue: 0 });
-      // Одна строка ленты на задачу — с последним событием; пуши — на каждое.
-      expect((await notifs(tx, b)).map((n) => n.kind)).toEqual(["task.overdue"]);
+      // «Поставили» — своей строкой (не затирается); прочее по задаче — одной строкой
+      // с последним событием; пуши — на каждое.
+      expect((await notifs(tx, b)).map((n) => n.kind)).toEqual(["task.assigned", "task.overdue"]);
       // В тексте — номер, название и срок в поясе получателя.
       const [overdue] =
         await tx`select body from notif_items where user_id = ${b} and kind = 'task.overdue'`;
       expect(overdue.body).toMatch(/^[^#].*\nСрок: (сегодня|вчера|завтра|\d{2}\.\d{2}(\.\d{4})?), \d{2}:\d{2}$/);
       await asServer(tx);
-      const [{ count }] = await tx`select count from notif_items where user_id = ${b}`;
-      expect(count).toBe(4);
+      const [{ count }] = await tx`select count from notif_items where user_id = ${b} and kind = 'task.overdue'`;
+      expect(count).toBe(3); // срок через час, напоминание, просрочка
       const [{ n }] = await tx`select count(*)::int as n from task_events where task_id = ${id}`;
       expect(n).toBeGreaterThan(0);
       // Сводка постановщику — один раз в день, с 9:00 его времени (Москва).

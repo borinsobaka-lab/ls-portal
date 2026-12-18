@@ -32067,12 +32067,17 @@ begin
     if v_reason is not null then
       v_body := v_body || E'\nКомментарий: ' || left(v_reason, 300);
     end if;
-  elsif p_kind in ('task.review', 'task.done') and nullif(btrim(t.result_text), '') is not null then
+  elsif p_kind in ('task.review', 'task.done', 'task.result') and nullif(btrim(t.result_text), '') is not null then
     v_body := v_body || E'\nРезультат: ' || left(btrim(t.result_text), 300);
   end if;
 
+  -- «Поставили», «на проверку», «вернули» — своей строкой ленты: следующее
+  -- событие задачи (комментарий, срок) их не затирает.
   perform public.notif_send(p_user, p_kind, v_title, v_body,
-                            '/tasks/' || t.number, p_actor, 'task:' || p_task);
+                            '/tasks/' || t.number, p_actor,
+                            case when p_kind in ('task.assigned', 'task.review', 'task.returned')
+                                 then 'task:' || p_task || ':' || p_kind
+                                 else 'task:' || p_task end);
 end;
 $function$;
 
@@ -32186,9 +32191,16 @@ begin
                                              t.deadline nulls last, t.created_at) as ord,
                  jsonb_build_object(
                    'column_id', i.column_id, 'sort_order', coalesce(i.sort_order, 0),
-                   'added', coalesce(i.added, false), 'task', public.task_json(t, v_uid)) as card
+                   'added', coalesce(i.added, false), 'task', public.task_json(t, v_uid),
+                   'returned', case when ev.data->>'action' = 'return'
+                                    then jsonb_build_object('comment', ev.reason, 'at', ev.created_at) end) as card
             from public.tasks t
             left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
+            -- Последняя смена статуса: «вернули на доработку» — пометка на карточке.
+            left join lateral (
+              select e.data, e.reason, e.created_at from public.task_events e
+               where e.task_id = t.id and e.kind = 'status'
+               order by e.id desc limit 1) ev on t.status in ('new', 'in_progress', 'deferred')
            where t.status not in ('done', 'cancelled')
              and (exists (select 1 from public.task_members m
                            where m.task_id = t.id and m.user_id = v_uid and m.role in ('assignee', 'coassignee'))
@@ -32943,8 +32955,23 @@ begin
                   at time zone v_tz;
   end if;
   r := public.task_create_as(p_owner,
-         (p_task - 'deadline_days' - 'deadline_time')
-         || jsonb_build_object('deadline', v_deadline, 'recurrence_id', p_recurrence));
+         (p_task - 'deadline_days' - 'deadline_time' - 'tags' - 'reminder')
+         || jsonb_build_object('deadline', v_deadline, 'recurrence_id', p_recurrence)
+         -- «В момент срока» (0 минут) — напоминание ровно в срок: у
+         -- task_reminders.before_minutes минимум 1.
+         || case when v_deadline is not null and jsonb_typeof(p_task->'reminder') = 'object' then
+              jsonb_build_object('reminder',
+                case when coalesce((p_task->'reminder'->>'before_minutes')::int, 0) = 0
+                     then jsonb_build_object('remind_at', v_deadline)
+                     else jsonb_build_object('before_minutes', (p_task->'reminder'->>'before_minutes')::int) end)
+            else '{}'::jsonb end);
+  -- Теги — каждой поставленной (удалённые теги пропускаются).
+  insert into public.task_tag_links (task_id, tag_id, added_by)
+  select (x->>'id')::uuid, g.id, p_owner
+    from jsonb_array_elements(r->'tasks') x
+    cross join public.task_tags g
+   where g.id = any (public.task_uuid_array(p_task->'tags'))
+  on conflict do nothing;
   return (r->'tasks'->0->>'id')::uuid;
 end;
 $function$;
@@ -32975,7 +33002,23 @@ begin
   if octet_length(v_task::text) > 200000 then
     raise exception 'task_too_large' using errcode = '22023';
   end if;
-  v_task := v_task - 'recurrence_id' - 'deadline' - 'source' - 'parent_id';
+  v_task := v_task - 'recurrence_id' - 'deadline' - 'source' - 'parent_id' - 'files';
+  -- Теги — до 10 существующих; напоминание — только «за N минут до срока»
+  -- и только при сроке.
+  if v_task ? 'tags' then
+    v_task := jsonb_set(v_task, '{tags}', coalesce((
+      select jsonb_agg(g.id) from (
+        select g.id from public.task_tags g
+         where g.id = any (public.task_uuid_array(v_task->'tags')) limit 10) g), '[]'::jsonb));
+  end if;
+  if jsonb_typeof(v_task->'reminder') = 'object'
+     and nullif(v_task->>'deadline_days', '') is not null
+     and coalesce((v_task->'reminder'->>'before_minutes')::int, -1) between 0 and 10080 then
+    v_task := jsonb_set(v_task, '{reminder}',
+      jsonb_build_object('before_minutes', (v_task->'reminder'->>'before_minutes')::int));
+  else
+    v_task := v_task - 'reminder';
+  end if;
   if nullif(v_task->>'project_id', '') is not null
      and public.task_project_role((v_task->>'project_id')::uuid, v_uid) is null
      and not public.access_has_right(v_uid, 'tasks.admin') then
@@ -33257,6 +33300,12 @@ begin
      where id = p_task;
     perform public.task_event(p_task, r.uid, 'result',
       jsonb_build_object('cleared', v_text is null));
+    -- Постановщику — что получилось, пока задача в работе (при завершении
+    -- результат и так придёт в «Задача завершена» / «ждёт проверки»).
+    if v_text is not null and t.status in ('new', 'in_progress', 'deferred') then
+      perform public.task_notify(p_task, m.user_id, 'task.result', 'Исполнитель записал результат', r.uid, 'all')
+         from public.task_members m where m.task_id = p_task and m.role = 'creator';
+    end if;
     perform public.task_touch(p_task, r.uid);
   end if;
   select * into t from public.tasks where id = p_task;
@@ -33367,7 +33416,7 @@ begin
       perform public.task_notify(p_task, v_who, 'task.done', 'Задача завершена', r.uid, 'all');
     end loop;
   elsif p_action = 'return' then
-    for v_who in select user_id from public.task_members where task_id = p_task and role = 'assignee' loop
+    for v_who in select user_id from public.task_members where task_id = p_task and role in ('assignee', 'coassignee') loop
       perform public.task_notify(p_task, v_who, 'task.returned', 'Задачу вернули на доработку', r.uid, 'mine');
     end loop;
   end if;
@@ -33800,7 +33849,7 @@ declare
   v_digests integer := 0;
   v_local timestamp;
 begin
-  -- Срок через час — исполнителю (если задачу ставили не впритык).
+  -- Срок через час — исполнителю и соисполнителям (если задачу ставили не впритык).
   for r in
     update public.tasks t set soon_notified_at = p_now
      where t.id in (select id from public.tasks
@@ -33811,11 +33860,11 @@ begin
     returning t.id
   loop
     perform public.task_notify(r.id, m.user_id, 'task.soon', 'Срок задачи через час', null, 'mine')
-       from public.task_members m where m.task_id = r.id and m.role = 'assignee';
+       from public.task_members m where m.task_id = r.id and m.role in ('assignee', 'coassignee');
     v_soon := v_soon + 1;
   end loop;
 
-  -- Просрочена — один раз, исполнителю.
+  -- Просрочена — один раз, исполнителю и соисполнителям.
   for r in
     update public.tasks t set overdue_notified_at = p_now
      where t.id in (select id from public.tasks
@@ -33826,7 +33875,7 @@ begin
   loop
     if r.status in ('new', 'in_progress', 'deferred') then
       perform public.task_notify(r.id, m.user_id, 'task.overdue', 'Задача просрочена', null, 'mine')
-         from public.task_members m where m.task_id = r.id and m.role = 'assignee';
+         from public.task_members m where m.task_id = r.id and m.role in ('assignee', 'coassignee');
       perform public.task_broadcast(r.id);
       v_overdue := v_overdue + 1;
     end if;
@@ -34284,6 +34333,7 @@ begin
   perform public.storage_purge_enqueue_prefix('kb-media', 'tasks/' || old.id::text || '/');
   delete from public.notif_items
    where group_key = 'task:' || old.id::text
+      or group_key like 'task:' || old.id::text || ':%'
       or url = '/tasks/' || old.number
       or url like '/tasks/' || old.number || '?%';
   return null;

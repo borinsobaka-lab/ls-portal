@@ -8,7 +8,10 @@
  * свои этапы (по умолчанию «В планах нужно сделать», «Запланировано»,
  * «В процессе»: переименовать, сдвинуть, отсортировать, удалить, добавить),
  * последний — «Готово»: туда переносом задача завершается, завершённые
- * копятся там. Карточки перетаскиваются между этапами и внутри этапа; на
+ * копятся там. Перед «Готово» — «На проверке» (решение владельца
+ * 2026-12-18): задачи, которые ждут решения постановщика; этап постоянный,
+ * виден, когда в нём есть задачи, карточки оттуда не перетаскиваются
+ * (принял — уйдёт в «Готово», вернул — во «Входящие» с пометкой). Карточки перетаскиваются между этапами и внутри этапа; на
  * телефоне — пальцем (подержать и повести) или «Переместить в этап»
  * (подержать и отпустить). Общие части
  * досок — `board-kit.tsx`. Схема — db/migrations/2026-11-08_zzzzzzz_task_plan.sql,
@@ -48,12 +51,16 @@ import {
   useTaskClock,
   useTaskPlan,
 } from "@/lib/tasks/data";
-import { planColumnCards, planMoveOrder, taskPerms } from "@/lib/tasks/logic";
+import { usePeople } from "@/lib/chats/people";
+import { creatorOf, planColumnCards, planMoveOrder, taskPerms } from "@/lib/tasks/logic";
 import { useStableCallback } from "@/lib/tasks/stable";
 import type { PlanCard, TaskRow } from "@/lib/tasks/types";
 
 const INBOX = "inbox";
+const REVIEW = "review";
 const DONE = "done";
+export const REVIEW_TITLE = "На проверке";
+const REVIEW_HINT = "Задача у постановщика на проверке — дождитесь его решения";
 const MAX_COLUMNS = 10;
 
 type Lane = { key: string; title: string; column: string | null; cards: PlanCard[] };
@@ -69,6 +76,7 @@ export function PlanBoard({
   const qc = useQueryClient();
   const { tz } = useTaskClock();
   const { data, isPending } = useTaskPlan();
+  const { name } = usePeople();
   const { confirm, confirmDialog } = useConfirm();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -81,11 +89,19 @@ export function PlanBoard({
   );
   const columns = useMemo(() => data?.columns ?? [], [data]);
   const cards = useMemo(() => data?.cards ?? [], [data]);
-  /** Открытые задачи: у них место на доске; завершённые — в «Готово». */
-  const open = useMemo(() => cards.filter((c) => c.task.status !== "done"), [cards]);
+  /** В работе: у них место на доске; на проверке — свой этап; завершённые — в «Готово». */
+  const open = useMemo(
+    () => cards.filter((c) => c.task.status !== "done" && c.task.status !== "review"),
+    [cards],
+  );
   const lanes = useMemo((): Lane[] => {
     const done = cards.filter((c) => c.task.status === "done");
     const byTask = new Map(done.map((c) => [c.task.id, c]));
+    const review = sortBoardTasks(
+      cards.filter((c) => c.task.status === "review").map((c) => c.task),
+      "deadline",
+    );
+    const reviewById = new Map(cards.map((c) => [c.task.id, c]));
     return [
       { key: INBOX, title: INBOX_TITLE, column: null, cards: planColumnCards(open, null) },
       ...columns.map((c) => ({
@@ -94,6 +110,16 @@ export function PlanBoard({
         column: c.id,
         cards: planColumnCards(open, c.id),
       })),
+      ...(review.length
+        ? [
+            {
+              key: REVIEW,
+              title: REVIEW_TITLE,
+              column: null,
+              cards: review.map((t) => reviewById.get(t.id)!),
+            },
+          ]
+        : []),
       {
         key: DONE,
         title: DONE_TITLE,
@@ -116,10 +142,18 @@ export function PlanBoard({
   const run = (p: Promise<unknown>) => void p.catch(fail);
 
   const moveTo = async (t: TaskRow, laneKey: string, before: string | null) => {
-    if (laneKey === DONE) {
+    if (t.status === "review") {
+      toast.info(REVIEW_HINT);
+      return;
+    }
+    if (laneKey === DONE || laneKey === REVIEW) {
       if (t.status === "done") return;
       if (!taskPerms(t).actions.some((a) => a.action === "complete")) {
-        toast.info("Завершить эту задачу может её исполнитель или постановщик");
+        toast.info(
+          t.my_roles.includes("coassignee")
+            ? "Завершает задачу исполнитель — вы соисполнитель"
+            : "Завершить эту задачу может её исполнитель или постановщик",
+        );
         return;
       }
       try {
@@ -143,7 +177,7 @@ export function PlanBoard({
   });
   const overCard = useStableCallback((t: TaskRow) => {
     const lane = laneOf.get(t.id);
-    if (!drag || !lane || lane === DONE) return;
+    if (!drag || !lane || lane === DONE || lane === REVIEW) return;
     if (drop?.lane !== lane || drop.before !== t.id) setDrop({ lane, before: t.id });
   });
   const touchDrop = useStableCallback(
@@ -152,8 +186,8 @@ export function PlanBoard({
   const menuFor = useStableCallback((t: TaskRow): CardMenu => {
     const here = laneOf.get(t.id);
     const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onTask(t.number) }];
-    if (t.status !== "done") {
-      const to = lanes.filter((l) => l.key !== here);
+    if (t.status !== "done" && t.status !== "review") {
+      const to = lanes.filter((l) => l.key !== here && l.key !== REVIEW);
       if (to.length) items.push("-");
       for (const l of to) items.push({ label: l.title, run: () => void moveTo(t, l.key, null) });
     }
@@ -163,8 +197,28 @@ export function PlanBoard({
         icon: X,
         run: () => run(planAction(qc, "task_plan_remove", { p_task: t.id })),
       });
-    return { heading: t.status === "done" ? undefined : "Переместить в этап", items };
+    return {
+      heading: t.status === "done" || t.status === "review" ? undefined : "Переместить в этап",
+      items,
+    };
   });
+  /** Пометка карточки: кто проверяет; вернули на доработку — с комментарием. */
+  const noteOf = (c: PlanCard): { text: string; tone: "muted" | "warning" } | null => {
+    if (c.task.status === "review") {
+      const who = creatorOf(c.task);
+      return { text: who ? `Проверяет: ${name(who)}` : "Ждёт проверки", tone: "muted" };
+    }
+    if (c.returned)
+      return {
+        text: c.returned.comment
+          ? `Вернули на доработку: ${c.returned.comment}`
+          : "Вернули на доработку",
+        tone: "warning",
+      };
+    return null;
+  };
+  /** Этапы без «На проверке»: сдвиг и меню считаются по ним. */
+  const stageTotal = columns.length + 2;
 
   const shiftColumn = (i: number, dir: -1 | 1) => {
     const ids = columns.map((x) => x.id);
@@ -206,7 +260,8 @@ export function PlanBoard({
         <TableToolbar>
           <p className="toolbar-full mr-auto px-1 text-sm text-muted-foreground">
             Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
-            разложите их по своим этапам. Перенесите в «{DONE_TITLE}» — задача завершится.
+            разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
+            задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
           </p>
         </TableToolbar>
         <BoardScroller>
@@ -220,24 +275,30 @@ export function PlanBoard({
                 count={lane.cards.length}
                 over={over}
                 dropKey={lane.key}
-                ordered={lane.key !== DONE}
+                ordered={lane.key !== DONE && lane.key !== REVIEW}
                 isPending={isPending}
                 empty={
                   lane.key === INBOX
                     ? "Новые задачи, где вы исполнитель или соисполнитель"
-                    : lane.key === DONE
-                      ? "Завершённые задачи"
-                      : "Перетащите сюда задачи"
+                    : lane.key === REVIEW
+                      ? REVIEW_HINT
+                      : lane.key === DONE
+                        ? "Завершённые задачи"
+                        : "Перетащите сюда задачи"
                 }
-                actions={stageActions({
-                  index: li,
-                  total: lanes.length,
-                  sort: lane.key === DONE ? doneSort : undefined,
-                  onRename: () => setRenaming(lane.key),
-                  onShift: (dir) => shiftColumn(ci, dir),
-                  onSort: (mode) => sortLane(lane, mode),
-                  onDelete: () => void removeColumn(lane),
-                })}
+                actions={
+                  lane.key === REVIEW
+                    ? undefined
+                    : stageActions({
+                        index: lane.key === DONE ? stageTotal - 1 : li,
+                        total: stageTotal,
+                        sort: lane.key === DONE ? doneSort : undefined,
+                        onRename: () => setRenaming(lane.key),
+                        onShift: (dir) => shiftColumn(ci, dir),
+                        onSort: (mode) => sortLane(lane, mode),
+                        onDelete: () => void removeColumn(lane),
+                      })
+                }
                 renaming={renaming === lane.key}
                 onRename={(title) => {
                   setRenaming(null);
@@ -264,22 +325,29 @@ export function PlanBoard({
                   setDrop(null);
                 }}
               >
-                {lane.cards.map((c) => (
-                  <BoardTaskCard
-                    key={c.task.id}
-                    task={c.task}
-                    tz={tz}
-                    // Завершённая живёт в «Готово»: вернуть её — «Вернуть в работу» в карточке.
-                    draggable={c.task.status !== "done"}
-                    dropBefore={over && drop?.before === c.task.id && drag !== c.task.id}
-                    onOpen={openCard}
-                    onDragStart={startDrag}
-                    onDragEnd={endDrag}
-                    onDragOverCard={lane.key === DONE ? undefined : overCard}
-                    onTouchDrop={touchDrop}
-                    menuFor={menuFor}
-                  />
-                ))}
+                {lane.cards.map((c) => {
+                  const note = noteOf(c);
+                  return (
+                    <BoardTaskCard
+                      key={c.task.id}
+                      task={c.task}
+                      tz={tz}
+                      note={note?.text}
+                      noteTone={note?.tone}
+                      // Завершённая живёт в «Готово», на проверке — у постановщика.
+                      draggable={c.task.status !== "done" && c.task.status !== "review"}
+                      dropBefore={over && drop?.before === c.task.id && drag !== c.task.id}
+                      onOpen={openCard}
+                      onDragStart={startDrag}
+                      onDragEnd={endDrag}
+                      onDragOverCard={
+                        lane.key === DONE || lane.key === REVIEW ? undefined : overCard
+                      }
+                      onTouchDrop={touchDrop}
+                      menuFor={menuFor}
+                    />
+                  );
+                })}
               </BoardColumn>
             );
           })}

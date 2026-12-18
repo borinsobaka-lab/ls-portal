@@ -124,6 +124,13 @@ export const NOTIF_KINDS: NotifKind[] = [
     defaultPush: true,
   },
   {
+    key: "task.result",
+    group: "Задачи",
+    label: "Исполнитель записал результат по поставленной мной задаче",
+    hint: "Пока задача в работе; при завершении результат придёт вместе с ним",
+    defaultPush: true,
+  },
+  {
     key: "task.accepted",
     group: "Задачи",
     label: "Мою работу приняли",

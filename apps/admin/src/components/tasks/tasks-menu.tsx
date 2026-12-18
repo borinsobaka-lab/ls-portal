@@ -20,6 +20,7 @@ import {
 import {
   AddCircle,
   ChecklistMinimalistic,
+  ClipboardCheck,
   ClipboardList,
   Filter,
   Repeat,
@@ -157,6 +158,16 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           icon={Widget3}
           title="Мой план"
           active={location.pathname.startsWith("/tasks/plan")}
+          onNavigate={onNavigate}
+        />
+        <MenuLink
+          to="/tasks/assigned"
+          icon={ClipboardCheck}
+          title="Мои поручения"
+          active={location.pathname.startsWith("/tasks/assigned")}
+          count={counters.review}
+          countTitle="Ждут вашей проверки"
+          urgent
           onNavigate={onNavigate}
         />
         <MenuLink

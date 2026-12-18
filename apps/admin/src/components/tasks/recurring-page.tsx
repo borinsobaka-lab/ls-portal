@@ -16,6 +16,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { PeopleField, ProjectTag, TaskStatusChip } from "@/components/tasks/task-bits";
+import { TaskTagsField } from "@/components/tasks/task-tags";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -52,6 +53,7 @@ import {
   formatMoment,
   hhmm,
   recurrenceText,
+  REMINDER_OPTIONS,
   ruleMonthdays,
   type DraftList,
 } from "@/lib/tasks/logic";
@@ -106,6 +108,8 @@ function DayToggle({
 const NONE = "none";
 
 const TIPS = {
+  result: "Исполнитель не завершит задачу, пока не напишет результат: что сделано, ссылка, цифры.",
+  reminder: "Напоминание вам — от срока каждой поставленной задачи. Без срока не работает.",
   mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
 };
 
@@ -266,6 +270,11 @@ function RecurrenceForm({
   const [deadlineTime, setDeadlineTime] = useState(t.deadline_time ?? "");
   const [urgent, setUrgent] = useState(!!t.urgent);
   const [review, setReview] = useState(!!t.requires_review);
+  const [resultRequired, setResultRequired] = useState(!!t.result_required);
+  const [tags, setTags] = useState<string[]>(t.tags ?? []);
+  const [reminder, setReminder] = useState(
+    t.reminder?.before_minutes != null ? String(t.reminder.before_minutes) : "none",
+  );
   const [titleError, setTitleError] = useState<string | null>(null);
   const rule = initial.rule;
   const [freq, setFreq] = useState<RecurrenceRule["freq"]>(rule?.freq ?? "weekly");
@@ -303,6 +312,8 @@ function RecurrenceForm({
                 ? "Отметьте хотя бы одно число месяца"
                 : "Проверьте расписание",
           );
+        if (reminder !== "none" && days.trim() === "")
+          return void toast.info("Напоминание — от срока: сначала задайте срок задачи");
         setSaving(true);
         try {
           const n = days.trim() === "" ? null : Math.max(0, Math.min(365, Number(days)));
@@ -320,6 +331,9 @@ function RecurrenceForm({
                 checklists: cleanLists(lists),
                 urgent,
                 requires_review: review,
+                result_required: resultRequired,
+                tags,
+                reminder: reminder === "none" ? null : { before_minutes: Number(reminder) },
                 deadline_days: n,
                 deadline_time: deadlineTime || null,
               },
@@ -443,6 +457,31 @@ function RecurrenceForm({
         </div>
         <SwitchRow title="Срочно" checked={urgent} onCheckedChange={setUrgent} />
         <SwitchRow title="Требует проверки" checked={review} onCheckedChange={setReview} />
+        <SwitchRow
+          title="Нужен результат"
+          tip={TIPS.result}
+          checked={resultRequired}
+          onCheckedChange={setResultRequired}
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FormField label="Теги" htmlFor={null}>
+            <TaskTagsField value={tags} onChange={setTags} />
+          </FormField>
+          <FormField label="Напомнить мне" hint={TIPS.reminder}>
+            <Select value={reminder} onValueChange={setReminder}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REMINDER_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormField>
+        </div>
         <h3 className="border-t pt-4 text-sm font-semibold">Расписание</h3>
         <FormField label="Повторять" hint={FREQ_HINTS[freq]} htmlFor={null}>
           <SegmentedControl

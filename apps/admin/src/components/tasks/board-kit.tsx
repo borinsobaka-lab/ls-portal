@@ -332,10 +332,21 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   onDragOverCard,
   onTouchDrop,
   menuFor,
+  note,
+  noteTone = "muted",
+  noteTitle,
 }: {
   task: TaskRow;
   tz: string;
   draggable: boolean;
+  /**
+   * Строка под названием: «Проверяет: …», «Вернули на доработку: …».
+   * Строкой, не объектом — карточка (memo) не перерисовывается зря.
+   */
+  note?: string;
+  noteTone?: "muted" | "warning";
+  /** Полный текст пометки — в подсказке. */
+  noteTitle?: string;
   /** Линия «встанет сюда» над карточкой (доски с порядком внутри колонки). */
   dropBefore?: boolean;
   onOpen: (n: number) => void;
@@ -454,6 +465,19 @@ export const BoardTaskCard = memo(function BoardTaskCard({
       >
         {t.title}
       </p>
+      {note && (
+        <p
+          className={cn(
+            "mt-1.5 line-clamp-2 text-xs break-words",
+            noteTone === "warning"
+              ? "rounded bg-amber-500/10 px-1.5 py-1 text-amber-700 dark:text-amber-300"
+              : "text-muted-foreground",
+          )}
+          title={noteTitle ?? note}
+        >
+          {note}
+        </p>
+      )}
       <div className="mt-2.5 flex min-h-6 items-center gap-2.5 text-xs text-muted-foreground">
         {t.deadline && (
           <span

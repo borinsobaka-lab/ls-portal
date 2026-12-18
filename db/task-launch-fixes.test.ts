@@ -4,6 +4,10 @@
  * застревают за ждущими, «Задача завершена» постановщику и у «отдельно
  * каждому», перенос из «Входящих» — «В работе», возвращённая — снова во
  * «Входящих».
+ * Вторая волна (2026-12-18_zzzz_task_notif_launch.sql,
+ * …_zzzzz_task_recurring_fields.sql, …_zzzzzz_task_plan_returned.sql):
+ * соисполнителю — срок и возврат, «Исполнитель записал результат», поля
+ * регулярной задачи, пометка «Вернули на доработку» в «Моём плане».
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
@@ -242,6 +246,112 @@ describe.skipIf(!url)("задачи: правки перед запуском (�
       await tx`select task_set_status(${t.id}, 'return', 'Ещё правка')`;
       await asServer(tx);
       expect((await tx`select stage_id from tasks where id = ${t.id}`)[0].stage_id).toBe(stages[0]);
+    });
+  });
+
+  test("соисполнитель узнаёт о сроке и возврате на доработку", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c } = await people(tx);
+      await as(tx, a);
+      const r = await create(tx, {
+        title: "Отчёт по залу",
+        assignees: [b],
+        coassignees: [c],
+        requires_review: true,
+        deadline: "2030-03-04T12:30:00Z",
+      });
+      const id = r.tasks[0].id;
+      await asServer(tx);
+      await tx`update tasks set created_at = '2030-03-01T00:00:00Z' where id = ${id}`;
+      await tx`select task_tick(${new Date("2030-03-04T12:00:00Z")})`;
+      await tx`select task_tick(${new Date("2030-03-04T13:00:00Z")})`;
+      // Строка ленты по задаче одна: «скоро срок» её открыл, «просрочена» — затёрла (count 2).
+      const [row] = await tx`select kind, count from notif_items where user_id = ${c} and group_key like 'task:%' and kind <> 'task.assigned'`;
+      expect(row).toMatchObject({ kind: "task.overdue", count: 2 });
+      await as(tx, b);
+      await tx`select task_set_status(${id}, 'complete')`;
+      await as(tx, a);
+      await tx`select task_set_status(${id}, 'return', 'Добавь цифры')`;
+      expect((await notifs(tx, c)).map((n) => n.kind)).toContain("task.returned");
+    });
+  });
+
+  test("исполнитель записал результат — постановщику уведомление", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      await as(tx, a);
+      const t = (await create(tx, { title: "Сверка кассы", assignees: [b] })).tasks[0];
+      await as(tx, b);
+      await tx`select task_set_result(${t.id}, 'Расхождений нет')`;
+      const n = await notifs(tx, a);
+      expect(n.map((x) => x.kind)).toContain("task.result");
+      // Пустой результат — без уведомления; после завершения — «Задача завершена».
+      await as(tx, b);
+      await tx`select task_set_result(${t.id}, '')`;
+      expect((await notifs(tx, a)).filter((x) => x.kind === "task.result")).toHaveLength(1);
+    });
+  });
+
+  test("регулярная: «Нужен результат», теги и напоминание постановщику", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      await as(tx, a);
+      const [{ tag }] = await tx`select task_tag_save(null, 'Отчёты', null) as tag`;
+      const [{ id }] = await tx`select task_recurrence_save(null, ${{
+        task: {
+          title: "Недельный отчёт",
+          assignees: [b],
+          result_required: true,
+          tags: [tag],
+          deadline_days: 1,
+          reminder: { before_minutes: 0 },
+        },
+        rule: { freq: "daily" },
+      }}::jsonb) as id`;
+      // Напоминание без срока не сохраняется.
+      const [{ id2 }] = await tx`select task_recurrence_save(null, ${{
+        task: { title: "Без срока", assignees: [b], reminder: { before_minutes: 60 } },
+        rule: { freq: "daily" },
+      }}::jsonb) as id2`;
+      await asServer(tx);
+      const [saved] = await tx`select task from task_recurrences where id = ${id2}`;
+      expect(saved.task.reminder ?? null).toBeNull();
+      await tx`update task_recurrences set next_run_at = '2031-01-01T00:00:00Z' where id = ${id2}`;
+      await tx`update task_recurrences set next_run_at = '2030-03-04T05:00:00Z' where id = ${id}`;
+      const [{ t }] = await tx`select task_tick('2030-03-04T05:00:30Z') as t`;
+      expect(t.recurring).toBe(1);
+      const [rec] = await tx`select last_task_id as task, active, last_error from task_recurrences where id = ${id}`;
+      expect(rec).toMatchObject({ active: true, last_error: null });
+      const [task] = await tx`select result_required, deadline from tasks where id = ${rec.task}`;
+      expect(task.result_required).toBe(true);
+      const tags = await tx`select tag_id from task_tag_links where task_id = ${rec.task}`;
+      expect(tags.map((x: { tag_id: string }) => x.tag_id)).toEqual([tag]);
+      const [rem] = await tx`select user_id, remind_at from task_reminders where task_id = ${rec.task}`;
+      expect(rem.user_id).toBe(a);
+      expect(new Date(rem.remind_at).getTime()).toBe(new Date(task.deadline).getTime());
+    });
+  });
+
+  test("«Мой план»: возвращённая — с пометкой и комментарием", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      await as(tx, a);
+      const t = (await create(tx, { title: "Макет", assignees: [b], requires_review: true })).tasks[0];
+      await as(tx, b);
+      await tx`select task_set_status(${t.id}, 'complete')`;
+      await as(tx, a);
+      await tx`select task_set_status(${t.id}, 'return', 'Поправь шрифт')`;
+      await as(tx, b);
+      const [{ plan }] = await tx`select task_plan_get() as plan`;
+      const card = (plan as { cards: { task: { id: string }; returned?: { comment: string } | null }[] }).cards.find(
+        (x) => x.task.id === t.id,
+      );
+      expect(card?.returned?.comment).toBe("Поправь шрифт");
+      // Взял в работу заново и сдал — пометки нет.
+      await tx`select task_set_status(${t.id}, 'complete')`;
+      const [{ plan: p2 }] = await tx`select task_plan_get() as plan`;
+      const c2 = (p2 as { cards: { task: { id: string }; returned?: unknown }[] }).cards.find((x) => x.task.id === t.id);
+      expect(c2?.returned ?? null).toBeNull();
     });
   });
 });
