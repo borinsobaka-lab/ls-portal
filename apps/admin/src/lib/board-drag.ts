@@ -5,7 +5,9 @@
  * таск-трекере). Доски тащат карточки HTML5 drag-and-drop: картинку под
  * курсором браузер снимает с элемента, переданного в setDragImage, —
  * поэтому кладём за край экрана обёртку с наклонённой копией, снимок берётся
- * сразу, обёртка убирается в следующем кадре.
+ * сразу, обёртка убирается в следующем кадре. На сенсорном экране HTML5
+ * drag-and-drop не работает (Android) или спорит с долгим нажатием (iPhone) —
+ * там карточку тащит пальцем `lib/board-touch-drag.ts`.
  */
 import type { DragEvent } from "react";
 
@@ -22,22 +24,33 @@ export function startBoardDrag(e: DragEvent<HTMLElement>, el: HTMLElement = e.cu
     const wrap = document.createElement("div");
     wrap.setAttribute("aria-hidden", "true");
     wrap.style.cssText = `position:fixed;top:-10000px;left:-10000px;padding:${PAD}px;pointer-events:none;`;
-    const clone = el.cloneNode(true) as HTMLElement;
-    clone.removeAttribute("id");
-    clone.style.width = `${r.width}px`;
-    clone.style.height = `${r.height}px`;
-    clone.style.margin = "0";
-    clone.style.opacity = "1";
-    clone.style.contentVisibility = "visible";
-    clone.style.transform = `rotate(${BOARD_TILT_DEG}deg)`;
-    clone.style.boxShadow = "0 14px 30px -8px rgb(0 0 0 / 0.28), 0 4px 10px -4px rgb(0 0 0 / 0.12)";
-    wrap.appendChild(clone);
+    wrap.appendChild(tiltedCardCopy(el));
     document.body.appendChild(wrap);
     dt.setDragImage(wrap, e.clientX - r.left + PAD, e.clientY - r.top + PAD);
     requestAnimationFrame(() => wrap.remove());
   }
   // След на месте карточки — после снимка, иначе копия в руке тоже была бы бледной.
   requestAnimationFrame(() => el.setAttribute("data-board-dragging", ""));
+}
+
+/**
+ * Наклонённая копия карточки с тенью — «в руке»: картинка перетаскивания мышью
+ * и карточка под пальцем на телефоне (`lib/board-touch-drag.ts`).
+ */
+export function tiltedCardCopy(el: HTMLElement): HTMLElement {
+  const r = el.getBoundingClientRect();
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone.removeAttribute("id");
+  clone.removeAttribute("data-board-dragging");
+  clone.removeAttribute("data-board-before");
+  clone.style.width = `${r.width}px`;
+  clone.style.height = `${r.height}px`;
+  clone.style.margin = "0";
+  clone.style.opacity = "1";
+  clone.style.contentVisibility = "visible";
+  clone.style.transform = `rotate(${BOARD_TILT_DEG}deg)`;
+  clone.style.boxShadow = "0 14px 30px -8px rgb(0 0 0 / 0.28), 0 4px 10px -4px rgb(0 0 0 / 0.12)";
+  return clone;
 }
 
 export function endBoardDrag(e: DragEvent<HTMLElement>, el: HTMLElement = e.currentTarget) {

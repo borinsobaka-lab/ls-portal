@@ -6,11 +6,21 @@
  * карточка — название, внизу слева срок (просроченный — красным) и значки
  * (описание, комментарии — красным, если есть новые, чек-лист, срочно),
  * внизу справа — аватарка исполнителя. Наведение карточку не меняет, нажатие
- * открывает задачу; в руке карточка наклоняется (`lib/board-drag.ts`).
+ * открывает задачу; в руке карточка наклоняется (`lib/board-drag.ts`). На
+ * телефоне карточку тащат пальцем — подержать и повести
+ * (`lib/board-touch-drag.ts`), подержать и отпустить — меню «Переместить в этап».
  * Пользуются канбан проекта (`project-page.tsx`), «Мой план»
  * (`plan-board.tsx`).
  */
-import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import {
   AlertTriangle,
   AlignLeft,
@@ -36,6 +46,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
 import { BOARD_DRAG_SOURCE_CLASS, endBoardDrag, startBoardDrag } from "@/lib/board-drag";
+import {
+  BOARD_TOUCH_BEFORE_CLASS,
+  BOARD_TOUCH_OVER_CLASS,
+  useBoardTouchDrag,
+  useCoarsePointer,
+} from "@/lib/board-touch-drag";
 import { usePeople } from "@/lib/chats/people";
 import { assigneeOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
 import type { ColumnAction } from "@/lib/tasks/board";
@@ -58,6 +74,8 @@ export function BoardColumn({
   onDragOver,
   onDragLeave,
   onDrop,
+  dropKey,
+  ordered,
   children,
 }: {
   title: string;
@@ -76,16 +94,23 @@ export function BoardColumn({
   onDragOver?: (e: DragEvent<HTMLElement>) => void;
   onDragLeave?: (e: DragEvent<HTMLElement>) => void;
   onDrop?: (e: DragEvent<HTMLElement>) => void;
+  /** Ключ колонки для перетаскивания пальцем (`lib/board-touch-drag.ts`). */
+  dropKey?: string;
+  /** В колонке важен порядок карточек — пальцем можно поставить между ними. */
+  ordered?: boolean;
   children?: ReactNode;
 }) {
   return (
     <section
       aria-label={title}
+      data-board-drop={dropKey}
+      data-board-ordered={ordered ? "" : undefined}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
         "flex w-72 shrink-0 flex-col self-start rounded-xl border bg-muted transition-colors",
+        BOARD_TOUCH_OVER_CLASS,
         over && "border-chat-accent bg-chat-accent-soft",
       )}
     >
@@ -302,6 +327,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   onDragStart,
   onDragEnd,
   onDragOverCard,
+  onTouchDrop,
   menuFor,
 }: {
   task: TaskRow;
@@ -314,8 +340,13 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   onDragEnd?: () => void;
   onDragOverCard?: (t: TaskRow) => void;
   /**
-   * Меню карточки по правой кнопке и долгому нажатию (на телефоне карточку не
-   * перетащить — «Переместить в этап» отсюда). Зовётся при открытии меню.
+   * Отпустили пальцем над колонкой (`BoardColumn dropKey`): её ключ и задача,
+   * перед которой встать (id; null — в конец).
+   */
+  onTouchDrop?: (t: TaskRow, dropKey: string, beforeId: string | null) => void;
+  /**
+   * Меню карточки по правой кнопке; на телефоне — подержать карточку и
+   * отпустить, не сдвигая («Переместить в этап»). Зовётся при открытии меню.
    */
   menuFor?: (t: TaskRow) => CardMenu;
 }) {
@@ -325,13 +356,59 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   const late = !done && isOverdue(t);
   const comments = t.comments_count ?? 0;
   const fresh = t.comments_new ?? 0;
+  const coarse = useCoarsePointer();
+  // Меню по нашему «подержал и отпустил» — синтетическим contextmenu (его ловит Radix).
+  const menuOpening = useRef(false);
+  const touch = useBoardTouchDrag<HTMLDivElement>({
+    enabled: draggable && !!onTouchDrop,
+    onDrop: (key, before) => onTouchDrop?.(t, key, before),
+    onHoldRelease: menuFor
+      ? (x, y) => {
+          const el = cardRef.current;
+          if (!el) return;
+          menuOpening.current = true;
+          el.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              clientX: x,
+              clientY: y,
+            }),
+          );
+          menuOpening.current = false;
+        }
+      : undefined,
+  });
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const touchRef = touch.ref;
+  const setCardRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      cardRef.current = el;
+      touchRef(el);
+    },
+    [touchRef],
+  );
   const card = (
     <div
+      ref={setCardRef}
       role="button"
       tabIndex={0}
-      draggable={draggable}
+      // Пальцем тащит useBoardTouchDrag: «родное» перетаскивание iPhone ему мешало.
+      draggable={draggable && !coarse}
+      data-board-card={t.id}
       aria-label={t.title}
-      onClick={() => onOpen(t.number)}
+      onClick={() => {
+        if (touch.consumeClick()) return;
+        onOpen(t.number);
+      }}
+      onPointerDown={(e) => {
+        // Долгое нажатие решает useBoardTouchDrag — таймер меню Radix (700 мс) не нужен.
+        if (e.pointerType === "touch") e.preventDefault();
+      }}
+      onContextMenu={(e) => {
+        // «Родное» меню долгого нажатия Android — пока карточку держат пальцем.
+        if (!menuOpening.current && touch.touchBusy()) e.preventDefault();
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -358,8 +435,9 @@ export const BoardTaskCard = memo(function BoardTaskCard({
       }
       className={cn(
         // Карточки за краем экрана браузер не раскладывает и не рисует (в колонке их сотни).
-        "relative cursor-pointer rounded-lg border bg-background p-3 text-sm shadow-xs outline-none select-none [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-ring",
+        "relative cursor-pointer rounded-lg border bg-background p-3 text-sm shadow-xs outline-none select-none [-webkit-touch-callout:none] [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-ring",
         BOARD_DRAG_SOURCE_CLASS,
+        BOARD_TOUCH_BEFORE_CLASS,
         dropBefore &&
           "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded before:bg-chat-accent",
       )}

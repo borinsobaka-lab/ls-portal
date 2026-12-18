@@ -562,6 +562,7 @@ const StageColumn = memo(function StageColumn({
   const endDrag = useStableCallback(() => {
     dragRef.current = null;
   });
+  const touchDrop = useStableCallback((t: TaskRow, key: string) => onMove(t, key));
   return (
     <BoardColumn
       title={stage.title}
@@ -573,6 +574,7 @@ const StageColumn = memo(function StageColumn({
       onCancelRename={onCancelRename}
       isPending={isPending}
       compact={compact}
+      dropKey={stage.id}
       onDragOver={(e) => {
         if (!dragRef.current) return;
         e.preventDefault();
@@ -598,6 +600,7 @@ const StageColumn = memo(function StageColumn({
           onOpen={onOpen}
           onDragStart={startDrag}
           onDragEnd={endDrag}
+          onTouchDrop={touchDrop}
           menuFor={menuFor}
         />
       ))}

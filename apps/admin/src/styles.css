@@ -1588,6 +1588,30 @@ body[data-sidebar-resizing] {
   border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
+@media (width < 48rem) {
+  /* «+ ещё N» месяца на телефоне: окно дня FullCalendar ставит от ячейки и
+     уходило за правый край (названия обрезаны, крестика не видно) — во всю
+     ширину сетки. */
+  .cal-grid .fc .fc-popover {
+    left: 4px !important;
+    right: 4px !important;
+    width: auto !important;
+    max-width: none;
+  }
+  .cal-grid .fc .fc-popover .fc-popover-body {
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+  .cal-grid .fc .fc-popover .fc-daygrid-event {
+    white-space: normal;
+  }
+  /* Узкие колонки «3 дня» и «Неделя»: время события видно по сетке — в
+     плашке только название (в получасовой плашке было одно «07:29 - 07:59»). */
+  .cal-grid .fc .fc-timeGrid3Day-view .fc-timegrid-event .fc-event-time,
+  .cal-grid .fc .fc-timeGridWeek-view .fc-timegrid-event .fc-event-time {
+    display: none;
+  }
+}
 
 /* Текст с форматированием: описание события, календаря, проекта, задачи в
    окне постановки — в редакторе (components/description-editor.tsx, TipTap)

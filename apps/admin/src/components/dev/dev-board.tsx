@@ -36,11 +36,17 @@ import {
   DEV_STATUS_LABEL,
   devColumns,
   devPageLabel,
+  isDevStatus,
   moveDevReport,
   type DevReport,
   type DevStatus,
 } from "@/lib/dev/board";
 import { endBoardDrag, startBoardDrag } from "@/lib/board-drag";
+import {
+  BOARD_TOUCH_OVER_CLASS,
+  useBoardTouchDrag,
+  useCoarsePointer,
+} from "@/lib/board-touch-drag";
 import { cn } from "@/lib/utils";
 
 export const DEV_BOARD_KEY = ["portal_bug_reports", "dev-board"] as const;
@@ -123,6 +129,7 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
           <section
             key={status}
             aria-label={DEV_STATUS_LABEL[status]}
+            data-board-drop={status}
             onDragOver={
               canEdit
                 ? (e) => {
@@ -137,6 +144,7 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
             className={cn(
               "flex min-h-40 flex-col rounded-lg border p-2 transition-shadow",
               DEV_STATUS_COLUMN[status],
+              BOARD_TOUCH_OVER_CLASS,
               over === status && "ring-2 ring-brand",
             )}
           >
@@ -174,6 +182,9 @@ export function DevBoard({ rows, canEdit }: { rows: DevReport[]; canEdit: boolea
                       setOver(null);
                     }}
                     onOpen={() => setSelectedId(r.id)}
+                    onTouchDrop={(to) => {
+                      if (isDevStatus(to)) void move(r.id, to);
+                    }}
                   />
                 ))
               )}
@@ -210,6 +221,7 @@ function DevCard({
   onDragStart,
   onDragEnd,
   onOpen,
+  onTouchDrop,
 }: {
   report: DevReport;
   draggable: boolean;
@@ -217,17 +229,35 @@ function DevCard({
   onDragStart: (e: DragEvent<HTMLElement>) => void;
   onDragEnd: (e: DragEvent<HTMLElement>) => void;
   onOpen: () => void;
+  /** Отпустили пальцем над колонкой (`lib/board-touch-drag.ts`): её статус. */
+  onTouchDrop: (status: string) => void;
 }) {
   const files = r.attachments?.length ?? 0;
+  const coarse = useCoarsePointer();
+  const touch = useBoardTouchDrag<HTMLButtonElement>({
+    enabled: draggable,
+    onDrop: (status) => {
+      if (status !== r.status) onTouchDrop(status);
+    },
+  });
   return (
     <button
+      ref={touch.ref}
       type="button"
-      draggable={draggable}
+      // Пальцем — подержать и повести (useBoardTouchDrag), «родное» перетаскивание ему мешало.
+      draggable={draggable && !coarse}
+      data-board-card={r.id}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      onClick={onOpen}
+      onClick={() => {
+        if (touch.consumeClick()) return;
+        onOpen();
+      }}
+      onContextMenu={(e) => {
+        if (touch.touchBusy()) e.preventDefault();
+      }}
       className={cn(
-        "w-full rounded-md border border-black/5 bg-background p-2.5 text-left shadow-sm dark:border-white/10 dark:bg-card transition-shadow outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring",
+        "relative w-full select-none [-webkit-touch-callout:none] data-[board-dragging]:opacity-40 rounded-md border border-black/5 bg-background p-2.5 text-left shadow-sm dark:border-white/10 dark:bg-card transition-shadow outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring",
         draggable && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
       )}

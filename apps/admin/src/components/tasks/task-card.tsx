@@ -401,7 +401,7 @@ function TaskCardBody({
         />
       </div>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         {/* ---- Слева: содержимое задачи, своя прокрутка ---- */}
         <div
           className={cn(

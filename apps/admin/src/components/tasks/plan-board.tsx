@@ -9,7 +9,8 @@
  * «В процессе»: переименовать, сдвинуть, отсортировать, удалить, добавить),
  * последний — «Готово»: туда переносом задача завершается, завершённые
  * копятся там. Карточки перетаскиваются между этапами и внутри этапа; на
- * телефоне — «Переместить в этап» долгим нажатием на карточку. Общие части
+ * телефоне — пальцем (подержать и повести) или «Переместить в этап»
+ * (подержать и отпустить). Общие части
  * досок — `board-kit.tsx`. Схема — db/migrations/2026-11-08_zzzzzzz_task_plan.sql,
  * 2026-12-17_zzzzzzzzz_task_boards.sql.
  */
@@ -144,6 +145,9 @@ export function PlanBoard({
     if (!drag || !lane || lane === DONE) return;
     if (drop?.lane !== lane || drop.before !== t.id) setDrop({ lane, before: t.id });
   });
+  const touchDrop = useStableCallback(
+    (t: TaskRow, laneKey: string, before: string | null) => void moveTo(t, laneKey, before),
+  );
   const menuFor = useStableCallback((t: TaskRow): CardMenu => {
     const here = laneOf.get(t.id);
     const items: CardMenu["items"] = [{ label: "Открыть задачу", run: () => onTask(t.number) }];
@@ -214,6 +218,8 @@ export function PlanBoard({
                 title={lane.title}
                 count={lane.cards.length}
                 over={over}
+                dropKey={lane.key}
+                ordered={lane.key !== DONE}
                 isPending={isPending}
                 empty={
                   lane.key === INBOX
@@ -269,6 +275,7 @@ export function PlanBoard({
                     onDragStart={startDrag}
                     onDragEnd={endDrag}
                     onDragOverCard={lane.key === DONE ? undefined : overCard}
+                    onTouchDrop={touchDrop}
                     menuFor={menuFor}
                   />
                 ))}
