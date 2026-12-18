@@ -31265,6 +31265,11 @@ AS $function$
     'review', count(*) filter (where review),
     'unseen', count(*) filter (where unseen),
     'badge', count(*) filter (where overdue or review or unseen),
+    'checklist', (select count(distinct i.task_id)
+                    from public.task_checklist_items i
+                    join public.tasks t on t.id = i.task_id
+                   where i.assignee_id = auth.uid() and i.done_at is null
+                     and t.status not in ('done', 'cancelled')),
     'leader', exists (select 1 from public.org_unit_members u
                        where u.user_id = auth.uid() and u.member_role in ('head', 'deputy'))
               or coalesce(public.access_has_right(auth.uid(), 'tasks.admin'), false))
