@@ -11762,6 +11762,10 @@
      {
       "name": "p_unread_only",
       "required": false
+     },
+     {
+      "name": "p_kinds",
+      "required": false
      }
     ],
     "roles": [
