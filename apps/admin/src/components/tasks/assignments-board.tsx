@@ -514,8 +514,13 @@ function BatchDialog({
     done: 4,
     cancelled: 5,
   };
-  const list = [...(tasks ?? [])].sort((a, b) => order[a.status] - order[b.status]);
+  const { person } = usePeople();
+  const { tz } = useTaskClock();
+  // Сначала — что ждёт вас (на проверке), затем просроченные, потом остальные.
+  const rank = (t: TaskRow) => order[t.status] * 2 - (isOverdue(t) ? 1 : 0);
+  const list = [...(tasks ?? [])].sort((a, b) => rank(a) - rank(b));
   const b = tasks?.[0]?.batch;
+  const lateCount = list.filter((t) => isOverdue(t)).length;
   return (
     <Dialog open={!!tasks} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
@@ -526,31 +531,49 @@ function BatchDialog({
             {b &&
               b.total > list.length &&
               ` (здесь — ${list.length}: остальные завершённые появятся, если пролистать «Готово»)`}
+            {lateCount > 0 && ` · просрочили: ${lateCount}`}
           </DialogDescription>
         </DialogHeader>
         <ul className="max-h-[60vh] divide-y overflow-y-auto">
-          {list.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-2 py-2">
-              <button
-                type="button"
-                className="min-w-0 flex-1 text-left hover:underline"
-                onClick={() => onOpen(t.number)}
-              >
-                <PersonLine id={assigneeOf(t)} size="sm" />
-              </button>
-              <TaskStatusChip status={t.status} />
-              {t.status === "review" && (
-                <span className="flex gap-1">
-                  <Button size="sm" onClick={() => onAccept(t)}>
-                    Принять
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onReturn(t)}>
-                    Вернуть
-                  </Button>
-                </span>
-              )}
-            </li>
-          ))}
+          {list.map((t) => {
+            const who = assigneeOf(t);
+            const cities = (who && person(who)?.cities) || [];
+            const late = isOverdue(t);
+            return (
+              <li key={t.id} className="flex flex-wrap items-center gap-2 px-6 py-2">
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 text-left hover:underline"
+                  title="Открыть задачу этого исполнителя"
+                  onClick={() => onOpen(t.number)}
+                >
+                  <PersonLine id={who} size="sm" />
+                  {(cities.length > 0 && cities.length <= 2) || late ? (
+                    <span className="mt-0.5 block truncate pl-9 text-xs text-muted-foreground">
+                      {cities.length > 0 && cities.length <= 2 ? cities.join(", ") : ""}
+                      {late && (
+                        <span className="font-medium text-destructive">
+                          {cities.length > 0 && cities.length <= 2 ? " · " : ""}
+                          Просрочена{t.deadline ? `: ${formatDeadline(t.deadline, tz)}` : ""}
+                        </span>
+                      )}
+                    </span>
+                  ) : null}
+                </button>
+                <TaskStatusChip status={t.status} />
+                {t.status === "review" && (
+                  <span className="flex gap-1">
+                    <Button size="sm" onClick={() => onAccept(t)}>
+                      Принять
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => onReturn(t)}>
+                      Вернуть
+                    </Button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </DialogContent>
     </Dialog>

@@ -38,6 +38,7 @@ import {
   PeopleField,
   PersonLine,
   PropRow,
+  SeveralModeHint,
   TASK_FIELD,
   TASK_SECTION,
   TaskBlockTitle,
@@ -466,6 +467,7 @@ function TaskForm({
                 ]}
               />
             )}
+            {assignees.length > 1 && <SeveralModeHint mode={mode} count={assignees.length} />}
             <AbsentNote ids={[...assignees, ...coassignees]} until={deadline} />
           </section>
 

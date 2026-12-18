@@ -215,6 +215,7 @@ export function PeopleField({
               selected={value}
               exclude={exclude}
               single={single}
+              onAddMany={(ids) => onChange([...value, ...ids.filter((x) => !value.includes(x))])}
               onToggle={(uid) => {
                 if (single) {
                   onChange([uid]);
@@ -228,6 +229,21 @@ export function PeopleField({
         </Popover>
       )}
     </div>
+  );
+}
+
+/**
+ * Чем отличаются «одна общая» и «отдельная каждому» — под переключателем: без
+ * пояснения массовую задачу собственникам ставили одной общей, и первый, кто
+ * её закрыл, закрывал её за всех.
+ */
+export function SeveralModeHint({ mode, count }: { mode: "shared" | "separate"; count: number }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      {mode === "shared"
+        ? "Одна задача на всех: первый в списке — исполнитель, остальные — соисполнители. Завершит один — задача закрыта для всех."
+        : `Задач будет ${count} — у каждого своя: свой статус, срок и результат. Кто сделал, а кто нет, видно в «Моих поручениях» одной карточкой «сдали N из ${count}».`}
+    </p>
   );
 }
 

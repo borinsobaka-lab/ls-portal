@@ -344,6 +344,7 @@ export function PlanBoard({
                       tz={tz}
                       note={note?.text}
                       noteTone={note?.tone}
+                      avatar="creator"
                       // Завершённая живёт в «Готово», на проверке — у постановщика.
                       draggable={c.task.status !== "done" && c.task.status !== "review"}
                       dropBefore={over && drop?.before === c.task.id && drag !== c.task.id}

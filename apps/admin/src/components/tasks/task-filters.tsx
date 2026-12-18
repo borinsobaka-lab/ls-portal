@@ -178,8 +178,14 @@ export function taskFilterItems({
         value={filters.sort ?? "deadline"}
         onValueChange={(v) => set({ sort: v === "deadline" ? undefined : (v as TaskSort) })}
       >
-        <SelectTrigger className="w-48" aria-label="Порядок">
-          <SelectValue />
+        <SelectTrigger className="w-60" aria-label="Порядок">
+          {/* Подпись в поле: рядом стояли два одинаковых «По сроку». */}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="mr-1.5 shrink-0 text-muted-foreground">Порядок:</span>
+            <span className="truncate">
+              <SelectValue />
+            </span>
+          </span>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="deadline">По сроку</SelectItem>
@@ -195,8 +201,14 @@ export function taskFilterItems({
         value={filters.group ?? NONE}
         onValueChange={(v) => set({ group: v === NONE ? undefined : (v as TaskGroupBy) })}
       >
-        <SelectTrigger className="w-48" aria-label="Группировка">
-          <SelectValue />
+        <SelectTrigger className="w-60" aria-label="Группировка">
+          {/* Подпись в поле: рядом стояли два одинаковых «По сроку». */}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="mr-1.5 shrink-0 text-muted-foreground">Группы:</span>
+            <span className="truncate">
+              <SelectValue />
+            </span>
+          </span>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={NONE}>{groupLabel}</SelectItem>

@@ -83,7 +83,8 @@ describe("быстрые сроки по рабочим дням", () => {
     const q = quickDeadlines(now, MSK, "18:00", noCal);
     expect(q[0].hint).toBe("до 23:59");
     expect(q[1].label).toBe("пн 16.11");
-    expect(localDay(q[2].date, MSK)).toBe("2026-11-13");
+    // Конец недели в прошлом не предлагаем — пятница следующей недели.
+    expect(localDay(q[2].date, MSK)).toBe("2026-11-20");
   });
 
   test("праздник пропускается", () => {

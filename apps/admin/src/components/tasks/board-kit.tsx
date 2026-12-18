@@ -33,6 +33,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Plus,
+  Repeat,
 } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
@@ -58,7 +59,7 @@ import {
   useCoarsePointer,
 } from "@/lib/board-touch-drag";
 import { usePeople } from "@/lib/chats/people";
-import { assigneeOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
+import { assigneeOf, creatorOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
 import type { ColumnAction } from "@/lib/tasks/board";
 import type { TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
@@ -358,6 +359,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   note,
   noteTone = "muted",
   noteTitle,
+  avatar = "assignee",
 }: {
   task: TaskRow;
   tz: string;
@@ -370,6 +372,8 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   noteTone?: "muted" | "warning";
   /** Полный текст пометки — в подсказке. */
   noteTitle?: string;
+  /** Чья аватарка на карточке: в «Моём плане» исполнитель — всегда вы, там — кто поставил. */
+  avatar?: "assignee" | "creator";
   /** Линия «встанет сюда» над карточкой (доски с порядком внутри колонки). */
   dropBefore?: boolean;
   onOpen: (n: number) => void;
@@ -388,7 +392,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   menuFor?: (t: TaskRow) => CardMenu;
 }) {
   const { name, person } = usePeople();
-  const who = assigneeOf(t);
+  const who = avatar === "creator" ? creatorOf(t) : assigneeOf(t);
   const done = t.status === "done";
   const late = !done && isOverdue(t);
   const comments = t.comments_count ?? 0;
@@ -543,13 +547,21 @@ export const BoardTaskCard = memo(function BoardTaskCard({
             {t.check_done}/{t.check_total}
           </span>
         )}
+        {t.recurrence_id && (
+          <span title="Регулярная задача" aria-label="Регулярная задача" className="inline-flex">
+            <Repeat className="size-3.5" />
+          </span>
+        )}
         {t.urgent && !done && (
           <span title="Срочно" aria-label="Срочно" className="inline-flex text-destructive">
             <AlertTriangle className="size-3.5" />
           </span>
         )}
         {who && (
-          <span className="ml-auto shrink-0" title={`Исполнитель: ${name(who)}`}>
+          <span
+            className="ml-auto shrink-0"
+            title={`${avatar === "creator" ? "Поставил" : "Исполнитель"}: ${name(who)}`}
+          >
             <StaffAvatar
               value={person(who)?.avatar_url ?? null}
               name={name(who)}
