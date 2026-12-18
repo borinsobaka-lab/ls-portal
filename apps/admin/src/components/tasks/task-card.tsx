@@ -11,10 +11,11 @@
  * `/tasks/<номер>` (номер — только в адресе). Что можно — taskPerms
  * (lib/tasks/logic.ts), последнее слово — у базы. Части — task-card-parts.tsx.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowUp,
   CalendarClock,
   Eye,
   FolderOpen,
@@ -223,6 +224,22 @@ function TaskCardBody({
   const [pane, setPane] = useState<"task" | "comments">(focusComment ? "comments" : "task");
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState(false);
+  // Закреплённая строка с названием — пока блок названия не виден в
+  // прокрутке левой колонки.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLElement>(null);
+  const [titleHidden, setTitleHidden] = useState(false);
+  useEffect(() => {
+    const root = scrollRef.current;
+    const el = titleRef.current;
+    if (!root || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setTitleHidden(!e.isIntersecting), {
+      root,
+      threshold: 0,
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   // Пока статус меняется, список не открывается второй раз.
   const [statusLock, setStatusLock] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
@@ -420,13 +437,35 @@ function TaskCardBody({
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         {/* ---- Слева: содержимое задачи, своя прокрутка ---- */}
         <div
+          ref={scrollRef}
           className={cn(
             "min-h-0 overflow-y-auto px-4 py-5 sm:px-6",
             pane !== "task" && "max-lg:hidden",
           )}
         >
+          {/* Название прокрутилось вверх — компактная закреплённая строка с
+              ним; нажатие возвращает к началу задачи (решение владельца
+              2026-12-18). */}
+          <div className="sticky top-0 z-20 h-0">
+            <button
+              type="button"
+              tabIndex={titleHidden ? 0 : -1}
+              aria-hidden={!titleHidden}
+              title="Наверх"
+              onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
+              className={cn(
+                "absolute inset-x-0 top-0 -mx-4 flex items-center gap-2 border-b bg-background/95 px-4 py-2 text-left shadow-sm backdrop-blur transition-[opacity,transform] duration-150 sm:-mx-6 sm:px-6",
+                titleHidden
+                  ? "translate-y-0 opacity-100"
+                  : "pointer-events-none -translate-y-1 opacity-0",
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate text-base font-semibold">{task.title}</span>
+              <ArrowUp className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          </div>
           <div className="divide-y">
-            <section className={cn(TASK_SECTION, "space-y-2")}>
+            <section ref={titleRef} className={cn(TASK_SECTION, "space-y-2")}>
               {editTitle !== null ? (
                 <Input
                   autoFocus

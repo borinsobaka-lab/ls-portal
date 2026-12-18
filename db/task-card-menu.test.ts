@@ -134,6 +134,37 @@ describe.skipIf(!url)("меню карточки и цвет этапов (ба�
     });
   });
 
+  test("цвет «Входящих» и «Готово» — свой у каждого", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      const colors = async () => {
+        const [{ plan }] = await tx`select task_plan_get() as plan`;
+        return (plan as { fixed_colors: Record<string, string> }).fixed_colors;
+      };
+      await as(tx, a);
+      expect(await colors()).toEqual({});
+      await tx`select task_plan_stage_color('inbox', 'green')`;
+      await tx`select task_plan_stage_color('done', 'blue')`;
+      await tx`select task_plan_stage_color('done', 'red')`;
+      expect(await colors()).toEqual({ inbox: "green", done: "red" });
+      expect(await failure(tx, () => tx`select task_plan_stage_color('review', 'red')`)).toContain(
+        "task_plan_column_invalid",
+      );
+      expect(await failure(tx, () => tx`select task_plan_stage_color('inbox', 'teal')`)).toContain(
+        "task_plan_column_invalid",
+      );
+      await tx`select task_plan_stage_color('inbox', null)`;
+      expect(await colors()).toEqual({ done: "red" });
+      // У коллеги — свои цвета.
+      await as(tx, b);
+      expect(await colors()).toEqual({});
+      // Таблица браузеру закрыта.
+      expect(await failure(tx, () => tx`select * from task_plan_stage_colors`)).toContain(
+        "permission denied",
+      );
+    });
+  });
+
   test("удалить задачу — только постановщик", async () => {
     await scenario(async (tx) => {
       const { a, b, d } = await people(tx);

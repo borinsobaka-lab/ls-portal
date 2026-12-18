@@ -29,7 +29,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  AlertTriangle,
   AlignLeft,
   CalendarDays,
   Check,
@@ -560,6 +559,15 @@ export const BoardTaskCard = memo(function BoardTaskCard({
           done && "text-muted-foreground line-through",
         )}
       >
+        {t.urgent && !done && (
+          <span
+            title="Срочно"
+            aria-label="Срочно"
+            className="mr-1.5 inline-flex size-4 items-center justify-center rounded-full bg-destructive align-[-2px] text-[11px] leading-none font-bold text-white"
+          >
+            !
+          </span>
+        )}
         {t.title}
       </p>
       {note && (
@@ -620,11 +628,6 @@ export const BoardTaskCard = memo(function BoardTaskCard({
         {t.recurrence_id && (
           <span title="Регулярная задача" aria-label="Регулярная задача" className="inline-flex">
             <Repeat className="size-3.5" />
-          </span>
-        )}
-        {t.urgent && !done && (
-          <span title="Срочно" aria-label="Срочно" className="inline-flex text-destructive">
-            <AlertTriangle className="size-3.5" />
           </span>
         )}
         {who && (

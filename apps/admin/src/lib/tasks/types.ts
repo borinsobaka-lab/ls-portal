@@ -275,4 +275,9 @@ export type PlanCard = {
   returned?: { comment: string | null; at: string } | null;
   task: TaskRow;
 };
-export type TaskPlan = { columns: PlanColumn[]; cards: PlanCard[] };
+export type TaskPlan = {
+  columns: PlanColumn[];
+  cards: PlanCard[];
+  /** Цвет постоянных этапов: inbox — «Входящие», done — «Готово». */
+  fixed_colors?: Partial<Record<"inbox" | "done", string>>;
+};

@@ -30,12 +30,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { STATUS_TONE_CLASS } from "@/components/ui/status-chip-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { projectQuery, taskAction, taskErrorText } from "@/lib/tasks/data";
 import {
   assigneeOf,
   formatMoment,
   REMINDER_OPTIONS,
+  STATUS_LABEL,
+  STATUS_TONE,
   statusOptions,
   taskPerms,
   type StatusAction,
@@ -72,7 +75,7 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
             )
           }
         >
-          <SelectTrigger aria-label="Стадия проекта" className="h-8">
+          <SelectTrigger aria-label="Стадия проекта" className="h-9 font-medium">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -107,31 +110,41 @@ export function StatusSelect({
   disabled?: boolean;
 }) {
   const options = statusOptions(task, perms);
-  if (options.length < 2) return <TaskStatusChip status={task.status} />;
+  // Крупная пилюля цвета статуса (решение владельца 2026-12-18: маленький
+  // чип со стрелкой был незаметен).
+  const tone = cn("inline-flex rounded-full", STATUS_TONE_CLASS[STATUS_TONE[task.status]]);
+  const pill = "h-9 items-center gap-1.5 px-4 text-sm font-semibold whitespace-nowrap";
+  if (options.length < 2)
+    return <span className={cn(tone, pill)}>{STATUS_LABEL[task.status]}</span>;
   return (
-    <Select
-      value={task.status}
-      disabled={disabled}
-      onValueChange={(v) => {
-        const o = options.find((x) => x.status === v);
-        if (o?.action) onAction(o.action);
-      }}
-    >
-      <SelectTrigger
-        aria-label="Статус задачи"
-        title="Изменить статус"
-        className="h-auto w-auto gap-1 rounded-full border-0 bg-transparent p-0 shadow-none hover:bg-transparent focus-visible:ring-2 [&>svg]:ml-0"
+    <span className={cn(tone, "transition-[filter] hover:brightness-95")}>
+      <Select
+        value={task.status}
+        disabled={disabled}
+        onValueChange={(v) => {
+          const o = options.find((x) => x.status === v);
+          if (o?.action) onAction(o.action);
+        }}
       >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="start">
-        {options.map((o) => (
-          <SelectItem key={o.status} value={o.status}>
-            <TaskStatusChip status={o.status} />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        <SelectTrigger
+          aria-label="Статус задачи"
+          title="Изменить статус"
+          className={cn(
+            pill,
+            "w-auto rounded-full border-0 bg-transparent text-inherit shadow-none focus-visible:bg-transparent focus-visible:ring-2 md:text-sm [&>svg]:size-4 [&>svg]:opacity-80",
+          )}
+        >
+          <SelectValue>{STATUS_LABEL[task.status]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent align="start">
+          {options.map((o) => (
+            <SelectItem key={o.status} value={o.status}>
+              <TaskStatusChip status={o.status} />
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </span>
   );
 }
 

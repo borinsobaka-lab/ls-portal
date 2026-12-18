@@ -118,6 +118,12 @@ export function TasksListPage({
       }
     >
       <div className="space-y-3">
+        {filters.mine && (
+          <InfoNote variant="help">
+            Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
+            не вы.
+          </InfoNote>
+        )}
         <TableToolbar
           sticky
           tabs={
@@ -230,12 +236,6 @@ export function TasksListPage({
             . Эти же числа — красным на вкладках «Делаю» и «Поручил». Задача, сданная на проверку,
             просроченной не считается.
           </p>
-        )}
-        {filters.mine && (
-          <InfoNote variant="help">
-            Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
-            не вы.
-          </InfoNote>
         )}
 
         {selected.length > 0 && <BulkBar tasks={selected} onClear={selection.clear} />}

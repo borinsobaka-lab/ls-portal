@@ -208,6 +208,12 @@ export function ProjectPage({
           )}
         </div>
 
+        {tab === "tasks" && view !== "list" && (
+          <InfoNote variant="help">
+            Новые задачи — во «{INBOX_TITLE}». Перенесите задачу в «{DONE_TITLE}» — она завершится;
+            завершённые копятся там.
+          </InfoNote>
+        )}
         <Tabs value={tab} onValueChange={(t) => onSearch({ tab: t as ProjectTab, view, task })}>
           <TableToolbar
             tabs={
@@ -488,10 +494,6 @@ function Board({
   );
   return (
     <div className="space-y-2">
-      <InfoNote variant="help">
-        Новые задачи — во «{INBOX_TITLE}». Перенесите задачу в «{DONE_TITLE}» — она завершится;
-        завершённые копятся там.
-      </InfoNote>
       {!lanes || isPending ? (
         lane(rows, true)
       ) : groups.length === 0 ? (
