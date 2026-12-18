@@ -10,6 +10,8 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 
 import { PersonFilter } from "@/components/tasks/person-filter";
+import { ProjectTag } from "@/components/tasks/task-bits";
+import { TaskTagChip } from "@/components/tasks/task-tags";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -143,7 +145,7 @@ export function taskFilterItems({
           <SelectItem value={ALL}>Все проекты</SelectItem>
           {refs.projects.map((p) => (
             <SelectItem key={p.id} value={p.id}>
-              {p.title}
+              <ProjectTag project={p} />
             </SelectItem>
           ))}
         </SelectContent>
@@ -163,7 +165,7 @@ export function taskFilterItems({
           <SelectItem value={ALL}>Все теги</SelectItem>
           {refs.tags.map((g) => (
             <SelectItem key={g.id} value={g.id}>
-              #{g.name}
+              <TaskTagChip tag={g} />
             </SelectItem>
           ))}
         </SelectContent>
