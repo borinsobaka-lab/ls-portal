@@ -329,6 +329,20 @@ export async function createTag(qc: QueryClient, name: string, color: string | n
   return id;
 }
 
+/** Переименовать тег или сменить цвет — видно во всех задачах с ним. */
+export async function updateTag(qc: QueryClient, id: string, name: string, color: string | null) {
+  await taskRpc<string>("task_tag_save", { p_id: id, p_name: name, p_color: color });
+  await qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
+  void invalidateTasks(qc);
+}
+
+/** Удалить тег совсем — он уходит из всех задач. */
+export async function deleteTag(qc: QueryClient, id: string) {
+  await taskRpc("task_tag_delete", { p_id: id });
+  await qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
+  void invalidateTasks(qc);
+}
+
 export const setTaskTags = async (
   qc: QueryClient,
   t: Pick<TaskFull, "id" | "number">,
@@ -411,6 +425,7 @@ export function taskErrorText(e: unknown): string {
     task_plan_column_invalid: "Название этапа — от 1 до 40 символов",
     task_tag_invalid: "Тег — от 1 до 40 символов",
     task_tag_exists: "Такой тег уже есть",
+    task_tag_not_found: "Тег уже удалён",
     task_tag_forbidden: "Этот тег правит тот, кто его завёл",
     task_too_many_tags: "Не больше 10 тегов у задачи",
     task_plan_too_many_columns: "Не больше 10 этапов",
