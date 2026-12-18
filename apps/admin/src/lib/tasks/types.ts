@@ -130,6 +130,8 @@ export type TaskCounters = {
   review: number;
   unseen: number;
   badge: number;
+  /** Открытые задачи с моим невыполненным пунктом чек-листа — «Пункты на мне». */
+  checklist?: number;
   /** Руководитель или заместитель подразделения — пункт «Подчинённые». */
   leader?: boolean;
 };
