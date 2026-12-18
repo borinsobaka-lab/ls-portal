@@ -1,7 +1,9 @@
 /**
  * Меню раздела «Задачи» в боковой панели: «Список» (счётчик — просроченные
  * и ждущие моей проверки; роли — вкладками над списком), «Мой план»,
- * «Сроки», «Пункты на мне» и сохранённые фильтры (правой кнопкой — удалить).
+ * «Сроки», «Пункты на мне»; блок «Аналитика» — «Подчинённые» (руководителю;
+ * решение владельца 2026-12-18); «Проекты» и сохранённые фильтры (правой
+ * кнопкой — удалить).
  */
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -141,15 +143,6 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           active={onList && !!current.mine && !savedActive}
           onNavigate={onNavigate}
         />
-        {counters.leader && (
-          <MenuLink
-            to="/tasks/team"
-            icon={Structure}
-            title="Подчинённые"
-            active={location.pathname.startsWith("/tasks/team") || (onList && !!current.team)}
-            onNavigate={onNavigate}
-          />
-        )}
         <MenuLink
           to="/tasks/recurring"
           icon={Repeat}
@@ -158,6 +151,17 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           onNavigate={onNavigate}
         />
       </SidebarNavGroup>
+      {counters.leader && (
+        <SidebarNavGroup id="tasks-analytics" label="Аналитика">
+          <MenuLink
+            to="/tasks/team"
+            icon={Structure}
+            title="Подчинённые"
+            active={location.pathname.startsWith("/tasks/team") || (onList && !!current.team)}
+            onNavigate={onNavigate}
+          />
+        </SidebarNavGroup>
+      )}
       <SidebarNavGroup id="tasks-projects" label="Проекты">
         {projects.map((p) => {
           const active = location.pathname === `/tasks/projects/${p.id}`;
