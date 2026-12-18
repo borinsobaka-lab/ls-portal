@@ -1,8 +1,8 @@
 /**
  * «Мои поручения» (решение владельца 2026-12-18): доска задач, которые я
  * поставил другим. Колонки — по статусу задачи, не по личным этапам
- * исполнителя: «Новые → В работе → На проверке → Готово» (завершённые за
- * 14 дней) и свёрнутая «Отложены»; отменённые не показываются. Двигать можно
+ * исполнителя: «Новые → В работе → На проверке → Готово» (копятся все
+ * завершённые, догружаются при прокрутке) и свёрнутая «Отложены»; отменённые не показываются. Двигать можно
  * только «На проверке»: в «Готово» — принять, в «В работе» — вернуть на
  * доработку (с обязательным комментарием); остальные колонки меняет
  * исполнитель. Задача «отдельно каждому» — одной карточкой «сдали N из M»,
@@ -44,6 +44,7 @@ import {
   setTaskStatus,
   taskErrorText,
   useTaskClock,
+  useDoneTasks,
   useTaskList,
 } from "@/lib/tasks/data";
 import { usePeople } from "@/lib/chats/people";
@@ -62,14 +63,13 @@ import type { TaskFilters, TaskRow, TaskStatus } from "@/lib/tasks/types";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";
 import { cn } from "@/lib/utils";
 
-const DONE_DAYS = 14;
 const FILTERS_KEY = "task-assigned";
 type Col = "new" | "in_progress" | "review" | "done" | "deferred";
 const COLUMNS: { key: Col; title: string; empty: string }[] = [
   { key: "new", title: "Новые", empty: "Исполнитель ещё не взялся" },
   { key: "in_progress", title: "В работе", empty: "Сюда — вернуть на доработку" },
   { key: "review", title: "На проверке", empty: "Ждут вашего решения" },
-  { key: "done", title: DONE_TITLE, empty: `Завершённые за ${DONE_DAYS} дней` },
+  { key: "done", title: DONE_TITLE, empty: "Завершённые задачи" },
 ];
 const REVIEW_HINT = "Двигать можно задачи «На проверке»: остальное меняет исполнитель";
 
@@ -155,11 +155,15 @@ export function AssignmentsBoard({
   const { name } = usePeople();
   const { group: _g, ...query } = shown;
   void _g;
-  const { data, isPending } = useTaskList(
-    { ...query, role: "assigned", doneDays: DONE_DAYS },
-    BOARD_PAGES,
-  );
-  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const { data, isPending } = useTaskList({ ...query, role: "assigned" }, BOARD_PAGES);
+  const done = useDoneTasks({ ...query, role: "assigned" });
+  const rows = useMemo(() => {
+    const byId = new Map<string, TaskRow>();
+    for (const r of data?.rows ?? []) byId.set(r.id, r);
+    for (const r of done.rows) if (!byId.has(r.id)) byId.set(r.id, r);
+    return [...byId.values()];
+  }, [data, done.rows]);
+  const more = { hasMore: done.hasMore, onLoadMore: done.loadMore };
   const lanes = shown.group === "assignee";
   const [creating, setCreating] = useState(false);
   const minute = minuteNow();
@@ -200,7 +204,7 @@ export function AssignmentsBoard({
           исполнитель.
         </p>
         {!lanes || isPending ? (
-          <Lane rows={rows} batches isPending={isPending} tz={tz} onOpen={onTask} />
+          <Lane rows={rows} batches more={more} isPending={isPending} tz={tz} onOpen={onTask} />
         ) : groups.length === 0 ? (
           <p className="rounded-lg border bg-background py-12 text-center text-muted-foreground">
             {filtered ? "Под фильтр ничего не подошло." : "Вы пока никому не ставили задач."}
@@ -215,6 +219,7 @@ export function AssignmentsBoard({
               <Lane
                 rows={g.rows}
                 batches={false}
+                more={more}
                 compact
                 isPending={false}
                 tz={tz}
@@ -239,6 +244,7 @@ export function AssignmentsBoard({
 function Lane({
   rows,
   batches,
+  more,
   compact,
   isPending,
   tz,
@@ -246,6 +252,8 @@ function Lane({
 }: {
   rows: TaskRow[];
   batches: boolean;
+  /** Догрузка завершённых — колонке «Готово». */
+  more: { hasMore: boolean; onLoadMore: () => void };
   compact?: boolean;
   isPending: boolean;
   tz: string;
@@ -313,6 +321,7 @@ function Lane({
           <StatusColumn
             key={c.key}
             col={c}
+            more={c.key === "done" ? more : undefined}
             items={cols[c.key]}
             compact={compact}
             isPending={isPending}
@@ -381,8 +390,10 @@ const StatusColumn = memo(function StatusColumn({
   onMove,
   menuFor,
   onCollapse,
+  more,
 }: {
   col: { key: Col; title: string; empty: string };
+  more?: { hasMore: boolean; onLoadMore: () => void };
   items: Item[];
   compact?: boolean;
   isPending: boolean;
@@ -412,6 +423,8 @@ const StatusColumn = memo(function StatusColumn({
       isPending={isPending}
       dropKey={target ? col.key : undefined}
       empty={col.empty}
+      hasMore={more?.hasMore}
+      onLoadMore={more?.onLoadMore}
       actions={onCollapse ? [{ label: "Свернуть", run: onCollapse }] : undefined}
       onDragOver={(e) => {
         if (!target || dragRef.current?.status !== "review") return;
@@ -512,7 +525,7 @@ function BatchDialog({
             Отдельно каждому · сдали {b?.done ?? 0} из {b?.total ?? list.length}
             {b &&
               b.total > list.length &&
-              ` (здесь — ${list.length}: завершённые раньше ${DONE_DAYS} дней не показаны)`}
+              ` (здесь — ${list.length}: остальные завершённые появятся, если пролистать «Готово»)`}
           </DialogDescription>
         </DialogHeader>
         <ul className="max-h-[60vh] divide-y overflow-y-auto">

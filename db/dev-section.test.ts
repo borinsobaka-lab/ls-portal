@@ -240,4 +240,26 @@ describe.skipIf(!url)("раздел «Разработка» (база)", () => 
       expect(mine.items.filter((i) => i.checked).length).toBe(chats.items.length - 1);
     });
   });
+
+  test("«Готово» доски: первые 50 сделанных, дальше — dev_board_done частями", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const admin = await superadmin(tx);
+      await as(tx, s);
+      const [{ id }] = await submit(tx);
+      await asServer(tx);
+      await tx`delete from portal_bug_reports where id <> ${id}`;
+      await tx`insert into portal_bug_reports (user_id, author_name, page_path, message, status, status_at)
+               select user_id, author_name, page_path, 'Сделано ' || g, 'done',
+                      now() - make_interval(mins => g)
+                 from portal_bug_reports r, generate_series(1, 120) g where r.id = ${id}`;
+      await as(tx, admin);
+      const board = await tx`select status from dev_board()`;
+      expect(board.filter((r: { status: string }) => r.status === "done")).toHaveLength(50);
+      expect(board.filter((r: { status: string }) => r.status === "new")).toHaveLength(1);
+      const next = await tx`select message from dev_board_done(50, 100)`;
+      expect(next).toHaveLength(70);
+      expect(next[0].message).toBe("Сделано 51");
+    });
+  });
 });

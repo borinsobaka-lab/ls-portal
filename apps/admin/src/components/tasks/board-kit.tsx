@@ -15,6 +15,7 @@
  * прокрутки вбок; нажатие на карточку — по-прежнему её перенос.
  */
 import {
+  Children,
   memo,
   useCallback,
   useEffect,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
+import { useChunkedList } from "@/hooks/use-chunked-list";
 import { useDragScroll } from "@/hooks/use-drag-scroll";
 import { Input } from "@/components/ui/input";
 import {
@@ -79,6 +81,8 @@ export function BoardColumn({
   onDrop,
   dropKey,
   ordered,
+  hasMore,
+  onLoadMore,
   children,
 }: {
   title: string;
@@ -101,8 +105,19 @@ export function BoardColumn({
   dropKey?: string;
   /** В колонке важен порядок карточек — пальцем можно поставить между ними. */
   ordered?: boolean;
+  /** На сервере есть ещё карточки колонки (завершённые): догрузить при прокрутке. */
+  hasMore?: boolean;
+  onLoadMore?: () => void;
   children?: ReactNode;
 }) {
+  // Карточки — частями (hooks/use-chunked-list.ts).
+  const items = Children.toArray(children);
+  const { limit, more, sentinelRef } = useChunkedList({
+    total: items.length,
+    hasMore,
+    onLoadMore,
+    paused: isPending,
+  });
   return (
     <section
       aria-label={title}
@@ -131,6 +146,7 @@ export function BoardColumn({
             aria-label={`Задач: ${count}`}
           >
             {count}
+            {hasMore ? "+" : ""}
           </span>
         )}
         {!renaming && actions && actions.length > 0 && (
@@ -143,7 +159,14 @@ export function BoardColumn({
         ) : count === 0 && empty ? (
           <p className="px-1 py-3 text-center text-xs text-muted-foreground">{empty}</p>
         ) : (
-          children
+          <>
+            {items.slice(0, limit)}
+            {more && (
+              <div ref={sentinelRef} className="flex justify-center py-1">
+                <Skeleton className="h-16 w-full" />
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

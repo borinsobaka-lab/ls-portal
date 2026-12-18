@@ -54,6 +54,7 @@ import {
   setTaskStatus,
   taskAction,
   taskErrorText,
+  useDoneTasks,
   useTaskClock,
   BOARD_PAGES,
   useTaskList,
@@ -284,12 +285,6 @@ export function ProjectPage({
   );
 }
 
-/**
- * Завершённые задачи копятся в «Готово» и с доски не пропадают (решение
- * владельца 2026-12-17): канбан грузит завершённые за 10 лет — то есть все.
- */
-const BOARD_DONE_DAYS = 3650;
-
 function ProjectTasks({
   project,
   view,
@@ -304,13 +299,16 @@ function ProjectTasks({
   onSearch: (s: { tab?: ProjectTab; view?: "list" | "board"; task?: number }) => void;
 }) {
   const { tz } = useTaskClock();
-  const { data, isPending } = useTaskList(
-    view === "list"
-      ? { ...filters, project: project.id }
-      : { ...filters, project: project.id, doneDays: BOARD_DONE_DAYS },
-    BOARD_PAGES,
-  );
-  const rows = data?.rows ?? [];
+  const { data, isPending } = useTaskList({ ...filters, project: project.id }, BOARD_PAGES);
+  // Канбан: завершённые копятся в «Готово» все (решение владельца 2026-12-18) —
+  // отдельным списком, догружаются при прокрутке колонки.
+  const done = useDoneTasks({ ...filters, project: project.id }, view === "board");
+  const rows = useMemo(() => {
+    const open = data?.rows ?? [];
+    if (view === "list") return open;
+    const ids = new Set(open.map((r) => r.id));
+    return [...open, ...done.rows.filter((r) => !ids.has(r.id))];
+  }, [data, done.rows, view]);
   const selection = useTaskSelection();
   const selected = rows.filter((r) => selection.ids.has(r.id));
   const filtered = hasExtraFilters(filters);
@@ -342,6 +340,7 @@ function ProjectTasks({
           isPending={isPending}
           tz={tz}
           onOpen={open}
+          doneMore={{ hasMore: done.hasMore, onLoadMore: done.loadMore }}
         />
       )}
       {data?.hasMore && <BoardLimitNote shown={rows.length} />}
@@ -358,9 +357,12 @@ function Board({
   isPending,
   tz,
   onOpen,
+  doneMore,
 }: {
   project: ProjectFull;
   rows: TaskRow[];
+  /** Догрузка завершённых — последнему этапу («Готово»). */
+  doneMore: { hasMore: boolean; onLoadMore: () => void };
   /** Дорожки по исполнителям: у каждого — свой ряд колонок. */
   lanes: boolean;
   filtered: boolean;
@@ -464,6 +466,7 @@ function Board({
           onOpen={open}
           onMove={onMove}
           menuFor={menuFor}
+          more={s.id === last ? doneMore : undefined}
         />
       ))}
       {withAdd && manage && (
@@ -530,8 +533,11 @@ const StageColumn = memo(function StageColumn({
   onOpen,
   onMove,
   menuFor,
+  more,
 }: {
   stage: Stage;
+  /** Догрузка завершённых (этап «Готово»). */
+  more?: { hasMore: boolean; onLoadMore: () => void };
   /** Первый этап: задача без этапа — в нём. */
   first: string | undefined;
   rows: TaskRow[];
@@ -575,6 +581,8 @@ const StageColumn = memo(function StageColumn({
       onCancelRename={onCancelRename}
       isPending={isPending}
       compact={compact}
+      hasMore={more?.hasMore}
+      onLoadMore={more?.onLoadMore}
       dropKey={stage.id}
       onDragOver={(e) => {
         if (!dragRef.current) return;

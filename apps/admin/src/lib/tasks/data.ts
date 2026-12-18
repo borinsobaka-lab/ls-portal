@@ -18,7 +18,7 @@
  *   календарь — work_calendar_range.
  */
 import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { playSound } from "@/lib/sounds";
@@ -39,6 +39,7 @@ import type {
   TaskEvent,
   TaskFilters,
   TaskFull,
+  PlanCard,
   TaskPlan,
   TaskRow,
   TaskTagInfo,
@@ -145,7 +146,7 @@ type ListData = { rows: TaskRow[]; hasMore: boolean };
  * одновременно (доска — до 5 вызовов): разбор — в том же порядке, страницы
  * после первой «дальше нет» отбрасываются.
  */
-export function useTaskList(filters: TaskFilters, pages = 1) {
+export function useTaskList(filters: TaskFilters, pages = 1, enabled = true) {
   const live = useRealtimeConnected();
   const params = filtersToParams(filters, 0, PAGE_SIZE);
   return useQuery({
@@ -178,12 +179,39 @@ export function useTaskList(filters: TaskFilters, pages = 1) {
       return { rows, hasMore };
     },
     placeholderData: keepPreviousData,
+    enabled,
     // С Realtime список обновляют события задач; опрос — редкая страховка.
     refetchInterval: live ? LIVE_GUARD_MS : 30_000,
     refetchOnWindowFocus: !live,
     meta: { errorMessage: "Не удалось загрузить задачи" },
   });
 }
+
+/**
+ * Завершённые задачи для колонки «Готово» досок: копятся все (решение
+ * владельца 2026-12-18), с сервера — по 100, новые первыми; следующие — когда
+ * колонку долистали до конца (`BoardColumn onLoadMore`).
+ */
+export function useDoneTasks(filters: TaskFilters, enabled = true) {
+  const [pages, setPages] = useState(1);
+  const key = JSON.stringify(filters);
+  const [seen, setSeen] = useState(key);
+  if (seen !== key) {
+    setSeen(key);
+    setPages(1);
+  }
+  const { data, isPending, isFetching } = useTaskList(
+    { ...filters, doneDays: undefined, done: undefined, status: ["done"] },
+    pages,
+    enabled,
+  );
+  const hasMore = !!data?.hasMore;
+  const loadMore = useCallback(() => {
+    if (!isFetching && hasMore) setPages((n) => n + 1);
+  }, [isFetching, hasMore]);
+  return { rows: data?.rows ?? EMPTY_ROWS, isPending, hasMore, loadMore };
+}
+const EMPTY_ROWS: TaskRow[] = [];
 
 /** Сколько страниц грузят доски («Сроки», канбан проекта): до 500 задач. */
 export const BOARD_PAGES = 5;
@@ -370,6 +398,39 @@ export function useTaskPlan() {
     meta: { errorMessage: "Не удалось загрузить план" },
   });
 }
+
+/** Сколько завершённых сразу отдаёт `task_plan_get`. */
+const PLAN_DONE_FIRST = 50;
+
+/**
+ * Завершённые «Моего плана» сверх первых 50: `task_plan_done`, по 100 за раз,
+ * когда колонку «Готово» долистали до конца.
+ */
+export function usePlanDone(firstDone: number) {
+  const [extra, setExtra] = useState(0);
+  const live = useRealtimeConnected();
+  const q = useQuery({
+    queryKey: [...PLAN_KEY, "done", extra],
+    queryFn: async () => {
+      const r = await taskRpc<{ cards: PlanCard[]; has_more: boolean }>("task_plan_done", {
+        p_offset: PLAN_DONE_FIRST,
+        p_limit: extra,
+      });
+      return { ...r, cards: r.cards.map((c) => ({ ...c, task: normalize(c.task) })) };
+    },
+    enabled: extra > 0,
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? LIVE_GUARD_MS : 30_000,
+    refetchOnWindowFocus: !live,
+    meta: { errorMessage: "Не удалось загрузить завершённые задачи" },
+  });
+  const hasMore = extra === 0 ? firstDone >= PLAN_DONE_FIRST : !!q.data?.has_more;
+  const loadMore = useCallback(() => {
+    if (!q.isFetching && hasMore) setExtra((n) => n + 100);
+  }, [q.isFetching, hasMore]);
+  return { cards: extra > 0 ? (q.data?.cards ?? EMPTY_CARDS) : EMPTY_CARDS, hasMore, loadMore };
+}
+const EMPTY_CARDS: PlanCard[] = [];
 
 /** Колонка и порядок карточек после перетаскивания — сразу на экране. */
 export async function placePlanCards(qc: QueryClient, column: string | null, taskIds: string[]) {
