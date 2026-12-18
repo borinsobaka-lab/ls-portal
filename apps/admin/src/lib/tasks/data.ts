@@ -386,7 +386,8 @@ export async function placePlanCards(qc: QueryClient, column: string | null, tas
   try {
     await taskRpc("task_plan_place", { p_column: column, p_tasks: taskIds });
   } finally {
-    void qc.invalidateQueries({ queryKey: PLAN_KEY });
+    // Перенос из «Входящих» меняет статус («В работе») — и списки, и карточки.
+    void invalidateTasks(qc);
   }
 }
 
@@ -501,14 +502,18 @@ export async function createTask(qc: QueryClient, t: NewTask) {
     "task_create",
     { p: t },
   );
+  // Задача уже поставлена: сбой тегов не ошибка постановки (иначе окно не
+  // закрывалось и повторное «Поставить» заводило дубль) — форма предупредит.
+  let tagsFailed = false;
   if (t.tags?.length) {
-    await Promise.all(
+    const res = await Promise.allSettled(
       r.tasks.map((x) => taskRpc("task_set_tags", { p_task: x.id, p_tags: t.tags })),
     );
+    tagsFailed = res.some((x) => x.status === "rejected");
     void qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
   }
   void invalidateTasks(qc);
-  return { ...r, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
+  return { ...r, tagsFailed, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
 }
 
 /**
