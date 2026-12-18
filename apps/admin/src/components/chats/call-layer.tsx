@@ -218,6 +218,7 @@ function IncomingBody({
           Отклонить
         </Button>
         <Button
+          variant="success"
           className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
           disabled={!!busy}
           onClick={onAccept}

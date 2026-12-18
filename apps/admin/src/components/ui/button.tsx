@@ -20,9 +20,10 @@ const buttonVariants = cva(
         // Тёмные кнопки основных действий — «вдавленные» (btn-pressed в
         // styles.css, решение владельца 2026-12-18).
         default: "btn-pressed bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        destructive:
+          "btn-pressed btn-pressed-color bg-destructive text-destructive-foreground hover:bg-destructive/90",
         // Подтверждение денег/успеха («Отметить как выплачено»).
-        success: "bg-emerald-700 text-white hover:bg-emerald-800",
+        success: "btn-pressed btn-pressed-color bg-emerald-700 text-white hover:bg-emerald-800",
         outline: "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
