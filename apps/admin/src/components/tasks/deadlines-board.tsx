@@ -323,7 +323,7 @@ const Column = memo(function Column({
         if (t) onMove(t, col.key);
       }}
       className={cn(
-        "flex w-64 shrink-0 flex-col rounded-lg border bg-background transition-colors",
+        "flex w-64 shrink-0 flex-col rounded-lg border bg-muted transition-colors",
         over && "border-chat-accent bg-chat-accent-soft",
       )}
     >

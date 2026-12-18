@@ -84,7 +84,7 @@ export function BoardColumn({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={cn(
-        "flex w-72 shrink-0 flex-col self-start rounded-xl border bg-muted/40 transition-colors",
+        "flex w-72 shrink-0 flex-col self-start rounded-xl border bg-muted transition-colors",
         over && "border-chat-accent bg-chat-accent-soft",
       )}
     >
@@ -247,7 +247,7 @@ export function AddStageTile({
   };
   return (
     <form
-      className="flex w-72 shrink-0 flex-col gap-2 self-start rounded-xl border bg-muted/40 p-2"
+      className="flex w-72 shrink-0 flex-col gap-2 self-start rounded-xl border bg-muted p-2"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
