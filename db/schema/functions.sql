@@ -31090,7 +31090,7 @@ begin
     continue when v_level = 'none'
                or (v_level = 'mine' and v_u is distinct from v_reply.author_id);
     perform public.notif_send(v_u, 'task.comment',
-      v_author || ' · #' || t.number || ' ' || t.title,
+      v_author || ' · ' || t.title,
       case when v_u = v_reply.author_id then 'Ответ вам: ' else '' end || v_preview,
       '/tasks/' || t.number || '?comment=' || c.id, r.uid, 'taskcomment:' || p_task);
   end loop;
@@ -32039,7 +32039,7 @@ begin
     v_title := 'Срочно: ' || lower(left(p_title, 1)) || substr(p_title, 2);
   end if;
 
-  v_body := '#' || t.number || ' ' || t.title;
+  v_body := t.title;
 
   -- Вторая строка: срок и проект.
   if p_kind = 'task.deadline' then
