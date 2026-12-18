@@ -4341,22 +4341,6 @@ export function TaskPageSkeleton() {
   );
 }
 
-/** «Задачи» → «Проекты»: карточки проектов. */
-export function ProjectsPageSkeleton() {
-  return (
-    <ShellSkeleton title="Проекты" actions={["w-36"]}>
-      <div className="space-y-2">
-        <Skeleton className="h-5 w-32" />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-32 w-full" />
-          ))}
-        </div>
-      </div>
-    </ShellSkeleton>
-  );
-}
-
 /** Проект: строка сведений, вкладки, таблица задач. */
 export function ProjectPageSkeleton() {
   return (

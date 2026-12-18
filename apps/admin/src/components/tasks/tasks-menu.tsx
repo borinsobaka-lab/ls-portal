@@ -2,12 +2,13 @@
  * Меню раздела «Задачи» в боковой панели: «Список» (счётчик — просроченные
  * и ждущие моей проверки; роли — вкладками над списком), «Мой план»,
  * «Пункты на мне»; блок «Аналитика» — «Подчинённые» (руководителю;
- * решение владельца 2026-12-18); «Проекты» и сохранённые фильтры (правой
- * кнопкой — удалить).
+ * решение владельца 2026-12-18); «Проекты» — все видимые проекты и «Новый
+ * проект» (страницы «Все проекты» нет, решение владельца 2026-12-18), архив
+ * проектов — отдельным блоком; сохранённые фильтры (правой кнопкой — удалить).
  */
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 
 import {
@@ -17,10 +18,10 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
+  AddCircle,
   ChecklistMinimalistic,
   ClipboardList,
   Filter,
-  FolderOpen,
   Repeat,
   Structure,
   Widget3,
@@ -32,17 +33,18 @@ import {
   SidebarNavGroup,
   SIDEBAR_NAV_LINK_CLASS,
 } from "@/components/sidebar-nav";
+import { NewProjectDialog } from "@/components/tasks/project-form";
 import { SidebarContent, SidebarMenuItem } from "@/components/ui/sidebar";
 import { TASKS_URL } from "@/lib/nav-sections";
 import {
+  projectsQuery,
   taskAction,
   taskErrorText,
   taskFiltersQuery,
-  useMyProjects,
   useTaskCounters,
 } from "@/lib/tasks/data";
 import { cleanFilters } from "@/lib/tasks/logic";
-import type { TaskFilters } from "@/lib/tasks/types";
+import type { Project, TaskFilters } from "@/lib/tasks/types";
 
 const same = (a: TaskFilters, b: TaskFilters) =>
   JSON.stringify(cleanFilters(a), Object.keys(cleanFilters(a)).sort()) ===
@@ -94,7 +96,12 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
   const qc = useQueryClient();
   const counters = useTaskCounters();
   const { data: saved = [] } = useQuery(taskFiltersQuery);
-  const projects = useMyProjects();
+  const { data: projects = [] } = useQuery(projectsQuery);
+  const [creating, setCreating] = useState(false);
+  // Отдельной страницы «Все проекты» нет (решение владельца 2026-12-18):
+  // в меню — все видимые проекты (мои и открытые), архивные — блоком ниже.
+  const active = projects.filter((p) => !p.archived_at);
+  const archived = projects.filter((p) => p.archived_at);
   const location = useRouterState({ select: (s) => s.location });
   const onList = location.pathname === TASKS_URL || location.pathname === `${TASKS_URL}/`;
   const search = (location.search ?? {}) as TaskFilters & { task?: number };
@@ -106,6 +113,31 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
   // владельца 2026-12-17: в меню они повторяли вкладки).
   const savedActive = onList && saved.some((f) => same(current, f.params));
   const listActive = onList && !current.mine && !current.team && !savedActive;
+
+  const projectItem = (p: Project) => {
+    const on = location.pathname === `/tasks/projects/${p.id}`;
+    return (
+      <SidebarMenuItem key={p.id}>
+        {/* У проекта вместо иконки — точка его цвета, свечение того же цвета. */}
+        <SidebarNavButton active={on} className={p.my_role ? undefined : "text-white/60"}>
+          <Link
+            to="/tasks/projects/$projectId"
+            params={{ projectId: p.id }}
+            onClick={onNavigate}
+            className={SIDEBAR_NAV_LINK_CLASS}
+            title={p.my_role ? undefined : "Открытый проект — вы не участник"}
+          >
+            <SidebarNavContent
+              marker={p.color ?? "#94a3b8"}
+              active={on}
+              title={p.title}
+              badge={p.my_role ? p.overdue_count : undefined}
+            />
+          </Link>
+        </SidebarNavButton>
+      </SidebarMenuItem>
+    );
+  };
 
   return (
     <SidebarContent aria-label="Задачи" className="sidebar-scroll gap-1">
@@ -157,39 +189,25 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
         </SidebarNavGroup>
       )}
       <SidebarNavGroup id="tasks-projects" label="Проекты">
-        {projects.map((p) => {
-          const active = location.pathname === `/tasks/projects/${p.id}`;
-          return (
-            <SidebarMenuItem key={p.id}>
-              {/* У проекта вместо иконки — точка его цвета, свечение того же цвета. */}
-              <SidebarNavButton active={active}>
-                <Link
-                  to="/tasks/projects/$projectId"
-                  params={{ projectId: p.id }}
-                  onClick={onNavigate}
-                  className={SIDEBAR_NAV_LINK_CLASS}
-                >
-                  <SidebarNavContent
-                    marker={p.color ?? "#94a3b8"}
-                    active={active}
-                    title={p.title}
-                    badge={p.overdue_count}
-                  />
-                </Link>
-              </SidebarNavButton>
-            </SidebarMenuItem>
-          );
-        })}
-        <MenuLink
-          to="/tasks/projects"
-          icon={FolderOpen}
-          title={projects.length ? "Все проекты" : "Проекты"}
-          active={
-            location.pathname === "/tasks/projects" || location.pathname === "/tasks/projects/"
-          }
-          onNavigate={onNavigate}
-        />
+        {active.map(projectItem)}
+        <SidebarMenuItem>
+          {/* Кнопка, а не проект: плюс, пунктирная рамка и «Новый проект». */}
+          <SidebarNavButton
+            active={false}
+            className="mt-1 border border-dashed border-white/25 text-white/70"
+          >
+            <button type="button" onClick={() => setCreating(true)}>
+              <SidebarNavContent icon={AddCircle} active={false} title="Новый проект" />
+            </button>
+          </SidebarNavButton>
+        </SidebarMenuItem>
       </SidebarNavGroup>
+      {archived.length > 0 && (
+        <SidebarNavGroup id="tasks-projects-archive" label="Архив проектов">
+          {archived.map(projectItem)}
+        </SidebarNavGroup>
+      )}
+      <NewProjectDialog open={creating} onClose={() => setCreating(false)} />
       {saved.length > 0 && (
         <SidebarNavGroup id="tasks-filters" label="Мои фильтры">
           {saved.map((f) => (

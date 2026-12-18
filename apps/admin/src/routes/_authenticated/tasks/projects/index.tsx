@@ -1,12 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { ProjectsPageSkeleton } from "@/components/page-skeletons";
-import { ProjectsPage } from "@/components/tasks/projects-page";
-import { PORTAL_NAME } from "@/lib/brand";
+import { TasksPageSkeleton } from "@/components/page-skeletons";
 
-/** «Задачи» → «Проекты»: мои, открытые, архив; «Новый проект». */
+/**
+ * Страницы «Все проекты» нет (решение владельца 2026-12-18): проекты — в
+ * боковом меню «Задач», там же «Новый проект» и архив. Старые ссылки и
+ * закладки ведут в «Задачи».
+ */
 export const Route = createFileRoute("/_authenticated/tasks/projects/")({
-  head: () => ({ meta: [{ title: `Проекты — ${PORTAL_NAME}` }] }),
-  pendingComponent: ProjectsPageSkeleton,
-  component: ProjectsPage,
+  pendingComponent: TasksPageSkeleton,
+  beforeLoad: () => {
+    throw redirect({ to: "/tasks", replace: true });
+  },
 });

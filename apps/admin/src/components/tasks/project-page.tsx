@@ -11,7 +11,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, Plus, UserMinus } from "lucide-react";
+import { MessageSquare, Plus, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -88,6 +88,7 @@ export function ProjectPage({
   task: number | undefined;
   onSearch: (s: { tab?: ProjectTab; view?: "list" | "board"; task?: number }) => void;
 }) {
+  const qc = useQueryClient();
   const { data: project, isPending, error } = useQuery(projectQuery(projectId));
   const [creating, setCreating] = useState(false);
   // Фильтры задач проекта помнятся между заходами (в адресе — вкладка и вид).
@@ -134,7 +135,7 @@ export function ProjectPage({
             Его удалили, или он закрытый — его видят только участники.
           </p>
           <Button variant="outline" className="mt-4" asChild>
-            <Link to="/tasks/projects">Все проекты</Link>
+            <Link to="/tasks">К задачам</Link>
           </Button>
         </div>
       </AdminShell>
@@ -147,6 +148,20 @@ export function ProjectPage({
         project.my_role && !project.archived_at ? (
           <Button onClick={() => setCreating(true)}>
             <Plus className="size-4" /> Новая задача
+          </Button>
+        ) : !project.my_role && project.visibility === "open" && !project.archived_at ? (
+          // Открытый проект виден в меню всем — вступить можно прямо здесь.
+          <Button
+            onClick={() =>
+              void taskAction(qc, "task_project_join", { p_project: project.id })
+                .then(() => {
+                  void qc.invalidateQueries({ queryKey: ["chat_list"] });
+                  toast.success(`Вы в проекте «${project.title}»`);
+                })
+                .catch((e) => toast.error(taskErrorText(e)))
+            }
+          >
+            <UserPlus className="size-4" /> Вступить
           </Button>
         ) : undefined
       }
@@ -671,8 +686,7 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
                     p_project: project.id,
                     p_user: m.user_id,
                   });
-                  if (self && project.visibility === "closed")
-                    void navigate({ to: "/tasks/projects" });
+                  if (self && project.visibility === "closed") void navigate({ to: "/tasks" });
                 }}
               >
                 <UserMinus className="size-4" />
@@ -723,7 +737,7 @@ function DangerZone({ project }: { project: ProjectFull }) {
               await taskAction(qc, "task_project_delete", { p_project: project.id });
               void invalidateTasks(qc);
               void qc.invalidateQueries({ queryKey: ["chat_list"] });
-              void navigate({ to: "/tasks/projects" });
+              void navigate({ to: "/tasks" });
             } catch (e) {
               toast.error(taskErrorText(e));
             }
