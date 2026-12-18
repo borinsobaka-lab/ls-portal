@@ -373,6 +373,16 @@ describe.skipIf(!url)("проекты, шаблоны, регулярные за
       expect(m).toBe("2030-04-30");
       const [{ wk }] = await tx`select task_rec_next('{"freq": "weekly", "weekdays": [3]}', '2030-03-08')::text as wk`;
       expect(wk).toBe("2030-03-13");
+      // Несколько чисел месяца (2026-12-18): ближайшее из них, 31 — последний день.
+      const [{ m2 }] = await tx`select task_rec_next('{"freq": "monthly", "monthdays": [10, 31]}', '2030-04-10')::text as m2`;
+      expect(m2).toBe("2030-04-30");
+      const [{ m3 }] = await tx`select task_rec_next('{"freq": "monthly", "monthdays": [10, 31]}', '2030-04-30')::text as m3`;
+      expect(m3).toBe("2030-05-10");
+      const [v] = await tx`select task_rec_valid('{"freq": "monthly", "monthdays": [1, 15]}') as ok,
+                                  task_rec_valid('{"freq": "monthly", "monthdays": []}') as empty,
+                                  task_rec_valid('{"freq": "monthly", "monthdays": [32]}') as big,
+                                  task_rec_valid('{"freq": "monthly", "monthday": 5}') as legacy`;
+      expect(v).toEqual({ ok: true, empty: false, big: false, legacy: true });
     });
   });
 });

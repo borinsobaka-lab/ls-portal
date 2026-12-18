@@ -246,6 +246,9 @@ describe("веха 4: повтор и фильтры", () => {
     expect(recurrenceText({ freq: "monthly", monthday: 5 }, "09:00")).toBe(
       "Каждый месяц 5-го в 09:00",
     );
+    expect(recurrenceText({ freq: "monthly", monthdays: [15, 1] }, "09:00")).toBe(
+      "Каждый месяц 1, 15-го в 09:00",
+    );
     expect(recurrenceText({ freq: "after_close", after_days: 2 }, "09:00")).toBe(
       "Через 2 дня после закрытия прежней, в 09:00",
     );
