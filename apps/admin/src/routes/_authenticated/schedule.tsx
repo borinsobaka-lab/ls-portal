@@ -884,11 +884,7 @@ function SchedulePage() {
             </PeriodStepper>
 
             <div className="toolbar-full flex flex-wrap items-center gap-2 sm:ml-auto">
-              <Button
-                variant="dark"
-                title="Во весь экран — для скриншота клиенту"
-                onClick={openFullscreen}
-              >
+              <Button title="Во весь экран — для скриншота клиенту" onClick={openFullscreen}>
                 <Maximize />
                 Развернуть
               </Button>

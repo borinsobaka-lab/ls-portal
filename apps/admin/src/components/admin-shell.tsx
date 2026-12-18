@@ -1,4 +1,14 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -33,12 +43,29 @@ const KateChat = lazy(() => loadKateChat().then((m) => ({ default: m.KateChat })
  * Действия страницы («Продажа», «Добавить тренировку»…) — крупные кнопки,
  * плавающие в правом нижнем углу рабочей области. AdminShell ставит сюда
  * свой проп `actions`; раздел, где действие зависит от таба («Прочие
- * продажи»), рендерит FloatingActions сам — где угодно внутри страницы.
+ * продажи»), рендерит FloatingActions сам — где угодно внутри страницы:
+ * порталом они встают в тот же угол над «Сообщить об ошибке».
  * Размер и тень кнопок — `.fab-actions` в styles.css: на месте кнопкам
  * размер не задаём, там же запас снизу у main.
  * Рендерить один раз: внутри бывают диалоги со своим состоянием.
  */
+/**
+ * Место в плавающем углу AdminShell для FloatingActions, поставленного внутри
+ * страницы: undefined — вне AdminShell (рисуется на месте), null — угол ещё
+ * не смонтирован (ничего не рисуем, чтобы кнопка не мелькнула сверху).
+ * Раньше такие кнопки оставались в потоке страницы — белые и вверху
+ * раздела («Прочие продажи», роль; замечание владельца 2026-12-18).
+ */
+const FabSlotContext = createContext<HTMLElement | null | undefined>(undefined);
+
 export function FloatingActions({ children }: { children: ReactNode }) {
+  const slot = useContext(FabSlotContext);
+  if (slot === undefined) return <FloatingActionsBox>{children}</FloatingActionsBox>;
+  if (slot === null) return null;
+  return createPortal(<FloatingActionsBox>{children}</FloatingActionsBox>, slot);
+}
+
+function FloatingActionsBox({ children }: { children: ReactNode }) {
   // Ширина кнопок — в --fab-width у рабочей области: по ней пагинация
   // отодвигает свои стрелки левее кнопок (styles.css, .data-pagination).
   const ref = useRef<HTMLDivElement>(null);
@@ -109,8 +136,10 @@ export function AdminShell({
   /**
    * С md плавающие кнопки не лежат на содержимом (решение владельца
    * 2026-12-18, список задач: кнопки закрывали последние строки, пока не
-   * прокрутишь): они стоят в ряд на полосе фона внизу рабочей области, список
-   * уходит под полосу. Для страниц-списков; на телефоне — как везде.
+   * прокрутишь): они стоят на полосе фона внизу рабочей области, список
+   * уходит под полосу. Кнопки — колонкой, как во всех разделах: действие над
+   * «Сообщить об ошибке» (решение владельца 2026-12-18). Для страниц-списков;
+   * на телефоне — как везде.
    */
   dock?: boolean;
 }) {
@@ -119,6 +148,7 @@ export function AdminShell({
   // Страница во весь экран телефона (открытый чат) — без нижней панели.
   useHideBottomNav(hideHeaderOnMobile);
   const [kateOpen, setKateOpen] = useState(false);
+  const [fabSlot, setFabSlot] = useState<HTMLElement | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // База знаний — своя шапка (решение владельца 2026-10-25): вкладки баз и
@@ -342,13 +372,15 @@ export function AdminShell({
             WORKSPACE_BACKDROP,
           )}
         >
-          {children}
+          <FabSlotContext.Provider value={fabSlot}>{children}</FabSlotContext.Provider>
           {/* Полоса фона под плавающими кнопками (dock): прилипает к низу. */}
           {dock && <div aria-hidden className="admin-dock-strip" />}
           {/* Правый нижний угол: действия страницы, под ними — «Сообщить об
               ошибке» (во всех разделах, решение владельца 2026-11-01). */}
-          <div className={cn(FLOATING_STACK_CLASS, dock && "md:flex-row md:items-center")}>
-            {actions && <FloatingActions>{actions}</FloatingActions>}
+          <div className={FLOATING_STACK_CLASS}>
+            {actions && <FloatingActionsBox>{actions}</FloatingActionsBox>}
+            {/* Сюда порталом встают FloatingActions из самой страницы. */}
+            <div ref={setFabSlot} className="contents" />
             <BugReportButton />
           </div>
         </main>

@@ -931,8 +931,8 @@ html:has([data-app-shell]) body {
     padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px));
   }
 }
-/* Страница-список с `dock` (AdminShell): с md кнопки стоят в ряд на полосе
-   фона, прилипшей к низу рабочей области, — строки списка уходят под полосу,
+/* Страница-список с `dock` (AdminShell): с md кнопки (колонкой, как везде)
+   стоят на полосе фона, прилипшей к низу рабочей области, — строки списка уходят под полосу,
    а не под кнопки. Запас снизу — сама полоса. */
 .admin-dock-strip {
   display: none;
@@ -947,7 +947,7 @@ html:has([data-app-shell]) body {
     position: sticky;
     bottom: 0;
     z-index: 30;
-    height: 5rem;
+    height: 8.5rem;
     margin-top: 0.75rem;
     margin-inline: -1rem;
     background: linear-gradient(
@@ -960,7 +960,7 @@ html:has([data-app-shell]) body {
 }
 @media (min-width: 1024px) {
   .admin-dock-strip {
-    height: 6rem;
+    height: 9.25rem;
     margin-inline: -1.5rem;
   }
 }
@@ -1304,7 +1304,8 @@ body[data-sidebar-resizing] {
    2026-12-18, по образцу кнопок sketch.com): поверх заливки кнопки
    (bg-primary / bg-foreground / bg-sidebar) — градиент светлее книзу,
    светлый блик сверху и тень внутри снизу. Один вид у всех тёмных акцентных
-   кнопок портала: Button variant="default" и "dark" (ui/button.tsx),
+   кнопок портала: Button variant="default" (ui/button.tsx), плашка
+   активного таба и сегмента (ui/active-indicator.tsx),
    плавающие действия страницы (.fab-actions), «Сообщить об ошибке»
    (BUG_BUTTON_CLASS); второстепенные (outline, secondary, ghost…) — без
    него.
