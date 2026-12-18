@@ -14,4 +14,4 @@ export const FLOATING_STACK_CLASS =
  * круглая 48px. Цвет — меню (`--sidebar`): тёмная и в тёмной теме базы.
  */
 export const BUG_BUTTON_CLASS =
-  "inline-flex size-12 shrink-0 items-center justify-center gap-2 rounded-full bg-sidebar font-medium text-sidebar-foreground shadow-[0_10px_24px_-6px_rgb(0_0_0/0.28),0_2px_6px_-1px_rgb(0_0_0/0.12)] ring-1 ring-white/10 transition hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-10 sm:w-auto sm:px-4 sm:text-sm";
+  "inline-flex size-12 shrink-0 items-center justify-center gap-2 rounded-full btn-pressed-always btn-pressed-float bg-sidebar font-medium text-sidebar-foreground transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-10 sm:w-auto sm:px-4 sm:text-sm";

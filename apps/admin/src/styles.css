@@ -132,6 +132,12 @@
 
 :root {
   --radius: 0.625rem;
+  /* «Вдавленная» тёмная кнопка (btn-pressed ниже) и тень плавающих кнопок. */
+  --btn-pressed-gradient: linear-gradient(#0000 0%, #ffffff0d 50%, #ffffff26 100%);
+  --btn-pressed-inset:
+    inset 0 1px 1px #0000000d, inset 0 1px 4px #ffffff8c, inset 0 -2px 4px #000000f0;
+  --fab-drop: 0 10px 24px -6px rgb(0 0 0 / 0.28), 0 2px 6px -1px rgb(0 0 0 / 0.12);
+  --fab-drop-hover: 0 14px 28px -6px rgb(0 0 0 / 0.32), 0 3px 8px -1px rgb(0 0 0 / 0.14);
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);
@@ -737,9 +743,16 @@ input[type="number"]::-webkit-outer-spin-button {
   height: 3rem;
   padding-inline: 1.5rem;
   font-size: 0.9375rem;
-  box-shadow:
-    0 10px 24px -6px rgb(0 0 0 / 0.28),
-    0 2px 6px -1px rgb(0 0 0 / 0.12);
+  /* Тёмная кнопка — «вдавленная» (btn-pressed) с тенью плавающей. */
+  --btn-pressed-drop: var(--fab-drop);
+  --btn-pressed-drop-hover: var(--fab-drop-hover);
+  --btn-pressed-drop-active: var(--fab-drop);
+}
+/* Прочие (белые и т. п.) и тёмная тема, где btn-pressed не действует, —
+   просто тень плавающей кнопки. */
+.fab-actions button:not(.btn-pressed, .btn-pressed-always),
+.dark .fab-actions button.btn-pressed {
+  box-shadow: var(--fab-drop);
 }
 .fab-actions button svg {
   width: 1.25rem;
@@ -1291,37 +1304,48 @@ body[data-sidebar-resizing] {
 
 /* «Вдавленная» тёмная кнопка основного действия (решение владельца
    2026-12-18, по образцу кнопок sketch.com): поверх заливки кнопки
-   (bg-primary / bg-foreground) — градиент светлее книзу, светлый блик
-   сверху и тень внутри снизу. Только на тёмной заливке: в тёмной теме
-   (.dark — заливка светлая) не действует. Кнопки — Button variant="default"
-   и "dark" (ui/button.tsx); второстепенные (outline, secondary, ghost…) без
-   него. */
+   (bg-primary / bg-foreground / bg-sidebar) — градиент светлее книзу,
+   светлый блик сверху и тень внутри снизу. Один вид у всех тёмных акцентных
+   кнопок портала: Button variant="default" и "dark" (ui/button.tsx),
+   плавающие действия страницы (.fab-actions), «Сообщить об ошибке»
+   (BUG_BUTTON_CLASS); второстепенные (outline, secondary, ghost…) — без
+   него.
+   btn-pressed — только на тёмной заливке: в тёмной теме (.dark — заливка
+   --primary светлая) не действует; btn-pressed-always — у кнопки, тёмной в
+   любой теме (цвет меню). Внешняя тень — переменные --btn-pressed-drop
+   (-hover, -active): у плавающих кнопок она крупнее — btn-pressed-float. */
 @utility btn-pressed {
   &:not(.dark *) {
-    background-image: linear-gradient(#0000 0%, #ffffff0d 50%, #ffffff26 100%);
-    box-shadow:
-      inset 0 1px 1px #0000000d,
-      inset 0 1px 4px #ffffff8c,
-      inset 0 -2px 4px #000000f0,
-      0 1px 4px #0003;
-    transition-property: color, background-color, box-shadow;
+    background-image: var(--btn-pressed-gradient);
+    box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop, 0 1px 4px #0003);
+    transition-property: color, background-color, box-shadow, filter;
   }
   @media (hover: hover) and (pointer: fine) {
     &:not(.dark *):hover:not(:disabled) {
-      box-shadow:
-        inset 0 1px 1px #0000000d,
-        inset 0 1px 4px #ffffff8c,
-        inset 0 -2px 4px #000000f0,
-        0 2px 8px #0003;
+      box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop-hover, 0 2px 8px #0003);
     }
   }
   &:not(.dark *):active {
-    box-shadow:
-      inset 0 1px 1px #0000000d,
-      inset 0 1px 4px #ffffff8c,
-      inset 0 -2px 4px #000000f0,
-      0 1px 2px #0003;
+    box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop-active, 0 1px 2px #0003);
   }
+}
+@utility btn-pressed-always {
+  background-image: var(--btn-pressed-gradient);
+  box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop, 0 1px 4px #0003);
+  transition-property: color, background-color, box-shadow, filter;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop-hover, 0 2px 8px #0003);
+    }
+  }
+  &:active {
+    box-shadow: var(--btn-pressed-inset), var(--btn-pressed-drop-active, 0 1px 2px #0003);
+  }
+}
+@utility btn-pressed-float {
+  --btn-pressed-drop: var(--fab-drop);
+  --btn-pressed-drop-hover: var(--fab-drop-hover);
+  --btn-pressed-drop-active: var(--fab-drop);
 }
 
 @utility ai-gradient {
