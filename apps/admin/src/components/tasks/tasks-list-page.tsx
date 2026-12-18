@@ -101,7 +101,9 @@ export function TasksListPage({
   const title = filters.team
     ? "Подчинённые"
     : filters.mine
-      ? "Пункты на мне"
+      ? role === "all"
+        ? "Пункты на мне"
+        : `Пункты на мне · ${ROLE_TABS.find((t) => t.key === role)?.title ?? ""}`
       : (ROLE_TABS.find((t) => t.key === role)?.title ?? "Задачи");
 
   return (
@@ -122,9 +124,9 @@ export function TasksListPage({
               <SegmentedControl
                 aria-label="Моя роль в задаче"
                 value={role}
-                onChange={(v: RoleTab) =>
-                  set({ role: v === "all" ? undefined : v, mine: undefined })
-                }
+                // В «Пунктах на мне» вкладки сужают их же список по моей роли в
+                // задаче — режим «Пункты на мне» не сбрасывается.
+                onChange={(v: RoleTab) => set({ role: v === "all" ? undefined : v })}
                 options={ROLE_TABS.map((t) => ({
                   value: t.key,
                   label: t.title,
@@ -220,7 +222,9 @@ export function TasksListPage({
             filtered
               ? "Под фильтр ничего не подошло."
               : filters.mine
-                ? "Пунктов чек-листов, назначенных вам, сейчас нет."
+                ? role === "all"
+                  ? "Пунктов чек-листов, назначенных вам, сейчас нет."
+                  : "Пунктов чек-листов, назначенных вам, в задачах с этой ролью нет."
                 : role === "all"
                   ? "Задач нет. Новая — кнопкой «Новая задача»."
                   : `В «${title}» задач нет.`
