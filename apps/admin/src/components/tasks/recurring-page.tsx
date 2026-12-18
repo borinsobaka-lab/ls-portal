@@ -106,8 +106,6 @@ function DayToggle({
 const NONE = "none";
 
 const TIPS = {
-  startNow:
-    "Обычно первая задача появляется в ближайший день и час по расписанию. Включите — и она появится в течение минуты после сохранения, а следующие пойдут по расписанию.",
   mode: "Задачи не копятся. «Ждать» — следующая появится, когда закроют прежнюю. «Закрыть прежнюю» — прежняя закроется как пропущенная, новая появится по расписанию.",
 };
 
@@ -284,7 +282,6 @@ function RecurrenceForm({
   );
   const [time, setTime] = useState(hhmm(initial.at_time ?? "09:00"));
   const [mode, setMode] = useState<"wait" | "skip">(initial.mode ?? "wait");
-  const [startNow, setStartNow] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const build = (): RecurrenceRule | null => {
@@ -334,12 +331,9 @@ function RecurrenceForm({
               at_time: time,
               mode,
               active: initial.active ?? true,
-              start_now: startNow,
             },
           });
-          toast.success(
-            startNow ? "Первая задача появится в течение минуты" : "Расписание сохранено",
-          );
+          toast.success("Расписание сохранено");
           onClose();
         } catch (e) {
           toast.error(taskErrorText(e));
@@ -532,13 +526,6 @@ function RecurrenceForm({
             ]}
           />
         </FormField>
-        <SwitchRow
-          title="Первую задачу — сразу"
-          hint="Не ждать расписания: первая задача появится в течение минуты после сохранения"
-          tip={TIPS.startNow}
-          checked={startNow}
-          onCheckedChange={setStartNow}
-        />
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
