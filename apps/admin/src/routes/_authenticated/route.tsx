@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   createFileRoute,
   defaultStringifySearch,
@@ -35,10 +35,15 @@ import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
 import { PortalBackground } from "@/components/notifications/portal-background";
 import { PushPrompt } from "@/components/notifications/push-prompt";
 import { useEventCall } from "@/lib/calendar/event-call";
+import { useTaskWindow } from "@/lib/tasks/task-window";
 
 // Видеозвонки чатов — окно входящего и конференции (отдельный чанк).
 const CallLayer = lazy(() =>
   import("@/components/chats/call-layer").then((m) => ({ default: m.CallLayer })),
+);
+// Окно задачи из уведомлений — чанк карточки задачи грузится по нажатию.
+const TaskWindowHost = lazy(() =>
+  import("@/components/tasks/task-window-host").then((m) => ({ default: m.TaskWindowHost })),
 );
 // Звонок встречи календаря — чанк грузится, только когда в него вошли.
 const EventCallLayer = lazy(() =>
@@ -291,6 +296,10 @@ function AuthenticatedLayout() {
   usePreloadSections();
   useKeyboardViewport();
   const eventCall = useEventCall();
+  // Раз открытое окно задачи держим смонтированным — закрытие с анимацией.
+  const [taskWindowUsed, setTaskWindowUsed] = useState(false);
+  const taskWindow = useTaskWindow();
+  if (taskWindow && !taskWindowUsed) setTaskWindowUsed(true);
   return (
     // Меню всегда развёрнуто: кнопку сворачивания убрали, а сохранённое в
     // cookie «свёрнуто» иначе оставило бы меню свёрнутым без пути назад.
@@ -302,6 +311,11 @@ function AuthenticatedLayout() {
       <Suspense fallback={null}>
         <CallLayer />
       </Suspense>
+      {taskWindowUsed && (
+        <Suspense fallback={null}>
+          <TaskWindowHost />
+        </Suspense>
+      )}
       {eventCall && (
         <Suspense fallback={null}>
           <EventCallLayer />

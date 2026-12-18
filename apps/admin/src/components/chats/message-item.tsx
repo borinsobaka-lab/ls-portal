@@ -8,7 +8,6 @@
  * меню, текст — «Скопировать текст».
  */
 import { memo, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
   Check,
@@ -47,6 +46,7 @@ import { isEmojiOnly, QUICK_REACTIONS, systemText, tasksWord, timeOf } from "@/l
 import { isLocal } from "@/lib/chats/data";
 import type { ChatDoc, ChatMessage, ChatSystem } from "@/lib/chats/types";
 import { cn } from "@/lib/utils";
+import { TaskLink } from "@/components/tasks/task-link";
 
 export type MessageActions = {
   reply: (m: ChatMessage) => void;
@@ -172,14 +172,13 @@ function SystemLine({
           {/* Номеров у задач нет (решение владельца 2026-12-18): одна — её
               название ссылкой, несколько — «1, 2, 3». */}
           {nums.map((n, i) => (
-            <Link
+            <TaskLink
               key={n}
-              to="/tasks/$number"
-              params={{ number: String(n) }}
+              number={n}
               className="max-w-64 truncate font-medium text-chat-accent hover:underline"
             >
               {count > 1 ? i + 1 : system.title ? `«${system.title}»` : "открыть"}
-            </Link>
+            </TaskLink>
           ))}
           {count > nums.length && <span>…</span>}
           {system.seq != null && (

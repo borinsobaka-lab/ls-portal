@@ -137,9 +137,12 @@ const TIPS = {
 export function TaskModal({
   number,
   onClose,
+  focusComment,
 }: {
   number: number | undefined;
   onClose: () => void;
+  /** Комментарий, к которому прокрутить (ссылка из уведомления). */
+  focusComment?: string;
 }) {
   return (
     <Dialog open={!!number} onOpenChange={(o) => !o && onClose()}>
@@ -150,7 +153,14 @@ export function TaskModal({
       >
         <DialogTitle className="sr-only">Задача</DialogTitle>
         <DialogDescription className="sr-only">Карточка задачи</DialogDescription>
-        {number && <TaskCard number={number} onClose={onClose} />}
+        {number && (
+          <TaskCard
+            key={`${number}:${focusComment ?? ""}`}
+            number={number}
+            onClose={onClose}
+            focusComment={focusComment}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

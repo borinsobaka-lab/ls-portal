@@ -55,9 +55,10 @@ import { usePeople } from "@/lib/chats/people";
 import { ABSENCE_KIND_LABEL, type AbsenceKind } from "@/lib/people-calendar";
 import { addDays, localDay, localTime, zoned } from "@/lib/tasks/logic";
 import { useTaskClock } from "@/lib/tasks/data";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { openTaskWindow } from "@/lib/tasks/task-window";
 
 const CalendarGrid = lazy(() => import("@/components/calendar/calendar-grid"));
 
@@ -95,7 +96,6 @@ export function CalendarPage({
   setSearch: (patch: Partial<CalendarSearch>) => void;
 }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const { tz } = useTaskClock();
   const mobile = useIsMobile();
   const { name } = usePeople();
@@ -209,8 +209,7 @@ export function CalendarPage({
     arg.jsEvent.preventDefault();
     const p = arg.event.extendedProps as Extended;
     if (p.kind === "event") setSearch({ event: p.eventId, at: p.recurring ? p.occ : undefined });
-    else if (p.kind === "task")
-      void navigate({ to: "/tasks/$number", params: { number: String(p.number) } });
+    else if (p.kind === "task") openTaskWindow({ number: p.number });
     else if (p.kind === "person") setPerson(p.userId);
     else if (p.kind === "google") setGoogleOpen(p.event);
   };

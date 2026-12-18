@@ -36,6 +36,7 @@ import { useChatUnread } from "@/lib/chats/data";
 import { installSoundUnlock, titleWithCount } from "@/lib/notifications/sound";
 import { useChatRealtime } from "@/lib/chats/realtime";
 import { pathOf } from "@/lib/notifications/present";
+import { openTaskLink } from "@/lib/tasks/task-window";
 import { useNotifToasts } from "./use-notif-toasts";
 import { useShellCountsTicker } from "@/lib/shell/counts";
 import { companyPeopleQuery, companyPresenceQuery, mergePresence } from "@/lib/company";
@@ -169,7 +170,8 @@ export function PortalBackground() {
       const data = event.data as { type?: string; url?: string } | null;
       if (data?.type !== "portal-open" || typeof data.url !== "string") return;
       if (!data.url.startsWith("/") || data.url.startsWith("//")) return;
-      router.history.push(data.url);
+      // Задача — окном поверх страницы, как в «Задачах».
+      if (!openTaskLink(data.url)) router.history.push(data.url);
       // «Перешёл» — иначе service worker перезагрузит окно на эту ссылку.
       event.ports[0]?.postMessage("ok");
     };

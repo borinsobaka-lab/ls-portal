@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { useMarkNotifRead } from "@/lib/notifications/data";
 import { onNotifEvent } from "@/lib/notifications/live";
+import { openTaskLink } from "@/lib/tasks/task-window";
 import {
   notifBodyWithActor,
   notifDelivery,
@@ -95,6 +96,7 @@ export function useNotifToasts() {
       const open = () => {
         toast.dismiss(toastId);
         if (event.id && event.feed) void markRead([event.id]).catch(() => {});
+        if (openTaskLink(event.url)) return;
         if (event.url && pathOf(event.url)) router.history.push(event.url);
       };
       toast.custom(

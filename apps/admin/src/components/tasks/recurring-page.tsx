@@ -7,7 +7,6 @@
  * закрывается как пропущенная. Создаёт сервер (task_tick).
  */
 import { useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -58,6 +57,7 @@ import {
 } from "@/lib/tasks/logic";
 import { cn } from "@/lib/utils";
 import type { Recurrence, RecurrenceRule, RecurrenceTask } from "@/lib/tasks/types";
+import { TaskLink } from "@/components/tasks/task-link";
 
 /** Повтор — сегментами, как в «Календаре» (решение владельца 2026-12-18). */
 const FREQS: { value: RecurrenceRule["freq"]; label: string; title: string }[] = [
@@ -169,13 +169,9 @@ export function RecurringPage() {
                   {r.last_task && (
                     <span className="inline-flex items-center gap-1.5">
                       Последняя:
-                      <Link
-                        to="/tasks/$number"
-                        params={{ number: String(r.last_task.number) }}
-                        className="underline"
-                      >
+                      <TaskLink number={r.last_task.number} className="underline">
                         открыть
-                      </Link>
+                      </TaskLink>
                       <TaskStatusChip status={r.last_task.status} />
                     </span>
                   )}

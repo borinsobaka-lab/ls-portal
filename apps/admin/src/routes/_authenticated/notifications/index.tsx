@@ -17,6 +17,7 @@ import {
 } from "@/lib/notifications/data";
 import { groupByDay } from "@/lib/notifications/present";
 import { NOTIFICATIONS_SETTINGS_URL, NOTIFICATIONS_URL } from "@/lib/nav-sections";
+import { openTaskLink } from "@/lib/tasks/task-window";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
@@ -42,6 +43,8 @@ function NotificationsPage() {
 
   const openItem = (item: NotifItem) => {
     if (!item.read_at) void markRead([item.id]);
+    // Задача — окном, как в «Задачах»; остальное — переходом.
+    if (openTaskLink(item.url)) return;
     if (item.url && item.url !== NOTIFICATIONS_URL) void navigate({ to: item.url });
   };
 

@@ -26,6 +26,7 @@ import { plural } from "@/lib/tasks/logic";
 import type { TaskBrief, TaskFull } from "@/lib/tasks/types";
 import { usePeople } from "@/lib/chats/people";
 import { cn } from "@/lib/utils";
+import { TaskLink } from "@/components/tasks/task-link";
 
 const closed = (s: TaskBrief["status"]) => s === "done" || s === "cancelled";
 
@@ -43,13 +44,12 @@ export function TaskOrigin({ task, canEdit }: { task: TaskFull; canEdit: boolean
           {"hidden" in parent ? (
             <span title="Эта задача вам не видна">задаче, которая вам не видна</span>
           ) : (
-            <Link
-              to="/tasks/$number"
-              params={{ number: String(parent.number) }}
+            <TaskLink
+              number={parent.number}
               className="min-w-0 truncate font-medium text-foreground hover:underline"
             >
               {parent.title}
-            </Link>
+            </TaskLink>
           )}
           {canEdit && (
             <button
@@ -100,9 +100,8 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
         <ul className="divide-y rounded-lg border bg-background">
           {task.subtasks.map((s) => (
             <li key={s.id}>
-              <Link
-                to="/tasks/$number"
-                params={{ number: String(s.number) }}
+              <TaskLink
+                number={s.number}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-muted/50"
               >
                 <span
@@ -117,7 +116,7 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
                 <TaskStatusChip status={s.status} />
                 <DeadlineText task={s} tz={tz} className="shrink-0 text-xs" />
                 <PersonLine id={s.assignee_id} size="xs" className="max-w-40 shrink-0" />
-              </Link>
+              </TaskLink>
             </li>
           ))}
         </ul>
