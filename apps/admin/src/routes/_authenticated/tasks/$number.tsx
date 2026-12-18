@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { AdminShell } from "@/components/admin-shell";
 import { TaskPageSkeleton } from "@/components/page-skeletons";
 import { TaskCard } from "@/components/tasks/task-card";
+import { TASK_PAGE_FRAME } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import { PORTAL_NAME } from "@/lib/brand";
 
@@ -35,9 +36,12 @@ function TaskRoute() {
         </Button>
       }
     >
-      {/* Блоки карточки — белые плашки прямо на канве (без общей подложки). */}
+      {/* Карточка — как в окне: слева содержимое со своей прокруткой, справа
+          комментарии всегда на экране (высота — по экрану). */}
       {Number.isInteger(n) && n > 0 ? (
-        <TaskCard number={n} focusComment={comment} />
+        <div className={TASK_PAGE_FRAME}>
+          <TaskCard number={n} focusComment={comment} />
+        </div>
       ) : (
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">Нет такой задачи.</p>
       )}

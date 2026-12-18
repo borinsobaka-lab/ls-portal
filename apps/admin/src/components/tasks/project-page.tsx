@@ -30,7 +30,8 @@ import { ProjectSettingsForm } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { BulkBar } from "@/components/tasks/task-bulk";
-import { BoardLimitNote, TaskSheet, TaskTable } from "@/components/tasks/task-table";
+import { TaskModal } from "@/components/tasks/task-card";
+import { BoardLimitNote, TaskTable } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -328,7 +329,7 @@ function ProjectTasks({
         />
       )}
       {data?.hasMore && <BoardLimitNote shown={rows.length} />}
-      <TaskSheet number={task} onClose={() => open(undefined)} />
+      <TaskModal number={task} onClose={() => open(undefined)} />
     </div>
   );
 }

@@ -25,7 +25,7 @@ import {
   BoardTaskCard,
   type CardMenu,
 } from "@/components/tasks/board-kit";
-import { TaskCard } from "@/components/tasks/task-card";
+import { TaskModal } from "@/components/tasks/task-card";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { DeadlineText } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
@@ -300,13 +299,7 @@ export function PlanBoard({
           )}
         </div>
       </div>
-      <Sheet open={!!task} onOpenChange={(o) => !o && onTask(undefined)}>
-        <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
-          <SheetTitle className="sr-only">Задача #{task}</SheetTitle>
-          <SheetDescription className="sr-only">Карточка задачи</SheetDescription>
-          {task && <TaskCard number={task} onClose={() => onTask(undefined)} />}
-        </SheetContent>
-      </Sheet>
+      <TaskModal number={task} onClose={() => onTask(undefined)} />
       <NewTaskDialog
         open={creating}
         onClose={() => setCreating(false)}

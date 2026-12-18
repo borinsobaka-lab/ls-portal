@@ -18,13 +18,17 @@ import type { TaskRow, TaskStatus } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 /**
- * Карточка задачи на серой подложке (решения владельца 2026-12-09: одно
- * белое полотно читалось плохо, а каждый раздел отдельным блоком — дробно).
- * Основная колонка — одна плашка `TASK_BLOCK` с `divide-y`, её разделы
- * (название, описание, результат, чек-листы…) — `TASK_SECTION`, разделены
- * линией; сбоку — группы полей отдельными плашками `TASK_BLOCK`.
+ * Карточка задачи — окно (task-card.tsx, решение владельца 2026-12-18):
+ * слева разделы через линию (`TASK_SECTION` в контейнере с `divide-y`),
+ * справа комментарии.
  */
-export const TASK_BLOCK = "rounded-xl border bg-card p-4 shadow-xs sm:p-5";
+/**
+ * Рамка карточки задачи своей страницей `/tasks/1234`: белая плашка высотой
+ * по экрану (шапка портала и поля рабочей области — за её пределами), чтобы
+ * комментарии справа были на экране, как в окне задачи.
+ */
+export const TASK_PAGE_FRAME =
+  "flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col overflow-hidden rounded-xl border bg-card shadow-xs";
 /** Раздел внутри плашки основной колонки: отступы до и после линии. */
 export const TASK_SECTION = "py-5 first:pt-0 last:pb-0";
 /**

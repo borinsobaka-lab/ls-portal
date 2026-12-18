@@ -14,7 +14,7 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { BoardTaskCard, type CardMenu } from "@/components/tasks/board-kit";
-import { TaskCard } from "@/components/tasks/task-card";
+import { TaskModal } from "@/components/tasks/task-card";
 import { BoardLimitNote } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { PersonLine } from "@/components/tasks/task-bits";
@@ -35,7 +35,6 @@ import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filt
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePeople } from "@/lib/chats/people";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { CountBadge } from "@/components/ui/status-chip";
@@ -229,13 +228,7 @@ export function DeadlinesBoard({
           ))
         )}
       </div>
-      <Sheet open={!!task} onOpenChange={(o) => !o && onTask(undefined)}>
-        <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
-          <SheetTitle className="sr-only">Задача #{task}</SheetTitle>
-          <SheetDescription className="sr-only">Карточка задачи</SheetDescription>
-          {task && <TaskCard number={task} onClose={() => onTask(undefined)} />}
-        </SheetContent>
-      </Sheet>
+      <TaskModal number={task} onClose={() => onTask(undefined)} />
       <NewTaskDialog open={creating} onClose={() => setCreating(false)} />
       <ReasonDialog move={reasonFor} tz={tz} onClose={() => setReasonFor(null)} />
     </AdminShell>

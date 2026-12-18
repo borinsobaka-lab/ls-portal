@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 
 import { TableSkeletonRows } from "@/components/skeletons";
-import { TaskCard } from "@/components/tasks/task-card";
 import { TaskTagChip } from "@/components/tasks/task-tags";
 import {
   DeadlineText,
@@ -24,7 +23,6 @@ import {
   UrgentMark,
 } from "@/components/tasks/task-bits";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -188,25 +186,6 @@ export function TaskTable({
       </Table>
       {footer}
     </div>
-  );
-}
-
-/** Карточка задачи панелью справа поверх страницы (`?task=`). */
-export function TaskSheet({
-  number,
-  onClose,
-}: {
-  number: number | undefined;
-  onClose: () => void;
-}) {
-  return (
-    <Sheet open={!!number} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto bg-canvas p-3 sm:max-w-5xl sm:p-5">
-        <SheetTitle className="sr-only">Задача #{number}</SheetTitle>
-        <SheetDescription className="sr-only">Карточка задачи</SheetDescription>
-        {number && <TaskCard number={number} onClose={onClose} />}
-      </SheetContent>
-    </Sheet>
   );
 }
 

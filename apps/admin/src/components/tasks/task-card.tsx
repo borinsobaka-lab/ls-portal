@@ -1,26 +1,18 @@
 /**
- * Карточка задачи (план, 3.4): слева — название, описание (редактор базы
- * знаний: картинки, файлы, оформление), чек-листы, файлы, «Комментарии» и
- * «История»; справа — статус и действия, срок, люди, «Требует проверки»,
- * напоминания, уведомления; этап 2 — подзадачи, результат, «Подзадача к» и
- * «Из сообщения в чате». Открывается панелью поверх списка (`?task=`) и
- * своей страницей `/tasks/1234`. Что можно — taskPerms (lib/tasks/logic.ts),
- * последнее слово — у базы.
+ * Карточка задачи (решение владельца 2026-12-18, по образцу его
+ * таск-трекера): модальное окно во всю высоту. Сверху — номер, статус,
+ * проект и действия статуса; слева со своей прокруткой — название, люди и
+ * срок, описание, результат, чек-листы, файлы, подзадачи, настройки;
+ * справа — комментарии (или история), всегда на экране, поле ввода внизу.
+ * На телефоне «Задача» и «Комментарии» — по очереди, переключателем.
+ * Открывается окном поверх списка и досок (`?task=`, `TaskSheet`) и своей
+ * страницей `/tasks/1234`. Что можно — taskPerms (lib/tasks/logic.ts),
+ * последнее слово — у базы. Части — task-card-parts.tsx.
  */
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeftRight,
-  Bell,
-  Copy,
-  CornerLeftUp,
-  Eye,
-  EyeOff,
-  Loader2,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Copy, CornerLeftUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
@@ -36,29 +28,27 @@ import {
   PeopleField,
   PersonLine,
   ProjectTag,
-  TASK_BLOCK,
   TASK_FIELD,
   TASK_SECTION,
   TaskBlockTitle,
   TaskStatusChip,
   UrgentMark,
 } from "@/components/tasks/task-bits";
-import { PeoplePicker } from "@/components/chats/dialogs";
 import { useAutosave, type AutosaveResult } from "@/components/kb/use-autosave";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogForm,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AskTextDialog,
+  DelegateButton,
+  Reminders,
+  StageField,
+  StatusButtons,
+  WatchButton,
+  type Ask,
+} from "@/components/tasks/task-card-parts";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -66,12 +56,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { formatDateTime } from "@/lib/format";
 import {
-  projectQuery,
   setTaskResult,
   setTaskStatus,
   setTaskTags,
@@ -92,7 +79,6 @@ import {
   isOverdue,
   memberIds,
   plural,
-  REMINDER_OPTIONS,
   taskPerms,
   type StatusAction,
 } from "@/lib/tasks/logic";
@@ -113,17 +99,32 @@ const TIPS = {
     "«Только моё» — когда от вас нужно действие (поставили, на проверке, вернули, срок). Своё напоминание приходит всегда.",
 };
 
-type Ask = {
-  title: string;
-  description: string;
-  label: string;
-  required: boolean;
-  confirm: string;
-  /** Текст в поле сразу (правка результата). */
-  initial?: string;
-  rows?: number;
-  run: (text: string) => Promise<void>;
-};
+/**
+ * Задача окном поверх списка и досок (`?task=`; решение владельца
+ * 2026-12-18 — модальное окно вместо панели справа): с sm — по центру во
+ * всю высоту экрана, на телефоне — шторка почти во весь экран.
+ */
+export function TaskModal({
+  number,
+  onClose,
+}: {
+  number: number | undefined;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={!!number} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        // Фокус — не на первую кнопку шапки (номер задачи с обводкой фокуса).
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="h-[94dvh] max-h-[94dvh] gap-0 p-0 sm:h-[90dvh] sm:max-h-[90dvh] sm:max-w-6xl"
+      >
+        <DialogTitle className="sr-only">Задача #{number}</DialogTitle>
+        <DialogDescription className="sr-only">Карточка задачи</DialogDescription>
+        {number && <TaskCard number={number} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function TaskCard({
   number,
@@ -178,6 +179,10 @@ function TaskCardBody({
   const calendar = useWorkCalendar(tz);
   const perms = taskPerms(task);
   const [ask, setAsk] = useState<Ask | null>(null);
+  // Телефон: задача или комментарии (по ссылке на комментарий — сразу они).
+  const [pane, setPane] = useState<"task" | "comments">(focusComment ? "comments" : "task");
+  // Справа: комментарии или история задачи.
+  const [side, setSide] = useState<"comments" | "history">("comments");
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState(false);
   // После смены статуса кнопки на миг не нажимаются: на месте «Начать»
@@ -350,128 +355,307 @@ function TaskCardBody({
     setEditDesc(false);
   };
 
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-      {/* ---- Основное ---- */}
-      <div className={cn(TASK_BLOCK, "min-w-0 divide-y")}>
-        <header className={cn(TASK_SECTION, "space-y-2")}>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 font-medium hover:text-foreground"
-              title="Скопировать ссылку на задачу"
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(`${window.location.origin}/tasks/${task.number}`)
-                  .then(() => toast.success("Ссылка скопирована"))
-              }
-            >
-              #{task.number} <Copy className="size-3.5" />
-            </button>
-            <TaskStatusChip status={task.status} />
-            {task.urgent && <UrgentMark />}
-            {late && <span className="font-medium text-destructive">Просрочена</span>}
-          </div>
-          {editTitle !== null ? (
-            <Input
-              autoFocus
-              value={editTitle}
-              maxLength={300}
-              aria-label="Название задачи"
-              className="-mx-2 h-auto w-[calc(100%+1rem)] px-2 py-1 text-xl font-semibold md:text-xl"
-              onChange={(e) => setEditTitle(e.target.value)}
-              onBlur={() => {
-                const v = editTitle.trim();
-                setEditTitle(null);
-                if (v && v !== task.title) quiet(updateTask(qc, task, { title: v }));
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                if (e.key === "Escape") setEditTitle(null);
-              }}
-            />
-          ) : perms.edit ? (
-            // Название — как поле: при наведении видна обводка, нажатие — правка.
-            <h2 className="text-xl font-semibold">
-              <button
-                type="button"
-                title="Изменить название"
-                className="-mx-2 block w-[calc(100%+1rem)] cursor-text rounded-lg border border-transparent px-2 py-1 text-left break-words transition-colors hover:border-input focus-visible:border-ring focus-visible:outline-none"
-                onClick={() => setEditTitle(task.title)}
-              >
-                {task.title}
-              </button>
-            </h2>
-          ) : (
-            <h2 className="text-xl font-semibold break-words">{task.title}</h2>
-          )}
-          <TaskOrigin task={task} canEdit={perms.edit} />
-          {perms.actions.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1 lg:hidden">
-              <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
-            </div>
-          )}
-        </header>
+  const commentsLabel = `Комментарии${task.comments_count ? ` · ${task.comments_count}` : ""}`;
 
-        <section className={cn(TASK_SECTION, "space-y-3")}>
-          <div className="flex items-center gap-2">
-            <h3 className="font-semibold">Описание</h3>
-            {editDesc && (
-              <span className="ml-auto text-xs text-muted-foreground">
-                {saveState === "saving" || saveState === "pending"
-                  ? "Сохраняется…"
-                  : saveState === "error"
-                    ? "Не сохранилось — повторим"
-                    : "Сохранено"}
-              </span>
-            )}
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {/* ---- Шапка: номер, статус, проект, действия ---- */}
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+            title="Скопировать ссылку на задачу"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(`${window.location.origin}/tasks/${task.number}`)
+                .then(() => toast.success("Ссылка скопирована"))
+            }
+          >
+            #{task.number} <Copy className="size-3.5" />
+          </button>
+          <TaskStatusChip status={task.status} />
+          {task.urgent && <UrgentMark />}
+          {late && <span className="font-medium text-destructive">Просрочена</span>}
+          {task.project && (
+            <Link
+              to="/tasks/projects/$projectId"
+              params={{ projectId: task.project.id }}
+              className="min-w-0 hover:underline"
+            >
+              <ProjectTag project={task.project} />
+            </Link>
+          )}
+        </div>
+        {perms.actions.length > 0 && (
+          // На телефоне — одной строкой с прокруткой вбок: шапка не съедает экран.
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 max-sm:w-full sm:ml-auto sm:flex-wrap [&>*]:shrink-0">
+            <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
           </div>
-          {editDesc ? (
-            // Тот же редактор, что в окне постановки и у события календаря
-            // (решение владельца 2026-12-17); хранится документ BlockNote.
-            <div
-              className="space-y-2"
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && !e.defaultPrevented) closeDesc();
-              }}
-            >
-              <DescriptionField
-                id="task-card-description"
-                initialDoc={descriptionDraft(task.description)}
-                onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
-                placeholder="Подробности, ссылки, что считать готовым"
-              />
-              <div className="flex justify-end">
-                <Button size="sm" onClick={closeDesc}>
-                  Готово
-                </Button>
+        )}
+      </header>
+
+      {/* Телефон: задача и комментарии — по очереди, во весь экран. */}
+      <div className="shrink-0 border-b px-4 py-2 lg:hidden">
+        <SegmentedControl
+          value={pane}
+          onChange={setPane}
+          fullWidth
+          aria-label="Что показать"
+          options={[
+            { value: "task", label: "Задача" },
+            { value: "comments", label: commentsLabel },
+          ]}
+        />
+      </div>
+
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+        {/* ---- Слева: содержимое задачи, своя прокрутка ---- */}
+        <div
+          className={cn(
+            "min-h-0 overflow-y-auto px-4 py-5 sm:px-6",
+            pane !== "task" && "max-lg:hidden",
+          )}
+        >
+          <div className="divide-y">
+            <section className={cn(TASK_SECTION, "space-y-2")}>
+              {editTitle !== null ? (
+                <Input
+                  autoFocus
+                  value={editTitle}
+                  maxLength={300}
+                  aria-label="Название задачи"
+                  className="-mx-2 h-auto w-[calc(100%+1rem)] px-2 py-1 text-xl font-semibold md:text-xl"
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  onBlur={() => {
+                    const v = editTitle.trim();
+                    setEditTitle(null);
+                    if (v && v !== task.title) quiet(updateTask(qc, task, { title: v }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    if (e.key === "Escape") setEditTitle(null);
+                  }}
+                />
+              ) : perms.edit ? (
+                // Название — как поле: при наведении видна обводка, нажатие — правка.
+                <h2 className="text-xl font-semibold">
+                  <button
+                    type="button"
+                    title="Изменить название"
+                    className="-mx-2 block w-[calc(100%+1rem)] cursor-text rounded-lg border border-transparent px-2 py-1 text-left break-words transition-colors hover:border-input focus-visible:border-ring focus-visible:outline-none"
+                    onClick={() => setEditTitle(task.title)}
+                  >
+                    {task.title}
+                  </button>
+                </h2>
+              ) : (
+                <h2 className="text-xl font-semibold break-words">{task.title}</h2>
+              )}
+              <TaskOrigin task={task} canEdit={perms.edit} />
+            </section>
+
+            {/* Люди и сроки — сразу под названием: кто делает и к какому сроку. */}
+            <section className={cn(TASK_SECTION, "grid gap-x-8 gap-y-5 sm:grid-cols-2")}>
+              <div className="min-w-0 space-y-4">
+                <TaskBlockTitle>Люди</TaskBlockTitle>
+                <FormField label="Постановщик" htmlFor={null}>
+                  <PersonLine id={creator} />
+                </FormField>
+                <FormField label="Исполнитель" htmlFor={null}>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {perms.boss ? (
+                      <PeopleField
+                        single
+                        value={assignee ? [assignee] : []}
+                        onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
+                      />
+                    ) : (
+                      <>
+                        <PersonLine id={assignee} />
+                        {perms.delegate && <DelegateButton task={task} />}
+                      </>
+                    )}
+                  </div>
+                </FormField>
+                {task.status !== "done" && task.status !== "cancelled" && (
+                  <AbsentNote
+                    ids={[...(assignee ? [assignee] : []), ...co]}
+                    until={task.deadline}
+                  />
+                )}
+                <FormField label="Соисполнители" htmlFor={null}>
+                  {perms.boss ? (
+                    <PeopleField
+                      value={co}
+                      onChange={(ids) => setMembers({ co: ids })}
+                      exclude={assignee ? [assignee] : []}
+                    />
+                  ) : co.length ? (
+                    <div className="flex flex-col gap-1.5">
+                      {co.map((id) => (
+                        <PersonLine key={id} id={id} />
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">—</span>
+                  )}
+                </FormField>
+                <FormField label="Наблюдатели" htmlFor={null}>
+                  {perms.boss ? (
+                    <PeopleField
+                      value={watchers}
+                      onChange={(ids) => setMembers({ watchers: ids })}
+                      exclude={[...(assignee ? [assignee] : []), ...co]}
+                    />
+                  ) : watchers.length ? (
+                    <div className="flex flex-col gap-1.5">
+                      {watchers.map((id) => (
+                        <PersonLine key={id} id={id} />
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">—</span>
+                  )}
+                </FormField>
+                <WatchButton task={task} me={me} />
               </div>
-            </div>
-          ) : perms.edit ? (
-            // Описание — поле с обводкой: нажатие сразу открывает редактор
-            // (ссылки внутри текста открываются, а не включают правку).
-            <div
-              role="button"
-              tabIndex={0}
-              title="Изменить описание"
-              className={cn(TASK_FIELD, "cursor-text")}
-              // Редактор — отдельный кусок: грузим его заранее, по наведению.
-              onPointerEnter={preloadDescriptionEditor}
-              onFocus={preloadDescriptionEditor}
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest("a, button, input, video, audio")) return;
-                openDesc();
-              }}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openDesc();
-                }
-              }}
-            >
-              {task.description && task.description.length > 0 ? (
-                <div className="[&_.bn-editor]:px-0!">
+              <div className="min-w-0 space-y-4">
+                <TaskBlockTitle>Срок и проект</TaskBlockTitle>
+                <FormField label="Срок" htmlFor="task-card-deadline">
+                  <DeadlinePicker
+                    id="task-card-deadline"
+                    value={task.deadline}
+                    onChange={changeDeadline}
+                    tz={tz}
+                    workdayEnd={workdayEnd}
+                    calendar={calendar}
+                    allowClear={perms.boss}
+                    disabled={!perms.deadline}
+                    className={cn(late && "border-destructive text-destructive")}
+                  />
+                </FormField>
+                <FormField label="Теги" htmlFor={null}>
+                  <TaskTagsField
+                    value={task.tags.map((t) => t.id)}
+                    disabled={!perms.worker}
+                    onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
+                  />
+                </FormField>
+                <FormField label="Проект" htmlFor={null}>
+                  {perms.edit ? (
+                    <Select
+                      value={task.project_id ?? NONE}
+                      onValueChange={(v) =>
+                        quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
+                      }
+                    >
+                      <SelectTrigger aria-label="Проект">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Без проекта</SelectItem>
+                        {task.project && !projects.some((p) => p.id === task.project_id) && (
+                          <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
+                        )}
+                        {projects.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : task.project ? (
+                    <Link
+                      to="/tasks/projects/$projectId"
+                      params={{ projectId: task.project.id }}
+                      className="text-sm hover:underline"
+                    >
+                      <ProjectTag project={task.project} />
+                    </Link>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">—</span>
+                  )}
+                </FormField>
+                {task.project_id && <StageField task={task} canMove={perms.worker} />}
+              </div>
+            </section>
+
+            <section className={cn(TASK_SECTION, "space-y-3")}>
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold">Описание</h3>
+                {editDesc && (
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {saveState === "saving" || saveState === "pending"
+                      ? "Сохраняется…"
+                      : saveState === "error"
+                        ? "Не сохранилось — повторим"
+                        : "Сохранено"}
+                  </span>
+                )}
+              </div>
+              {editDesc ? (
+                // Тот же редактор, что в окне постановки и у события календаря
+                // (решение владельца 2026-12-17); хранится документ BlockNote.
+                <div
+                  className="space-y-2"
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && !e.defaultPrevented) closeDesc();
+                  }}
+                >
+                  <DescriptionField
+                    id="task-card-description"
+                    initialDoc={descriptionDraft(task.description)}
+                    onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
+                    placeholder="Подробности, ссылки, что считать готовым"
+                  />
+                  <div className="flex justify-end">
+                    <Button size="sm" onClick={closeDesc}>
+                      Готово
+                    </Button>
+                  </div>
+                </div>
+              ) : perms.edit ? (
+                // Описание — поле с обводкой: нажатие сразу открывает редактор
+                // (ссылки внутри текста открываются, а не включают правку).
+                <div
+                  role="button"
+                  tabIndex={0}
+                  title="Изменить описание"
+                  className={cn(TASK_FIELD, "cursor-text")}
+                  // Редактор — отдельный кусок: грузим его заранее, по наведению.
+                  onPointerEnter={preloadDescriptionEditor}
+                  onFocus={preloadDescriptionEditor}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("a, button, input, video, audio")) return;
+                    openDesc();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openDesc();
+                    }
+                  }}
+                >
+                  {task.description && task.description.length > 0 ? (
+                    <div className="[&_.bn-editor]:px-0!">
+                      <KbContent
+                        nodeId={task.id}
+                        filesFolder={`tasks/${task.id}`}
+                        initial={task.description}
+                        editable={false}
+                        loading={<div className="h-6" />}
+                      />
+                    </div>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      Добавьте описание: что сделать, зачем, ссылки
+                    </span>
+                  )}
+                </div>
+              ) : task.description && task.description.length > 0 ? (
+                <div className="-mx-1 [&_.bn-editor]:px-1!">
                   <KbContent
                     nodeId={task.id}
                     filesFolder={`tasks/${task.id}`}
@@ -481,493 +665,125 @@ function TaskCardBody({
                   />
                 </div>
               ) : (
-                <span className="text-muted-foreground">
-                  Добавьте описание: что сделать, зачем, ссылки
-                </span>
+                <p className="text-sm text-muted-foreground">Без описания</p>
               )}
-            </div>
-          ) : task.description && task.description.length > 0 ? (
-            <div className="-mx-1 [&_.bn-editor]:px-1!">
-              <KbContent
-                nodeId={task.id}
-                filesFolder={`tasks/${task.id}`}
-                initial={task.description}
-                editable={false}
-                loading={<div className="h-6" />}
-              />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Без описания</p>
+            </section>
+
+            <TaskResult
+              task={task}
+              canWrite={perms.worker}
+              doer={task.my_roles.includes("assignee") || task.my_roles.includes("coassignee")}
+              onSave={(text) => run(setTaskResult(qc, task, text))}
+            />
+            <TaskChecklists task={task} canWork={perms.work} me={me} />
+            <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
+            <TaskSubtasks task={task} tz={tz} />
+
+            <section className={cn(TASK_SECTION, "space-y-4")}>
+              <TaskBlockTitle>Настройки</TaskBlockTitle>
+              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                <div className="min-w-0 space-y-3">
+                  {perms.edit && (
+                    <div className="space-y-3">
+                      <SwitchRow
+                        title="Требует проверки"
+                        tip={TIPS.review}
+                        checked={task.requires_review}
+                        onCheckedChange={(v) => quiet(updateTask(qc, task, { requires_review: v }))}
+                      />
+                      <SwitchRow
+                        title="Нужен результат"
+                        tip={TIPS.result}
+                        checked={task.result_required}
+                        onCheckedChange={(v) => quiet(updateTask(qc, task, { result_required: v }))}
+                      />
+                      <SwitchRow
+                        title="Срочно"
+                        checked={task.urgent}
+                        onCheckedChange={(v) => quiet(updateTask(qc, task, { urgent: v }))}
+                      />
+                    </div>
+                  )}
+                  {!perms.edit && task.requires_review && (
+                    <InfoNote>Требует проверки: постановщик примет работу или вернёт.</InfoNote>
+                  )}
+                </div>
+                <div className="min-w-0 space-y-4">
+                  <Reminders task={task} tz={tz} />
+                  {perms.member && (
+                    <FormField label="Уведомления по задаче" tip={TIPS.notify}>
+                      <Select
+                        value={task.notify}
+                        onValueChange={(v) =>
+                          quiet(taskAction(qc, "task_set_notify", { p_task: task.id, p_level: v }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Все</SelectItem>
+                          <SelectItem value="mine">Только когда нужно моё действие</SelectItem>
+                          <SelectItem value="none">Ничего</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormField>
+                  )}
+                </div>
+              </div>
+              {perms.edit && !task.parent_id && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={attachParent}>
+                    <CornerLeftUp className="size-4" /> Сделать подзадачей
+                  </Button>
+                </div>
+              )}
+            </section>
+          </div>
+          <p className="pt-5 text-xs text-muted-foreground">
+            {task.recurrence_id ? "Регулярная задача · " : ""}Поставлена{" "}
+            {formatDateTime(task.created_at)}
+            {task.completed_at ? ` · закрыта ${formatDateTime(task.completed_at)}` : ""}
+          </p>
+        </div>
+
+        {/* ---- Справа: комментарии — всегда на экране ---- */}
+        <aside
+          className={cn(
+            "flex min-h-0 flex-col bg-muted/40 lg:border-l",
+            pane !== "comments" && "max-lg:hidden",
           )}
-        </section>
-
-        <TaskResult
-          task={task}
-          canWrite={perms.worker}
-          doer={task.my_roles.includes("assignee") || task.my_roles.includes("coassignee")}
-          onSave={(text) => run(setTaskResult(qc, task, text))}
-        />
-        <TaskChecklists task={task} canWork={perms.work} me={me} />
-        <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
-        <TaskSubtasks task={task} tz={tz} />
-
-        <Tabs defaultValue="comments" className={TASK_SECTION}>
-          <TabsList>
-            <TabsTrigger value="comments">
-              Комментарии
-              {!!task.comments_count && (
-                <span className="ml-1.5 text-muted-foreground tabular-nums">
+        >
+          <div className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-2 sm:px-5">
+            <h3 className="font-semibold">
+              {side === "comments" ? "Комментарии" : "История"}
+              {side === "comments" && !!task.comments_count && (
+                <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
                   {task.comments_count}
                 </span>
               )}
-            </TabsTrigger>
-            <TabsTrigger value="history">История</TabsTrigger>
-          </TabsList>
-          <TabsContent value="comments" className="pt-3">
-            <TaskComments task={task} me={me} focusId={focusComment} />
-          </TabsContent>
-          <TabsContent value="history" className="pt-3">
-            <TaskHistory task={task} tz={tz} />
-          </TabsContent>
-        </Tabs>
-      </div>
-
-      {/* ---- Сбоку ---- */}
-      <aside className="min-w-0 space-y-4">
-        {perms.actions.length > 0 && (
-          <div className={cn(TASK_BLOCK, "hidden flex-wrap gap-2 lg:flex")}>
-            <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
-          </div>
-        )}
-        <div className={cn(TASK_BLOCK, "space-y-4")}>
-          <TaskBlockTitle>Сроки и место</TaskBlockTitle>
-          <FormField label="Срок" htmlFor="task-card-deadline">
-            <DeadlinePicker
-              id="task-card-deadline"
-              value={task.deadline}
-              onChange={changeDeadline}
-              tz={tz}
-              workdayEnd={workdayEnd}
-              calendar={calendar}
-              allowClear={perms.boss}
-              disabled={!perms.deadline}
-              className={cn(late && "border-destructive text-destructive")}
-            />
-          </FormField>
-          <FormField label="Теги" htmlFor={null}>
-            <TaskTagsField
-              value={task.tags.map((t) => t.id)}
-              disabled={!perms.worker}
-              onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
-            />
-          </FormField>
-          <FormField label="Проект" htmlFor={null}>
-            {perms.edit ? (
-              <Select
-                value={task.project_id ?? NONE}
-                onValueChange={(v) =>
-                  quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
-                }
-              >
-                <SelectTrigger aria-label="Проект">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Без проекта</SelectItem>
-                  {task.project && !projects.some((p) => p.id === task.project_id) && (
-                    <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
-                  )}
-                  {projects.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : task.project ? (
-              <Link
-                to="/tasks/projects/$projectId"
-                params={{ projectId: task.project.id }}
-                className="text-sm hover:underline"
-              >
-                <ProjectTag project={task.project} />
-              </Link>
-            ) : (
-              <span className="text-sm text-muted-foreground">—</span>
-            )}
-          </FormField>
-          {task.project_id && <StageField task={task} canMove={perms.worker} />}
-        </div>
-        <div className={cn(TASK_BLOCK, "space-y-4")}>
-          <TaskBlockTitle>Люди</TaskBlockTitle>
-          <FormField label="Постановщик" htmlFor={null}>
-            <PersonLine id={creator} />
-          </FormField>
-          <FormField label="Исполнитель" htmlFor={null}>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {perms.boss ? (
-                <PeopleField
-                  single
-                  value={assignee ? [assignee] : []}
-                  onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
-                />
-              ) : (
-                <>
-                  <PersonLine id={assignee} />
-                  {perms.delegate && <DelegateButton task={task} />}
-                </>
-              )}
-            </div>
-          </FormField>
-          {task.status !== "done" && task.status !== "cancelled" && (
-            <AbsentNote ids={[...(assignee ? [assignee] : []), ...co]} until={task.deadline} />
-          )}
-          <FormField label="Соисполнители" htmlFor={null}>
-            {perms.boss ? (
-              <PeopleField
-                value={co}
-                onChange={(ids) => setMembers({ co: ids })}
-                exclude={assignee ? [assignee] : []}
-              />
-            ) : co.length ? (
-              <div className="flex flex-col gap-1.5">
-                {co.map((id) => (
-                  <PersonLine key={id} id={id} />
-                ))}
-              </div>
-            ) : (
-              <span className="text-sm text-muted-foreground">—</span>
-            )}
-          </FormField>
-          <FormField label="Наблюдатели" htmlFor={null}>
-            {perms.boss ? (
-              <PeopleField
-                value={watchers}
-                onChange={(ids) => setMembers({ watchers: ids })}
-                exclude={[...(assignee ? [assignee] : []), ...co]}
-              />
-            ) : watchers.length ? (
-              <div className="flex flex-col gap-1.5">
-                {watchers.map((id) => (
-                  <PersonLine key={id} id={id} />
-                ))}
-              </div>
-            ) : (
-              <span className="text-sm text-muted-foreground">—</span>
-            )}
-          </FormField>
-          <WatchButton task={task} me={me} />
-        </div>
-        <div className={cn(TASK_BLOCK, "space-y-4")}>
-          <TaskBlockTitle>Настройки</TaskBlockTitle>
-          {perms.edit && (
-            <div className="space-y-3">
-              <SwitchRow
-                title="Требует проверки"
-                tip={TIPS.review}
-                checked={task.requires_review}
-                onCheckedChange={(v) => quiet(updateTask(qc, task, { requires_review: v }))}
-              />
-              <SwitchRow
-                title="Нужен результат"
-                tip={TIPS.result}
-                checked={task.result_required}
-                onCheckedChange={(v) => quiet(updateTask(qc, task, { result_required: v }))}
-              />
-              <SwitchRow
-                title="Срочно"
-                checked={task.urgent}
-                onCheckedChange={(v) => quiet(updateTask(qc, task, { urgent: v }))}
-              />
-            </div>
-          )}
-          {!perms.edit && task.requires_review && (
-            <InfoNote>Требует проверки: постановщик примет работу или вернёт.</InfoNote>
-          )}
-          <Reminders task={task} tz={tz} />
-          {perms.member && (
-            <FormField label="Уведомления по задаче" tip={TIPS.notify}>
-              <Select
-                value={task.notify}
-                onValueChange={(v) =>
-                  quiet(taskAction(qc, "task_set_notify", { p_task: task.id, p_level: v }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Все</SelectItem>
-                  <SelectItem value="mine">Только когда нужно моё действие</SelectItem>
-                  <SelectItem value="none">Ничего</SelectItem>
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-        </div>
-        {perms.edit && !task.parent_id && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={attachParent}>
-              <CornerLeftUp className="size-4" /> Сделать подзадачей
+            </h3>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
+              onClick={() => setSide(side === "comments" ? "history" : "comments")}
+            >
+              {side === "comments" ? "Показать историю" : "К комментариям"}
             </Button>
           </div>
-        )}
-        <p className="px-1 text-xs text-muted-foreground">
-          {task.recurrence_id ? "Регулярная задача · " : ""}Поставлена{" "}
-          {formatDateTime(task.created_at)}
-          {task.completed_at ? ` · закрыта ${formatDateTime(task.completed_at)}` : ""}
-        </p>
-        {onClose && (
-          <Button variant="outline" className="w-full lg:hidden" onClick={onClose}>
-            Закрыть
-          </Button>
-        )}
-      </aside>
+          {side === "comments" ? (
+            <TaskComments task={task} me={me} focusId={focusComment} />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">
+              <TaskHistory task={task} tz={tz} />
+            </div>
+          )}
+        </aside>
+      </div>
 
       <AskTextDialog ask={ask} onClose={() => setAsk(null)} />
       {confirmDialog}
     </div>
-  );
-}
-
-function StageField({ task, canMove }: { task: TaskFull; canMove: boolean }) {
-  const qc = useQueryClient();
-  const member = task.my_roles.includes("project") || task.my_roles.includes("manager");
-  const { data: project } = useQuery({ ...projectQuery(task.project_id ?? ""), enabled: member });
-  if (!project) return null;
-  const stage = project.stages.find((s) => s.id === task.stage_id) ?? project.stages[0];
-  return (
-    <FormField label="Стадия проекта" htmlFor={null}>
-      {canMove || project.can_manage ? (
-        <Select
-          value={stage?.id}
-          onValueChange={(v) =>
-            void taskAction(qc, "task_set_stage", { p_task: task.id, p_stage: v }).catch((e) =>
-              toast.error(taskErrorText(e)),
-            )
-          }
-        >
-          <SelectTrigger aria-label="Стадия проекта">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {project.stages.map((s) => (
-              <SelectItem key={s.id} value={s.id}>
-                {s.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <span className="text-sm">{stage?.title ?? "—"}</span>
-      )}
-    </FormField>
-  );
-}
-
-function StatusButtons({
-  perms,
-  onAction,
-  disabled,
-}: {
-  perms: ReturnType<typeof taskPerms>;
-  onAction: (a: StatusAction) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <>
-      {perms.actions.map((a) => (
-        <Button
-          key={a.action}
-          size="sm"
-          variant={a.primary ? "default" : a.danger ? "ghost" : "outline"}
-          disabled={disabled}
-          className={cn(a.danger && "text-destructive hover:text-destructive")}
-          onClick={() => onAction(a.action)}
-        >
-          {a.label}
-        </Button>
-      ))}
-    </>
-  );
-}
-
-function DelegateButton({ task }: { task: TaskFull }) {
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8">
-          <ArrowLeftRight className="size-4" /> Передать
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] space-y-2 p-3">
-        <p className="text-sm text-muted-foreground">
-          Новый исполнитель получит задачу, вы останетесь наблюдателем.
-        </p>
-        <PeoplePicker
-          single
-          selected={[]}
-          exclude={[assigneeOf(task) ?? ""]}
-          onToggle={(uid) => {
-            setOpen(false);
-            void taskAction(qc, "task_delegate", { p_task: task.id, p_user: uid, p_reason: null })
-              .then(() => toast.success("Задача передана"))
-              .catch((e) => toast.error(taskErrorText(e)));
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function WatchButton({ task, me }: { task: TaskFull; me: string }) {
-  const qc = useQueryClient();
-  const watching = task.members.some((m) => m.user_id === me && m.role === "watcher");
-  const other = task.members.some((m) => m.user_id === me && m.role !== "watcher");
-  if (other) return null;
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() =>
-        void taskAction(qc, "task_watch", { p_task: task.id, p_on: !watching }).catch((e) =>
-          toast.error(taskErrorText(e)),
-        )
-      }
-    >
-      {watching ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-      {watching ? "Перестать наблюдать" : "Наблюдать"}
-    </Button>
-  );
-}
-
-function Reminders({ task, tz }: { task: TaskFull; tz: string }) {
-  const qc = useQueryClient();
-  const [value, setValue] = useState("");
-  const options = REMINDER_OPTIONS.filter((o) => o.value !== "none");
-  const add = (v: string) => {
-    setValue("");
-    if (!task.deadline) {
-      toast.info("Напоминание по сроку — сначала поставьте срок");
-      return;
-    }
-    void taskAction(qc, "task_reminder_set", {
-      p_task: task.id,
-      p_remind_at: v === "0" ? task.deadline : null,
-      p_before_minutes: v === "0" ? null : Number(v),
-    }).catch((e) => toast.error(taskErrorText(e)));
-  };
-  return (
-    <FormField label="Напомнить мне" htmlFor={null}>
-      <div className="space-y-1.5">
-        {task.reminders.map((r) => (
-          <div key={r.id} className="flex items-center gap-2 text-sm">
-            <Bell
-              className={cn(
-                "size-4 shrink-0",
-                r.sent_at ? "text-muted-foreground" : "text-chat-accent",
-              )}
-            />
-            <span
-              className={cn("min-w-0 flex-1", r.sent_at && "text-muted-foreground line-through")}
-            >
-              {formatMoment(r.remind_at, tz)}
-              {r.before_minutes
-                ? ` · ${REMINDER_OPTIONS.find((o) => o.value === String(r.before_minutes))?.label.toLowerCase() ?? ""}`
-                : ""}
-            </span>
-            <button
-              type="button"
-              aria-label="Удалить напоминание"
-              className="rounded p-0.5 text-muted-foreground hover:text-destructive"
-              onClick={() =>
-                void taskAction(qc, "task_reminder_delete", { p_id: r.id }).catch((e) =>
-                  toast.error(taskErrorText(e)),
-                )
-              }
-            >
-              <Trash2 className="size-4" />
-            </button>
-          </div>
-        ))}
-        <Select value={value} onValueChange={add}>
-          <SelectTrigger aria-label="Добавить напоминание">
-            <SelectValue placeholder="+ Добавить напоминание" />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    </FormField>
-  );
-}
-
-function AskTextDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
-  return (
-    <Dialog open={!!ask} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-md">
-        {ask && <AskTextForm key={ask.title} ask={ask} onClose={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AskTextForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
-  const [text, setText] = useState(ask.initial ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <DialogForm
-      confirmClose={false}
-      onSubmit={async () => {
-        if (ask.required && !text.trim()) {
-          setError("Напишите пару слов");
-          return;
-        }
-        setBusy(true);
-        try {
-          await ask.run(text.trim());
-          onClose();
-        } catch {
-          // тост уже показан
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
-        <DialogTitle>{ask.title}</DialogTitle>
-        <DialogDescription>{ask.description}</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <FormField label={ask.label} required={ask.required} optional={!ask.required} error={error}>
-          <Textarea
-            autoFocus
-            rows={ask.rows ?? 3}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setError(null);
-            }}
-          />
-        </FormField>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          <X className="size-4" /> Отмена
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2 className="size-4 animate-spin" />}
-          {ask.confirm}
-        </Button>
-      </DialogFooter>
-    </DialogForm>
   );
 }

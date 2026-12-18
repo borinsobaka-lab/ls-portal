@@ -9,7 +9,7 @@
  * Данные — lib/tasks/comments.ts; `?comment=<id>` (ссылка из уведомления)
  * — прокрутка к комментарию и подсветка.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Reply,
@@ -107,54 +107,99 @@ export function TaskComments({
       .then((src) => setViewer([{ src, name: f.name }]))
       .catch((e) => toast.error(String(e)));
 
+  // Лента — своя прокрутка, новые внизу (решение владельца 2026-12-18:
+  // комментарии всегда на экране сбоку карточки). Первый показ и новый
+  // комментарий у низа ленты — к последнему; «Показать более ранние» не
+  // сдвигает то, что сейчас на экране.
+  const list = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const keepFrom = useRef<number | null>(null);
+  const lastId = items[items.length - 1]?.id;
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    if (keepFrom.current !== null) {
+      el.scrollTop += el.scrollHeight - keepFrom.current;
+      keepFrom.current = null;
+      return;
+    }
+    if (atBottom.current && !focusId) el.scrollTop = el.scrollHeight;
+  }, [items.length, lastId, isPending, focusId]);
+  // Лента появилась на экране (телефон: вкладка «Комментарии») или сменила
+  // высоту — у низа ленты остаёмся у последнего.
+  useEffect(() => {
+    const el = list.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current && !focusId) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [focusId]);
+
   return (
-    <div className="space-y-4">
-      {hasNextPage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={isFetchingNextPage}
-          onClick={() => void fetchNextPage()}
-        >
-          {isFetchingNextPage && <Loader2 className="size-4 animate-spin" />}
-          Показать более ранние
-        </Button>
-      )}
-      {isPending ? (
-        <div className="flex h-16 items-center justify-center">
-          <Loader2 className="size-5 animate-spin text-muted-foreground" />
-        </div>
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Комментариев пока нет. Участники задачи получат уведомление о новом комментарии.
-        </p>
-      ) : (
-        <ol className="space-y-4">
-          {items.map((c) => (
-            <CommentItem
-              key={c.id}
-              comment={c}
-              lit={lit === c.id}
-              onReply={() => {
-                setReplyTo(c);
-                composer.current?.focus();
-              }}
-              onOpenImage={openImage}
-            />
-          ))}
-        </ol>
-      )}
-      <Composer
-        task={task}
-        me={me}
-        replyTo={replyTo}
-        onCancelReply={() => setReplyTo(null)}
-        onSent={(c) => {
-          setReplyTo(null);
-          requestAnimationFrame(() => scrollToComment(c.id));
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={list}
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4 sm:px-5"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        inputRef={composer}
-      />
+      >
+        {hasNextPage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isFetchingNextPage}
+            onClick={() => {
+              keepFrom.current = list.current?.scrollHeight ?? null;
+              void fetchNextPage();
+            }}
+          >
+            {isFetchingNextPage && <Loader2 className="size-4 animate-spin" />}
+            Показать более ранние
+          </Button>
+        )}
+        {isPending ? (
+          <div className="flex h-16 items-center justify-center">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Комментариев пока нет. Участники задачи получат уведомление о новом комментарии.
+          </p>
+        ) : (
+          <ol className="space-y-4">
+            {items.map((c) => (
+              <CommentItem
+                key={c.id}
+                comment={c}
+                lit={lit === c.id}
+                onReply={() => {
+                  setReplyTo(c);
+                  composer.current?.focus();
+                }}
+                onOpenImage={openImage}
+              />
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="shrink-0 border-t bg-background p-3 sm:px-5">
+        <Composer
+          task={task}
+          me={me}
+          replyTo={replyTo}
+          onCancelReply={() => setReplyTo(null)}
+          onSent={(c) => {
+            setReplyTo(null);
+            atBottom.current = true;
+            requestAnimationFrame(() => scrollToComment(c.id));
+          }}
+          inputRef={composer}
+        />
+      </div>
       <KbImageLightbox
         images={viewer ?? []}
         index={viewer ? 0 : null}

@@ -18,7 +18,8 @@ import { AdminShell } from "@/components/admin-shell";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
 import { BulkBar } from "@/components/tasks/task-bulk";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
-import { TaskSheet, TaskTable } from "@/components/tasks/task-table";
+import { TaskModal } from "@/components/tasks/task-card";
+import { TaskTable } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -240,7 +241,7 @@ export function TasksListPage({
         />
       </div>
 
-      <TaskSheet number={task} onClose={() => onTask(undefined)} />
+      <TaskModal number={task} onClose={() => onTask(undefined)} />
       <NewTaskDialog open={creating} onClose={() => setCreating(false)} />
       <SaveFilterDialog open={saving} filters={effective} onClose={() => setSaving(false)} />
     </AdminShell>
