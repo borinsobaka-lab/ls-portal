@@ -430,7 +430,7 @@ function Composer({
 
   return (
     <div
-      className="space-y-2 rounded-lg border bg-background p-2"
+      className="space-y-2 rounded-lg border border-input bg-field p-2 transition-colors focus-within:border-ring focus-within:bg-background"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -466,7 +466,7 @@ function Composer({
         rows={2}
         maxLength={10000}
         placeholder="Написать комментарий…"
-        className="min-h-16 resize-y border-0 shadow-none focus-visible:ring-0"
+        className="min-h-16 resize-y border-0 bg-transparent shadow-none focus-visible:bg-transparent focus-visible:ring-0"
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = Array.from(e.clipboardData.files);

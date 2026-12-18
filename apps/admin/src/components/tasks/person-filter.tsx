@@ -20,7 +20,7 @@ export function PersonFilter({
   const { name } = usePeople();
   if (value)
     return (
-      <span className="inline-flex h-10 items-center gap-1 rounded-md border bg-background pr-1 pl-3 text-sm">
+      <span className="inline-flex h-10 items-center gap-1 rounded-md border border-input bg-field pr-1 pl-3 text-sm">
         <span className="text-muted-foreground">{label}:</span>
         <span className="max-w-40 truncate">{name(value)}</span>
         <button

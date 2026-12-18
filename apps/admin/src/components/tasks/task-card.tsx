@@ -18,7 +18,6 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Pencil,
   Trash2,
   X,
 } from "lucide-react";
@@ -38,6 +37,7 @@ import {
   PersonLine,
   ProjectTag,
   TASK_BLOCK,
+  TASK_FIELD,
   TASK_SECTION,
   TaskBlockTitle,
   TaskStatusChip,
@@ -249,18 +249,6 @@ function TaskCardBody({
       .finally(() => window.setTimeout(() => setStatusLock(false), 700));
   };
 
-  const editResult = () =>
-    setAsk({
-      title: task.result ? "Изменить результат" : "Результат задачи",
-      description: "Что сделано: итог, ссылки, цифры. Постановщик увидит его в карточке.",
-      label: "Результат",
-      required: false,
-      confirm: "Сохранить",
-      initial: task.result?.text ?? "",
-      rows: 6,
-      run: (text) => run(setTaskResult(qc, task, text)),
-    });
-
   // «Завершить»: открытые подзадачи и неотмеченные пункты чек-листов —
   // спросить; «Нужен результат» — сначала результат.
   const complete = async () => {
@@ -353,6 +341,14 @@ function TaskCardBody({
     }
   };
   const { state: saveState, schedule, setBaseline, flush } = useAutosave(save, 1500);
+  const openDesc = () => {
+    setBaseline(task.description ?? []);
+    setEditDesc(true);
+  };
+  const closeDesc = () => {
+    void flush();
+    setEditDesc(false);
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -381,7 +377,8 @@ function TaskCardBody({
               autoFocus
               value={editTitle}
               maxLength={300}
-              className="text-lg font-semibold"
+              aria-label="Название задачи"
+              className="-mx-2 h-auto w-[calc(100%+1rem)] px-2 py-1 text-xl font-semibold md:text-xl"
               onChange={(e) => setEditTitle(e.target.value)}
               onBlur={() => {
                 const v = editTitle.trim();
@@ -393,20 +390,20 @@ function TaskCardBody({
                 if (e.key === "Escape") setEditTitle(null);
               }}
             />
-          ) : (
-            <h2 className="group flex items-start gap-2 text-xl font-semibold break-words">
-              <span className="min-w-0">{task.title}</span>
-              {perms.edit && (
-                <button
-                  type="button"
-                  aria-label="Изменить название"
-                  className="mt-1 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
-                  onClick={() => setEditTitle(task.title)}
-                >
-                  <Pencil className="size-4" />
-                </button>
-              )}
+          ) : perms.edit ? (
+            // Название — как поле: при наведении видна обводка, нажатие — правка.
+            <h2 className="text-xl font-semibold">
+              <button
+                type="button"
+                title="Изменить название"
+                className="-mx-2 block w-[calc(100%+1rem)] cursor-text rounded-lg border border-transparent px-2 py-1 text-left break-words transition-colors hover:border-input focus-visible:border-ring focus-visible:outline-none"
+                onClick={() => setEditTitle(task.title)}
+              >
+                {task.title}
+              </button>
             </h2>
+          ) : (
+            <h2 className="text-xl font-semibold break-words">{task.title}</h2>
           )}
           <TaskOrigin task={task} canEdit={perms.edit} />
           {perms.actions.length > 0 && (
@@ -419,54 +416,84 @@ function TaskCardBody({
         <section className={cn(TASK_SECTION, "space-y-3")}>
           <div className="flex items-center gap-2">
             <h3 className="font-semibold">Описание</h3>
-            {perms.edit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto"
-                // Редактор — отдельный кусок: грузим его заранее, по наведению.
-                onPointerEnter={preloadDescriptionEditor}
-                onFocus={preloadDescriptionEditor}
-                onClick={() => {
-                  if (editDesc) void flush();
-                  else setBaseline(task.description ?? []);
-                  setEditDesc((v) => !v);
-                }}
-              >
-                {editDesc ? (
-                  <>Готово{saveState === "saving" || saveState === "pending" ? "…" : ""}</>
-                ) : (
-                  <>
-                    <Pencil className="size-4" /> Изменить
-                  </>
-                )}
-              </Button>
+            {editDesc && (
+              <span className="ml-auto text-xs text-muted-foreground">
+                {saveState === "saving" || saveState === "pending"
+                  ? "Сохраняется…"
+                  : saveState === "error"
+                    ? "Не сохранилось — повторим"
+                    : "Сохранено"}
+              </span>
             )}
           </div>
           {editDesc ? (
             // Тот же редактор, что в окне постановки и у события календаря
             // (решение владельца 2026-12-17); хранится документ BlockNote.
-            <DescriptionField
-              id="task-card-description"
-              initialDoc={descriptionDraft(task.description)}
-              onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
-              placeholder="Подробности, ссылки, что считать готовым"
-            />
-          ) : task.description && task.description.length > 0 ? (
             <div
-              // При чтении — без места под ручки блоков редактора слева.
-              className="-mx-1 rounded-lg bg-background [&_.bn-editor]:px-1!"
+              className="space-y-2"
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !e.defaultPrevented) closeDesc();
+              }}
             >
+              <DescriptionField
+                id="task-card-description"
+                initialDoc={descriptionDraft(task.description)}
+                onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
+                placeholder="Подробности, ссылки, что считать готовым"
+              />
+              <div className="flex justify-end">
+                <Button size="sm" onClick={closeDesc}>
+                  Готово
+                </Button>
+              </div>
+            </div>
+          ) : perms.edit ? (
+            // Описание — поле с обводкой: нажатие сразу открывает редактор
+            // (ссылки внутри текста открываются, а не включают правку).
+            <div
+              role="button"
+              tabIndex={0}
+              title="Изменить описание"
+              className={cn(TASK_FIELD, "cursor-text")}
+              // Редактор — отдельный кусок: грузим его заранее, по наведению.
+              onPointerEnter={preloadDescriptionEditor}
+              onFocus={preloadDescriptionEditor}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest("a, button, input, video, audio")) return;
+                openDesc();
+              }}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openDesc();
+                }
+              }}
+            >
+              {task.description && task.description.length > 0 ? (
+                <div className="[&_.bn-editor]:px-0!">
+                  <KbContent
+                    nodeId={task.id}
+                    filesFolder={`tasks/${task.id}`}
+                    initial={task.description}
+                    editable={false}
+                    loading={<div className="h-6" />}
+                  />
+                </div>
+              ) : (
+                <span className="text-muted-foreground">
+                  Добавьте описание: что сделать, зачем, ссылки
+                </span>
+              )}
+            </div>
+          ) : task.description && task.description.length > 0 ? (
+            <div className="-mx-1 [&_.bn-editor]:px-1!">
               <KbContent
                 nodeId={task.id}
                 filesFolder={`tasks/${task.id}`}
                 initial={task.description}
                 editable={false}
-                loading={
-                  <div className="flex h-16 items-center px-6 text-sm text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" />
-                  </div>
-                }
+                loading={<div className="h-6" />}
               />
             </div>
           ) : (
@@ -478,7 +505,7 @@ function TaskCardBody({
           task={task}
           canWrite={perms.worker}
           doer={task.my_roles.includes("assignee") || task.my_roles.includes("coassignee")}
-          onEdit={editResult}
+          onSave={(text) => run(setTaskResult(qc, task, text))}
         />
         <TaskChecklists task={task} canWork={perms.work} me={me} />
         <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
