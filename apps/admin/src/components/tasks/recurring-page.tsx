@@ -132,7 +132,7 @@ export function RecurringPage() {
                         params={{ number: String(r.last_task.number) }}
                         className="underline"
                       >
-                        #{r.last_task.number}
+                        открыть
                       </Link>
                       <TaskStatusChip status={r.last_task.status} />
                     </span>

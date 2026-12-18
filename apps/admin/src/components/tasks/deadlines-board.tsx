@@ -440,8 +440,8 @@ function ReasonForm({ move, tz, onClose }: { move: Move; tz: string; onClose: ()
       <DialogHeader className="border-b px-4 py-4 sm:px-6">
         <DialogTitle>Перенести срок</DialogTitle>
         <DialogDescription>
-          #{move.task.number} {move.task.title}: новый срок —{" "}
-          {formatMoment(move.deadline?.toISOString(), tz)}. Постановщик увидит причину.
+          «{move.task.title}»: новый срок — {formatMoment(move.deadline?.toISOString(), tz)}.
+          Постановщик увидит причину.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

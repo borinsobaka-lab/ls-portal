@@ -1,24 +1,29 @@
 /**
- * Комментарии задачи (решение владельца 2026-12-17): внутри задачи люди
- * оставляют комментарии, прикладывают файлы и отвечают друг другу — это не
- * чат. Пишет любой, кто видит задачу; о новом комментарии база шлёт
- * уведомление всем участникам задачи (`task.comment`), ответ — и автору
- * комментария. Изменить — автор, удалить — автор, постановщик,
- * руководитель. Файлы — с докачкой (lib/resumable-upload.ts) в папку
- * `<задача>/comments/<я>/`, кнопкой, вставкой Ctrl+V и перетаскиванием.
- * Данные — lib/tasks/comments.ts; `?comment=<id>` (ссылка из уведомления)
- * — прокрутка к комментарию и подсветка.
+ * Комментарии и события задачи (решения владельца 2026-12-17, 2026-12-18 —
+ * как в его таск-трекере): справа в карточке, всегда на экране. Сверху —
+ * поле «Напишите комментарий…»: нажатие открывает редактор с
+ * форматированием (тот же TipTap, что у описания; хранится Markdown, можно
+ * вставить готовый Markdown), Ctrl/Cmd+Enter — отправить. Ниже — одна лента,
+ * новые сверху: комментарии на белых плашках (аватарка, автор, «5 минут
+ * назад») и события задачи — кто поставил, сменил статус, срок, исполнителя
+ * (`task_history`); «Скрыть события» — только комментарии (помнится на
+ * устройстве). Пишет любой, кто видит задачу; уведомление о новом —
+ * участникам задачи (`task.comment`), ответ — и автору комментария.
+ * Изменить — автор, удалить — автор, постановщик, руководитель. Файлы — с
+ * докачкой (lib/resumable-upload.ts) в папку `<задача>/comments/<я>/`,
+ * кнопкой, вставкой и перетаскиванием. Данные — lib/tasks/comments.ts;
+ * `?comment=<id>` (ссылка из уведомления) — прокрутка и подсветка.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Reply,
   FileText,
   Loader2,
+  MessageSquare,
   Paperclip,
   Pencil,
+  Reply,
   RotateCw,
-  Send,
   Trash2,
   WifiOff,
   X,
@@ -26,11 +31,11 @@ import {
 import { toast } from "sonner";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { DescriptionField } from "@/components/description-field";
+import { StaffAvatar } from "@/components/employee-photo";
 import { KbImageLightbox, type LightboxImage } from "@/components/kb/image-lightbox";
-import { Linkified } from "@/components/linkified";
-import { PersonLine } from "@/components/tasks/task-bits";
+import { MarkdownDescription } from "@/components/markdown-description";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { usePeople } from "@/lib/chats/people";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -41,6 +46,7 @@ import {
   useTileUrl,
   type ResumableUpload,
 } from "@/lib/resumable-upload";
+import { preloadDescriptionEditor } from "@/lib/rich-text/editor-chunk";
 import {
   addComment,
   commentFolder,
@@ -51,11 +57,14 @@ import {
   type CommentFile,
   type TaskComment,
 } from "@/lib/tasks/comments";
-import { TASK_BUCKET, taskErrorText } from "@/lib/tasks/data";
-import type { TaskFull } from "@/lib/tasks/types";
+import { TASK_BUCKET, taskErrorText, useTaskHistory } from "@/lib/tasks/data";
+import { eventText, relTime } from "@/lib/tasks/logic";
+import type { TaskEvent, TaskFull } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 const MAX_FILES = 10;
+/** Показывать ли события задачи в ленте — на устройстве, по умолчанию да. */
+const EVENTS_KEY = "portal.taskEvents";
 
 type Upload = {
   key: string;
@@ -66,6 +75,10 @@ type Upload = {
   file?: CommentFile;
 };
 
+type FeedItem =
+  | { type: "comment"; at: string; comment: TaskComment }
+  | { type: "event"; at: string; event: TaskEvent };
+
 const commentAnchor = (id: string) => `task-comment-${id}`;
 
 function scrollToComment(id: string) {
@@ -74,22 +87,65 @@ function scrollToComment(id: string) {
     ?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+/** «Сейчас» для подписей «5 минут назад» — раз в минуту. */
+function useMinuteNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
 export function TaskComments({
   task,
   me,
+  tz,
   focusId,
 }: {
   task: TaskFull;
   me: string;
+  tz: string;
   focusId?: string | null;
 }) {
   const { items, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useTaskComments(
     task.id,
   );
+  const [events, setEvents] = useState(() => {
+    try {
+      return localStorage.getItem(EVENTS_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const history = useTaskHistory(events ? task.id : null);
   const [replyTo, setReplyTo] = useState<TaskComment | null>(null);
   const [viewer, setViewer] = useState<LightboxImage[] | null>(null);
   const [lit, setLit] = useState<string | null>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const now = useMinuteNow();
+
+  const toggleEvents = () => {
+    try {
+      localStorage.setItem(EVENTS_KEY, events ? "0" : "1");
+    } catch {
+      /* без хранилища — только до закрытия */
+    }
+    setEvents(!events);
+  };
+
+  // Комментарии и события — одной лентой, новые сверху. Пока загружены не
+  // все комментарии, события старше самого раннего из них не показываем:
+  // иначе они встали бы между ещё не загруженными комментариями.
+  const feed = useMemo(() => {
+    const list: FeedItem[] = items.map((c) => ({ type: "comment", at: c.created_at, comment: c }));
+    if (events) {
+      const from = hasNextPage ? items[0]?.created_at : undefined;
+      for (const e of history.data ?? [])
+        if (!from || e.created_at >= from) list.push({ type: "event", at: e.created_at, event: e });
+    }
+    return list.sort((a, b) => b.at.localeCompare(a.at));
+  }, [items, events, history.data, hasNextPage]);
 
   // Переход по ссылке из уведомления — к комментарию, с подсветкой на 4 с.
   const focused = useRef<string | null>(null);
@@ -107,98 +163,76 @@ export function TaskComments({
       .then((src) => setViewer([{ src, name: f.name }]))
       .catch((e) => toast.error(String(e)));
 
-  // Лента — своя прокрутка, новые внизу (решение владельца 2026-12-18:
-  // комментарии всегда на экране сбоку карточки). Первый показ и новый
-  // комментарий у низа ленты — к последнему; «Показать более ранние» не
-  // сдвигает то, что сейчас на экране.
-  const list = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const keepFrom = useRef<number | null>(null);
-  const lastId = items[items.length - 1]?.id;
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    if (keepFrom.current !== null) {
-      el.scrollTop += el.scrollHeight - keepFrom.current;
-      keepFrom.current = null;
-      return;
-    }
-    if (atBottom.current && !focusId) el.scrollTop = el.scrollHeight;
-  }, [items.length, lastId, isPending, focusId]);
-  // Лента появилась на экране (телефон: вкладка «Комментарии») или сменила
-  // высоту — у низа ленты остаёмся у последнего.
-  useEffect(() => {
-    const el = list.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      if (atBottom.current && !focusId) el.scrollTop = el.scrollHeight;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [focusId]);
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        ref={list}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4 sm:px-5"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        }}
-      >
+      <div className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-2 sm:px-5">
+        <h3 className="flex min-w-0 items-center gap-2 font-semibold">
+          <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">Комментарии и события</span>
+        </h3>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto shrink-0"
+          title={events ? "Скрыть события задачи" : "Показать события задачи"}
+          onClick={toggleEvents}
+        >
+          {events ? "Скрыть события" : "Показать события"}
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">
+        <div ref={top} className="scroll-mt-4">
+          <Composer
+            task={task}
+            me={me}
+            replyTo={replyTo}
+            onCancelReply={() => setReplyTo(null)}
+            onSent={() => setReplyTo(null)}
+          />
+        </div>
+        {isPending ? (
+          <div className="flex h-16 items-center justify-center">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : feed.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Пока нет комментариев. Напишите первый — участники задачи получат уведомление.
+          </p>
+        ) : (
+          <ol className="mt-4 space-y-4">
+            {feed.map((it) =>
+              it.type === "comment" ? (
+                <CommentItem
+                  key={it.comment.id}
+                  comment={it.comment}
+                  me={me}
+                  tz={tz}
+                  now={now}
+                  lit={lit === it.comment.id}
+                  onReply={() => {
+                    setReplyTo(it.comment);
+                    top.current?.scrollIntoView({ block: "nearest" });
+                  }}
+                  onOpenImage={openImage}
+                />
+              ) : (
+                <EventItem key={`e${it.event.id}`} event={it.event} tz={tz} now={now} />
+              ),
+            )}
+          </ol>
+        )}
         {hasNextPage && (
           <Button
             variant="ghost"
             size="sm"
+            className="mt-3"
             disabled={isFetchingNextPage}
-            onClick={() => {
-              keepFrom.current = list.current?.scrollHeight ?? null;
-              void fetchNextPage();
-            }}
+            onClick={() => void fetchNextPage()}
           >
             {isFetchingNextPage && <Loader2 className="size-4 animate-spin" />}
             Показать более ранние
           </Button>
         )}
-        {isPending ? (
-          <div className="flex h-16 items-center justify-center">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
-          </div>
-        ) : items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Комментариев пока нет. Участники задачи получат уведомление о новом комментарии.
-          </p>
-        ) : (
-          <ol className="space-y-4">
-            {items.map((c) => (
-              <CommentItem
-                key={c.id}
-                comment={c}
-                lit={lit === c.id}
-                onReply={() => {
-                  setReplyTo(c);
-                  composer.current?.focus();
-                }}
-                onOpenImage={openImage}
-              />
-            ))}
-          </ol>
-        )}
-      </div>
-      <div className="shrink-0 border-t bg-background p-3 sm:px-5">
-        <Composer
-          task={task}
-          me={me}
-          replyTo={replyTo}
-          onCancelReply={() => setReplyTo(null)}
-          onSent={(c) => {
-            setReplyTo(null);
-            atBottom.current = true;
-            requestAnimationFrame(() => scrollToComment(c.id));
-          }}
-          inputRef={composer}
-        />
       </div>
       <KbImageLightbox
         images={viewer ?? []}
@@ -211,13 +245,62 @@ export function TaskComments({
   );
 }
 
+function Avatar({ id, small }: { id: string | null; small?: boolean }) {
+  const { name, person } = usePeople();
+  return (
+    <StaffAvatar
+      value={id ? (person(id)?.avatar_url ?? null) : null}
+      name={id ? name(id) : "?"}
+      className={cn("shrink-0 text-xs", small ? "size-6" : "size-8")}
+    />
+  );
+}
+
+/** Событие задачи в ленте: маленькая аватарка, «Имя что сделал(а)», когда. */
+function EventItem({ event: e, tz, now }: { event: TaskEvent; tz: string; now: number }) {
+  const { name } = usePeople();
+  return (
+    <li className="flex gap-3 text-sm">
+      <span className="flex w-8 shrink-0 justify-center">
+        <Avatar id={e.actor_id} small />
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <p className="break-words text-muted-foreground">
+          <span className="font-medium text-foreground">
+            {e.actor_id ? name(e.actor_id) : "Портал"}
+          </span>{" "}
+          {eventText(e, name, tz)}
+        </p>
+        {e.reason && (
+          <p className="mt-1 rounded-md bg-background/70 px-2 py-1 text-muted-foreground">
+            {e.reason}
+          </p>
+        )}
+        <time
+          className="text-xs text-muted-foreground tabular-nums"
+          dateTime={e.created_at}
+          title={formatDateTime(e.created_at)}
+        >
+          {relTime(e.created_at, tz, now)}
+        </time>
+      </div>
+    </li>
+  );
+}
+
 function CommentItem({
   comment: c,
+  me,
+  tz,
+  now,
   lit,
   onReply,
   onOpenImage,
 }: {
   comment: TaskComment;
+  me: string;
+  tz: string;
+  now: number;
   lit: boolean;
   onReply: () => void;
   onOpenImage: (f: CommentFile) => void;
@@ -230,6 +313,7 @@ function CommentItem({
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       await editComment(qc, c.id, draft);
@@ -252,101 +336,125 @@ function CommentItem({
 
   const images = c.attachments.filter((f) => /^image\//.test(f.mime));
   const files = c.attachments.filter((f) => !/^image\//.test(f.mime));
+  const mine = !!c.author_id && c.author_id === me;
 
   return (
-    <li
-      id={commentAnchor(c.id)}
-      className={cn(
-        "scroll-mt-24 rounded-lg transition-shadow",
-        lit && "ring-2 ring-chat-accent ring-offset-4 ring-offset-card",
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <PersonLine id={c.author_id} size="xs" className="font-medium" />
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {formatDateTime(c.created_at)}
-          {c.edited_at && !c.deleted && " · изменён"}
-        </span>
-      </div>
-      <div className="mt-1.5 ml-8 space-y-2">
-        {c.reply_to && (
-          <button
-            type="button"
-            className="block w-full max-w-md rounded-md border-l-2 border-chat-accent bg-muted/50 px-2 py-1 text-left text-xs"
-            onClick={() => scrollToComment(c.reply_to!.id)}
+    <li id={commentAnchor(c.id)} className="flex scroll-mt-24 gap-3">
+      <Avatar id={c.author_id} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-medium">{c.author_id ? name(c.author_id) : "—"}</span>
+          <time
+            className="text-xs text-muted-foreground tabular-nums"
+            dateTime={c.created_at}
+            title={formatDateTime(c.created_at)}
           >
-            <span className="font-medium">{name(c.reply_to.author_id ?? "")}</span>
-            <span className="block truncate text-muted-foreground">{replyPreview(c.reply_to)}</span>
-          </button>
-        )}
-        {c.deleted ? (
-          <p className="text-sm text-muted-foreground italic">Комментарий удалён</p>
-        ) : editing ? (
-          <div className="space-y-2">
-            <Textarea
-              value={draft}
+            {relTime(c.created_at, tz, now)}
+            {c.edited_at && !c.deleted && " · изменён"}
+          </time>
+        </div>
+        {editing ? (
+          <div
+            className="mt-1.5 space-y-2"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setEditing(false);
+              }
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void save();
+              }
+            }}
+          >
+            <DescriptionField
+              value={c.body}
+              onChange={setDraft}
               autoFocus
-              rows={3}
-              maxLength={10000}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setEditing(false);
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
-              }}
+              size="compact"
+              label="Комментарий"
+              placeholder="Комментарий"
             />
-            <div className="flex gap-2">
-              <Button size="sm" disabled={busy} onClick={() => void save()}>
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                Сохранить
-              </Button>
+            <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
                 Отмена
+              </Button>
+              <Button size="sm" disabled={busy || !draft.trim()} onClick={() => void save()}>
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                Сохранить
               </Button>
             </div>
           </div>
         ) : (
-          c.body && (
-            <p className="text-sm break-words whitespace-pre-wrap">
-              <Linkified text={c.body} />
-            </p>
-          )
-        )}
-        {images.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {images.map((f) => (
-              <ImageTile key={f.path} file={f} onOpen={() => onOpenImage(f)} />
-            ))}
-          </div>
-        )}
-        {files.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {files.map((f) => (
+          <div
+            className={cn(
+              "mt-1.5 space-y-2 rounded-lg border bg-background px-3 py-2 shadow-xs transition-shadow",
+              lit && "ring-2 ring-chat-accent ring-offset-2 ring-offset-muted",
+            )}
+          >
+            {c.reply_to && (
               <button
-                key={f.path}
                 type="button"
-                title={`Скачать «${f.name}»`}
-                className="flex max-w-64 items-center gap-2 rounded-lg border bg-background px-2 py-1.5 text-left text-xs hover:bg-muted/50"
-                onClick={() =>
-                  void downloadStorageFile(TASK_BUCKET, f).catch((e) => toast.error(String(e)))
-                }
+                className="block w-full rounded-md border-l-2 border-chat-accent bg-muted/50 px-2 py-1 text-left text-xs"
+                onClick={() => scrollToComment(c.reply_to!.id)}
               >
-                <FileText className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate">{f.name}</span>
-                <span className="shrink-0 text-muted-foreground">{formatFileSize(f.size)}</span>
+                <span className="font-medium">{name(c.reply_to.author_id ?? "")}</span>
+                <span className="block truncate text-muted-foreground">
+                  {replyPreview(c.reply_to)}
+                </span>
               </button>
-            ))}
+            )}
+            {c.deleted ? (
+              <p className="text-sm text-muted-foreground italic">Комментарий удалён</p>
+            ) : (
+              c.body && <MarkdownDescription text={c.body} />
+            )}
+            {images.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {images.map((f) => (
+                  <ImageTile key={f.path} file={f} onOpen={() => onOpenImage(f)} />
+                ))}
+              </div>
+            )}
+            {files.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {files.map((f) => (
+                  <button
+                    key={f.path}
+                    type="button"
+                    title={`Скачать «${f.name}»`}
+                    className="flex max-w-64 items-center gap-2 rounded-lg border bg-background px-2 py-1.5 text-left text-xs hover:bg-muted/50"
+                    onClick={() =>
+                      void downloadStorageFile(TASK_BUCKET, f).catch((e) => toast.error(String(e)))
+                    }
+                  >
+                    <FileText className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 truncate">{f.name}</span>
+                    <span className="shrink-0 text-muted-foreground">{formatFileSize(f.size)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {!c.deleted && !editing && (
-          <div className="-ml-2 flex flex-wrap gap-1">
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onReply}>
-              <Reply className="size-3.5" /> Ответить
-            </Button>
+          <div className="mt-0.5 -ml-2 flex flex-wrap gap-1">
+            {!mine && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs max-md:h-9"
+                onClick={onReply}
+              >
+                <Reply className="size-3.5" /> Ответить
+              </Button>
+            )}
             {c.can_edit && (
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-7 text-xs max-md:h-9"
+                onPointerEnter={preloadDescriptionEditor}
                 onClick={() => {
                   setDraft(c.body);
                   setEditing(true);
@@ -397,21 +505,22 @@ function Composer({
   replyTo,
   onCancelReply,
   onSent,
-  inputRef,
 }: {
   task: TaskFull;
   me: string;
   replyTo: TaskComment | null;
   onCancelReply: () => void;
   onSent: (c: TaskComment) => void;
-  inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const qc = useQueryClient();
   const { name } = usePeople();
   const fileInput = useRef<HTMLInputElement>(null);
   const handles = useRef(new Map<string, ResumableUpload>());
   const clientId = useRef(crypto.randomUUID());
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  // Новый редактор после отправки — поле пустое.
+  const [round, setRound] = useState(0);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [sending, setSending] = useState(false);
 
@@ -419,6 +528,10 @@ function Composer({
     const map = handles.current;
     return () => map.forEach((h) => h.cancel(false));
   }, []);
+  // «Ответить» открывает поле.
+  useEffect(() => {
+    if (replyTo) setOpen(true);
+  }, [replyTo]);
 
   const add = (list: File[]) => {
     const room = MAX_FILES - uploads.length;
@@ -428,13 +541,13 @@ function Composer({
       const patch = (p: Partial<Upload>) =>
         setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
       setUploads((u) => [...u, { key, name: file.name, progress: 0 }]);
-      const h = startResumableUpload(TASK_BUCKET, commentFolder(task.id, me), file, (s) => {
-        if (s.status === "uploading") patch({ progress: s.share, waiting: false });
-        else if (s.status === "waiting") patch({ progress: s.share, waiting: true });
-        else if (s.status === "error") patch({ error: s.message, waiting: false });
+      const h = startResumableUpload(TASK_BUCKET, commentFolder(task.id, me), file, (st) => {
+        if (st.status === "uploading") patch({ progress: st.share, waiting: false });
+        else if (st.status === "waiting") patch({ progress: st.share, waiting: true });
+        else if (st.status === "error") patch({ error: st.message, waiting: false });
         else {
           handles.current.delete(key);
-          patch({ progress: 1, file: s.attachment });
+          patch({ progress: 1, file: st.attachment });
         }
       });
       handles.current.set(key, h);
@@ -451,19 +564,28 @@ function Composer({
   const ready = uploads.filter((u) => u.file).map((u) => u.file!);
   const canSend = !sending && !loading && (text.trim().length > 0 || ready.length > 0);
 
+  const close = () => {
+    uploads.forEach((u) => removeUpload(u.key));
+    setText("");
+    setRound((r) => r + 1);
+    setOpen(false);
+    onCancelReply();
+  };
+
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     try {
       const c = await addComment(qc, {
         taskId: task.id,
-        body: text,
+        body: text.trim(),
         replyTo: replyTo?.id ?? null,
         files: ready,
         clientId: clientId.current,
       });
       clientId.current = crypto.randomUUID();
       setText("");
+      setRound((r) => r + 1);
       setUploads((l) => l.filter((u) => !u.file));
       onSent(c);
     } catch (e) {
@@ -473,9 +595,22 @@ function Composer({
     }
   };
 
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="flex h-10 w-full items-center rounded-lg border border-input bg-background px-3 text-left text-sm text-muted-foreground shadow-xs transition-colors hover:border-ring"
+        onPointerEnter={preloadDescriptionEditor}
+        onFocus={preloadDescriptionEditor}
+        onClick={() => setOpen(true)}
+      >
+        Напишите комментарий…
+      </button>
+    );
+
   return (
     <div
-      className="space-y-2 rounded-lg border border-input bg-field p-2 transition-colors focus-within:border-ring focus-within:bg-background"
+      className="space-y-2"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -484,9 +619,27 @@ function Composer({
         e.preventDefault();
         add(Array.from(e.dataTransfer.files));
       }}
+      // Файл из буфера — вложением, раньше редактора.
+      onPasteCapture={(e) => {
+        const files = Array.from(e.clipboardData.files);
+        if (!files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        add(files);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          void send();
+        }
+        if (e.key === "Escape" && !text.trim() && !uploads.length) {
+          e.stopPropagation();
+          close();
+        }
+      }}
     >
       {replyTo && (
-        <div className="flex items-start gap-2 rounded-md border-l-2 border-chat-accent bg-muted/50 px-2 py-1 text-xs">
+        <div className="flex items-start gap-2 rounded-md border-l-2 border-chat-accent bg-background px-2 py-1 text-xs">
           <Reply className="mt-0.5 size-3.5 shrink-0 text-chat-accent" />
           <span className="min-w-0 flex-1">
             <span className="font-medium">Ответ: {name(replyTo.author_id ?? "")}</span>
@@ -505,28 +658,14 @@ function Composer({
           </button>
         </div>
       )}
-      <Textarea
-        ref={inputRef}
-        value={text}
-        rows={2}
-        maxLength={10000}
-        placeholder="Написать комментарий…"
-        className="min-h-16 resize-y border-0 bg-transparent shadow-none focus-visible:bg-transparent focus-visible:ring-0"
-        onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => {
-          const files = Array.from(e.clipboardData.files);
-          if (files.length) {
-            e.preventDefault();
-            add(files);
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-          // На телефоне Enter — новая строка, отправка — кнопкой.
-          if (window.matchMedia("(pointer: coarse)").matches) return;
-          e.preventDefault();
-          void send();
-        }}
+      <DescriptionField
+        key={round}
+        value=""
+        onChange={setText}
+        autoFocus
+        size="compact"
+        label="Комментарий"
+        placeholder="Напишите комментарий… Можно вставить Markdown"
       />
       {uploads.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -534,7 +673,7 @@ function Composer({
             <span
               key={u.key}
               className={cn(
-                "relative flex max-w-56 items-center gap-1.5 overflow-hidden rounded-md border bg-muted/40 px-2 py-1 text-xs",
+                "relative flex max-w-56 items-center gap-1.5 overflow-hidden rounded-md border bg-background px-2 py-1 text-xs",
                 u.error && "border-destructive text-destructive",
               )}
             >
@@ -573,7 +712,7 @@ function Composer({
           ))}
         </div>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           ref={fileInput}
           type="file"
@@ -592,13 +731,16 @@ function Composer({
         >
           <Paperclip className="size-4" /> Файл
         </Button>
-        <span className="text-xs text-muted-foreground max-md:hidden">
-          Enter — отправить, Shift+Enter — новая строка
-        </span>
-        <Button size="sm" className="ml-auto" disabled={!canSend} onClick={() => void send()}>
-          {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-          Отправить
-        </Button>
+        <span className="text-xs text-muted-foreground max-md:hidden">Ctrl+Enter — отправить</span>
+        <div className="ml-auto flex gap-2">
+          <Button size="sm" variant="ghost" onClick={close}>
+            Отмена
+          </Button>
+          <Button size="sm" disabled={!canSend} onClick={() => void send()}>
+            {sending && <Loader2 className="size-4 animate-spin" />}
+            Отправить
+          </Button>
+        </div>
       </div>
     </div>
   );

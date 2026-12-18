@@ -227,7 +227,60 @@ export function taskPerms(
   };
 }
 
+/**
+ * Статус задачи выпадающим списком (решение владельца 2026-12-18: кнопок
+ * «Начать», «Завершить», «Отложить» нет — статус меняют списком в шапке
+ * карточки или перетаскиванием на досках). Пункты — статусы, в которые
+ * человек может перевести задачу сейчас, и действие базы для каждого
+ * (`task_set_status`); первый — текущий статус без действия.
+ */
+export function statusOptions(
+  t: Pick<TaskRow, "my_roles" | "status" | "requires_review">,
+  perms: Pick<TaskPerms, "actions" | "boss"> = taskPerms(t),
+): { status: TaskStatus; action: StatusAction | null }[] {
+  const target = (a: StatusAction): TaskStatus => {
+    switch (a) {
+      case "start":
+      case "return":
+      case "reopen":
+        return "in_progress";
+      case "complete":
+        return t.requires_review && !perms.boss ? "review" : "done";
+      case "accept":
+        return "done";
+      case "defer":
+        return "deferred";
+      case "cancel":
+        return "cancelled";
+    }
+  };
+  const out: { status: TaskStatus; action: StatusAction | null }[] = [
+    { status: t.status, action: null },
+  ];
+  for (const { action } of perms.actions) {
+    const status = target(action);
+    if (!out.some((o) => o.status === status)) out.push({ status, action });
+  }
+  const order: TaskStatus[] = ["new", "in_progress", "deferred", "review", "done", "cancelled"];
+  return out.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+}
+
 export const isClosed = (s: TaskStatus) => s === "done" || s === "cancelled";
+
+/**
+ * Время в ленте комментариев и событий (как в таск-трекере владельца):
+ * «только что», «5 минут назад», «2 часа назад» (до 6 часов), дальше —
+ * дата и время в поясе человека.
+ */
+export function relTime(iso: string, tz: string, now = Date.now()): string {
+  const diff = Math.max(0, now - Date.parse(iso));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "только что";
+  if (min < 60) return `${min} ${plural(min, "минуту", "минуты", "минут")} назад`;
+  const h = Math.floor(min / 60);
+  if (h < 6) return `${h} ${plural(h, "час", "часа", "часов")} назад`;
+  return formatMoment(iso, tz);
+}
 
 export function isOverdue(t: Pick<TaskRow, "deadline" | "status">, now = new Date()): boolean {
   return !!t.deadline && !isClosed(t.status) && new Date(t.deadline) < now;
@@ -521,13 +574,11 @@ export function eventText(e: TaskEvent, name: (id: string) => string, tz: string
       return `убрал(а) файл: ${removed.join(", ")}`;
     }
     case "subtask":
-      return `добавил(а) подзадачу #${d.number} «${s("title")}»`;
+      return `добавил(а) подзадачу «${s("title")}»`;
     case "subtask_status":
-      return `подзадача #${d.number} «${s("title")}» — ${
-        s("to") === "cancelled" ? "отменена" : "завершена"
-      }`;
+      return `подзадача «${s("title")}» — ${s("to") === "cancelled" ? "отменена" : "завершена"}`;
     case "parent":
-      return d.to ? `сделал(а) подзадачей #${d.to}` : `отвязал(а) от задачи #${d.from}`;
+      return d.to ? "сделал(а) подзадачей другой задачи" : "отвязал(а) от родительской задачи";
     case "result":
       return d.cleared ? "убрал(а) результат" : "написал(а) результат";
     case "tags": {

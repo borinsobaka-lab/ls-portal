@@ -118,7 +118,13 @@ export async function deleteComment(qc: QueryClient, taskId: string, id: string)
 /** Короткая подпись ответа: текст или «Файл», удалённый — «Комментарий удалён». */
 export function replyPreview(r: NonNullable<TaskComment["reply_to"]>): string {
   if (r.deleted) return "Комментарий удалён";
-  const text = r.body.replace(/\s+/g, " ").trim();
+  // Комментарий — Markdown (2026-12-18): в цитате — без разметки.
+  const text = r.body
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*(?:[-*+] \[[ xX]\]|[-*+]|\d+\.|#{1,6}|>)\s+/gm, "")
+    .replace(/[*_~`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (text) return text.length > 120 ? `${text.slice(0, 120)}…` : text;
   return r.files > 1 ? `Файлы: ${r.files}` : "Файл";
 }

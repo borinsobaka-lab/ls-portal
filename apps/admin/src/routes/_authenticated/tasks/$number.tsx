@@ -14,7 +14,7 @@ import { PORTAL_NAME } from "@/lib/brand";
  * комментарии (ссылка из уведомления о комментарии).
  */
 export const Route = createFileRoute("/_authenticated/tasks/$number")({
-  head: ({ params }) => ({ meta: [{ title: `Задача #${params.number} — ${PORTAL_NAME}` }] }),
+  head: ({ params }) => ({ meta: [{ title: `Задача — ${PORTAL_NAME}` }] }),
   validateSearch: (s: Record<string, unknown>): { comment?: string } =>
     typeof s.comment === "string" && s.comment ? { comment: s.comment } : {},
   pendingComponent: TaskPageSkeleton,
@@ -27,7 +27,7 @@ function TaskRoute() {
   const n = Number(number);
   return (
     <AdminShell
-      title={`Задача #${number}`}
+      title="Задача"
       actions={
         <Button variant="outline" asChild>
           <Link to="/tasks">

@@ -1,14 +1,15 @@
 /**
- * Части карточки задачи (task-card.tsx): стадия проекта, кнопки статуса,
+ * Части карточки задачи (task-card.tsx): стадия проекта, статус списком,
  * «Передать», «Наблюдать», напоминания и окно с вопросом (причина,
- * результат, номер родительской задачи).
+ * результат).
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Eye, EyeOff, Loader2, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Columns3, Bell, Eye, EyeOff, Loader2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PeoplePicker } from "@/components/chats/dialogs";
+import { PropRow, TaskStatusChip } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,6 +36,7 @@ import {
   assigneeOf,
   formatMoment,
   REMINDER_OPTIONS,
+  statusOptions,
   taskPerms,
   type StatusAction,
 } from "@/lib/tasks/logic";
@@ -60,7 +62,7 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
   if (!project) return null;
   const stage = project.stages.find((s) => s.id === task.stage_id) ?? project.stages[0];
   return (
-    <FormField label="Стадия проекта" htmlFor={null}>
+    <PropRow icon={Columns3} label="Стадия">
       {canMove || project.can_manage ? (
         <Select
           value={stage?.id}
@@ -70,7 +72,7 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
             )
           }
         >
-          <SelectTrigger aria-label="Стадия проекта">
+          <SelectTrigger aria-label="Стадия проекта" className="h-8">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -84,34 +86,52 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
       ) : (
         <span className="text-sm">{stage?.title ?? "—"}</span>
       )}
-    </FormField>
+    </PropRow>
   );
 }
 
-export function StatusButtons({
+/**
+ * Статус в шапке карточки — выпадающий список (решение владельца
+ * 2026-12-18): текущий статус и те, куда можно перевести задачу сейчас
+ * (`statusOptions`). Кнопок «Начать», «Завершить», «Отложить» нет.
+ */
+export function StatusSelect({
+  task,
   perms,
   onAction,
   disabled,
 }: {
+  task: TaskFull;
   perms: ReturnType<typeof taskPerms>;
   onAction: (a: StatusAction) => void;
   disabled?: boolean;
 }) {
+  const options = statusOptions(task, perms);
+  if (options.length < 2) return <TaskStatusChip status={task.status} />;
   return (
-    <>
-      {perms.actions.map((a) => (
-        <Button
-          key={a.action}
-          size="sm"
-          variant={a.primary ? "default" : a.danger ? "ghost" : "outline"}
-          disabled={disabled}
-          className={cn(a.danger && "text-destructive hover:text-destructive")}
-          onClick={() => onAction(a.action)}
-        >
-          {a.label}
-        </Button>
-      ))}
-    </>
+    <Select
+      value={task.status}
+      disabled={disabled}
+      onValueChange={(v) => {
+        const o = options.find((x) => x.status === v);
+        if (o?.action) onAction(o.action);
+      }}
+    >
+      <SelectTrigger
+        aria-label="Статус задачи"
+        title="Изменить статус"
+        className="h-auto w-auto gap-1 rounded-full border-0 bg-transparent p-0 shadow-none hover:bg-transparent focus-visible:ring-2 [&>svg]:ml-0"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="start">
+        {options.map((o) => (
+          <SelectItem key={o.status} value={o.status}>
+            <TaskStatusChip status={o.status} />
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

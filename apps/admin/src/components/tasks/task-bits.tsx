@@ -2,7 +2,7 @@
  * Мелкие части задач: статус, срок (красный — просрочен), срочность, человек
  * строкой, поле выбора людей (исполнитель, соисполнители, наблюдатели).
  */
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { AlertTriangle, CalendarOff, Plus, X } from "lucide-react";
 
 import { PeoplePicker } from "@/components/chats/dialogs";
@@ -45,6 +45,30 @@ export function TaskBlockTitle({ children }: { children: ReactNode }) {
     <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
       {children}
     </h3>
+  );
+}
+
+/**
+ * Свойство задачи строкой «значок, подпись — значение» (решение владельца
+ * 2026-12-18, компактно, по образцу ClickUp): в карточке — две колонки.
+ */
+export function PropRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-10 items-start gap-3 py-1">
+      <div className="flex w-36 shrink-0 items-center gap-2 pt-2 text-sm text-muted-foreground sm:w-32">
+        <Icon className="size-4 shrink-0" />
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="flex min-h-8 min-w-0 flex-1 items-center">{children}</div>
+    </div>
   );
 }
 

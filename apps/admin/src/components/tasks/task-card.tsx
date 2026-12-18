@@ -1,24 +1,35 @@
 /**
- * Карточка задачи (решение владельца 2026-12-18, по образцу его
- * таск-трекера): модальное окно во всю высоту. Сверху — номер, статус,
- * проект и действия статуса; слева со своей прокруткой — название, люди и
- * срок, описание, результат, чек-листы, файлы, подзадачи, настройки;
- * справа — комментарии (или история), всегда на экране, поле ввода внизу.
- * На телефоне «Задача» и «Комментарии» — по очереди, переключателем.
- * Открывается окном поверх списка и досок (`?task=`, `TaskSheet`) и своей
- * страницей `/tasks/1234`. Что можно — taskPerms (lib/tasks/logic.ts),
- * последнее слово — у базы. Части — task-card-parts.tsx.
+ * Карточка задачи (решения владельца 2026-12-18, по образцу его
+ * таск-трекера): модальное окно во всю высоту. Сверху — статус выпадающим
+ * списком (кнопок «Завершить», «Отложить» нет), проект и «Поделиться»;
+ * номеров у задач на экране нет. Слева со своей прокруткой — название,
+ * свойства строками в две колонки (люди, срок, проект, теги), описание,
+ * результат, чек-листы, файлы, подзадачи, настройки; справа — комментарии и
+ * события задачи одной лентой (task-comments.tsx), всегда на экране. На
+ * телефоне «Задача» и «Комментарии» — по очереди, переключателем.
+ * Открывается окном поверх списка и досок (`?task=`) и своей страницей
+ * `/tasks/<номер>` (номер — только в адресе). Что можно — taskPerms
+ * (lib/tasks/logic.ts), последнее слово — у базы. Части — task-card-parts.tsx.
  */
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, CornerLeftUp, Loader2 } from "lucide-react";
+import {
+  CalendarClock,
+  Eye,
+  FolderOpen,
+  Loader2,
+  Share,
+  Tag,
+  UserPen,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import { TaskChecklists } from "@/components/tasks/task-checklists";
 import { TaskComments } from "@/components/tasks/task-comments";
-import { TaskHistory } from "@/components/tasks/task-history";
 import { TaskFiles } from "@/components/tasks/task-files";
 import { TaskOrigin, TaskResult, TaskSubtasks } from "@/components/tasks/task-subtasks";
 import { TaskTagsField } from "@/components/tasks/task-tags";
@@ -28,6 +39,7 @@ import {
   PeopleField,
   PersonLine,
   ProjectTag,
+  PropRow,
   TASK_FIELD,
   TASK_SECTION,
   TaskBlockTitle,
@@ -40,7 +52,7 @@ import {
   DelegateButton,
   Reminders,
   StageField,
-  StatusButtons,
+  StatusSelect,
   WatchButton,
   type Ask,
 } from "@/components/tasks/task-card-parts";
@@ -63,7 +75,6 @@ import {
   setTaskStatus,
   setTaskTags,
   taskAction,
-  taskRpc,
   taskErrorText,
   updateTask,
   useMyProjects,
@@ -86,6 +97,25 @@ import type { TaskFull } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 const NONE = "none";
+
+/** «Поделиться»: на телефоне — системное «Поделиться», иначе ссылка в буфер. */
+async function shareTask(task: TaskFull) {
+  const url = `${window.location.origin}/tasks/${task.number}`;
+  if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+    try {
+      await navigator.share({ title: task.title, url });
+      return;
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Ссылка на задачу скопирована — отправьте её коллеге");
+  } catch {
+    toast.error("Не удалось скопировать ссылку");
+  }
+}
 
 import { KbContent } from "@/components/kb/kb-content";
 import { DescriptionField } from "@/components/description-field";
@@ -114,11 +144,11 @@ export function TaskModal({
   return (
     <Dialog open={!!number} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        // Фокус — не на первую кнопку шапки (номер задачи с обводкой фокуса).
+        // Фокус — не на первый контрол шапки (статус с обводкой фокуса).
         onOpenAutoFocus={(e) => e.preventDefault()}
         className="h-[94dvh] max-h-[94dvh] gap-0 p-0 sm:h-[90dvh] sm:max-h-[90dvh] sm:max-w-6xl"
       >
-        <DialogTitle className="sr-only">Задача #{number}</DialogTitle>
+        <DialogTitle className="sr-only">Задача</DialogTitle>
         <DialogDescription className="sr-only">Карточка задачи</DialogDescription>
         {number && <TaskCard number={number} onClose={onClose} />}
       </DialogContent>
@@ -149,7 +179,7 @@ export function TaskCard({
   if (error || !task)
     return (
       <div className="space-y-3 p-6 text-center">
-        <p className="font-medium">Задача #{number} не найдена</p>
+        <p className="font-medium">Задача не найдена</p>
         <p className="text-sm text-muted-foreground">
           Её удалили, или она видна только участникам и их руководителям.
         </p>
@@ -181,12 +211,9 @@ function TaskCardBody({
   const [ask, setAsk] = useState<Ask | null>(null);
   // Телефон: задача или комментарии (по ссылке на комментарий — сразу они).
   const [pane, setPane] = useState<"task" | "comments">(focusComment ? "comments" : "task");
-  // Справа: комментарии или история задачи.
-  const [side, setSide] = useState<"comments" | "history">("comments");
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState(false);
-  // После смены статуса кнопки на миг не нажимаются: на месте «Начать»
-  // оказывается «Завершить», и второй щелчок завершал бы задачу.
+  // Пока статус меняется, список не открывается второй раз.
   const [statusLock, setStatusLock] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
   const projects = useMyProjects();
@@ -218,7 +245,7 @@ function TaskCardBody({
     );
 
   const status = (action: StatusAction) => {
-    if (action === "return") {
+    if (action === "return" && task.status === "review") {
       setAsk({
         title: task.status === "review" ? "Вернуть на доработку" : "Вернуть в работу",
         description: "Исполнитель получит уведомление с вашим комментарием.",
@@ -226,18 +253,6 @@ function TaskCardBody({
         required: task.status === "review",
         confirm: "Вернуть",
         run: (text) => run(setTaskStatus(qc, task, "return", text)),
-      });
-      return;
-    }
-    if (action === "cancel") {
-      setAsk({
-        title: "Отменить задачу?",
-        description:
-          "Она уйдёт в завершённые со статусом «Отменена». Вернуть можно кнопкой «Возобновить».",
-        label: "Причина",
-        required: false,
-        confirm: "Отменить задачу",
-        run: (text) => run(setTaskStatus(qc, task, "cancel", text)),
       });
       return;
     }
@@ -263,7 +278,7 @@ function TaskCardBody({
       open.length > 0
         ? `Не завершены ${open.length} ${plural(open.length, "подзадача", "подзадачи", "подзадач")}: ${open
             .slice(0, 3)
-            .map((s) => `#${s.number}`)
+            .map((s) => `«${s.title}»`)
             .join(", ")}${open.length > 3 ? "…" : ""} — они останутся в работе.`
         : "",
       unchecked > 0
@@ -297,30 +312,6 @@ function TaskCardBody({
     }
     changeStatus("complete");
   };
-
-  const attachParent = () =>
-    setAsk({
-      title: "Сделать подзадачей",
-      description: "Номер задачи, к которой относится эта, — например 1234.",
-      label: "Номер родительской задачи",
-      required: true,
-      confirm: "Привязать",
-      rows: 1,
-      run: async (text) => {
-        const n = Number(text.replace(/\D/g, ""));
-        if (!n) {
-          toast.error("Нужен номер задачи");
-          throw new Error("bad number");
-        }
-        await run(
-          (async () => {
-            const parent = await taskRpc<{ id: string }>("task_get", { p_number: n });
-            await updateTask(qc, task, { parent_id: parent.id });
-          })(),
-          `Теперь это подзадача #${n}`,
-        );
-      },
-    });
 
   const changeDeadline = (iso: string | null) => {
     if (perms.deadline === "reason") {
@@ -359,40 +350,31 @@ function TaskCardBody({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* ---- Шапка: номер, статус, проект, действия ---- */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 font-medium hover:text-foreground"
-            title="Скопировать ссылку на задачу"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(`${window.location.origin}/tasks/${task.number}`)
-                .then(() => toast.success("Ссылка скопирована"))
-            }
+      {/* ---- Шапка: статус списком, проект, «Поделиться» ---- */}
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
+        <StatusSelect task={task} perms={perms} onAction={status} disabled={statusLock} />
+        {task.urgent && <UrgentMark />}
+        {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
+        {task.project && (
+          <Link
+            to="/tasks/projects/$projectId"
+            params={{ projectId: task.project.id }}
+            className="min-w-0 text-sm text-muted-foreground hover:underline"
           >
-            #{task.number} <Copy className="size-3.5" />
-          </button>
-          <TaskStatusChip status={task.status} />
-          {task.urgent && <UrgentMark />}
-          {late && <span className="font-medium text-destructive">Просрочена</span>}
-          {task.project && (
-            <Link
-              to="/tasks/projects/$projectId"
-              params={{ projectId: task.project.id }}
-              className="min-w-0 hover:underline"
-            >
-              <ProjectTag project={task.project} />
-            </Link>
-          )}
-        </div>
-        {perms.actions.length > 0 && (
-          // На телефоне — одной строкой с прокруткой вбок: шапка не съедает экран.
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 max-sm:w-full sm:ml-auto sm:flex-wrap [&>*]:shrink-0">
-            <StatusButtons perms={perms} onAction={status} disabled={statusLock} />
-          </div>
+            <ProjectTag project={task.project} />
+          </Link>
         )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          title="Ссылка на задачу — отправить коллеге"
+          aria-label="Поделиться"
+          onClick={() => void shareTask(task)}
+        >
+          <Share className="size-4" />
+          <span className="max-sm:hidden">Поделиться</span>
+        </Button>
       </header>
 
       {/* Телефон: задача и комментарии — по очереди, во весь экран. */}
@@ -455,130 +437,128 @@ function TaskCardBody({
               <TaskOrigin task={task} canEdit={perms.edit} />
             </section>
 
-            {/* Люди и сроки — сразу под названием: кто делает и к какому сроку. */}
-            <section className={cn(TASK_SECTION, "grid gap-x-8 gap-y-5 sm:grid-cols-2")}>
-              <div className="min-w-0 space-y-4">
-                <TaskBlockTitle>Люди</TaskBlockTitle>
-                <FormField label="Постановщик" htmlFor={null}>
-                  <PersonLine id={creator} />
-                </FormField>
-                <FormField label="Исполнитель" htmlFor={null}>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {/* Свойства — строками «значок, подпись — значение» в две колонки
+                (решение владельца 2026-12-18, компактно, по образцу ClickUp). */}
+            <section className={cn(TASK_SECTION, "space-y-2")}>
+              <div className="grid gap-x-8 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <PropRow icon={UserPen} label="Постановщик">
+                    <PersonLine id={creator} />
+                  </PropRow>
+                  <PropRow icon={UserRound} label="Исполнитель">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      {perms.boss ? (
+                        <PeopleField
+                          single
+                          value={assignee ? [assignee] : []}
+                          onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
+                        />
+                      ) : (
+                        <>
+                          <PersonLine id={assignee} />
+                          {perms.delegate && <DelegateButton task={task} />}
+                        </>
+                      )}
+                    </div>
+                  </PropRow>
+                  <PropRow icon={Users} label="Соисполнители">
                     {perms.boss ? (
                       <PeopleField
-                        single
-                        value={assignee ? [assignee] : []}
-                        onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
+                        value={co}
+                        onChange={(ids) => setMembers({ co: ids })}
+                        exclude={assignee ? [assignee] : []}
                       />
-                    ) : (
-                      <>
-                        <PersonLine id={assignee} />
-                        {perms.delegate && <DelegateButton task={task} />}
-                      </>
-                    )}
-                  </div>
-                </FormField>
-                {task.status !== "done" && task.status !== "cancelled" && (
-                  <AbsentNote
-                    ids={[...(assignee ? [assignee] : []), ...co]}
-                    until={task.deadline}
-                  />
-                )}
-                <FormField label="Соисполнители" htmlFor={null}>
-                  {perms.boss ? (
-                    <PeopleField
-                      value={co}
-                      onChange={(ids) => setMembers({ co: ids })}
-                      exclude={assignee ? [assignee] : []}
-                    />
-                  ) : co.length ? (
-                    <div className="flex flex-col gap-1.5">
-                      {co.map((id) => (
-                        <PersonLine key={id} id={id} />
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">—</span>
-                  )}
-                </FormField>
-                <FormField label="Наблюдатели" htmlFor={null}>
-                  {perms.boss ? (
-                    <PeopleField
-                      value={watchers}
-                      onChange={(ids) => setMembers({ watchers: ids })}
-                      exclude={[...(assignee ? [assignee] : []), ...co]}
-                    />
-                  ) : watchers.length ? (
-                    <div className="flex flex-col gap-1.5">
-                      {watchers.map((id) => (
-                        <PersonLine key={id} id={id} />
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">—</span>
-                  )}
-                </FormField>
-                <WatchButton task={task} me={me} />
-              </div>
-              <div className="min-w-0 space-y-4">
-                <TaskBlockTitle>Срок и проект</TaskBlockTitle>
-                <FormField label="Срок" htmlFor="task-card-deadline">
-                  <DeadlinePicker
-                    id="task-card-deadline"
-                    value={task.deadline}
-                    onChange={changeDeadline}
-                    tz={tz}
-                    workdayEnd={workdayEnd}
-                    calendar={calendar}
-                    allowClear={perms.boss}
-                    disabled={!perms.deadline}
-                    className={cn(late && "border-destructive text-destructive")}
-                  />
-                </FormField>
-                <FormField label="Теги" htmlFor={null}>
-                  <TaskTagsField
-                    value={task.tags.map((t) => t.id)}
-                    disabled={!perms.worker}
-                    onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
-                  />
-                </FormField>
-                <FormField label="Проект" htmlFor={null}>
-                  {perms.edit ? (
-                    <Select
-                      value={task.project_id ?? NONE}
-                      onValueChange={(v) =>
-                        quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
-                      }
-                    >
-                      <SelectTrigger aria-label="Проект">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Без проекта</SelectItem>
-                        {task.project && !projects.some((p) => p.id === task.project_id) && (
-                          <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
-                        )}
-                        {projects.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.title}
-                          </SelectItem>
+                    ) : co.length ? (
+                      <div className="flex flex-col gap-1.5">
+                        {co.map((id) => (
+                          <PersonLine key={id} id={id} />
                         ))}
-                      </SelectContent>
-                    </Select>
-                  ) : task.project ? (
-                    <Link
-                      to="/tasks/projects/$projectId"
-                      params={{ projectId: task.project.id }}
-                      className="text-sm hover:underline"
-                    >
-                      <ProjectTag project={task.project} />
-                    </Link>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">—</span>
-                  )}
-                </FormField>
-                {task.project_id && <StageField task={task} canMove={perms.worker} />}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </PropRow>
+                  <PropRow icon={Eye} label="Наблюдатели">
+                    {perms.boss ? (
+                      <PeopleField
+                        value={watchers}
+                        onChange={(ids) => setMembers({ watchers: ids })}
+                        exclude={[...(assignee ? [assignee] : []), ...co]}
+                      />
+                    ) : watchers.length ? (
+                      <div className="flex flex-col gap-1.5">
+                        {watchers.map((id) => (
+                          <PersonLine key={id} id={id} />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </PropRow>
+                </div>
+                <div className="min-w-0">
+                  <PropRow icon={CalendarClock} label="Срок">
+                    <DeadlinePicker
+                      id="task-card-deadline"
+                      value={task.deadline}
+                      onChange={changeDeadline}
+                      tz={tz}
+                      workdayEnd={workdayEnd}
+                      calendar={calendar}
+                      allowClear={perms.boss}
+                      disabled={!perms.deadline}
+                      className={cn("h-8", late && "border-destructive text-destructive")}
+                    />
+                  </PropRow>
+                  <PropRow icon={FolderOpen} label="Проект">
+                    {perms.edit ? (
+                      <Select
+                        value={task.project_id ?? NONE}
+                        onValueChange={(v) =>
+                          quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
+                        }
+                      >
+                        <SelectTrigger aria-label="Проект" className="h-8">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Без проекта</SelectItem>
+                          {task.project && !projects.some((p) => p.id === task.project_id) && (
+                            <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
+                          )}
+                          {projects.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.title}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : task.project ? (
+                      <Link
+                        to="/tasks/projects/$projectId"
+                        params={{ projectId: task.project.id }}
+                        className="text-sm hover:underline"
+                      >
+                        <ProjectTag project={task.project} />
+                      </Link>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </PropRow>
+                  {task.project_id && <StageField task={task} canMove={perms.worker} />}
+                  <PropRow icon={Tag} label="Теги">
+                    <TaskTagsField
+                      value={task.tags.map((t) => t.id)}
+                      disabled={!perms.worker}
+                      onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
+                    />
+                  </PropRow>
+                </div>
               </div>
+              {task.status !== "done" && task.status !== "cancelled" && (
+                <AbsentNote ids={[...(assignee ? [assignee] : []), ...co]} until={task.deadline} />
+              )}
+              <WatchButton task={task} me={me} />
             </section>
 
             <section className={cn(TASK_SECTION, "space-y-3")}>
@@ -731,13 +711,6 @@ function TaskCardBody({
                   )}
                 </div>
               </div>
-              {perms.edit && !task.parent_id && (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={attachParent}>
-                    <CornerLeftUp className="size-4" /> Сделать подзадачей
-                  </Button>
-                </div>
-              )}
             </section>
           </div>
           <p className="pt-5 text-xs text-muted-foreground">
@@ -747,38 +720,14 @@ function TaskCardBody({
           </p>
         </div>
 
-        {/* ---- Справа: комментарии — всегда на экране ---- */}
+        {/* ---- Справа: комментарии и события — всегда на экране ---- */}
         <aside
           className={cn(
             "flex min-h-0 flex-col bg-muted/40 lg:border-l",
             pane !== "comments" && "max-lg:hidden",
           )}
         >
-          <div className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-2 sm:px-5">
-            <h3 className="font-semibold">
-              {side === "comments" ? "Комментарии" : "История"}
-              {side === "comments" && !!task.comments_count && (
-                <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
-                  {task.comments_count}
-                </span>
-              )}
-            </h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto"
-              onClick={() => setSide(side === "comments" ? "history" : "comments")}
-            >
-              {side === "comments" ? "Показать историю" : "К комментариям"}
-            </Button>
-          </div>
-          {side === "comments" ? (
-            <TaskComments task={task} me={me} focusId={focusComment} />
-          ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">
-              <TaskHistory task={task} tz={tz} />
-            </div>
-          )}
+          <TaskComments task={task} me={me} tz={tz} focusId={focusComment} />
         </aside>
       </div>
 

@@ -135,6 +135,42 @@ describe("права и действия", () => {
     expect(boss.deadline).toBe("free");
   });
 
+  test("статус списком: куда можно перевести и каким действием", async () => {
+    const { statusOptions } = await import("./logic");
+    const worker = statusOptions({
+      status: "in_progress",
+      requires_review: true,
+      my_roles: ["assignee"],
+    });
+    expect(worker).toEqual([
+      { status: "in_progress", action: null },
+      { status: "deferred", action: "defer" },
+      { status: "review", action: "complete" },
+    ]);
+    const review = statusOptions({
+      status: "review",
+      requires_review: true,
+      my_roles: ["creator"],
+    });
+    expect(review).toEqual([
+      { status: "in_progress", action: "return" },
+      { status: "review", action: null },
+      { status: "done", action: "accept" },
+      { status: "cancelled", action: "cancel" },
+    ]);
+    const watcher = statusOptions({ status: "new", requires_review: false, my_roles: ["watcher"] });
+    expect(watcher).toEqual([{ status: "new", action: null }]);
+  });
+
+  test("время в ленте комментариев", async () => {
+    const { relTime } = await import("./logic");
+    const now = Date.parse("2026-12-18T12:00:00Z");
+    expect(relTime("2026-12-18T11:59:40Z", MSK, now)).toBe("только что");
+    expect(relTime("2026-12-18T11:55:00Z", MSK, now)).toBe("5 минут назад");
+    expect(relTime("2026-12-18T10:00:00Z", MSK, now)).toBe("2 часа назад");
+    expect(relTime("2026-12-18T05:00:00Z", MSK, now)).toBe("18.12.2026, 08:00");
+  });
+
   test("соисполнитель не завершает и не двигает срок, наблюдатель — ничего", () => {
     const co = taskPerms({ status: "new", requires_review: false, my_roles: ["coassignee"] });
     expect(co.actions.map((a) => a.action)).toEqual(["start", "defer"]);
@@ -362,14 +398,12 @@ describe("этап 2: сообщение, порядок, история", () =>
     const { eventText } = await import("./logic");
     const ev = (kind: string, data: Record<string, unknown>) =>
       eventText({ id: 1, actor_id: null, kind, data, reason: null, created_at: "" }, () => "", MSK);
-    expect(ev("subtask", { number: 12, title: "Ремонт" })).toBe(
-      "добавил(а) подзадачу #12 «Ремонт»",
-    );
+    expect(ev("subtask", { number: 12, title: "Ремонт" })).toBe("добавил(а) подзадачу «Ремонт»");
     expect(ev("subtask_status", { number: 12, title: "Ремонт", to: "done" })).toBe(
-      "подзадача #12 «Ремонт» — завершена",
+      "подзадача «Ремонт» — завершена",
     );
-    expect(ev("parent", { from: null, to: 7 })).toBe("сделал(а) подзадачей #7");
-    expect(ev("parent", { from: 7, to: null })).toBe("отвязал(а) от задачи #7");
+    expect(ev("parent", { from: null, to: 7 })).toBe("сделал(а) подзадачей другой задачи");
+    expect(ev("parent", { from: 7, to: null })).toBe("отвязал(а) от родительской задачи");
     expect(ev("result", { cleared: false })).toBe("написал(а) результат");
   });
 });

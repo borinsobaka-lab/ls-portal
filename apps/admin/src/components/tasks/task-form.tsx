@@ -320,12 +320,12 @@ function TaskForm({
       if (onCreated) {
         toast.success(
           r.tasks.length === 1
-            ? `Задача #${r.tasks[0].number} поставлена`
+            ? `Задача «${title.trim()}» поставлена`
             : `Поставлено ${r.tasks.length} ${plural(r.tasks.length, "задача", "задачи", "задач")}`,
         );
         onCreated(r.tasks.map((t) => t.number));
       } else if (r.tasks.length === 1) {
-        toast.success(`Задача #${r.tasks[0].number} поставлена`);
+        toast.success(`Задача «${title.trim()}» поставлена`);
         void navigate({
           to: "/tasks",
           search: (s: Record<string, unknown>) => ({ ...s, task: r.tasks[0].number }),
@@ -349,7 +349,7 @@ function TaskForm({
         <DialogTitle>{parent ? "Новая подзадача" : "Новая задача"}</DialogTitle>
         <DialogDescription>
           {parent
-            ? `К задаче #${parent.number} «${parent.title}». Постановщик — вы.`
+            ? `К задаче «${parent.title}». Постановщик — вы.`
             : fromMessage
               ? "Из сообщения: текст и файлы уже подставлены, в чате появится ссылка на задачу."
               : "Постановщик — вы: примете работу и увидите задачу в «Поручил»."}

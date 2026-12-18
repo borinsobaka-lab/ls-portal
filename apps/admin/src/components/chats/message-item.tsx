@@ -169,20 +169,19 @@ function SystemLine({
             {m.author_id ? name(m.author_id) : "Кто-то"} поставил(а){" "}
             {count > 1 ? `${count} ${tasksWord(count)}:` : "задачу"}
           </span>
-          {nums.map((n) => (
+          {/* Номеров у задач нет (решение владельца 2026-12-18): одна — её
+              название ссылкой, несколько — «1, 2, 3». */}
+          {nums.map((n, i) => (
             <Link
               key={n}
               to="/tasks/$number"
               params={{ number: String(n) }}
-              className="font-medium text-chat-accent hover:underline"
+              className="max-w-64 truncate font-medium text-chat-accent hover:underline"
             >
-              #{n}
+              {count > 1 ? i + 1 : system.title ? `«${system.title}»` : "открыть"}
             </Link>
           ))}
           {count > nums.length && <span>…</span>}
-          {count <= 1 && system.title && (
-            <span className="max-w-64 truncate">«{system.title}»</span>
-          )}
           {system.seq != null && (
             <button
               type="button"

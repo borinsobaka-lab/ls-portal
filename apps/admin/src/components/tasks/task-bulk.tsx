@@ -233,9 +233,7 @@ export function BulkBar({ tasks, onClear }: { tasks: TaskRow[]; onClear: () => v
             <ul className="space-y-2 text-sm">
               {failed?.map((f, i) => (
                 <li key={f.number ?? `x${i}`}>
-                  <span className="font-medium">
-                    {f.number ? `#${f.number} ${f.title}` : "Задача недоступна"}
-                  </span>
+                  <span className="font-medium">{f.number ? f.title : "Задача недоступна"}</span>
                   <span className="block text-muted-foreground">
                     {taskErrorText(new Error(f.error))}
                   </span>

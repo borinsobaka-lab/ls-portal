@@ -71,7 +71,7 @@ export function TaskTable({
   empty: string;
   footer?: ReactNode;
 }) {
-  const columns = 4 + (showAssignee ? 1 : 0) + (showCreator ? 1 : 0) + (selection ? 1 : 0);
+  const columns = 3 + (showAssignee ? 1 : 0) + (showCreator ? 1 : 0) + (selection ? 1 : 0);
   const picked = selection ? rows.filter((r) => selection.ids.has(r.id)).length : 0;
   const { name } = usePeople();
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -124,7 +124,6 @@ export function TaskTable({
                 />
               </TableHead>
             )}
-            <TableHead className="w-20">№</TableHead>
             <TableHead className="min-w-64">Задача</TableHead>
             <TableHead className="w-40">Срок</TableHead>
             {showAssignee && <TableHead className="w-44">Исполнитель</TableHead>}
@@ -341,13 +340,12 @@ const TaskLine = memo(function TaskLine({
       {selectable && (
         <TableCell onClick={(e) => e.stopPropagation()}>
           <Checkbox
-            aria-label={`Выбрать задачу #${task.number}`}
+            aria-label={`Выбрать задачу «${task.title}»`}
             checked={checked}
             onCheckedChange={(v) => onToggle([task.id], v === true)}
           />
         </TableCell>
       )}
-      <TableCell className="text-muted-foreground tabular-nums">#{task.number}</TableCell>
       <TableCell>
         <div className={cn("flex items-center gap-2", nested && "pl-4")}>
           {task.unseen && (
@@ -386,7 +384,8 @@ const TaskLine = memo(function TaskLine({
             ))}
             {task.parent_number != null && (
               <span className="inline-flex items-center gap-1" title="Подзадача">
-                <CornerLeftUp className="size-3.5" />#{task.parent_number}
+                <CornerLeftUp className="size-3.5" />
+                Подзадача
               </span>
             )}
             {task.subtasks_total > 0 && (

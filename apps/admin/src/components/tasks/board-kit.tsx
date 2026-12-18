@@ -329,7 +329,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
       role="button"
       tabIndex={0}
       draggable={draggable}
-      aria-label={`#${t.number} ${t.title}`}
+      aria-label={t.title}
       onClick={() => onOpen(t.number)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {

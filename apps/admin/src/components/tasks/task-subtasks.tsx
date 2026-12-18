@@ -41,14 +41,14 @@ export function TaskOrigin({ task, canEdit }: { task: TaskFull; canEdit: boolean
           <CornerLeftUp className="size-4 shrink-0" />
           Подзадача к
           {"hidden" in parent ? (
-            <span title="Эта задача вам не видна">#{parent.number}</span>
+            <span title="Эта задача вам не видна">задаче, которая вам не видна</span>
           ) : (
             <Link
               to="/tasks/$number"
               params={{ number: String(parent.number) }}
               className="min-w-0 truncate font-medium text-foreground hover:underline"
             >
-              #{parent.number} {parent.title}
+              {parent.title}
             </Link>
           )}
           {canEdit && (
@@ -105,7 +105,6 @@ export function TaskSubtasks({ task, tz }: { task: TaskFull; tz: string }) {
                 params={{ number: String(s.number) }}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-muted/50"
               >
-                <span className="shrink-0 text-muted-foreground">#{s.number}</span>
                 <span
                   className={cn(
                     "min-w-0 flex-1 truncate",

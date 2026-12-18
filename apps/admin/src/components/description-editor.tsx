@@ -40,6 +40,10 @@ type Props = {
   id?: string;
   /** Высота поля без прокрутки: `compact` — для коротких описаний. */
   size?: "compact" | "normal";
+  /** Подпись поля для экранного диктора (по умолчанию «Описание»). */
+  label?: string;
+  /** Курсор в поле сразу (комментарий задачи). */
+  autoFocus?: boolean;
 } & (
   | { value: string; onChange: (markdown: string) => void; initialDoc?: never; onDocChange?: never }
   | {
@@ -51,12 +55,19 @@ type Props = {
 );
 
 export default function DescriptionEditor(props: Props) {
-  const { placeholder = "Повестка, ссылки, что подготовить", id, size = "normal" } = props;
+  const {
+    placeholder = "Повестка, ссылки, что подготовить",
+    id,
+    size = "normal",
+    label = "Описание",
+    autoFocus = false,
+  } = props;
   const docMode = props.onDocChange !== undefined;
   const onChangeRef = useRef(props);
   onChangeRef.current = props;
   const editor = useEditor({
     immediatelyRender: false,
+    autofocus: autoFocus ? "end" : false,
     extensions: [
       StarterKit.configure({
         heading: { levels: [2, 3] },
@@ -83,7 +94,7 @@ export default function DescriptionEditor(props: Props) {
         class:
           (size === "compact" ? "min-h-16 " : "min-h-28 ") +
           "md-content max-h-80 overflow-y-auto px-3 py-2 text-base outline-none pointer-fine:text-sm",
-        "aria-label": "Описание",
+        "aria-label": label,
       },
     },
     onUpdate: ({ editor: ed }) => {
