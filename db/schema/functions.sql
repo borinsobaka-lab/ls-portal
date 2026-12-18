@@ -32222,6 +32222,8 @@ declare
   v_uid uuid := public.chat_require_portal();
   t uuid;
   i integer := 0;
+  v_roles text[];
+  v_from_inbox boolean;
 begin
   if p_column is not null
      and not exists (select 1 from public.task_plan_columns where id = p_column and user_id = v_uid) then
@@ -32231,15 +32233,25 @@ begin
     raise exception 'task_plan_invalid' using errcode = '22023';
   end if;
   foreach t in array coalesce(p_tasks, '{}') loop
-    if cardinality(public.task_roles(t, v_uid)) = 0 then
+    v_roles := public.task_roles(t, v_uid);
+    if cardinality(v_roles) = 0 then
       raise exception 'task_not_found' using errcode = '42501';
     end if;
+    -- Была во «Входящих»: места нет или колонки нет.
+    v_from_inbox := not exists (select 1 from public.task_plan_items
+                                 where user_id = v_uid and task_id = t and column_id is not null);
     insert into public.task_plan_items (user_id, task_id, column_id, sort_order, added)
     values (v_uid, t, p_column, i,
             not exists (select 1 from public.task_members m
                          where m.task_id = t and m.user_id = v_uid and m.role in ('assignee', 'coassignee')))
     on conflict (user_id, task_id) do update
       set column_id = excluded.column_id, sort_order = excluded.sort_order, updated_at = now();
+    -- Из «Входящих» в свой этап — новая задача «В работе».
+    if p_column is not null and v_from_inbox
+       and v_roles && array['creator', 'manager', 'assignee', 'coassignee']
+       and exists (select 1 from public.tasks where id = t and status = 'new') then
+      perform public.task_set_status(t, 'start');
+    end if;
     i := i + 1;
   end loop;
 end;
@@ -33018,12 +33030,17 @@ begin
    where r.active and r.rule->>'freq' = 'after_close' and r.next_run_at is null
      and t.id = r.last_task_id and t.status in ('done', 'cancelled');
 
+  -- «Ждать»: пока прошлая не закрыта, регулярная в выборку не попадает —
+  -- иначе ждущие занимали бы всю пачку и остальные не ставились бы никому.
   for rc in
-    select * from public.task_recurrences
-     where active and next_run_at is not null and next_run_at <= p_now
-     order by next_run_at
+    select r.* from public.task_recurrences r
+     where r.active and r.next_run_at is not null and r.next_run_at <= p_now
+       and not (r.mode = 'wait' and exists (
+             select 1 from public.tasks lt
+              where lt.id = r.last_task_id and lt.status not in ('done', 'cancelled')))
+     order by r.next_run_at
      limit 100
-     for update skip locked
+     for update of r skip locked
   loop
     select * into v_last from public.tasks where id = rc.last_task_id;
     if found and v_last.status not in ('done', 'cancelled') then
@@ -33258,6 +33275,8 @@ declare
   r record;
   t public.tasks;
   v_title text;
+  v_first uuid;
+  v_last uuid;
 begin
   select * into r from public.task_require(p_task, 'worker');
   select * into t from public.tasks where id = p_task for update;
@@ -33268,9 +33287,16 @@ begin
   if t.stage_id is not distinct from p_stage then
     return;
   end if;
+  v_first := public.task_stage_edge(t.project_id, false);
+  v_last := public.task_stage_edge(t.project_id, true);
   update public.tasks set stage_id = p_stage, updated_at = now() where id = p_task;
   perform public.task_event(p_task, r.uid, 'stage',
     jsonb_build_object('from', (select title from public.task_stages where id = t.stage_id), 'to', v_title));
+  -- Из «Входящих» в рабочий этап (не «Готово») — новая задача «В работе».
+  if t.status = 'new' and coalesce(t.stage_id, v_first) is not distinct from v_first
+     and p_stage is distinct from v_first and p_stage is distinct from v_last then
+    perform public.task_set_status(p_task, 'start');
+  end if;
   perform public.task_broadcast(p_task);
 end;
 $function$;
@@ -33336,7 +33362,7 @@ begin
     for v_who in select user_id from public.task_members where task_id = p_task and role = 'assignee' loop
       perform public.task_notify(p_task, v_who, 'task.accepted', 'Задача принята', r.uid, 'all');
     end loop;
-  elsif v_to = 'done' and t.batch_id is null then
+  elsif v_to = 'done' then
     for v_who in select user_id from public.task_members where task_id = p_task and role = 'creator' loop
       perform public.task_notify(p_task, v_who, 'task.done', 'Задача завершена', r.uid, 'all');
     end loop;
@@ -34272,8 +34298,13 @@ CREATE OR REPLACE FUNCTION public.tasks_done_stage_bu()
  SET search_path TO 'public'
 AS $function$
 begin
-  if new.status = 'done' and old.status is distinct from 'done' and new.project_id is not null then
-    new.stage_id := coalesce(public.task_stage_edge(new.project_id, true), new.stage_id);
+  if new.project_id is not null then
+    if new.status = 'done' and old.status is distinct from 'done' then
+      new.stage_id := coalesce(public.task_stage_edge(new.project_id, true), new.stage_id);
+    elsif old.status in ('review', 'done', 'cancelled')
+          and new.status in ('new', 'in_progress', 'deferred') then
+      new.stage_id := coalesce(public.task_stage_edge(new.project_id, false), new.stage_id);
+    end if;
   end if;
   return new;
 end;
@@ -34300,6 +34331,22 @@ begin
     return new;
   end if;
   raise exception 'task_project_move_forbidden' using errcode = '42501';
+end;
+$function$;
+
+-- tasks_reopen_plan_au() — выдана: —
+CREATE OR REPLACE FUNCTION public.tasks_reopen_plan_au()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if old.status in ('review', 'done', 'cancelled') and new.status in ('new', 'in_progress', 'deferred') then
+    update public.task_plan_items set column_id = null, updated_at = now()
+     where task_id = new.id and column_id is not null;
+  end if;
+  return null;
 end;
 $function$;
 

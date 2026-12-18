@@ -169,8 +169,8 @@ describe.skipIf(!url)("задачи (база)", () => {
       expect(rows).toHaveLength(3);
       expect(rows.every((x) => x.batch_id === r.batch_id)).toBe(true);
       expect(rows[0].batch).toMatchObject({ total: 3, done: 1 });
-      // «Завершена» по задаче постановки — без отдельного уведомления.
-      expect((await notifs(tx, a)).filter((n) => n.kind === "task.done")).toEqual([]);
+      // «Завершена» — и по задаче постановки «отдельно каждому» (решение владельца 2026-12-18).
+      expect((await notifs(tx, a)).filter((n) => n.kind === "task.done")).toHaveLength(1);
     });
   });
 
