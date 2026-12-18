@@ -215,7 +215,7 @@ export function PlanBoard({
             {DONE_TITLE}» — задача завершится.
           </p>
           <Button variant="outline" onClick={() => setAdding(true)}>
-            <Search className="size-4" /> Добавить задачу
+            <Search className="size-4" /> Добавить существующую
           </Button>
         </TableToolbar>
         <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
@@ -344,7 +344,7 @@ function AddTaskList({ inPlan }: { inPlan: Set<string> }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Добавить задачу в план</DialogTitle>
+        <DialogTitle>Добавить существующую задачу в план</DialogTitle>
         <DialogDescription>
           Свои задачи как исполнителя уже на доске; здесь — остальные: поручил, наблюдаю, проекты.
         </DialogDescription>
