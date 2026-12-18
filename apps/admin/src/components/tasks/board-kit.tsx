@@ -8,7 +8,7 @@
  * внизу справа — аватарка исполнителя. Наведение карточку не меняет, нажатие
  * открывает задачу; в руке карточка наклоняется (`lib/board-drag.ts`).
  * Пользуются канбан проекта (`project-page.tsx`), «Мой план»
- * (`plan-board.tsx`), «Сроки» (`deadlines-board.tsx`).
+ * (`plan-board.tsx`).
  */
 import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {

@@ -4284,30 +4284,6 @@ export function CalendarPageSkeleton() {
   );
 }
 
-/** «Задачи» → «Сроки» (/tasks/deadlines): колонки по срокам. */
-export function TasksDeadlinesPageSkeleton() {
-  return (
-    <ShellSkeleton title="Сроки" actions={["w-36"]}>
-      <div className="space-y-3">
-        <ToolbarSkeleton
-          search={false}
-          tabs={<TabsSkeleton labels={["Делаю", "Поручил", "Все мои"]} />}
-        />
-        <div className="flex gap-3 overflow-hidden">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="w-64 shrink-0 space-y-2 rounded-lg border bg-background p-2">
-              <Skeleton className="h-5 w-28" />
-              {Array.from({ length: 3 - (i % 2) }, (_, j) => (
-                <Skeleton key={j} className="h-20 w-full" />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </ShellSkeleton>
-  );
-}
-
 /** Задача своей страницей (/tasks/1234): основное и боковая панель. */
 export function TaskPageSkeleton() {
   // Как карточка (task-card.tsx): шапка со статусом, слева содержимое,
