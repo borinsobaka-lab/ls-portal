@@ -7675,6 +7675,7 @@ CREATE INDEX tasks_source_chat_idx ON public.tasks USING btree (source_chat_id) 
 CREATE TRIGGER tasks_cleanup_ad AFTER DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_cleanup_ad();
 CREATE TRIGGER tasks_done_stage_bu BEFORE UPDATE OF status ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_done_stage_bu();
 CREATE TRIGGER tasks_project_move_guard_bu BEFORE UPDATE OF project_id ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_project_move_guard();
+CREATE TRIGGER tasks_reopen_plan_au AFTER UPDATE OF status ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_reopen_plan_au();
 CREATE TRIGGER tasks_search_biu BEFORE INSERT OR UPDATE OF title, description ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_search_biu();
 -- права anon: нет
 -- права authenticated: нет

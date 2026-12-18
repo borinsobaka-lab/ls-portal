@@ -2273,6 +2273,21 @@ DEPLOY.md.
   определения `task_project_save`, `task_project_get`, `task_json`,
   `task_plan_get`, `task_stage_save`, `task_stage_delete`,
   `task_stages_reorder` — здесь. Тесты — `db/task-boards.test.ts`.
+  **Задачи: правки перед запуском на сеть** (решения владельца 2026-12-18):
+  `db/migrations/2026-12-18_zzz_task_boards_status_fixes.sql` — регулярные в
+  «Ждать» с незакрытой прошлой задачей в выборку `task_recurrence_tick` не
+  попадают (раньше сотня таких занимала очередь — прочие не ставились
+  никому); «Задача завершена» постановщику — и у «отдельно каждому»;
+  перенос из «Входящих» в свой этап «Моего плана» (`task_plan_place`) или в
+  рабочий этап проекта (`task_set_stage`, кроме «Готово») ставит новой
+  задаче «В работе» (тому, кто может её начать); вернули на доработку или
+  возобновили — задача снова во «Входящих»: первый этап проекта
+  (`tasks_done_stage_bu`) и без колонки в «Моём плане» у всех
+  (`tasks_reopen_plan_au`). Актуальные определения `task_set_status`,
+  `task_recurrence_tick`, `task_plan_place`, `task_set_stage`,
+  `tasks_done_stage_bu` — здесь. Постановка: не сохранились теги — задача
+  всё равно поставлена, окно закрывается с предупреждением (`createTask`).
+  Тесты — `db/task-launch-fixes.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`
