@@ -182,7 +182,6 @@ export const URL_FILTERS: UrlFilterRule[] = [
     skip: { deadline: ["range"] },
   },
   { path: /^\/tasks\/team$/, keys: ["p", "unit", "all", "by"], skip: { p: ["range"] } },
-  { path: /^\/tasks\/deadlines$/, keys: ["role"] },
   { path: /^\/tasks\/projects\/[^/]+$/, keys: ["view"] },
   // Управление порталом
   { path: /^\/portal-speed$/, keys: ["period"] },

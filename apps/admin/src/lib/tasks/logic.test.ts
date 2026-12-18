@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   batchText,
-  columnDeadline,
   deadlineColumn,
   eventText,
   filtersToParams,
@@ -95,7 +94,7 @@ describe("быстрые сроки по рабочим дням", () => {
   });
 });
 
-describe("«Сроки»: колонки и перенос", () => {
+describe("группа по сроку", () => {
   const now = new Date("2026-11-11T09:00:00Z"); // ср 12:00 МСК
   test("колонка по сроку", () => {
     expect(deadlineColumn(null, now, MSK)).toBe("none");
@@ -105,20 +104,6 @@ describe("«Сроки»: колонки и перенос", () => {
     expect(deadlineColumn("2026-11-15T15:00:00Z", now, MSK)).toBe("week");
     expect(deadlineColumn("2026-11-20T15:00:00Z", now, MSK)).toBe("next");
     expect(deadlineColumn("2026-12-20T15:00:00Z", now, MSK)).toBe("later");
-  });
-
-  test("перенос в колонку — срок по рабочим дням", () => {
-    const at = (k: Parameters<typeof columnDeadline>[0]) => {
-      const d = columnDeadline(k, now, MSK, "18:00", noCal);
-      return d ? localDay(d, MSK) : d;
-    };
-    expect(at("today")).toBe("2026-11-11");
-    expect(at("tomorrow")).toBe("2026-11-12");
-    expect(at("week")).toBe("2026-11-13");
-    expect(at("next")).toBe("2026-11-20");
-    expect(at("none")).toBeNull();
-    expect(at("overdue")).toBeUndefined();
-    expect(at("later")).toBeUndefined();
   });
 });
 

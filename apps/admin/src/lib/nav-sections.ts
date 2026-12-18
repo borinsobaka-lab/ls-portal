@@ -690,12 +690,11 @@ export const CHATS_URL = "/chats";
 
 /**
  * «Задачи» (TASKS_CHATS_PLAN.md, веха 3) — задачи портала вместо Битрикс24,
- * сразу после «Чатов». Меню раздела — вкладки ролей, «Сроки», «Пункты на
+ * сразу после «Чатов». Меню раздела — вкладки ролей, «Мой план», «Пункты на
  * мне» и сохранённые фильтры (components/tasks/tasks-menu.tsx). Пока в
  * разработке — фокус-группам (PREVIEW_SECTIONS).
  */
 export const TASKS_URL = "/tasks";
-export const TASKS_DEADLINES_URL = "/tasks/deadlines";
 
 /**
  * «Календарь» (TASKS_CHATS_PLAN.md, этап 2, раздел 4 брифа) — личный и

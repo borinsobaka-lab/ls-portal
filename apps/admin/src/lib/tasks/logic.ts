@@ -401,11 +401,11 @@ export function formatMoment(iso: string | null | undefined, tz: string): string
   return `${dd}.${m}.${y}, ${localTime(d, tz)}`;
 }
 
-// ---- «Сроки» -----------------------------------------------------------------------
+// ---- Группы по сроку (список задач, «по сроку») ------------------------------------
 
 export type ColumnKey = "overdue" | "today" | "tomorrow" | "week" | "next" | "later" | "none";
 
-/** Колонки «Сроков»: «Без срока» — первой (решение владельца 2026-12-18). */
+/** Группы списка по сроку: «Без срока» — первой (решение владельца 2026-12-18). */
 export const COLUMNS: { key: ColumnKey; title: string }[] = [
   { key: "none", title: "Без срока" },
   { key: "overdue", title: "Просрочены" },
@@ -428,41 +428,6 @@ export function deadlineColumn(deadline: string | null, now: Date, tz: string): 
   if (day <= sunday) return "week";
   if (day <= addDays(sunday, 7)) return "next";
   return "later";
-}
-
-/**
- * Срок при переносе карточки в колонку: «Сегодня» — конец рабочего дня
- * (прошёл — 23:59), «Завтра» — завтра или ближайший рабочий, «Эта / Следующая
- * неделя» — последний рабочий день недели, «Без срока» — null. В «Просрочены»
- * и «Позже» не переносят — undefined.
- */
-export function columnDeadline(
-  key: ColumnKey,
-  now: Date,
-  tz: string,
-  workdayEnd: string,
-  cal: WorkCalendar,
-): Date | null | undefined {
-  const end = hhmm(workdayEnd);
-  const today = localDay(now, tz);
-  switch (key) {
-    case "today":
-      return zoned(today, end, tz) > now ? zoned(today, end, tz) : zoned(today, "23:59", tz);
-    case "tomorrow":
-      return zoned(nextWorkingDay(addDays(today, 1), cal), end, tz);
-    case "week": {
-      const day = lastWorkingOfWeek(today, addDays(today, 1), cal);
-      return day ? zoned(day, end, tz) : undefined;
-    }
-    case "next": {
-      const day = lastWorkingOfWeek(addDays(today, 7), addDays(today, 1), cal);
-      return day ? zoned(day, end, tz) : undefined;
-    }
-    case "none":
-      return null;
-    default:
-      return undefined;
-  }
 }
 
 // ---- История ------------------------------------------------------------------------
