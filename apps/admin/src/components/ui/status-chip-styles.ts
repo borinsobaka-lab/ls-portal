@@ -2,7 +2,16 @@
  * Вид чипа статуса — отдельно от компонентов (как field-styles.ts): классы
  * берут и чипы-кнопки, собранные не StatusChip. Смысл тонов — status-chip.tsx.
  */
-export type StatusTone = "positive" | "negative" | "info" | "warning" | "neutral" | "strong";
+export type StatusTone =
+  | "positive"
+  | "negative"
+  | "info"
+  | "warning"
+  | "neutral"
+  | "strong"
+  | "sky"
+  | "violet"
+  | "orange";
 
 /**
  * `dark:` — только тёмная тема базы знаний (html.dark.kb-dark): на тёмном
@@ -16,6 +25,9 @@ export const STATUS_TONE_CLASS: Record<StatusTone, string> = {
   warning: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300",
   neutral: "bg-muted text-muted-foreground",
   strong: "bg-primary text-primary-foreground",
+  sky: "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+  violet: "bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300",
+  orange: "bg-orange-100 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300",
 };
 
 /** Геометрия чипа — для мест, где чип собран не этим компонентом (кнопка-чип). */

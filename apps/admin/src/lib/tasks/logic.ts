@@ -34,13 +34,15 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   cancelled: "Отменена",
 };
 
+/** Цвета статусов (решение владельца 2026-12-18): новая — голубая, в работе —
+ *  фиолетовая, отложена — оранжевая, завершена — зелёная, отменена — красная. */
 export const STATUS_TONE: Record<TaskStatus, StatusTone> = {
-  new: "info",
-  in_progress: "strong",
+  new: "sky",
+  in_progress: "violet",
   review: "warning",
   done: "positive",
-  deferred: "neutral",
-  cancelled: "neutral",
+  deferred: "orange",
+  cancelled: "negative",
 };
 
 export const STATUS_ORDER: TaskStatus[] = [
