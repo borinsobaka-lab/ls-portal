@@ -343,7 +343,8 @@ export function CalendarPage({
             <GridSkeleton />
           )}
         </div>
-        <p className="text-xs text-muted-foreground max-md:hidden">
+        {/* Справа — запас под плавающие кнопки: ссылка «Сменить пояс» уходила под них. */}
+        <p className="pr-56 text-xs text-muted-foreground max-md:hidden">
           Выделите время на сетке — новое событие; перетащите своё событие — перенести. Время — по
           вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
           <Link to="/notifications/settings" className="underline underline-offset-2">

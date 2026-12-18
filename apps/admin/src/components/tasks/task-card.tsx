@@ -363,6 +363,22 @@ function TaskCardBody({
       {/* ---- Шапка: статус списком, проект, «Поделиться» ---- */}
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
         <StatusSelect task={task} perms={perms} onAction={status} disabled={statusLock} />
+        {/* Проверяющему — явные кнопки: в списке статусов «принять» не находили. */}
+        {task.status === "review" && perms.actions.some((a) => a.action === "accept") && (
+          <span className="flex items-center gap-1.5">
+            <Button size="sm" disabled={statusLock} onClick={() => status("accept")}>
+              Принять
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={statusLock}
+              onClick={() => status("return")}
+            >
+              Вернуть
+            </Button>
+          </span>
+        )}
         {task.urgent && <UrgentMark />}
         {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
         {task.project && (

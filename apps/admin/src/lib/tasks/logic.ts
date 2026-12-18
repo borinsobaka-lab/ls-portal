@@ -289,7 +289,8 @@ export function relTime(iso: string, tz: string, now = Date.now()): string {
 }
 
 export function isOverdue(t: Pick<TaskRow, "deadline" | "status">, now = new Date()): boolean {
-  return !!t.deadline && !isClosed(t.status) && new Date(t.deadline) < now;
+  // «На проверке» — не просрочена: исполнитель сдал, ждут постановщика (как в базе).
+  return !!t.deadline && !isClosed(t.status) && t.status !== "review" && new Date(t.deadline) < now;
 }
 
 export function memberIds(t: Pick<TaskRow, "members">, role: TaskRow["members"][number]["role"]) {
