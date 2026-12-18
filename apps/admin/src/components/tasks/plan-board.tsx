@@ -126,6 +126,7 @@ export function PlanBoard({
   const filtered = hasExtraFilters(filters);
   const minute = minuteNow();
   const columns = useMemo(() => data?.columns ?? [], [data]);
+  const fixedColors = data?.fixed_colors;
   const first = useMemo(() => data?.cards ?? [], [data]);
   // Завершённые сверх первых 50 — догружаются, когда «Готово» долистали.
   const doneMore = usePlanDone(first.filter((c) => c.task.status === "done").length);
@@ -148,7 +149,13 @@ export function PlanBoard({
     );
     const reviewById = new Map(cards.map((c) => [c.task.id, c]));
     return [
-      { key: INBOX, title: INBOX_TITLE, column: null, cards: planColumnCards(open, null) },
+      {
+        key: INBOX,
+        title: INBOX_TITLE,
+        column: null,
+        color: fixedColors?.inbox ?? null,
+        cards: planColumnCards(open, null),
+      },
       ...columns.map((c) => ({
         key: c.id,
         title: c.title,
@@ -170,13 +177,14 @@ export function PlanBoard({
         key: DONE,
         title: DONE_TITLE,
         column: null,
+        color: fixedColors?.done ?? null,
         cards: sortBoardTasks(
           done.map((c) => c.task),
           doneSort,
         ).map((t) => byTask.get(t.id)!),
       },
     ];
-  }, [cards, open, columns, doneSort]);
+  }, [cards, open, columns, doneSort, fixedColors]);
   /** Что видно на доске: те же этапы, карточки — под фильтр. */
   const shownLanes = useMemo((): Lane[] => {
     if (!filtered) return lanes;
@@ -345,7 +353,15 @@ export function PlanBoard({
                             p_color: color,
                           }),
                         )
-                    : undefined
+                    : lane.key === INBOX || lane.key === DONE
+                      ? (color) =>
+                          run(
+                            planAction(qc, "task_plan_stage_color", {
+                              p_stage: lane.key,
+                              p_color: color,
+                            }),
+                          )
+                      : undefined
                 }
                 count={lane.cards.length}
                 over={over}

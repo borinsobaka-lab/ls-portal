@@ -2358,7 +2358,14 @@ DEPLOY.md.
   `task_require(…, 'boss')`). Цвет своего этапа «Моего плана» —
   `task_plan_columns.color` (ключ `STAGE_COLORS` в `lib/tasks/board.ts`,
   null — без цвета; RPC `task_plan_column_color`), полоска над колонкой;
-  актуальное определение `task_plan_get` — здесь. Тесты —
+  актуальное определение `task_plan_get` — здесь. Цвет «Входящих» и
+  «Готово» «Моего плана» (решение владельца 2026-12-18) —
+  `db/migrations/2026-12-18_zzzzzzzzzz_task_plan_fixed_colors.sql`:
+  `task_plan_stage_colors` (человек × `inbox` / `done`, закрыта браузеру),
+  RPC `task_plan_stage_color`, `task_plan_get.fixed_colors` (актуальное
+  определение — здесь). В карточке задачи название, ушедшее при прокрутке,
+  — закреплённой строкой сверху (нажатие — к началу задачи), статус —
+  крупной пилюлей своего цвета (`StatusSelect`). Тесты —
   `db/task-card-menu.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):

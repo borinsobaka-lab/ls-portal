@@ -15583,6 +15583,24 @@
     "definer": true
    }
   ],
+  "task_plan_stage_color": [
+   {
+    "args": [
+     {
+      "name": "p_stage",
+      "required": true
+     },
+     {
+      "name": "p_color",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "task_project_archive": [
    {
     "args": [
@@ -21488,6 +21506,14 @@
     "sort_order",
     "added",
     "updated_at"
+   ]
+  },
+  "task_plan_stage_colors": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "stage",
+    "color"
    ]
   },
   "task_project_members": {

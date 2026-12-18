@@ -7430,6 +7430,21 @@ CREATE INDEX task_plan_items_task_idx ON public.task_plan_items USING btree (tas
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица task_plan_stage_colors
+create table task_plan_stage_colors (
+  user_id uuid not null,
+  stage text not null,
+  color text not null,
+  constraint task_plan_stage_colors_color_check CHECK (color = ANY (ARRAY['green'::text, 'yellow'::text, 'orange'::text, 'red'::text, 'purple'::text, 'blue'::text, 'sky'::text, 'lime'::text, 'pink'::text, 'gray'::text])),
+  constraint task_plan_stage_colors_pkey PRIMARY KEY (user_id, stage),
+  constraint task_plan_stage_colors_stage_check CHECK (stage = ANY (ARRAY['inbox'::text, 'done'::text])),
+  constraint task_plan_stage_colors_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица task_project_members
 create table task_project_members (
   project_id uuid not null,

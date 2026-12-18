@@ -32277,6 +32277,9 @@ begin
       select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'color', c.color)
                        order by c.sort_order, c.created_at)
         from public.task_plan_columns c where c.user_id = v_uid), '[]'::jsonb),
+    'fixed_colors', coalesce((
+      select jsonb_object_agg(f.stage, f.color)
+        from public.task_plan_stage_colors f where f.user_id = v_uid), '{}'::jsonb),
     'cards', coalesce((
       select jsonb_agg(x.card order by x.ord)
         from (
@@ -32371,6 +32374,31 @@ CREATE OR REPLACE FUNCTION public.task_plan_remove(p_task uuid)
 AS $function$
 begin
   delete from public.task_plan_items where user_id = public.chat_require_portal() and task_id = p_task;
+end;
+$function$;
+
+-- task_plan_stage_color(p_stage text, p_color text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_plan_stage_color(p_stage text, p_color text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  if p_stage is null or p_stage not in ('inbox', 'done')
+     or (p_color is not null and p_color not in ('green', 'yellow', 'orange', 'red', 'purple',
+                                                 'blue', 'sky', 'lime', 'pink', 'gray')) then
+    raise exception 'task_plan_column_invalid' using errcode = '22023';
+  end if;
+  if p_color is null then
+    delete from public.task_plan_stage_colors where user_id = v_uid and stage = p_stage;
+  else
+    insert into public.task_plan_stage_colors (user_id, stage, color)
+    values (v_uid, p_stage, p_color)
+    on conflict (user_id, stage) do update set color = excluded.color;
+  end if;
 end;
 $function$;
 
