@@ -4246,10 +4246,7 @@ export function BoardColumnsSkeleton({ columns = 5 }: { columns?: number }) {
   return (
     <div className="flex gap-3 overflow-hidden">
       {Array.from({ length: columns }, (_, i) => (
-        <div
-          key={i}
-          className="w-72 shrink-0 space-y-2 self-start rounded-xl border bg-muted/40 p-2"
-        >
+        <div key={i} className="w-72 shrink-0 space-y-2 self-start rounded-xl border bg-muted p-2">
           <Skeleton className="m-1 h-5 w-32" />
           {Array.from({ length: 3 - (i % 2) }, (_, j) => (
             <Skeleton key={j} className="h-16 w-full" />
