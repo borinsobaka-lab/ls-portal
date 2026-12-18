@@ -17,7 +17,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        // Тёмные кнопки основных действий — «вдавленные» (btn-pressed в
+        // styles.css, решение владельца 2026-12-18).
+        default: "btn-pressed bg-primary text-primary-foreground hover:bg-primary/90",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         // Подтверждение денег/успеха («Отметить как выплачено»).
         success: "bg-emerald-700 text-white hover:bg-emerald-800",
@@ -30,7 +32,7 @@ const buttonVariants = cva(
         attention: "bg-destructive/10 text-destructive hover:bg-destructive/15",
         // Тёмная заливка вне цвета клуба: «Развернуть» в расписании
         // (решение владельца 2026-10-29).
-        dark: "bg-foreground text-background hover:bg-foreground/85",
+        dark: "btn-pressed bg-foreground text-background hover:bg-foreground/85",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
