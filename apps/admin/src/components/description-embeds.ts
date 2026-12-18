@@ -2,14 +2,17 @@
  * Узлы редактора описания (`description-editor.tsx`) для описаний задачи —
  * документа BlockNote. Хранят то, чего в редакторе нет, без потерь (перевод —
  * lib/rich-text/blocknote.ts):
- * - `bnBlock` — блок целиком (картинка, файл, таблица, колонки…): плашка с
- *   подписью, её можно передвинуть или удалить, но не править;
+ * - `bnBlock` — блок целиком (картинка, файл, таблица, колонки…): картинка
+ *   видна в тексте (`components/description-images.tsx`), прочее — плашка с
+ *   подписью; их можно передвинуть или удалить, но не править;
  * - `bnInline` — строчный элемент (упоминание сотрудника) — плашка в строке;
  * - `bnStyle` — прочие стили текста BlockNote (цвет, подложка, подчёркивание);
  * - `bnId` / `bnProps` — id и свойства блока у абзаца, заголовка, пункта
  *   списка (при разделении абзаца не копируются: id не должен повториться).
  */
-import { Extension, Mark, Node } from "@tiptap/react";
+import { Extension, Mark, Node, ReactNodeViewRenderer } from "@tiptap/react";
+
+import { BnBlockView } from "@/components/description-images";
 
 import { embedLabel, inlineLabel } from "@/lib/rich-text/blocknote";
 
@@ -57,6 +60,11 @@ export const BnBlock = Node.create({
       },
       embedLabel(node.attrs.block),
     ];
+  },
+  // Картинка — картинкой в тексте (решение владельца 2026-12-18), прочее —
+  // той же плашкой (`components/description-images.tsx`).
+  addNodeView() {
+    return ReactNodeViewRenderer(BnBlockView);
   },
 });
 

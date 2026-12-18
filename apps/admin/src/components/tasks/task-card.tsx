@@ -121,6 +121,7 @@ async function shareTask(task: TaskFull) {
 import { KbContent } from "@/components/kb/kb-content";
 import { DescriptionField } from "@/components/description-field";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
+import { hasPendingImages, withoutPendingImages } from "@/lib/rich-text/pending-images";
 import { preloadDescriptionEditor } from "@/lib/rich-text/editor-chunk";
 
 const TIPS = {
@@ -364,11 +365,19 @@ function TaskCardBody({
     }
   };
   const { state: saveState, schedule, setBaseline, flush } = useAutosave(save, 1500);
+  // Последнее описание из редактора: картинка в нём может ещё грузиться.
+  const descLatest = useRef<unknown[] | null>(null);
   const openDesc = () => {
     setBaseline(task.description ?? []);
+    descLatest.current = null;
     setEditDesc(true);
   };
   const closeDesc = () => {
+    // Загрузку картинки допишет в описание открытый редактор — не закрываем.
+    if (hasPendingImages(descLatest.current)) {
+      toast.info("Картинка ещё загружается — подождите пару секунд");
+      return;
+    }
     void flush();
     setEditDesc(false);
   };
@@ -651,7 +660,13 @@ function TaskCardBody({
                   <DescriptionField
                     id="task-card-description"
                     initialDoc={descriptionDraft(task.description)}
-                    onDocChange={(doc) => schedule(pmToBlocks(doc) ?? [])}
+                    onDocChange={(doc) => {
+                      const blocks = pmToBlocks(doc) ?? [];
+                      descLatest.current = blocks;
+                      // Картинка, что ещё грузится, запишется, когда загрузится.
+                      schedule(withoutPendingImages(blocks));
+                    }}
+                    images={{ folder: `tasks/${task.id}` }}
                     placeholder="Подробности, ссылки, что считать готовым"
                   />
                   <div className="flex justify-end">
