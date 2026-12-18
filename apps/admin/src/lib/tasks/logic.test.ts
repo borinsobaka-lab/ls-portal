@@ -9,6 +9,7 @@ import {
   formatDeadline,
   localDay,
   localTime,
+  matchTaskFilters,
   parseTaskFilters,
   isOverdue,
   quickDeadlines,
@@ -528,5 +529,59 @@ describe("меню карточки и цвет этапа", () => {
     expect(stageColorHex("green")).toBe("#74cc9a");
     expect(stageColorHex("teal")).toBeNull();
     expect(stageColorHex(null)).toBeNull();
+  });
+});
+
+describe("фильтры доски в браузере", () => {
+  const tz = "Europe/Moscow";
+  // Чт 17.12.2026, 12:00 МСК.
+  const now = new Date("2026-12-17T09:00:00Z");
+  const task = (deadline: string | null, extra: Record<string, unknown> = {}) => ({
+    deadline,
+    status: "new" as const,
+    project_id: "p1",
+    tags: [{ id: "g1", name: "касса", color: null }],
+    members: [
+      { user_id: "u-creator", role: "creator" as const },
+      { user_id: "u-me", role: "assignee" as const },
+    ],
+    ...extra,
+  });
+  const m = (t: ReturnType<typeof task>, f: Parameters<typeof matchTaskFilters>[1]) =>
+    matchTaskFilters(t as Parameters<typeof matchTaskFilters>[0], f, now, tz);
+
+  test("проект, тег, люди", () => {
+    expect(m(task(null), {})).toBe(true);
+    expect(m(task(null), { project: "p2" })).toBe(false);
+    expect(m(task(null), { tag: "g1" })).toBe(true);
+    expect(m(task(null), { tag: "g2" })).toBe(false);
+    expect(m(task(null), { creator: "u-creator" })).toBe(true);
+    expect(m(task(null), { creator: "u-me" })).toBe(false);
+    expect(m(task(null), { assignee: "u-me" })).toBe(true);
+  });
+
+  test("срок — как в базе", () => {
+    expect(m(task(null), { deadline: "none" })).toBe(true);
+    expect(m(task("2026-12-17T15:00:00Z"), { deadline: "none" })).toBe(false);
+    // Вчера — просрочена, но не «сегодня» и не «эта неделя».
+    const past = task("2026-12-16T15:00:00Z");
+    expect(m(past, { deadline: "overdue" })).toBe(true);
+    expect(m(past, { deadline: "week" })).toBe(false);
+    expect(m(task("2026-12-16T15:00:00Z", { status: "review" }), { deadline: "overdue" })).toBe(
+      false,
+    );
+    // Сегодня 23:30 МСК = 20:30 UTC.
+    expect(m(task("2026-12-17T20:30:00Z"), { deadline: "today" })).toBe(true);
+    // Вс 20.12 23:00 МСК — ещё эта неделя, пн 21.12 — уже нет.
+    expect(m(task("2026-12-20T20:00:00Z"), { deadline: "week" })).toBe(true);
+    expect(m(task("2026-12-20T21:30:00Z"), { deadline: "week" })).toBe(false);
+    expect(
+      m(task("2026-12-18T10:00:00Z"), {
+        deadline: "range",
+        dfrom: "2026-12-18",
+        dto: "2026-12-18",
+      }),
+    ).toBe(true);
+    expect(m(task(null), { deadline: "range" })).toBe(false);
   });
 });

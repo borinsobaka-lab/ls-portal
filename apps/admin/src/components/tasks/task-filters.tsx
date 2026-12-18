@@ -55,6 +55,7 @@ export function taskFilterItems({
   id,
   groups = GROUP_OPTIONS.map((g) => g.key),
   groupLabel = "Без группировки",
+  board = false,
 }: {
   filters: TaskFilters;
   set: (patch: Partial<TaskFilters>) => void;
@@ -65,6 +66,11 @@ export function taskFilterItems({
   /** Какие группировки предложить (доске — дорожки). */
   groups?: TaskGroupBy[];
   groupLabel?: string;
+  /**
+   * Доска: вместо «Группы: …» — «Вид: Общая доска / По исполнителям»
+   * (решение владельца 2026-12-18: «Группы: Без дорожек» было непонятно).
+   */
+  board?: boolean;
 }): ReactNode[] {
   const has = (k: TaskFilterKey) => show.includes(k);
   const items: ReactNode[] = [];
@@ -204,17 +210,19 @@ export function taskFilterItems({
         <SelectTrigger className="w-60" aria-label="Группировка">
           {/* Подпись в поле: рядом стояли два одинаковых «По сроку». */}
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="mr-1.5 shrink-0 text-muted-foreground">Группы:</span>
+            <span className="mr-1.5 shrink-0 text-muted-foreground">
+              {board ? "Вид:" : "Группы:"}
+            </span>
             <span className="truncate">
               <SelectValue />
             </span>
           </span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={NONE}>{groupLabel}</SelectItem>
+          <SelectItem value={NONE}>{board ? "Общая доска" : groupLabel}</SelectItem>
           {GROUP_OPTIONS.filter((g) => groups.includes(g.key)).map((g) => (
             <SelectItem key={g.key} value={g.key}>
-              {g.title}
+              {board && g.key === "assignee" ? "По исполнителям" : g.title}
             </SelectItem>
           ))}
         </SelectContent>
