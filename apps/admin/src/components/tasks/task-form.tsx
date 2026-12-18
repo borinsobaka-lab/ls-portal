@@ -328,6 +328,8 @@ function TaskForm({
       });
       handles.current.clear();
       onClose();
+      if (r.tagsFailed)
+        toast.warning("Задача поставлена, но теги не сохранились — добавьте их в карточке задачи");
       if (onCreated) {
         toast.success(
           r.tasks.length === 1
