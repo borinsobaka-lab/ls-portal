@@ -23763,8 +23763,8 @@ begin
 end;
 $function$;
 
--- notif_list(p_before timestamp with time zone, p_limit integer, p_unread_only boolean) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.notif_list(p_before timestamp with time zone DEFAULT NULL::timestamp with time zone, p_limit integer DEFAULT 50, p_unread_only boolean DEFAULT false)
+-- notif_list(p_before timestamp with time zone, p_limit integer, p_unread_only boolean, p_kinds text[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.notif_list(p_before timestamp with time zone DEFAULT NULL::timestamp with time zone, p_limit integer DEFAULT 50, p_unread_only boolean DEFAULT false, p_kinds text[] DEFAULT NULL::text[])
  RETURNS TABLE(id uuid, kind text, title text, body text, url text, actor_id uuid, actor_name text, actor_avatar text, count integer, created_at timestamp with time zone, updated_at timestamp with time zone, read_at timestamp with time zone)
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -23779,6 +23779,9 @@ AS $function$
      and n.feed
      and (p_before is null or n.updated_at < p_before)
      and (not p_unread_only or n.read_at is null)
+     and (coalesce(cardinality(p_kinds), 0) = 0
+          or n.kind = any (p_kinds)
+          or split_part(n.kind, '.', 1) = any (p_kinds))
    order by n.updated_at desc
    limit greatest(1, least(coalesce(p_limit, 50), 200))
 $function$;

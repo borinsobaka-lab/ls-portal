@@ -90,9 +90,7 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
     tx`select notif_send(${to}, ${kind}, 'Анна', 'Привет', '/chats/1', null, ${group}) as id`;
 
   const queued = async (tx: Tx, to: string) =>
-    Number(
-      (await tx`select count(*) as n from portal_push_deliveries where user_id = ${to}`)[0].n,
-    );
+    Number((await tx`select count(*) as n from portal_push_deliveries where user_id = ${to}`)[0].n);
 
   test("уведомление: лента и пуш на устройства", async () => {
     await scenario(async (tx) => {
@@ -113,6 +111,26 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       const [{ notif_mark_read: marked }] = await tx`select notif_mark_read(null)`;
       expect(marked).toBe(1);
       expect((await tx`select notif_unread_count() as n`)[0].n).toBe(0);
+    });
+  });
+
+  test("лента по видам: раздел или один вид (notif_list p_kinds)", async () => {
+    await scenario(async (tx) => {
+      const a = await staff(tx, "Иванова Анна");
+      await send(tx, a, "task.overdue");
+      await send(tx, a, "task.assigned");
+      await send(tx, a, "cal.remind");
+      await as(tx, a);
+      const kinds = async (filter: string[] | null) =>
+        (
+          await tx`select kind from notif_list(null, 50, false, ${filter}::text[]) order by kind`
+        ).map((r: { kind: string }) => r.kind);
+      expect(await kinds(null)).toEqual(["cal.remind", "task.assigned", "task.overdue"]);
+      expect(await kinds([])).toEqual(["cal.remind", "task.assigned", "task.overdue"]);
+      expect(await kinds(["task"])).toEqual(["task.assigned", "task.overdue"]);
+      expect(await kinds(["task.overdue"])).toEqual(["task.overdue"]);
+      expect(await kinds(["cal", "task.assigned"])).toEqual(["cal.remind", "task.assigned"]);
+      expect(await kinds(["tas"])).toEqual([]);
     });
   });
 
@@ -185,10 +203,11 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       await asServer(tx);
       await tx`select notif_send(${a}, 'task.assigned', 'Вам поставили задачу', '#5 Отчёт', '/tasks/5', ${b})`;
       await tx`select notif_send(${a}, 'chat.mention', 'Петров Борис · Отдел', 'Вас упомянули: привет', '/chats/1', ${b})`;
-      const mails = (await tx`select kind, body from portal_email_deliveries where user_id = ${a} order by kind`) as {
-        kind: string;
-        body: string;
-      }[];
+      const mails =
+        (await tx`select kind, body from portal_email_deliveries where user_id = ${a} order by kind`) as {
+          kind: string;
+          body: string;
+        }[];
       expect(mails.map((m) => m.body)).toEqual(["Вас упомянули: привет", "#5 Отчёт\nПетров Борис"]);
     });
   });
@@ -289,7 +308,10 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       expect(s0.timezone).toBe("Europe/Moscow");
       expect(s0.quiet_from).toBe("21:00");
       expect(
-        await failure(tx, () => tx`select portal_settings_save(${{ timezone: "Mars/Olympus" }}::jsonb)`),
+        await failure(
+          tx,
+          () => tx`select portal_settings_save(${{ timezone: "Mars/Olympus" }}::jsonb)`,
+        ),
       ).toContain("bad_timezone");
       const [{ portal_settings_save: s1 }] =
         await tx`select portal_settings_save(${{ timezone: "Asia/Yekaterinburg", workday_end: "19:30", prefs: { "chat.direct": { push: false }, bad: 1 } }}::jsonb)`;
@@ -319,9 +341,9 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
           "permission denied",
         );
       }
-      expect(
-        await failure(tx, () => tx`select notif_send(${a}, 'x', 'y')`),
-      ).toContain("permission denied");
+      expect(await failure(tx, () => tx`select notif_send(${a}, 'x', 'y')`)).toContain(
+        "permission denied",
+      );
       expect(await failure(tx, () => tx`select * from portal_push_claim(10)`)).toContain(
         "permission denied",
       );
@@ -335,7 +357,8 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       expect(
         await failure(
           tx,
-          () => tx`select portal_push_register('https://evil.example/push', ${KEY_P256}, ${KEY_AUTH})`,
+          () =>
+            tx`select portal_push_register('https://evil.example/push', ${KEY_P256}, ${KEY_AUTH})`,
         ),
       ).toContain("push_endpoint_unknown");
       expect(
@@ -376,7 +399,8 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
         result: c.endpoint.includes("dev-1") ? "gone" : "sent",
       }));
       await tx`select portal_push_finish(${results}::jsonb)`;
-      const subs = await tx`select endpoint, last_sent_at from portal_push_subscriptions where user_id = ${a}`;
+      const subs =
+        await tx`select endpoint, last_sent_at from portal_push_subscriptions where user_id = ${a}`;
       expect(subs.length).toBe(1);
       expect(subs[0].endpoint).not.toBe(gone.endpoint);
       expect(subs[0].last_sent_at).not.toBeNull();
@@ -400,7 +424,8 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
     await scenario(async (tx) => {
       const a = await staff(tx, "Анна Партнёр", "Казань");
       const b = await staff(tx, "Борис Партнёр", "Самара");
-      const [{ id: unit }] = await tx`insert into org_units (name) values ('Отдел развития') returning id`;
+      const [{ id: unit }] =
+        await tx`insert into org_units (name) values ('Отдел развития') returning id`;
       await tx`insert into portal_users (user_id) values (${a}) on conflict do nothing`;
       await tx`insert into org_unit_members (unit_id, user_id, member_role) values (${unit}, ${a}, 'head')`;
 
@@ -467,7 +492,12 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       expect(await queued(tx, a)).toBe(1);
       const list = await mails(tx, a);
       expect(list.length).toBe(1);
-      expect(list[0]).toMatchObject({ kind: "chat.direct", title: "Анна", body: "Привет", url: "/chats/1" });
+      expect(list[0]).toMatchObject({
+        kind: "chat.direct",
+        title: "Анна",
+        body: "Привет",
+        url: "/chats/1",
+      });
 
       // И то и другое.
       await as(tx, a);
@@ -537,8 +567,12 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       expect(addr).toMatch(/@example\.com$/);
       expect(await failure(tx, () => tx`select notif_test_email()`)).toContain("rate_limit");
       // Браузеру очередь закрыта.
-      expect(await failure(tx, () => tx`select * from portal_email_claim(10)`)).toContain("permission");
-      expect(await failure(tx, () => tx`select * from portal_email_deliveries`)).toContain("permission");
+      expect(await failure(tx, () => tx`select * from portal_email_claim(10)`)).toContain(
+        "permission",
+      );
+      expect(await failure(tx, () => tx`select * from portal_email_deliveries`)).toContain(
+        "permission",
+      );
       await asServer(tx);
 
       const batch = await tx`select * from portal_email_claim(10)`;
@@ -549,7 +583,8 @@ describe.skipIf(!url)("уведомления портала (база)", () => 
       const again = await tx`select * from portal_email_claim(10)`;
       expect(again.length).toBe(1);
       await tx`select portal_email_finish(${[{ id: again[0].delivery_id, result: "sent" }]}::jsonb)`;
-      const [row] = await tx`select status, attempts, sent_at, error from portal_email_deliveries where id = ${again[0].delivery_id}`;
+      const [row] =
+        await tx`select status, attempts, sent_at, error from portal_email_deliveries where id = ${again[0].delivery_id}`;
       expect(row.status).toBe("sent");
       expect(row.attempts).toBe(2);
       expect(row.error).toBeNull();

@@ -108,7 +108,10 @@ export function NotifRow({ item, onOpen }: { item: NotifItem; onOpen: (item: Not
       onClick={() => onOpen(item)}
       className={cn(
         "group relative flex w-full items-start gap-3 overflow-hidden rounded-xl border bg-background p-3.5 text-left shadow-xs transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:p-4",
-        unread && "border-brand/30 bg-brand/[0.03]",
+        // Непрочитанное — оттенок бренда, смешанный с фоном карточки: прежний
+        // полупрозрачный bg-brand/[0.03] заменял непрозрачный фон, и сквозь
+        // карточку просвечивал градиент страницы.
+        unread && "border-brand/30 bg-[color-mix(in_oklab,var(--brand)_4%,var(--background))]",
       )}
     >
       {unread && <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-brand" />}

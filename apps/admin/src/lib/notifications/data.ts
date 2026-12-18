@@ -15,6 +15,7 @@ import { useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 import { shellPartQuery, useShellPart } from "@/lib/shell/counts";
+import { notifKindsParam } from "./filter";
 import type { NotifPrefs } from "./kinds";
 
 export type NotifItem = {
@@ -67,15 +68,20 @@ export function useNotifUnread(): number {
 
 const PAGE = 30;
 
-export function useNotifFeed(unreadOnly: boolean, enabled = true) {
+/**
+ * Лента: `kind` — фильтр по видам (lib/notifications/filter.ts: раздел
+ * `task` или вид `task.overdue`; пусто — все).
+ */
+export function useNotifFeed(unreadOnly: boolean, kind = "", enabled = true) {
   return useInfiniteQuery({
-    queryKey: [KEY, "feed", unreadOnly],
+    queryKey: [KEY, "feed", unreadOnly, kind],
     queryFn: async ({ pageParam }) =>
       (await unwrap<NotifItem[] | null>(
         supabase.rpc("notif_list", {
           p_before: pageParam,
           p_limit: PAGE,
           p_unread_only: unreadOnly,
+          p_kinds: notifKindsParam(kind),
         }),
       )) ?? [],
     initialPageParam: null as string | null,
@@ -99,15 +105,21 @@ export function useMarkNotifRead() {
       const marked = ids ? new Set(ids) : null;
       const readAt = new Date().toISOString();
       let changed = 0;
-      queryClient.setQueryData<InfiniteData<NotifItem[], string | null>>(
-        [KEY, "feed", false],
+      // Все ленты «Все» (с любым фильтром видов): одно уведомление может быть
+      // в нескольких — считаем его один раз.
+      const counted = new Set<string>();
+      queryClient.setQueriesData<InfiniteData<NotifItem[], string | null>>(
+        { queryKey: [KEY, "feed", false] },
         (feed) =>
           feed && {
             ...feed,
             pages: feed.pages.map((page) =>
               page.map((item) => {
                 if (item.read_at || (marked && !marked.has(item.id))) return item;
-                changed += 1;
+                if (!counted.has(item.id)) {
+                  counted.add(item.id);
+                  changed += 1;
+                }
                 return { ...item, read_at: readAt };
               }),
             ),
@@ -121,7 +133,7 @@ export function useMarkNotifRead() {
         queryClient.invalidateQueries({ queryKey: notifUnreadQuery.queryKey, exact: true }),
         // «Непрочитанные»: прочитанное из списка уходит — он короткий и
         // перечитывается, только если открыт.
-        queryClient.invalidateQueries({ queryKey: [KEY, "feed", true], exact: true }),
+        queryClient.invalidateQueries({ queryKey: [KEY, "feed", true] }),
       ]);
     },
     [queryClient],

@@ -8,6 +8,16 @@ import { NotificationsPageSkeleton } from "@/components/page-skeletons";
 import { NotifRow } from "@/components/notifications/notif-row";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PORTAL_NAME } from "@/lib/brand";
 import {
   useMarkNotifRead,
@@ -16,13 +26,15 @@ import {
   type NotifItem,
 } from "@/lib/notifications/data";
 import { groupByDay } from "@/lib/notifications/present";
+import { normalizeNotifKindFilter, notifKindFilterGroups } from "@/lib/notifications/filter";
 import { NOTIFICATIONS_SETTINGS_URL, NOTIFICATIONS_URL } from "@/lib/nav-sections";
 import { openTaskLink } from "@/lib/tasks/task-window";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
  * Все уведомления человека (TASKS_CHATS_PLAN.md, «Уведомления»): лента за 90
- * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», «Прочитать все».
+ * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», фильтр по видам
+ * (раздел или один вид — lib/notifications/filter.ts), «Прочитать все».
  * Уведомление — карточка (NotifRow): что случилось, о чём крупно,
  * подробности; нажатие — прочитано и переход.
  */
@@ -34,9 +46,15 @@ export const Route = createFileRoute("/_authenticated/notifications/")({
 
 type Filter = "all" | "unread";
 
+/** У пункта Select не бывает пустого значения — «все виды» так. */
+const ALL_KINDS = "all";
+const KIND_GROUPS = notifKindFilterGroups();
+
 function NotificationsPage() {
   const [filter, setFilter] = useRememberedState<Filter>("notifications", "filter", "all");
-  const feed = useNotifFeed(filter === "unread");
+  const [savedKind, setKind] = useRememberedState<string>("notifications", "kind", "");
+  const kind = normalizeNotifKindFilter(savedKind, KIND_GROUPS);
+  const feed = useNotifFeed(filter === "unread", kind);
   const unread = useNotifUnread();
   const markRead = useMarkNotifRead();
   const navigate = useNavigate();
@@ -68,6 +86,34 @@ function NotificationsPage() {
                   },
                 ]}
               />
+              <Select
+                value={kind || ALL_KINDS}
+                onValueChange={(v) => setKind(v === ALL_KINDS ? "" : v)}
+              >
+                <SelectTrigger
+                  aria-label="Вид уведомлений"
+                  className="h-10 w-auto min-w-40 max-w-72 rounded-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_KINDS}>Все виды</SelectItem>
+                  {KIND_GROUPS.map((g) => (
+                    <SelectGroup key={g.value}>
+                      <SelectSeparator />
+                      <SelectLabel className="text-xs font-medium text-muted-foreground">
+                        {g.label}
+                      </SelectLabel>
+                      <SelectItem value={g.value}>Все: {g.label.toLowerCase()}</SelectItem>
+                      {g.kinds.map((k) => (
+                        <SelectItem key={k.value} value={k.value}>
+                          {k.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
               <div className="ml-auto flex items-center gap-2">
                 {unread > 0 && (
                   <Button
@@ -102,9 +148,13 @@ function NotificationsPage() {
           </div>
         ) : items.length === 0 ? (
           <div className="rounded-xl border bg-background px-6 py-12 text-center text-sm text-muted-foreground">
-            {filter === "unread"
-              ? "Непрочитанных нет."
-              : "Пока уведомлений нет. Здесь появятся упоминания и ответы в чатах, задачи, сроки и встречи. Сами сообщения чатов — в «Чатах»."}
+            {kind
+              ? filter === "unread"
+                ? "Непрочитанных этого вида нет."
+                : "Уведомлений этого вида нет."
+              : filter === "unread"
+                ? "Непрочитанных нет."
+                : "Пока уведомлений нет. Здесь появятся упоминания и ответы в чатах, задачи, сроки и встречи. Сами сообщения чатов — в «Чатах»."}
           </div>
         ) : (
           <div className="space-y-5">
