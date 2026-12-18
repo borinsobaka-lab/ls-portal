@@ -226,7 +226,7 @@ export function OnecRefsTab({
           />
         </div>
       </TableToolbar>
-      <InfoNote>{INTRO[ref]}</InfoNote>
+      <InfoNote variant="help">{INTRO[ref]}</InfoNote>
       <div className="text-xs text-muted-foreground">
         {ONEC_REF_FILES[ref]} · строк: {formatNumber(info?.rows ?? rows.length)}
         {info?.updated_at &&

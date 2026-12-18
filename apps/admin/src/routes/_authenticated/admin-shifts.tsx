@@ -218,7 +218,7 @@ function AdminShiftsPage() {
               onReplace={replaceShift}
               onRemove={removeShift}
             />
-            <p className="px-1 text-xs text-muted-foreground">{TIPS.grid}</p>
+            <InfoNote variant="help">{TIPS.grid}</InfoNote>
 
             <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
               <Adjustments month={month} employees={employees} />

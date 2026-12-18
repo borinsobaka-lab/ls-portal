@@ -808,10 +808,10 @@ function ErrorsTab({ courseId }: { courseId: string }) {
   );
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">
+      <InfoNote variant="help">
         Где ошибаются чаще: доля неверных ответов по каждому вопросу (пересдачи считаются, перенос
         верных — нет). Высокая доля — повод поправить урок или формулировку вопроса.
-      </p>
+      </InfoNote>
       <div className="rounded-lg border bg-background">
         <Table>
           <TableHeader>

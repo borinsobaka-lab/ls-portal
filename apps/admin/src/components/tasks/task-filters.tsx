@@ -1,6 +1,7 @@
 /**
  * Фильтры задач — одни и те же в списке, в проекте и на досках: статус, срок,
- * проект, тег, постановщик, исполнитель, «закрыты за период», «Завершённые»,
+ * проект, тег, постановщик, исполнитель, соисполнитель, «Только срочные»,
+ * «закрыты за период», «Завершённые»,
  * порядок и группировка. Каждая страница показывает свои (`show`) и кладёт их
  * в свою плашку TableToolbar — поэтому это список элементов, а не компонент
  * (плашка разбирает детей по одному).
@@ -38,7 +39,9 @@ export type TaskFilterKey =
   | "creator"
   | "assignee"
   | "group"
-  | "done";
+  | "done"
+  | "urgent"
+  | "coassignee";
 
 /** Справочники фильтров: мои проекты и теги портала. */
 export function useTaskFilterRefs() {
@@ -245,6 +248,28 @@ export function taskFilterItems({
         value={filters.assignee}
         onChange={(v) => set({ assignee: v })}
       />,
+    );
+  if (has("coassignee"))
+    items.push(
+      <PersonFilter
+        key="coassignee"
+        label="Соисполнитель"
+        value={filters.coassignee}
+        onChange={(v) => set({ coassignee: v })}
+      />,
+    );
+  if (has("urgent"))
+    items.push(
+      <div key="urgent" className="flex h-10 items-center gap-2 px-1">
+        <Switch
+          id={`${id}-urgent`}
+          checked={!!filters.urgent}
+          onCheckedChange={(v) => set({ urgent: v || undefined })}
+        />
+        <Label htmlFor={`${id}-urgent`} className="cursor-pointer whitespace-nowrap">
+          Только срочные
+        </Label>
+      </div>,
     );
   if (filters.zfrom || filters.zto)
     items.push(

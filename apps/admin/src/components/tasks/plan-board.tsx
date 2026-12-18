@@ -36,6 +36,7 @@ import { TaskModal } from "@/components/tasks/task-card";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { Button } from "@/components/ui/button";
+import { InfoNote } from "@/components/ui/form-field";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   DONE_TITLE,
@@ -115,7 +116,9 @@ export function PlanBoard({
       project: f.project,
       deadline: f.deadline,
       tag: f.tag,
+      urgent: f.urgent,
       creator: f.creator,
+      coassignee: f.coassignee,
     });
   });
   useEffect(() => {
@@ -324,15 +327,15 @@ export function PlanBoard({
             set: patch,
             refs,
             id: "plan",
-            show: ["project", "deadline", "tag", "creator"],
+            show: ["project", "deadline", "tag", "urgent", "creator", "coassignee"],
           })}
           <ToolbarReset active={filtered} onReset={() => setFilters({})} />
         </TableToolbar>
-        <p className="px-1 text-xs text-muted-foreground">
+        <InfoNote variant="help">
           Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
           разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
           задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
-        </p>
+        </InfoNote>
         <BoardScroller>
           {shownLanes.map((lane, li) => {
             // Сортировка и удаление этапа — по всем его задачам, не только под фильтр.

@@ -395,8 +395,7 @@ function PayrollPage() {
           </div>
         </TableToolbar>
 
-        <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-          <Info className="size-3.5 shrink-0" />
+        <InfoNote variant="help">
           {format === "progressive"
             ? payOn
               ? `Прогрессивная ставка: выплата ${formatDate(payOn)} — за ${periodTitle(month, period, format)}.`
@@ -404,7 +403,7 @@ function PayrollPage() {
             : payOn
               ? `${period === "advance" ? "Аванс" : "Основная часть"} выплачивается ${formatDate(payOn)} — за ${periodTitle(month, period)}.`
               : "Аванс за 1–19 выплачивается 20-го, основная часть за 20–конец месяца — 1-го числа следующего месяца."}
-        </p>
+        </InfoNote>
 
         {!scopeLoading && studios.length === 0 ? (
           <InfoNote variant="empty">

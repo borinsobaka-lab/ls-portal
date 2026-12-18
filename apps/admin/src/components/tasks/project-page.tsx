@@ -74,6 +74,7 @@ import { useTaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";
+import { InfoNote } from "@/components/ui/form-field";
 
 export type ProjectTab = "tasks" | "members" | "settings";
 
@@ -487,10 +488,10 @@ function Board({
   );
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">
+      <InfoNote variant="help">
         Новые задачи — во «{INBOX_TITLE}». Перенесите задачу в «{DONE_TITLE}» — она завершится;
         завершённые копятся там.
-      </p>
+      </InfoNote>
       {!lanes || isPending ? (
         lane(rows, true)
       ) : groups.length === 0 ? (

@@ -12,6 +12,7 @@ import { hasRight } from "@/lib/admin-access";
 import { PORTAL_NAME } from "@/lib/brand";
 import { devCountLabel, type DevReport } from "@/lib/dev/board";
 import { unwrap } from "@/lib/query";
+import { InfoNote } from "@/components/ui/form-field";
 
 /**
  * «Разработка» → «Доработки» (решения владельца 2026-12-16, 2026-12-17 —
@@ -47,6 +48,12 @@ function DevBoardPage() {
     <AdminShell title="Доработки">
       <div className="space-y-4">
         <DevIntro />
+        {canEdit && !board.isPending && (
+          <InfoNote variant="help">
+            Перетащите карточку в другую колонку или смените статус в окне заявки. Фокус-группа
+            видит доску без правки.
+          </InfoNote>
+        )}
         <section className="space-y-2">
           {!board.isPending && (
             <p className="text-sm text-muted-foreground">Не готово — {devCountLabel(open)}</p>
@@ -55,12 +62,6 @@ function DevBoardPage() {
             <DevBoardSkeleton />
           ) : (
             <DevBoard rows={rows} canEdit={canEdit} doneMore={doneMore} />
-          )}
-          {canEdit && !board.isPending && (
-            <p className="text-xs text-muted-foreground">
-              Перетащите карточку в другую колонку или смените статус в окне заявки. Фокус-группа
-              видит доску без правки.
-            </p>
           )}
         </section>
       </div>
