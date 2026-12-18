@@ -99,9 +99,9 @@ function FoldersSection() {
           <Plus /> Папка
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
+      <InfoNote variant="help">
         Разделы каталога: «Администраторы», «Тренеры», «Руководители»… Порядок — перетаскиванием.
-      </p>
+      </InfoNote>
       {list.length === 0 ? (
         <InfoNote variant="empty">Папок пока нет — все курсы «Без папки».</InfoNote>
       ) : (
@@ -261,7 +261,7 @@ function TeamSection() {
   return (
     <section className="space-y-2">
       <h2 className="font-semibold">Кто ведёт обучение</h2>
-      <p className="text-sm text-muted-foreground">
+      <InfoNote variant="help">
         «Создаёт курсы» — конструктор, назначения, отчёт; «Проверяет ответы» — свободные ответы
         учеников. Администраторам Академии открыто всё. Права выдаются ролями в{" "}
         {canManage ? (
@@ -272,7 +272,7 @@ function TeamSection() {
           "«Пользователях и ролях»"
         )}
         .
-      </p>
+      </InfoNote>
       {isAdmin ? (
         <ul className="divide-y rounded-lg border bg-background">
           {people.map(({ person, r }) => (

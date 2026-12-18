@@ -619,7 +619,7 @@ function ManagersCard({ data }: { data: InboxCommunities }) {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Доступ лид-менеджеров</h2>
-      <InfoNote>{TEXT.managers}</InfoNote>
+      <InfoNote variant="help">{TEXT.managers}</InfoNote>
       <TableToolbar>
         <SearchInput
           value={query}

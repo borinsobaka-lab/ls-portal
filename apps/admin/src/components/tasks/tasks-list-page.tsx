@@ -49,6 +49,7 @@ import {
 import { cleanFilters, GROUP_OPTIONS, hasExtraFilters, ROLE_TABS } from "@/lib/tasks/logic";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
+import { InfoNote } from "@/components/ui/form-field";
 
 export function TasksListPage({
   filters,
@@ -231,10 +232,10 @@ export function TasksListPage({
           </p>
         )}
         {filters.mine && (
-          <p className="text-sm text-muted-foreground">
+          <InfoNote variant="help">
             Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
             не вы.
-          </p>
+          </InfoNote>
         )}
 
         {selected.length > 0 && <BulkBar tasks={selected} onClear={selection.clear} />}

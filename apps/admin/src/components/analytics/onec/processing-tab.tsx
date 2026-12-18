@@ -349,10 +349,10 @@ function FilesSection({
     <section className="space-y-2">
       <div>
         <h2 className="text-base font-semibold">Выгрузки 1С</h2>
-        <p className="text-sm text-muted-foreground">
+        <InfoNote variant="help" className="mt-2">
           Как привычные папки 1С: файл с тем же именем заменяет прежний. Можно класть и исходные
           выгрузки, и «_очищено» — обработка сама убирает пустые строки и столбцы, как ExcelCleaner.
-        </p>
+        </InfoNote>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {ONEC_KINDS.map((k) => (

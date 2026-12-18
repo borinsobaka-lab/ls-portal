@@ -279,7 +279,7 @@ function TargetsCard({ data }: { data: FbPartnerAccess }) {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Точка 0 по городам</h2>
-      <InfoNote>{TEXT.targets}</InfoNote>
+      <InfoNote variant="help">{TEXT.targets}</InfoNote>
       <div className="rounded-lg border bg-background">
         <Table>
           <TableHeader>

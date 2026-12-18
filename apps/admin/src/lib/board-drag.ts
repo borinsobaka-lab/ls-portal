@@ -13,7 +13,14 @@ import type { DragEvent } from "react";
 
 /** Угол наклона карточки в руке. */
 export const BOARD_TILT_DEG = 4;
-const PAD = 18;
+/**
+ * Поля вокруг копии в снимке: браузер снимает картинку в границах обёртки,
+ * всё, что за ними, обрезается. Наклон на 4° поднимает и опускает углы
+ * карточки до ~10 px, тень уходит вниз ещё на ~21 px — при прежних 18 px
+ * тень обрывалась ровной линией и казалась не наклонённой (замечание
+ * владельца 2026-12-18).
+ */
+const PAD = 48;
 
 export function startBoardDrag(e: DragEvent<HTMLElement>, el: HTMLElement = e.currentTarget) {
   const dt = e.dataTransfer;
