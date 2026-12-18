@@ -191,7 +191,7 @@ export function AssignmentsBoard({
             id: "assigned",
             show: ["assignee", "project", "deadline", "tag", "group"],
             groups: ["assignee"],
-            groupLabel: "Без дорожек",
+            board: true,
           })}
           <ToolbarReset
             active={filtered}

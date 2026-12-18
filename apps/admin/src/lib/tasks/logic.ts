@@ -766,6 +766,34 @@ export function hasExtraFilters(f: TaskFilters): boolean {
   );
 }
 
+/**
+ * Подходит ли задача под фильтры — для досок, где все задачи уже в браузере
+ * («Мой план»): проект, тег, постановщик, исполнитель, срок — так же, как
+ * считает `task_list` в базе (день и неделя — в поясе человека, неделя — до
+ * конца воскресенья; «Просрочены» — только открытые, `isOverdue`).
+ */
+export function matchTaskFilters(
+  t: Pick<TaskRow, "deadline" | "status" | "project_id" | "tags" | "members">,
+  f: TaskFilters,
+  now: Date,
+  tz: string,
+): boolean {
+  if (f.project && t.project_id !== f.project) return false;
+  if (f.tag && !t.tags.some((g) => g.id === f.tag)) return false;
+  if (f.creator && !memberIds(t, "creator").includes(f.creator)) return false;
+  if (f.assignee && !memberIds(t, "assignee").includes(f.assignee)) return false;
+  if (!f.deadline) return true;
+  if (f.deadline === "none") return !t.deadline;
+  if (f.deadline === "overdue") return isOverdue(t, now);
+  if (!t.deadline) return false;
+  const day = localDay(new Date(t.deadline), tz);
+  if (f.deadline === "range") return (!f.dfrom || day >= f.dfrom) && (!f.dto || day <= f.dto);
+  const today = localDay(now, tz);
+  if (day < today) return false;
+  if (f.deadline === "today") return day === today;
+  return day <= addDays(today, 7 - isoDow(today));
+}
+
 /** Фильтры без пустых значений — для адреса и сохранения. */
 /**
  * Что из фильтров задач запоминается между заходами (lib/remembered-filters.ts):

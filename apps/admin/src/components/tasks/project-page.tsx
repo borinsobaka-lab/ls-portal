@@ -242,7 +242,7 @@ export function ProjectPage({
                     ? ["status", "deadline", "tag", "sort", "group", "creator", "assignee", "done"]
                     : ["deadline", "tag", "group", "creator", "assignee"],
                 groups: view === "list" ? ["assignee", "status", "deadline"] : ["assignee"],
-                groupLabel: view === "list" ? "Без группировки" : "Без дорожек",
+                board: view !== "list",
               })}
             {tab === "tasks" && (
               <ToolbarReset

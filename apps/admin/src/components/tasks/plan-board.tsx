@@ -17,13 +17,13 @@
  * досок — `board-kit.tsx`. Схема — db/migrations/2026-11-08_zzzzzzz_task_plan.sql,
  * 2026-12-17_zzzzzzzzz_task_boards.sql.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
-import { TableToolbar } from "@/components/table-toolbar";
+import { TableToolbar, ToolbarReset } from "@/components/table-toolbar";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
   AddStageTile,
@@ -33,6 +33,7 @@ import {
   type CardMenu,
 } from "@/components/tasks/board-kit";
 import { TaskModal } from "@/components/tasks/task-card";
+import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { Button } from "@/components/ui/button";
 import { useRememberedState } from "@/hooks/use-remembered-state";
@@ -53,9 +54,20 @@ import {
   useTaskPlan,
 } from "@/lib/tasks/data";
 import { usePeople } from "@/lib/chats/people";
-import { creatorOf, planColumnCards, planMoveOrder, taskPerms } from "@/lib/tasks/logic";
-import { useStableCallback } from "@/lib/tasks/stable";
-import type { PlanCard, TaskRow } from "@/lib/tasks/types";
+import {
+  cleanFilters,
+  creatorOf,
+  hasExtraFilters,
+  matchTaskFilters,
+  parseTaskFilters,
+  planColumnCards,
+  planMoveOrder,
+  rememberedTaskFilters,
+  taskPerms,
+} from "@/lib/tasks/logic";
+import { minuteNow, useStableCallback } from "@/lib/tasks/stable";
+import type { PlanCard, TaskFilters, TaskRow } from "@/lib/tasks/types";
+import { readFilters, writeFilters } from "@/lib/remembered-filters";
 
 const INBOX = "inbox";
 const REVIEW = "review";
@@ -63,6 +75,7 @@ const DONE = "done";
 export const REVIEW_TITLE = "На проверке";
 const REVIEW_HINT = "Задача у постановщика на проверке — дождитесь его решения";
 const MAX_COLUMNS = 10;
+const FILTERS_KEY = "task-plan";
 
 type Lane = { key: string; title: string; column: string | null; cards: PlanCard[] };
 type Drop = { lane: string; before: string | null };
@@ -88,6 +101,24 @@ export function PlanBoard({
     "doneSort",
     "created",
   );
+  // Фильтры доски (решение владельца 2026-12-18): все открытые задачи плана уже
+  // в браузере — фильтруем здесь; порядок и переносы считаются по всей доске.
+  const [filters, setFilters] = useState<TaskFilters>(() => {
+    const f = parseTaskFilters(readFilters(FILTERS_KEY) ?? {});
+    return cleanFilters({
+      project: f.project,
+      deadline: f.deadline,
+      tag: f.tag,
+      creator: f.creator,
+    });
+  });
+  useEffect(() => {
+    writeFilters(FILTERS_KEY, rememberedTaskFilters(filters));
+  }, [filters]);
+  const patch = (p: Partial<TaskFilters>) => setFilters((f) => cleanFilters({ ...f, ...p }));
+  const refs = useTaskFilterRefs();
+  const filtered = hasExtraFilters(filters);
+  const minute = minuteNow();
   const columns = useMemo(() => data?.columns ?? [], [data]);
   const first = useMemo(() => data?.cards ?? [], [data]);
   // Завершённые сверх первых 50 — догружаются, когда «Готово» долистали.
@@ -139,6 +170,15 @@ export function PlanBoard({
       },
     ];
   }, [cards, open, columns, doneSort]);
+  /** Что видно на доске: те же этапы, карточки — под фильтр. */
+  const shownLanes = useMemo((): Lane[] => {
+    if (!filtered) return lanes;
+    const now = new Date(minute);
+    return lanes.map((l) => ({
+      ...l,
+      cards: l.cards.filter((c) => matchTaskFilters(c.task, filters, now, tz)),
+    }));
+  }, [lanes, filtered, filters, minute, tz]);
   const laneOf = useMemo(() => {
     const m = new Map<string, string>();
     for (const l of lanes) for (const c of l.cards) m.set(c.task.id, l.key);
@@ -266,14 +306,24 @@ export function PlanBoard({
     >
       <div className="space-y-3">
         <TableToolbar>
-          <p className="toolbar-full mr-auto px-1 text-sm text-muted-foreground">
-            Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
-            разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
-            задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
-          </p>
+          {taskFilterItems({
+            filters,
+            set: patch,
+            refs,
+            id: "plan",
+            show: ["project", "deadline", "tag", "creator"],
+          })}
+          <ToolbarReset active={filtered} onReset={() => setFilters({})} />
         </TableToolbar>
+        <p className="px-1 text-xs text-muted-foreground">
+          Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
+          разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
+          задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
+        </p>
         <BoardScroller>
-          {lanes.map((lane, li) => {
+          {shownLanes.map((lane, li) => {
+            // Сортировка и удаление этапа — по всем его задачам, не только под фильтр.
+            const full = lanes[li];
             const over = drop?.lane === lane.key;
             const ci = li - 1;
             return (
@@ -288,13 +338,15 @@ export function PlanBoard({
                 onLoadMore={lane.key === DONE ? doneMore.loadMore : undefined}
                 isPending={isPending}
                 empty={
-                  lane.key === INBOX
-                    ? "Новые задачи, где вы исполнитель или соисполнитель"
-                    : lane.key === REVIEW
-                      ? REVIEW_HINT
-                      : lane.key === DONE
-                        ? "Завершённые задачи"
-                        : "Перетащите сюда задачи"
+                  filtered
+                    ? "Под фильтр ничего не подошло"
+                    : lane.key === INBOX
+                      ? "Новые задачи, где вы исполнитель или соисполнитель"
+                      : lane.key === REVIEW
+                        ? REVIEW_HINT
+                        : lane.key === DONE
+                          ? "Завершённые задачи"
+                          : "Перетащите сюда задачи"
                 }
                 actions={
                   lane.key === REVIEW
@@ -305,8 +357,8 @@ export function PlanBoard({
                         sort: lane.key === DONE ? doneSort : undefined,
                         onRename: () => setRenaming(lane.key),
                         onShift: (dir) => shiftColumn(ci, dir),
-                        onSort: (mode) => sortLane(lane, mode),
-                        onDelete: () => void removeColumn(lane),
+                        onSort: (mode) => sortLane(full, mode),
+                        onDelete: () => void removeColumn(full),
                       })
                 }
                 renaming={renaming === lane.key}
