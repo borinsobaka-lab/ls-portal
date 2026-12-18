@@ -21,6 +21,7 @@ import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-to
 import {
   AddStageTile,
   BoardColumn,
+  BoardScroller,
   BoardTaskCard,
   type CardMenu,
 } from "@/components/tasks/board-kit";
@@ -442,7 +443,7 @@ function Board({
     return { heading: t.status === "done" ? undefined : "Переместить в этап", items };
   });
   const lane = (laneRows: TaskRow[], withAdd: boolean) => (
-    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+    <BoardScroller>
       {stages.map((s, i) => (
         <StageColumn
           key={s.id}
@@ -473,7 +474,7 @@ function Board({
           }
         />
       )}
-    </div>
+    </BoardScroller>
   );
   // «Сейчас» — до минуты: дорожки не пересчитываются на каждую отрисовку.
   const minute = minuteNow();

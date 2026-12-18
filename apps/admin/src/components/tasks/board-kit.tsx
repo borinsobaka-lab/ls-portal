@@ -10,7 +10,9 @@
  * телефоне карточку тащат пальцем — подержать и повести
  * (`lib/board-touch-drag.ts`), подержать и отпустить — меню «Переместить в этап».
  * Пользуются канбан проекта (`project-page.tsx`), «Мой план»
- * (`plan-board.tsx`).
+ * (`plan-board.tsx`). Доску листают вбок, зажав мышь на пустом месте
+ * (`BoardScroller`, решение владельца 2026-12-18): у мыши на Windows нет
+ * прокрутки вбок; нажатие на карточку — по-прежнему её перенос.
  */
 import {
   memo,
@@ -33,6 +35,7 @@ import {
 } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
+import { useDragScroll } from "@/hooks/use-drag-scroll";
 import { Input } from "@/components/ui/input";
 import {
   ContextMenu,
@@ -541,5 +544,16 @@ function CardMenuContent({ menu }: { menu: () => CardMenu }) {
         ),
       )}
     </ContextMenuContent>
+  );
+}
+
+/** Строка этапов доски: прокрутка вбок колесом, тачпадом и «зажал и тяни» мышью. */
+export function BoardScroller({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDragScroll(ref);
+  return (
+    <div ref={ref} className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+      {children}
+    </div>
   );
 }
