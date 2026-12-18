@@ -218,6 +218,11 @@ export type RecurrenceTask = {
   checklists?: { title: string; items: { text: string; assignee_id?: string | null }[] }[];
   urgent?: boolean;
   requires_review?: boolean;
+  result_required?: boolean;
+  /** id тегов (task_tags) — ставит task_recurrence_run. */
+  tags?: string[];
+  /** Напоминание постановщику: за N минут до срока (0 — в момент срока). */
+  reminder?: { before_minutes: number } | null;
   /** Срок — через N рабочих дней от постановки (null — без срока). */
   deadline_days?: number | null;
   deadline_time?: string | null;
@@ -257,6 +262,8 @@ export type PlanCard = {
   sort_order: number;
   /** Добавлена в план вручную (не по роли исполнителя / соисполнителя). */
   added: boolean;
+  /** Постановщик вернул на доработку (последняя смена статуса): комментарий и когда. */
+  returned?: { comment: string | null; at: string } | null;
   task: TaskRow;
 };
 export type TaskPlan = { columns: PlanColumn[]; cards: PlanCard[] };

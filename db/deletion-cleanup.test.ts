@@ -339,7 +339,7 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await tx`select task_comment_add(${task.id}, '', null, ${attach(commentFile)}::jsonb)`;
       await asServer(tx);
       const [{ before }] =
-        await tx`select count(*)::int as before from notif_items where group_key = ${`task:${task.id}`}`;
+        await tx`select count(*)::int as before from notif_items where group_key like ${`task:${task.id}%`}`;
       expect(before).toBeGreaterThan(0);
       await tx`delete from storage_purge_queue`;
 
@@ -355,7 +355,7 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
         await tx`select count(*)::int as chats from chat_chats where id = ${projectChat}`;
       expect(chats).toBe(0);
       const [{ n }] =
-        await tx`select count(*)::int as n from notif_items where group_key = ${`task:${task.id}`}`;
+        await tx`select count(*)::int as n from notif_items where group_key like ${`task:${task.id}%`}`;
       expect(n).toBe(0);
       expect(await purge(tx)).toEqual(
         [`kb-media:${img}`, `task-files:${commentFile}`, `task-files:${file}`].sort(),
