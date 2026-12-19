@@ -125,9 +125,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: PORTAL_TITLE },
       { property: "og:description", content: `${PORTAL_TITLE}: база знаний и Академия.` },
       { property: "og:type", content: "website" },
-      // Им браузеры красят строку состояния на телефоне — в цвет белой шапки
-      // (решение владельца 2026-12-19).
-      { name: "theme-color", content: "#FFFFFF" },
+      // Им браузеры красят строку состояния на телефоне — в цвет серой шапки
+      // (--mobile-header в styles.css; решение владельца 2026-12-19).
+      { name: "theme-color", content: "#E3E5E9" },
       // Установка на телефон и ноутбук (PWA): манифест + public/sw.js. Для
       // iPhone — свои мета-теги: Safari берёт имя и иконку отсюда, а не из манифеста.
       { name: "mobile-web-app-capable", content: "yes" },

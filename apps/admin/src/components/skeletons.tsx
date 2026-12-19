@@ -145,7 +145,7 @@ export function ShellSkeleton({
   return (
     <>
       {kb ? (
-        <header className="shrink-0 border-b bg-background">
+        <header className="shrink-0 border-b bg-background max-md:hidden">
           <div className={KB_HEADER_ROW}>
             <h1 className="sr-only">{title}</h1>
             {/* Поиск по центру и кнопки — те же колонки, что у AdminShell. */}
@@ -181,7 +181,7 @@ export function ShellSkeleton({
       ) : (
         <header
           className={cn(
-            "flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0",
+            "flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 max-md:hidden lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0",
             !network && MAIN_HEADER_GRID,
           )}
         >
@@ -219,17 +219,37 @@ export function ShellSkeleton({
           </div>
         </header>
       )}
-      {/* Раздел в разработке — та же полоса под шапкой, что у AdminShell. */}
-      <PreviewStripeHere />
+      {/* Раздел в разработке — та же полоса под шапкой, что у AdminShell
+          (на телефоне — внизу серой шапки). */}
+      <PreviewStripeHere className="max-md:hidden" />
       <main
         className={cn(
-          "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
+          "admin-main admin-main-sheet flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
           // Градиент — как у AdminShell: на всех ширинах, во всех разделах.
           WORKSPACE_BACKDROP,
         )}
         aria-busy="true"
       >
-        {children}
+        {/* Телефон — серая шапка и белый лист, как у AdminShell (MobileHeader). */}
+        <header className="sticky top-0 z-0 shrink-0 bg-mobile-header pb-3 md:hidden">
+          <div className="flex h-14 items-center gap-2 pr-2 pl-4">
+            <h1 className="min-w-0 truncate text-2xl leading-tight font-semibold">
+              {kb ? "База знаний" : title}
+            </h1>
+            <RefreshCw className="size-5 shrink-0 text-muted-foreground" />
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Skeleton className="size-8 rounded-full" />
+              <Skeleton className="size-9 rounded-full" />
+            </div>
+          </div>
+          {(kb || !network) && (
+            <div className="px-3 pb-3">
+              <Skeleton className="h-10 w-full" />
+            </div>
+          )}
+          <PreviewStripeHere />
+        </header>
+        <div className="admin-sheet md:contents max-md:bg-background">{children}</div>
         {/* Плавающий угол — как в AdminShell: действия страницы («пилюли»
             размера .fab-actions button), под ними «Сообщить об ошибке». */}
         <div className={FLOATING_STACK_CLASS}>
