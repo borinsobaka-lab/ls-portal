@@ -13,7 +13,6 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Cat, RefreshCw, Sun, X } from "lucide-react";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { Button } from "@/components/ui/button";
 import { HeaderClientSearch } from "@/components/header-client-search";
@@ -89,26 +88,6 @@ function FloatingActionsBox({ children }: { children: ReactNode }) {
     >
       {children}
     </div>
-  );
-}
-
-/**
- * Кнопка меню раздела на узком экране (папки чатов, дерево базы знаний…):
- * шторка снизу. Разделы и непрочитанные уведомления — в нижней панели
- * (components/mobile-nav.tsx); туда же ведёт повторное нажатие на раздел.
- * Вид — как у кнопок шапки базы знаний (обводка), но скруглённый квадрат,
- * а не круг: так видно, что это меню (решение владельца 2026-12-17).
- */
-function MenuTrigger() {
-  return (
-    <span className="relative inline-flex shrink-0 md:hidden">
-      <SidebarTrigger
-        variant="outline"
-        size="icon-menu"
-        className="size-10"
-        aria-label="Меню раздела"
-      />
-    </span>
   );
 }
 
@@ -212,16 +191,10 @@ export function AdminShell({
         // больше одной). Заголовок страницы — для скринридера: название
         // статьи и так крупно над текстом.
         <header className="shrink-0 border-b bg-background text-foreground">
-          {/* На телефоне первая строка тёмная (.mobile-header), поиск — белый. */}
-          <div className={cn(KB_HEADER_ROW, "mobile-header")}>
-            <MenuTrigger />
+          <div className={KB_HEADER_ROW}>
             <h1 className="sr-only">{title}</h1>
             {kbBaseId && (
-              <KbHeaderSearch
-                key={kbBaseId}
-                baseId={kbBaseId}
-                className={cn(KB_SEARCH_SLOT, "mobile-header-light")}
-              />
+              <KbHeaderSearch key={kbBaseId} baseId={kbBaseId} className={KB_SEARCH_SLOT} />
             )}
             <div className={KB_ACTIONS_SLOT}>
               {/* Значок темы — всегда солнце (решение владельца 2026-11-01:
@@ -258,18 +231,18 @@ export function AdminShell({
         страницах, какой бы длины ни был заголовок (решение владельца
         2026-10-26: поиск «скакал» при переходе между разделами). С lg до xl
         места на равные колонки нет — заголовок берёт ширину по тексту.
-        Узкий экран (до lg): первая строка — меню, заголовок, «Рабочий
+        Узкий экран (до lg): первая строка — заголовок, «Рабочий
         день», Kate, «Обновить»; поиск — второй строкой на всю ширину, а выбор
         клуба — в низ бокового меню (AppSidebar).
         Действия страницы в шапку больше не ставим — они плавают в правом
         нижнем углу (FloatingActions).
-        На телефоне (до md) шапка тёмная — .mobile-header в styles.css
-        (решение владельца 2026-12-17): вверху цвета строки состояния, книзу
-        градиентом светлее; фильтры раздела — белой плашкой под ней.
+        На телефоне (до md) шапка белая, как на компьютере (решение владельца
+        2026-12-19), без кнопки меню раздела: меню открывает правая кнопка
+        нижней панели (components/mobile-nav.tsx).
       */}
           <header
             className={cn(
-              "mobile-header flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0",
+              "flex shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0",
               !network && MAIN_HEADER_GRID,
               hideHeaderOnMobile && "max-md:hidden",
               fill && "md:hidden",
@@ -280,11 +253,6 @@ export function AdminShell({
             обрезается. Не shrink-[0.1]: когда поиск упирается в минимум, браузер
             отдаёт заголовку лишь 0,1 нехватки — шапка вылезала за край. */}
             <div className="flex min-w-0 flex-1 items-center gap-2 lg:basis-auto xl:col-start-1">
-              {/*
-            На узком экране боковое меню уходит в шторку и кнопка сворачивания
-            внутри него недоступна — открыть меню больше нечем.
-          */}
-              <MenuTrigger />
               {/*
             Заголовок раздела: font-semibold — тот же вес, что у заголовков
             диалогов и карточек, и он же прописан в дизайн-системе как вес
