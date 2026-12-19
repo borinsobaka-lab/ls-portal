@@ -249,7 +249,9 @@ export function ShellSkeleton({
           )}
           <PreviewStripeHere />
         </header>
-        <div className="admin-sheet md:contents max-md:bg-background">{children}</div>
+        <div className="admin-sheet md:contents max-md:soft-backdrop max-md:[--backdrop-base:var(--background)]">
+          {children}
+        </div>
         {/* Плавающий угол — как в AdminShell: действия страницы («пилюли»
             размера .fab-actions button), под ними «Сообщить об ошибке». */}
         <div className={FLOATING_STACK_CLASS}>

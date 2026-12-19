@@ -404,7 +404,8 @@ export function AdminShell({
             className={cn(
               // С md обёртки как бы нет (contents) — раскладка страниц прежняя.
               "md:contents",
-              !hideHeaderOnMobile && "admin-sheet max-md:bg-background",
+              !hideHeaderOnMobile &&
+                "admin-sheet max-md:soft-backdrop max-md:[--backdrop-base:var(--background)]",
             )}
           >
             <FabSlotContext.Provider value={fabSlot}>{children}</FabSlotContext.Provider>

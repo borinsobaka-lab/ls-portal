@@ -112,7 +112,13 @@ export function MobileSectionsMenu({
                   )}
                 />
               </button>
-              {open && <div className="pb-2 pl-3">{renderMenu(key)}</div>}
+              {/* Подразделы — на тоне темнее, как меню рядом с рейкой на
+                  компьютере (решение владельца 2026-12-19). */}
+              {open && (
+                <div className="mx-1 mb-2 rounded-xl border border-white/[0.06] bg-rail p-1.5">
+                  {renderMenu(key)}
+                </div>
+              )}
             </div>
           );
         })}
