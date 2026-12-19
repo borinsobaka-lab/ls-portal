@@ -412,9 +412,7 @@ function TaggedArticles({
     : [];
   return (
     <section>
-      <div
-        className={cn("mb-2 flex flex-wrap items-center gap-2 md:py-2 md:pr-2 md:pl-4", KB_PLAQUE)}
-      >
+      <div className={cn("mb-2 flex flex-wrap items-center gap-2 py-2 pr-2 pl-4", KB_PLAQUE)}>
         <h3 className="min-w-0 text-base font-semibold">
           {tag ? (
             <>
@@ -679,12 +677,10 @@ function FolderView({
         ) : null
       }
     >
-      {/* Телефон — на белом, шапка без карточки, вровень со списком (решение
-          владельца 2026-10-25); с md — белой плашкой на градиенте (2026-12-17). */}
+      {/* Шапка — белой плашкой на градиенте (2026-12-17; с 2026-12-19 — и на
+          телефоне). */}
       <div className="mx-auto max-w-3xl">
-        <header
-          className={cn("flex items-start gap-4 pt-2 pb-5 sm:pb-6 md:mb-3 md:p-5", KB_PLAQUE)}
-        >
+        <header className={cn("mb-3 flex items-start gap-4 p-4 md:p-5", KB_PLAQUE)}>
           <span
             className={cn(
               "flex size-11 shrink-0 items-center justify-center rounded-lg",
@@ -1290,8 +1286,8 @@ function ArticleView({
                 onPublish={() => void publish(autosave.flush)}
               />
             )}
-            {/* Текст — на телефоне прямо на белом, с md — на белой плашке
-                поверх градиента (решение владельца 2026-12-17); отступы
+            {/* Текст — на белой плашке поверх градиента на всех ширинах
+                (решения владельца 2026-12-17, 2026-12-19); отступы
                 прежние: слева от текста — место под ручку блока редактора
                 (-mx-[54px] ниже). */}
             <KbProtectedArea
@@ -1728,11 +1724,9 @@ function EditBar({
   onPublish: () => void;
 }) {
   return (
-    // Телефон: белая подложка (раздел на белом) закрывает отступ рабочей
-    // области над прилипшей плашкой — иначе в этой полосе был виден
-    // прокручиваемый текст. С md фон — градиент, подложки нет: плашка
+    // Фон — градиент, подложки нет (на всех ширинах с 2026-12-19): плашка
     // прилипает вплотную к верху рабочей области (top = минус её отступ).
-    <div className="sticky -top-3 z-30 -mt-3 bg-background pt-3 pb-3 sm:-top-4 sm:-mt-4 sm:pt-4 md:mt-0 md:bg-transparent md:pt-0 lg:-top-6">
+    <div className="sticky -top-3 z-30 pb-3 sm:-top-4 lg:-top-6">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 shadow-sm sm:px-3">
         <div className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">
           <span className="font-medium">Редактирование</span>

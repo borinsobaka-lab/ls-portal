@@ -131,8 +131,8 @@ export function ShellSkeleton({
   /** Кнопки действий страницы — как в настоящих actions AdminShell. */
   actions?: ControlSkeleton[];
   /**
-   * Шапка базы знаний: вкладки баз и поиск по базе, рабочая область белая;
-   * "tool" — служебная страница базы на канве (isKbToolPath).
+   * Шапка базы знаний: вкладки баз и поиск по базе (рабочая область — канва
+   * с градиентом, как у всех; "tool" — служебная страница базы).
    */
   kb?: boolean | "tool";
   /** Раздел, общий для сети («Академия»): в шапке только заголовок. */
@@ -233,8 +233,7 @@ export function ShellSkeleton({
       <main
         className={cn(
           "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
-          kb === true && "max-md:bg-background",
-          // Градиент — как у AdminShell: с md, во всех разделах.
+          // Градиент — как у AdminShell: на всех ширинах, во всех разделах.
           WORKSPACE_BACKDROP,
         )}
         aria-busy="true"

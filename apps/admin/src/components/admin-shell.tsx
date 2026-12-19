@@ -25,7 +25,7 @@ import { WorkdayButton } from "@/components/workday/workday-button";
 import { KB_ACTIONS_SLOT, KB_HEADER_ROW, KB_SEARCH_SLOT } from "@/lib/kb/header-layout";
 import { MAIN_HEADER_GRID, MAIN_HEADER_STUDIO } from "@/lib/header-layout";
 import { useKbDarkTheme } from "@/lib/kb/theme";
-import { isKbToolPath, kbBaseIdOf, railSectionKey } from "@/lib/nav-sections";
+import { kbBaseIdOf, railSectionKey } from "@/lib/nav-sections";
 import { PreviewStripeHere } from "@/components/preview-mark";
 import { cn } from "@/lib/utils";
 import { useClubHeader } from "@/hooks/use-clubs-open";
@@ -364,11 +364,11 @@ export function AdminShell({
           className={cn(
             "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
             dock && "admin-main-dock",
-            // С md — мягкий градиент сверху на канве, как на входе (решение
-            // владельца 2026-12-17), и в базе знаний: там текст, шапка раздела
-            // и оглавление — на белых плашках (KB_PLAQUE). На телефоне главная
-            // базы, папки и статьи — по-прежнему на белом.
-            kb && !isKbToolPath(pathname) && "text-foreground max-md:bg-background",
+            // Мягкий градиент сверху на канве, как на входе (решение
+            // владельца 2026-12-17; с 2026-12-19 — и на телефоне), и в базе
+            // знаний: там текст, шапка раздела и оглавление — на белых
+            // плашках (KB_PLAQUE).
+            kb && "text-foreground",
             WORKSPACE_BACKDROP,
           )}
         >

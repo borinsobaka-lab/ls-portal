@@ -1,19 +1,20 @@
 /**
  * Мягкий градиент сверху на фоне рабочей области — тот же, что на странице
- * входа (`soft-backdrop` в styles.css; решение владельца 2026-12-17). Пока
- * только с md (компьютер); не в базе знаний — там белый фон для чтения.
+ * входа (`soft-backdrop` в styles.css; решение владельца 2026-12-17). На
+ * всех ширинах: с 2026-12-19 и на телефоне (решение владельца — «повторяем
+ * стиль разделов десктопа в мобильной версии»).
  * Классы — строками целиком, чтобы их видел Tailwind.
  */
 
 /** Рабочая область разделов: градиент уходит в канву. */
-export const WORKSPACE_BACKDROP = "md:soft-backdrop md:[--backdrop-base:var(--canvas)]";
+export const WORKSPACE_BACKDROP = "soft-backdrop [--backdrop-base:var(--canvas)]";
 
 /** Лента чата и пустой экран чатов: градиент уходит в фон ленты. */
-export const CHAT_BACKDROP = "md:soft-backdrop md:[--backdrop-base:var(--chat-bg)]";
+export const CHAT_BACKDROP = "soft-backdrop [--backdrop-base:var(--chat-bg)]";
 
 /**
- * Белая плашка базы знаний с md: на градиенте рабочей области текст, шапка
- * раздела и оглавление лежат на ней (решение владельца 2026-12-17). На
- * телефоне база знаний — на белом, плашка не нужна.
+ * Белая плашка базы знаний: на градиенте рабочей области текст, шапка
+ * раздела и оглавление лежат на ней (решение владельца 2026-12-17; с
+ * 2026-12-19 — и на телефоне, текста прямо на фоне нет).
  */
-export const KB_PLAQUE = "md:rounded-lg md:border md:bg-background";
+export const KB_PLAQUE = "rounded-lg border bg-background";

@@ -499,8 +499,8 @@ export function KbPageHeading({ baseId, title }: { baseId: string; title: string
   const { data: bases } = useQuery(kbBasesQuery);
   const base = bases?.find((b) => b.id === baseId);
   return (
-    // С md — белой плашкой на градиенте, как шапка раздела базы (2026-12-17).
-    <div className={cn("px-1 pb-1 md:px-5 md:py-4", KB_PLAQUE)}>
+    // Белой плашкой на градиенте, как шапка раздела базы (2026-12-17).
+    <div className={cn("px-4 py-3 md:px-5 md:py-4", KB_PLAQUE)}>
       <Link
         to="/kb/$baseId"
         params={{ baseId }}

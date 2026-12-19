@@ -2230,7 +2230,7 @@ export function KbBasesPageSkeleton() {
 /** Шапка папки или статьи: крошки-надзаголовок, заголовок, строка «Обновлено». */
 function KbHeadSkeleton({ meta = true }: { meta?: boolean }) {
   return (
-    <div className={cn("pt-2 pb-5 sm:pb-6 md:mb-3 md:p-5", KB_PLAQUE)}>
+    <div className={cn("mb-3 p-4 md:p-5", KB_PLAQUE)}>
       <Skeleton className="mb-2 h-4 w-56 max-w-[70%]" />
       <Skeleton className="h-8 w-80 max-w-[85%]" />
       {meta && <Skeleton className="mt-3 h-4 w-60 max-w-[70%]" />}
@@ -2296,7 +2296,7 @@ export function KbAnalyticsPageSkeleton() {
   return (
     <ShellSkeleton title="Аналитика" kb="tool">
       <div className="mx-auto max-w-6xl space-y-4">
-        <div className={cn("px-1 pb-1 md:px-5 md:py-4", KB_PLAQUE)}>
+        <div className={cn("px-4 py-3 md:px-5 md:py-4", KB_PLAQUE)}>
           <Skeleton className="h-4 w-40" />
           <Skeleton className="mt-1.5 h-7 w-44" />
         </div>
