@@ -56,12 +56,15 @@ export function MobileHeader({
       )}
     >
       <div className="flex h-14 items-center gap-1 pr-2 pl-4">
-        <h1 className="min-w-0 truncate text-2xl leading-tight font-semibold" title={title}>
+        <h1
+          className="min-w-0 truncate text-xl leading-tight font-semibold text-foreground/75"
+          title={title}
+        >
           {title}
         </h1>
         <button
           type="button"
-          className={cn(MOBILE_HEADER_ICON, "-ml-0.5 size-9 [&_svg]:size-5")}
+          className={cn(MOBILE_HEADER_ICON, "-ml-1 size-8 [&_svg]:size-4")}
           aria-label={refreshing ? "Обновляется…" : "Обновить"}
           aria-busy={refreshing}
           disabled={refreshing}

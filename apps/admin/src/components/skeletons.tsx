@@ -233,10 +233,10 @@ export function ShellSkeleton({
         {/* Телефон — серая шапка и белый лист, как у AdminShell (MobileHeader). */}
         <header className="sticky top-0 z-0 shrink-0 bg-mobile-header pb-3 md:hidden">
           <div className="flex h-14 items-center gap-2 pr-2 pl-4">
-            <h1 className="min-w-0 truncate text-2xl leading-tight font-semibold">
+            <h1 className="min-w-0 truncate text-xl leading-tight font-semibold text-foreground/75">
               {kb ? "База знаний" : title}
             </h1>
-            <RefreshCw className="size-5 shrink-0 text-muted-foreground" />
+            <RefreshCw className="size-4 shrink-0 text-muted-foreground" />
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <Skeleton className="size-8 rounded-full" />
               <Skeleton className="size-9 rounded-full" />
