@@ -12055,6 +12055,38 @@
     "definer": false
    }
   ],
+  "nps_prompt_stats_for": [
+   {
+    "args": [
+     {
+      "name": "p_studio_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": false
+   }
+  ],
+  "nps_response_stats": [
+   {
+    "args": [
+     {
+      "name": "p_studio_ids",
+      "required": true
+     },
+     {
+      "name": "p_tz",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": false
+   }
+  ],
   "nps_responses_anonymize_client": [
    {
     "args": [],
@@ -12425,6 +12457,20 @@
     "args": [
      {
       "name": "p_studio_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "packages_settle_studios": [
+   {
+    "args": [
+     {
+      "name": "p_studio_ids",
       "required": true
      }
     ],
@@ -20031,6 +20077,27 @@
     "processed_by_name"
    ]
   },
+  "client_requests_list": {
+   "view": true,
+   "columns": [
+    "id",
+    "studio_id",
+    "client_id",
+    "kind",
+    "goals",
+    "goal_other",
+    "comment",
+    "created_at",
+    "processed_at",
+    "processed_by_name",
+    "client",
+    "client_last_name",
+    "client_first_name",
+    "client_full_name",
+    "is_done",
+    "studio_name"
+   ]
+  },
   "client_stats_30d_mv": {
    "view": true,
    "columns": [
@@ -20208,6 +20275,28 @@
     "created_at",
     "studio_id",
     "source"
+   ]
+  },
+  "feedback_list": {
+   "view": true,
+   "columns": [
+    "id",
+    "topic",
+    "message",
+    "mood",
+    "client_name",
+    "client_contact",
+    "status",
+    "resolved_by",
+    "resolved_by_name",
+    "resolved_at",
+    "resolution_comment",
+    "created_at",
+    "studio_id",
+    "source",
+    "mood_rank",
+    "topic_rank",
+    "studio_name"
    ]
   },
   "kb_bases": {
@@ -20666,6 +20755,26 @@
     "read_at",
     "read_by",
     "read_by_name"
+   ]
+  },
+  "nps_responses_list": {
+   "view": true,
+   "columns": [
+    "id",
+    "studio_id",
+    "score",
+    "client_name",
+    "comment",
+    "survey_type",
+    "handled",
+    "created_at",
+    "client_id",
+    "read_at",
+    "read_by_name",
+    "is_read",
+    "category",
+    "survey_rank",
+    "studio_name"
    ]
   },
   "nps_survey_prompts": {
