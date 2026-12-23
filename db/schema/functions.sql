@@ -34733,7 +34733,8 @@ begin
         if not 'assignee' = any (r.roles) or v_rule = 'forbid' then
           raise exception 'task_forbidden' using errcode = '42501';
         end if;
-        if v_rule = 'reason' and coalesce(btrim(p_reason), '') = '' then
+        -- Первый срок — без причины: переносить ещё нечего.
+        if v_rule = 'reason' and t.deadline is not null and coalesce(btrim(p_reason), '') = '' then
           raise exception 'task_reason_required' using errcode = '22023';
         end if;
       end if;
@@ -34754,7 +34755,8 @@ begin
       end if;
       if not v_boss then
         for v_creator in select user_id from public.task_members where task_id = p_task and role = 'creator' loop
-          perform public.task_notify(p_task, v_creator, 'task.deadline', 'Исполнитель перенёс срок', r.uid, 'all');
+          perform public.task_notify(p_task, v_creator, 'task.deadline',
+            case when t.deadline is null then 'Исполнитель поставил срок' else 'Исполнитель перенёс срок' end, r.uid, 'all');
         end loop;
       else
         perform public.task_notify(p_task, m.user_id, 'task.deadline', 'Срок задачи изменён', r.uid, 'all')

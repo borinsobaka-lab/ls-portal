@@ -199,7 +199,10 @@ export type TaskPerms = {
 };
 
 export function taskPerms(
-  t: Pick<TaskRow, "my_roles" | "status" | "requires_review"> & { deadline_rule?: string },
+  t: Pick<TaskRow, "my_roles" | "status" | "requires_review"> & {
+    deadline?: string | null;
+    deadline_rule?: string;
+  },
 ): TaskPerms {
   const r = new Set(t.my_roles);
   const boss = r.has("creator") || r.has("manager");
@@ -238,7 +241,8 @@ export function taskPerms(
     deadline: boss
       ? "free"
       : assignee && rule !== "forbid"
-        ? rule === "free"
+        ? // Первый срок — без причины (решение владельца 2026-12-24), как в базе.
+          rule === "free" || t.deadline === null
           ? "free"
           : "reason"
         : null,

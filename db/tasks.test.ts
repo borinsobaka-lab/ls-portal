@@ -208,6 +208,27 @@ describe.skipIf(!url)("задачи (база)", () => {
     });
   });
 
+  test("первый срок исполнитель ставит без причины, перенос — с причиной", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c } = await people(tx);
+      await as(tx, a);
+      const r = await create(tx, { title: "Без срока", assignees: [b], coassignees: [c] });
+      const id = r.tasks[0].id;
+      await as(tx, c);
+      expect(
+        await failure(tx, () => tx`select task_update(${id}, '{"deadline": "2030-01-10T15:00:00Z"}'::jsonb)`),
+      ).toContain("task_forbidden");
+      await as(tx, b);
+      await tx`select task_update(${id}, '{"deadline": "2030-01-10T15:00:00Z"}'::jsonb)`;
+      expect(
+        await failure(tx, () => tx`select task_update(${id}, '{"deadline": "2030-01-11T15:00:00Z"}'::jsonb)`),
+      ).toContain("task_reason_required");
+      await asServer(tx);
+      const [n] = await tx`select title from notif_items where user_id = ${a} and kind = 'task.deadline'`;
+      expect(n.title).toContain("Исполнитель поставил срок");
+    });
+  });
+
   test("статусы и проверка: на проверку, вернуть с комментарием, принять", async () => {
     await scenario(async (tx) => {
       const { a, b, c } = await people(tx);
