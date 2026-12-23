@@ -220,5 +220,3 @@ export function invalidateVk(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: [ANALYTICS_KEY, "journal"] }),
   ]);
 }
-
-export const VK_BRANDS = ["Lady Stretch", "Lady Jump"] as const;

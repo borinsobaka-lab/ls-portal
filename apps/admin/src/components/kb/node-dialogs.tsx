@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Hash, LayoutTemplate, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { DocumentText, Folder, Notebook } from "@/components/nav-icons";
+import { DocumentText, Notebook } from "@/components/nav-icons";
+import { Folder } from "@/components/nav-icons-more";
 import { SearchInput } from "@/components/ui/search-input";
 import { KbStatusBadge } from "@/components/kb/kb-status-badge";
 import { KbTagsField } from "@/components/kb/tags";

@@ -11,7 +11,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableSkeletonRows } from "@/components/skeletons";
-import { formatAgo, percentText, type KbPeriod } from "@/lib/kb/analytics";
+import { formatAgo, percentText } from "@/lib/kb/analytics";
+import { type KbPeriod } from "@/lib/kb/periods";
 import { formatDateTime, formatNumber } from "@/lib/format";
 
 const TIPS = {

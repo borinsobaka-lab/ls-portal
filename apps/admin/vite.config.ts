@@ -27,7 +27,7 @@ export default defineConfig(({ command }) => ({
       // Набор иконок — Hugeicons, но имена в коде остались от lucide: у
       // Hugeicons своя номенклатура, а менять её пришлось бы и в вендоренных
       // components/ui/*. Шим отдаёт иконки Hugeicons под именами lucide.
-      { find: /^lucide-react$/, replacement: path.resolve(__dirname, "src/lib/icons.tsx") },
+      { find: /^lucide-react$/, replacement: path.resolve(__dirname, "src/lib/icons.ts") },
     ],
     dedupe: [
       "react",
@@ -47,7 +47,8 @@ export default defineConfig(({ command }) => ({
   // любая правка и любая «Версия портала» переименовывала 4,8 МБ из 7,4 МБ
   // — редактор базы знаний, графики, календарь качались заново. Теперь:
   // - mergeCommonChunks: false — общие модули не вливаются во входной файл;
-  // - icons — оба набора иконок (меняются редко);
+  // - icons — иконки каркаса (меню, скелетоны); icons-more и nav-icons-more —
+  //   остальные, грузятся вместе со страницами, где они есть;
   // - vendor-core / app-core — библиотеки и общий код приложения, нужные с
   //   первой загрузки ($initial); vendor — остальные библиотеки, по тому,
   //   каким страницам нужны (entriesAware: ленивое остаётся ленивым).
@@ -65,7 +66,17 @@ export default defineConfig(({ command }) => ({
               groups: [
                 {
                   name: "icons",
-                  test: /src[\\/](lib[\\/]icons|components[\\/]nav-icons)\.tsx$|node_modules[\\/]@hugeicons/,
+                  test: /src[\\/](lib[\\/]icons[\\/](shell|icon)|components[\\/]nav-icons?)\.tsx$/,
+                  priority: 4,
+                },
+                {
+                  name: "icons-more",
+                  test: /src[\\/]lib[\\/]icons[\\/]more\.tsx$/,
+                  priority: 3,
+                },
+                {
+                  name: "nav-icons-more",
+                  test: /src[\\/]components[\\/]nav-icons-more\.tsx$/,
                   priority: 3,
                 },
                 { name: "vendor-core", test: isVendor, tags: ["$initial"], priority: 2 },

@@ -9,7 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 
 import { ANALYTICS_KEY } from "../data";
-import type { MktPayload, MktResult } from "./marketing";
+import type { MktPayload } from "./marketing";
+import type { MktResult } from "./search";
 import type { AmoField, AmoPipeline, AmoSettings, AmoUser } from "./rules";
 
 const AMO_KEY = [ANALYTICS_KEY, "amo"] as const;

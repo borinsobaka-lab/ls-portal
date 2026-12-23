@@ -16,8 +16,8 @@ import {
   formatDuration,
   percentText,
   plural,
-  type KbPeriod,
 } from "@/lib/kb/analytics";
+import { type KbPeriod } from "@/lib/kb/periods";
 import { kbSectionIcon } from "@/lib/kb/icons";
 import { formatNumber } from "@/lib/format";
 

@@ -50,6 +50,16 @@ import {
   formatPay,
   percentLabel,
   EMPTY_SUMMARY,
+  plural,
+  studioAbbrs,
+  summarize,
+  workSummary,
+  type PayrollAdjustment,
+  type PayrollLine,
+  type PayrollPayout,
+  type PayrollSummary,
+} from "@/lib/payroll";
+import {
   PAY_FORMATS,
   addMonths,
   defaultPeriod,
@@ -60,19 +70,11 @@ import {
   periodLabel,
   periodRange,
   periodTitle,
-  plural,
   rangeLabel,
-  studioAbbrs,
-  summarize,
-  workSummary,
   type MonthKey,
   type PayFormat,
-  type PayrollAdjustment,
-  type PayrollLine,
-  type PayrollPayout,
-  type PayrollSummary,
   type PeriodKey,
-} from "@/lib/payroll";
+} from "@/lib/payroll-period";
 import { unwrap } from "@/lib/query";
 import {
   BANKS,

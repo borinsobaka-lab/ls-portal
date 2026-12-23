@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  plural,
+  studioAbbrs,
+  summarize,
+  workSummary,
+  type PayrollAdjustment,
+  type PayrollLine,
+} from "./payroll";
+import {
   addMonths,
   defaultPeriod,
   monthDays,
@@ -11,13 +19,7 @@ import {
   periodLabel,
   periodRange,
   periodTitle,
-  plural,
-  studioAbbrs,
-  summarize,
-  workSummary,
-  type PayrollAdjustment,
-  type PayrollLine,
-} from "./payroll";
+} from "./payroll-period";
 
 const line = (p: Partial<PayrollLine>): PayrollLine => ({
   trainer_id: "t1",

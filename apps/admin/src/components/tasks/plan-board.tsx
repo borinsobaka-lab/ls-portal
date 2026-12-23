@@ -62,12 +62,12 @@ import {
   creatorOf,
   hasExtraFilters,
   matchTaskFilters,
-  parseTaskFilters,
   planColumnCards,
   planMoveOrder,
   rememberedTaskFilters,
   taskPerms,
 } from "@/lib/tasks/logic";
+import { parseTaskFilters } from "@/lib/tasks/search";
 import { minuteNow, useStableCallback } from "@/lib/tasks/stable";
 import type { PlanCard, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";

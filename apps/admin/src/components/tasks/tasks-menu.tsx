@@ -17,18 +17,15 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import type { NavIcon } from "@/components/nav-icon";
 import {
-  AddCircle,
   ChecklistMinimalistic,
   ClipboardCheck,
   ClipboardList,
-  Filter,
-  NotesMinimalistic,
-  Repeat,
   Structure,
   Widget3,
-  type NavIcon,
 } from "@/components/nav-icons";
+import { AddCircle, Filter, NotesMinimalistic, Repeat } from "@/components/nav-icons-more";
 import {
   SidebarNavButton,
   SidebarNavContent,

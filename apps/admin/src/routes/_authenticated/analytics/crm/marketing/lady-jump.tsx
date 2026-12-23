@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { MarketingReport } from "@/components/analytics/amo/marketing-report";
 import { AnalyticsMktJumpPageSkeleton } from "@/components/page-skeletons";
-import { validateMktSearch, type MktSearch } from "@/lib/analytics/amo/marketing";
+import { validateMktSearch, type MktSearch } from "@/lib/analytics/amo/search";
 import { AN_TITLES } from "@/lib/analytics/labels";
 
 export const Route = createFileRoute("/_authenticated/analytics/crm/marketing/lady-jump")({

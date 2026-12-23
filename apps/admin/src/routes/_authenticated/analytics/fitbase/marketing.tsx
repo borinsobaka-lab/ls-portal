@@ -38,7 +38,7 @@ import {
   type FbMarketingCells,
   type FbMarketingCity,
 } from "@/lib/analytics/fitbase/reports";
-import { FB_BRANDS } from "@/lib/analytics/fitbase/rules";
+import { FB_BRANDS } from "@/lib/analytics/fitbase/search";
 import { AN_TITLES } from "@/lib/analytics/labels";
 import { cn } from "@/lib/utils";
 

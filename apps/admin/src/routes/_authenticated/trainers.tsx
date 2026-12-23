@@ -9,7 +9,7 @@ import { ImageUploadField } from "@/components/image-upload-field";
 import { FormattedTextarea } from "@/components/formatted-textarea";
 import { useStudios } from "@/hooks/use-studios";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { PAY_FORMATS, type PayFormat } from "@/lib/payroll";
+import { PAY_FORMATS, type PayFormat } from "@/lib/payroll-period";
 import { supabase } from "@/integrations/supabase/client";
 import { isHttpUrl } from "@/lib/format";
 import { EmployeePhoto, TrainerRoleBadge } from "@/components/employee-photo";

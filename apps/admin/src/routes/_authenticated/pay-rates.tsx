@@ -24,7 +24,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
-import { PAY_FORMATS, formatPay, plural, type PayFormat } from "@/lib/payroll";
+import { formatPay, plural } from "@/lib/payroll";
+import { PAY_FORMATS, type PayFormat } from "@/lib/payroll-period";
 import {
   TRAINER_ROLES,
   payFormatOf,

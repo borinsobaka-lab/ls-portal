@@ -18,7 +18,7 @@ import { DEV_STATUSES, DEV_STATUS_COLUMN, DEV_STATUS_LABEL } from "@/lib/dev/boa
 import { cn } from "@/lib/utils";
 import { KB_PLAQUE } from "@/lib/backdrop";
 import { todayISO } from "@/lib/format";
-import { defaultPeriod, periodLabel, type PeriodKey } from "@/lib/payroll";
+import { defaultPeriod, periodLabel, type PeriodKey } from "@/lib/payroll-period";
 import { STAFF_ITEMS } from "@/lib/nav-sections";
 import { SCHEDULE_SKELETON_HOURS, isScheduleSkeletonCell } from "@/lib/page-skeleton-layout";
 import {
@@ -49,8 +49,8 @@ import {
   WORKOUT_COLUMNS,
 } from "@/lib/dashboard-stats";
 import { AN_HOME_TEXT, AN_TITLES } from "@/lib/analytics/labels";
-import { ONEC_BOARD_PRESETS } from "@/lib/analytics/onec-reports/data";
-import { BOARD_NAMES, type OnecBoard } from "@/lib/analytics/onec-reports/payload";
+import { ONEC_BOARD_PRESETS } from "@/lib/analytics/onec-reports/boards";
+import { BOARD_NAMES, type OnecBoard } from "@/lib/analytics/onec-reports/boards";
 
 /*
  * Скелетоны страниц админки — по одному на раздел, каждый повторяет

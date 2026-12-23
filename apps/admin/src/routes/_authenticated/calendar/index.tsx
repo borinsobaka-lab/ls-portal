@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CalendarPage } from "@/components/calendar/calendar-page";
 import { CalendarPageSkeleton } from "@/components/page-skeletons";
 import { PORTAL_NAME } from "@/lib/brand";
-import { calendarSearch } from "@/lib/calendar/logic";
+import { calendarSearch } from "@/lib/calendar/search";
 
 /**
  * «Календарь» (TASKS_CHATS_PLAN.md, этап 2): личный и общие календари,

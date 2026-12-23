@@ -47,13 +47,8 @@ import {
 } from "@/components/ui/table";
 import { formatMsk } from "@/lib/analytics/core";
 import { AN_TITLES } from "@/lib/analytics/labels";
-import {
-  invalidateVk,
-  VK_BRANDS,
-  vkRpc,
-  vkSsSourcesQuery,
-  type VkSsSource,
-} from "@/lib/analytics/vk/data";
+import { invalidateVk, vkRpc, vkSsSourcesQuery, type VkSsSource } from "@/lib/analytics/vk/data";
+import { VK_BRANDS } from "@/lib/analytics/vk/brands";
 import {
   deleteGoogleServiceAccount,
   saveGoogleServiceAccount,
