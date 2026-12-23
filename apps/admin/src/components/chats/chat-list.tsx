@@ -447,7 +447,8 @@ const ChatListRow = memo(function ChatListRow({
   onAction: (fn: string, args: Record<string, unknown>) => void;
   onMarkRead: (chatId: string) => void;
 }) {
-  const last = chat.last_message;
+  // В «Избранном» удалённое не показывается вовсе — и в превью тоже.
+  const last = chat.kind === "self" && chat.last_message?.deleted ? null : chat.last_message;
   const lastMine = last?.author_id === me;
   const preview = !last
     ? chat.kind === "self"

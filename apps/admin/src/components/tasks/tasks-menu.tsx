@@ -1,7 +1,7 @@
 /**
  * Меню раздела «Задачи» в боковой панели: «Список» (счётчик — просроченные
  * и ждущие моей проверки; роли — вкладками над списком), «Мой план»,
- * «Пункты на мне»; блок «Аналитика» — «Подчинённые» (руководителю;
+ * «Пункты на мне», «Регулярные», «Шаблоны»; блок «Аналитика» — «Подчинённые» (руководителю;
  * решение владельца 2026-12-18); «Проекты» — все видимые проекты и «Новый
  * проект» (страницы «Все проекты» нет, решение владельца 2026-12-18), архив
  * проектов — отдельным блоком; сохранённые фильтры (правой кнопкой — удалить).
@@ -23,6 +23,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Filter,
+  NotesMinimalistic,
   Repeat,
   Structure,
   Widget3,
@@ -185,6 +186,13 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           icon={Repeat}
           title="Регулярные"
           active={location.pathname.startsWith("/tasks/recurring")}
+          onNavigate={onNavigate}
+        />
+        <MenuLink
+          to="/tasks/templates"
+          icon={NotesMinimalistic}
+          title="Шаблоны"
+          active={location.pathname.startsWith("/tasks/templates")}
           onNavigate={onNavigate}
         />
       </SidebarNavGroup>

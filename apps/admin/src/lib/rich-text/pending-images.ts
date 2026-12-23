@@ -14,15 +14,16 @@ import { uploadKbFile } from "@/lib/kb/files";
 
 export const PENDING_IMAGE_PREFIX = "pending:";
 
-type Pending = { file: File; url: string; failed?: boolean };
+/** `waiting` — ждёт создания задачи, загрузка ещё не началась (без колёсика). */
+type Pending = { file: File; url: string; failed?: boolean; waiting?: boolean };
 
 const pending = new Map<string, Pending>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 
 /** Запомнить файл картинки; вернуть адрес для блока (`pending:<id>`). */
-export function addPendingImage(id: string, file: File): string {
-  pending.set(id, { file, url: URL.createObjectURL(file) });
+export function addPendingImage(id: string, file: File, waiting = false): string {
+  pending.set(id, { file, url: URL.createObjectURL(file), waiting });
   emit();
   return PENDING_IMAGE_PREFIX + id;
 }
@@ -82,6 +83,16 @@ export function hasPendingImages(blocks: unknown[] | null | undefined): boolean 
 /** Описание без ждущих картинок — то, что можно записать до их загрузки. */
 export function withoutPendingImages(blocks: unknown[]): unknown[] {
   return mapBlocks(blocks, (b) => (b.type === "image" && pendingId(b.props?.url) ? null : b));
+}
+
+/**
+ * Описание без файлов вообще — для шаблона задачи: картинки и вложения лежат
+ * в папке своей задачи и чужому не откроются.
+ */
+export function withoutDescriptionFiles(blocks: unknown[]): unknown[] {
+  return mapBlocks(withoutPendingImages(blocks), (b) =>
+    JSON.stringify(b.props ?? {}).includes('"kbfile:') ? null : b,
+  );
 }
 
 /**

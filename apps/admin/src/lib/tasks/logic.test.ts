@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  freshComments,
+  mainActions,
   batchText,
   deadlineColumn,
   eventText,
@@ -589,5 +591,34 @@ describe("фильтры доски в браузере", () => {
       }),
     ).toBe(true);
     expect(m(task(null), { deadline: "range" })).toBe(false);
+  });
+});
+
+describe("новые комментарии и кнопки шапки карточки", () => {
+  test("новые комментарии — только тому, кто в задаче", () => {
+    expect(freshComments({ my_roles: ["watcher"], comments_new: 2 })).toBe(2);
+    expect(freshComments({ my_roles: ["creator"], comments_new: 1 })).toBe(1);
+    expect(freshComments({ my_roles: ["manager"], comments_new: 5 })).toBe(0);
+    expect(freshComments({ my_roles: ["project"], comments_new: 5 })).toBe(0);
+  });
+
+  test("первая кнопка главная, «Отложить» и «Отменить» — только в списке", () => {
+    const main = (
+      status: "new" | "in_progress" | "review",
+      my_roles: ("creator" | "assignee")[],
+      requires_review = false,
+    ) =>
+      mainActions(taskPerms({ my_roles, status, requires_review })).map((a) => [
+        a.action,
+        a.primary,
+      ]);
+    expect(main("new", ["assignee"])[0]).toEqual(["start", true]);
+    expect(main("in_progress", ["assignee"], true)).toEqual([["complete", true]]);
+    expect(main("review", ["creator"], true)).toEqual([
+      ["accept", true],
+      ["return", false],
+    ]);
+    for (const st of ["new", "in_progress", "review"] as const)
+      expect(main(st, ["creator", "assignee"]).flat()).not.toContain("cancel");
   });
 });

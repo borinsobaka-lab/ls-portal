@@ -1,7 +1,7 @@
 /**
  * Карточка задачи (решения владельца 2026-12-18, по образцу его
  * таск-трекера): модальное окно во всю высоту. Сверху — статус выпадающим
- * списком (кнопок «Завершить», «Отложить» нет), проект и «Поделиться»;
+ * списком и рядом кнопки главных действий, проект и «Поделиться»;
  * номеров у задач на экране нет. Слева со своей прокруткой — название,
  * свойства строками в две колонки (люди, срок, проект, теги), описание,
  * результат, чек-листы, файлы, подзадачи, настройки; справа — комментарии и
@@ -17,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   CalendarClock,
+  ClipboardList,
   Eye,
   FolderOpen,
   Loader2,
@@ -53,6 +54,7 @@ import {
   Reminders,
   StageField,
   StatusSelect,
+  TaskActionButtons,
   WatchButton,
   type Ask,
 } from "@/components/tasks/task-card-parts";
@@ -71,6 +73,7 @@ import {
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { formatDateTime } from "@/lib/format";
 import {
+  saveAsTemplate,
   setTaskResult,
   setTaskStatus,
   setTaskTags,
@@ -93,6 +96,7 @@ import {
   taskPerms,
   type StatusAction,
 } from "@/lib/tasks/logic";
+import { templateFromTask } from "@/lib/tasks/templates";
 import type { TaskFull } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -385,32 +389,17 @@ function TaskCardBody({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* ---- Шапка: статус списком, проект, «Поделиться» ---- */}
+      {/* ---- Шапка: статус списком, кнопки действий, проект, «Поделиться» ---- */}
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
         <StatusSelect task={task} perms={perms} onAction={status} disabled={statusLock} />
-        {/* Проверяющему — явные кнопки: в списке статусов «принять» не находили. */}
-        {task.status === "review" && perms.actions.some((a) => a.action === "accept") && (
-          <span className="flex items-center gap-1.5">
-            <Button size="sm" disabled={statusLock} onClick={() => status("accept")}>
-              Принять
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={statusLock}
-              onClick={() => status("return")}
-            >
-              Вернуть
-            </Button>
-          </span>
-        )}
+        <TaskActionButtons task={task} perms={perms} onAction={status} disabled={statusLock} />
         {task.urgent && <UrgentMark />}
         {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
         {task.project && (
           <Link
             to="/tasks/projects/$projectId"
             params={{ projectId: task.project.id }}
-            className="min-w-0 text-sm text-muted-foreground hover:underline"
+            className="min-w-0 text-sm text-muted-foreground hover:underline max-sm:min-w-20 max-sm:flex-1 max-sm:basis-0"
           >
             <ProjectTag project={task.project} />
           </Link>
@@ -794,7 +783,23 @@ function TaskCardBody({
               </div>
             </section>
           </div>
-          <p className="pt-5 text-xs text-muted-foreground">
+          <div className="pt-5">
+            <Button
+              variant="outline"
+              size="sm"
+              title="Личный шаблон: люди, чек-листы, описание, теги и настройки — без срока и файлов"
+              onClick={() =>
+                quiet(
+                  saveAsTemplate(qc, templateFromTask(task)).then(() => {
+                    toast.success("Шаблон сохранён — он в «Задачи» → «Шаблоны»");
+                  }),
+                )
+              }
+            >
+              <ClipboardList className="size-4" /> Сохранить как шаблон
+            </Button>
+          </div>
+          <p className="pt-3 text-xs text-muted-foreground">
             {task.recurrence_id ? "Регулярная задача · " : ""}Поставлена{" "}
             {formatDateTime(task.created_at)}
             {task.completed_at ? ` · закрыта ${formatDateTime(task.completed_at)}` : ""}

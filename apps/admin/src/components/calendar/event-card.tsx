@@ -7,7 +7,18 @@
  */
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock, HelpCircle, Loader2, Pencil, Repeat, Trash2, Video, X } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Copy,
+  HelpCircle,
+  Loader2,
+  Pencil,
+  Repeat,
+  Trash2,
+  Video,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { ReminderPicker, type EventDraft } from "@/components/calendar/event-form";
@@ -25,6 +36,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calEventQuery, deleteEvent, respondEvent, saveMyReminders } from "@/lib/calendar/data";
 import { joinEventCall } from "@/lib/calendar/call.functions";
@@ -37,6 +49,7 @@ import {
   rruleText,
 } from "@/lib/calendar/logic";
 import type { CalEvent, Response } from "@/lib/calendar/types";
+import { copyText } from "@/lib/copy-text";
 import { useTaskClock } from "@/lib/tasks/data";
 
 const RESPONSE_ICON: Record<Response, ReactNode> = {
@@ -132,6 +145,7 @@ function EventCardView({
   const { confirm, confirmDialog } = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [scopeFor, setScopeFor] = useState<"edit" | "delete" | null>(null);
+  const [callLink, setCallLink] = useState<string | null>(null);
   const attendee = e.my_response !== null;
   const series = !!e.rrule;
   const when = eventWhen(
@@ -158,6 +172,14 @@ function EventCardView({
     } finally {
       setBusy(null);
     }
+  };
+
+  // Ссылка на звонок — в буфер, чтобы отправить её и не сотруднику; браузер
+  // не дал доступ к буферу — показываем её полем.
+  const copyCallLink = async () => {
+    const link = joinEventCall({ data: { eventId: e.id } }).then((r) => r.link);
+    if (await copyText(link)) toast.success("Ссылка на звонок скопирована");
+    else setCallLink(await link);
   };
 
   const remove = async (scope: "one" | "all" | "single") => {
@@ -223,6 +245,27 @@ function EventCardView({
               )}
               Подключиться
             </Button>
+            <Button
+              variant="outline"
+              disabled={busy === "link"}
+              title="Ссылку можно отправить и тому, кого нет в портале"
+              onClick={() => void run("link", copyCallLink)}
+            >
+              {busy === "link" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Copy className="size-4" />
+              )}
+              Скопировать ссылку
+            </Button>
+            {callLink && (
+              <Input
+                readOnly
+                aria-label="Ссылка на звонок"
+                value={callLink}
+                onFocus={(ev) => ev.currentTarget.select()}
+              />
+            )}
           </div>
         )}
 

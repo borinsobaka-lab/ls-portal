@@ -160,6 +160,18 @@ export function plural(n: number, one: string, few: string, many: string) {
   return many;
 }
 
+/**
+ * Новые комментарии задачи для человека — чужие и после его последнего
+ * захода. Только тому, кто в задаче: руководителю и участнику проекта, чужой
+ * задачи не открывавшим, иначе «новой» показалась бы вся переписка.
+ */
+export function freshComments(t: Pick<TaskRow, "my_roles" | "comments_new">): number {
+  const mine = t.my_roles.some(
+    (r) => r === "creator" || r === "assignee" || r === "coassignee" || r === "watcher",
+  );
+  return mine ? (t.comments_new ?? 0) : 0;
+}
+
 // ---- Кто что может -------------------------------------------------------------
 
 export type StatusAction =
@@ -238,9 +250,22 @@ export function taskPerms(
 }
 
 /**
- * Статус задачи выпадающим списком (решение владельца 2026-12-18: кнопок
- * «Начать», «Завершить», «Отложить» нет — статус меняют списком в шапке
- * карточки или перетаскиванием на досках). Пункты — статусы, в которые
+ * Кнопки шапки карточки (решение владельца 2026-12-23: начать, сдать,
+ * принять, вернуть — на виду). Первая — следующий шаг задачи, она главная;
+ * «Отложить» и «Отменить» — только в списке статусов.
+ */
+export function mainActions(
+  perms: Pick<TaskPerms, "actions">,
+): { action: StatusAction; label: string; primary: boolean }[] {
+  return perms.actions
+    .filter((a) => a.action !== "defer" && a.action !== "cancel")
+    .map((a, i) => ({ action: a.action, label: a.label, primary: i === 0 }));
+}
+
+/**
+ * Статус задачи выпадающим списком (решение владельца 2026-12-18): все
+ * переходы, доступные человеку; главные из них — ещё и кнопками рядом
+ * (`mainActions`). Пункты — статусы, в которые
  * человек может перевести задачу сейчас, и действие базы для каждого
  * (`task_set_status`); первый — текущий статус без действия.
  */
@@ -382,7 +407,7 @@ export function isoDow(day: string): number {
 export type WorkCalendar = ReadonlyMap<string, DayKind>;
 const isWorking = (day: string, cal: WorkCalendar) => dayKind(day, cal) !== "off";
 
-function nextWorkingDay(day: string, cal: WorkCalendar): string {
+export function nextWorkingDay(day: string, cal: WorkCalendar): string {
   let d = day;
   for (let i = 0; i < 40 && !isWorking(d, cal); i++) d = addDays(d, 1);
   return d;

@@ -164,10 +164,15 @@ export function notifView(item: Source): NotifView {
   const body = (item.body ?? "").trim();
 
   if (item.kind === "task.comment") {
-    const [lead, text] = splitLead(body, ["Ответ вам"]);
+    const [lead, text] = splitLead(body, ["Вас упомянули", "Ответ вам"]);
     return {
       ...base,
-      kicker: lead ? "Ответ на ваш комментарий" : "Новый комментарий",
+      kicker:
+        lead === "Ответ вам"
+          ? "Ответ на ваш комментарий"
+          : lead
+            ? "Вас упомянули в комментарии"
+            : "Новый комментарий",
       subject: afterActor(item) ?? stripTaskNumber(item.title),
       details: [],
       quote: text ? { label: null, text } : null,

@@ -68,6 +68,7 @@ import { Route as AuthenticatedAccessIndexRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAcademyIndexRouteImport } from './routes/_authenticated/academy/index'
 import { Route as ApiMessengerBotMaxRouteImport } from './routes/api/messenger-bot/max'
 import { Route as ApiAnalyticsOpenapiDotjsonRouteImport } from './routes/api/analytics/openapi[.]json'
+import { Route as AuthenticatedTasksTemplatesRouteImport } from './routes/_authenticated/tasks/templates'
 import { Route as AuthenticatedTasksTeamRouteImport } from './routes/_authenticated/tasks/team'
 import { Route as AuthenticatedTasksRecurringRouteImport } from './routes/_authenticated/tasks/recurring'
 import { Route as AuthenticatedTasksPlanRouteImport } from './routes/_authenticated/tasks/plan'
@@ -480,6 +481,12 @@ const ApiAnalyticsOpenapiDotjsonRoute =
     id: '/api/analytics/openapi.json',
     path: '/api/analytics/openapi.json',
     getParentRoute: () => rootRouteImport,
+  } as any)
+const AuthenticatedTasksTemplatesRoute =
+  AuthenticatedTasksTemplatesRouteImport.update({
+    id: '/tasks/templates',
+    path: '/tasks/templates',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedTasksTeamRoute = AuthenticatedTasksTeamRouteImport.update({
   id: '/tasks/team',
@@ -1156,6 +1163,7 @@ export interface FileRoutesByFullPath {
   '/tasks/plan': typeof AuthenticatedTasksPlanRoute
   '/tasks/recurring': typeof AuthenticatedTasksRecurringRoute
   '/tasks/team': typeof AuthenticatedTasksTeamRoute
+  '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
   '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
   '/academy/': typeof AuthenticatedAcademyIndexRoute
@@ -1318,6 +1326,7 @@ export interface FileRoutesByTo {
   '/tasks/plan': typeof AuthenticatedTasksPlanRoute
   '/tasks/recurring': typeof AuthenticatedTasksRecurringRoute
   '/tasks/team': typeof AuthenticatedTasksTeamRoute
+  '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
   '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
   '/academy': typeof AuthenticatedAcademyIndexRoute
@@ -1482,6 +1491,7 @@ export interface FileRoutesById {
   '/_authenticated/tasks/plan': typeof AuthenticatedTasksPlanRoute
   '/_authenticated/tasks/recurring': typeof AuthenticatedTasksRecurringRoute
   '/_authenticated/tasks/team': typeof AuthenticatedTasksTeamRoute
+  '/_authenticated/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
   '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
   '/_authenticated/academy/': typeof AuthenticatedAcademyIndexRoute
@@ -1646,6 +1656,7 @@ export interface FileRouteTypes {
     | '/tasks/plan'
     | '/tasks/recurring'
     | '/tasks/team'
+    | '/tasks/templates'
     | '/api/analytics/openapi.json'
     | '/api/messenger-bot/max'
     | '/academy/'
@@ -1808,6 +1819,7 @@ export interface FileRouteTypes {
     | '/tasks/plan'
     | '/tasks/recurring'
     | '/tasks/team'
+    | '/tasks/templates'
     | '/api/analytics/openapi.json'
     | '/api/messenger-bot/max'
     | '/academy'
@@ -1971,6 +1983,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tasks/plan'
     | '/_authenticated/tasks/recurring'
     | '/_authenticated/tasks/team'
+    | '/_authenticated/tasks/templates'
     | '/api/analytics/openapi.json'
     | '/api/messenger-bot/max'
     | '/_authenticated/academy/'
@@ -2502,6 +2515,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/analytics/openapi.json'
       preLoaderRoute: typeof ApiAnalyticsOpenapiDotjsonRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/tasks/templates': {
+      id: '/_authenticated/tasks/templates'
+      path: '/tasks/templates'
+      fullPath: '/tasks/templates'
+      preLoaderRoute: typeof AuthenticatedTasksTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/tasks/team': {
       id: '/_authenticated/tasks/team'
@@ -3277,6 +3297,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTasksPlanRoute: typeof AuthenticatedTasksPlanRoute
   AuthenticatedTasksRecurringRoute: typeof AuthenticatedTasksRecurringRoute
   AuthenticatedTasksTeamRoute: typeof AuthenticatedTasksTeamRoute
+  AuthenticatedTasksTemplatesRoute: typeof AuthenticatedTasksTemplatesRoute
   AuthenticatedAcademyIndexRoute: typeof AuthenticatedAcademyIndexRoute
   AuthenticatedAccessIndexRoute: typeof AuthenticatedAccessIndexRoute
   AuthenticatedAnalyticsIndexRoute: typeof AuthenticatedAnalyticsIndexRoute
@@ -3423,6 +3444,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTasksPlanRoute: AuthenticatedTasksPlanRoute,
   AuthenticatedTasksRecurringRoute: AuthenticatedTasksRecurringRoute,
   AuthenticatedTasksTeamRoute: AuthenticatedTasksTeamRoute,
+  AuthenticatedTasksTemplatesRoute: AuthenticatedTasksTemplatesRoute,
   AuthenticatedAcademyIndexRoute: AuthenticatedAcademyIndexRoute,
   AuthenticatedAccessIndexRoute: AuthenticatedAccessIndexRoute,
   AuthenticatedAnalyticsIndexRoute: AuthenticatedAnalyticsIndexRoute,

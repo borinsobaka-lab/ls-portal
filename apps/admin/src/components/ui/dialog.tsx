@@ -78,6 +78,8 @@ const DialogContent = React.forwardRef<
             className,
           )}
           onEscapeKeyDown={(e) => {
+            // Открыт список «кого упомянуть» — Esc закрывает его, а не окно.
+            if (contentRef.current?.querySelector("[data-mention-list]")) e.preventDefault();
             onEscapeKeyDown?.(e);
             if (!e.defaultPrevented && guard.shouldAsk()) {
               e.preventDefault();

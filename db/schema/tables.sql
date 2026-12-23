@@ -6051,6 +6051,7 @@ create table portal_user_settings (
   quiet_to time without time zone default '09:00:00'::time without time zone not null,
   quiet_weekends boolean default false not null,
   updated_at timestamp with time zone default now() not null,
+  timezone_auto boolean default true not null,
   constraint portal_user_settings_pkey PRIMARY KEY (user_id),
   constraint portal_user_settings_prefs_check CHECK (jsonb_typeof(prefs) = 'object'::text),
   constraint portal_user_settings_tz_check CHECK (char_length(timezone) >= 1 AND char_length(timezone) <= 64),
@@ -7648,6 +7649,32 @@ CREATE UNIQUE INDEX task_tags_name_uidx ON public.task_tags USING btree (lower(n
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица task_templates
+create table task_templates (
+  id uuid default gen_random_uuid() not null,
+  owner_id uuid,
+  scope text default 'personal'::text not null,
+  project_id uuid,
+  name text not null,
+  task jsonb default '{}'::jsonb not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint task_templates_name_check CHECK (char_length(btrim(name)) >= 1 AND char_length(btrim(name)) <= 120),
+  constraint task_templates_owner_check CHECK ((scope = 'personal'::text) = (owner_id IS NOT NULL)),
+  constraint task_templates_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE,
+  constraint task_templates_pkey PRIMARY KEY (id),
+  constraint task_templates_project_check CHECK ((scope = 'project'::text) = (project_id IS NOT NULL)),
+  constraint task_templates_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
+  constraint task_templates_scope_check CHECK (scope = ANY (ARRAY['personal'::text, 'project'::text, 'shared'::text])),
+  constraint task_templates_task_check CHECK (jsonb_typeof(task) = 'object'::text)
+);
+CREATE INDEX task_templates_owner_idx ON public.task_templates USING btree (owner_id);
+CREATE INDEX task_templates_project_idx ON public.task_templates USING btree (project_id) WHERE (project_id IS NOT NULL);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица task_user_state
 create table task_user_state (
   task_id uuid not null,
@@ -7713,6 +7740,7 @@ CREATE UNIQUE INDEX tasks_number_uidx ON public.tasks USING btree (number);
 CREATE INDEX tasks_open_deadline_idx ON public.tasks USING btree (deadline) WHERE (status <> ALL (ARRAY['done'::text, 'cancelled'::text]));
 CREATE INDEX tasks_parent_idx ON public.tasks USING btree (parent_id) WHERE (parent_id IS NOT NULL);
 CREATE INDEX tasks_project_idx ON public.tasks USING btree (project_id) WHERE (project_id IS NOT NULL);
+CREATE INDEX tasks_recurrence_idx ON public.tasks USING btree (recurrence_id, created_at DESC) WHERE (recurrence_id IS NOT NULL);
 CREATE INDEX tasks_search_idx ON public.tasks USING gin (search);
 CREATE INDEX tasks_source_chat_idx ON public.tasks USING btree (source_chat_id) WHERE (source_chat_id IS NOT NULL);
 CREATE INDEX tasks_stage_idx ON public.tasks USING btree (stage_id) WHERE (stage_id IS NOT NULL);

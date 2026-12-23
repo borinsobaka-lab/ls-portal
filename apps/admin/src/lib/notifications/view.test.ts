@@ -58,6 +58,18 @@ describe("notifView", () => {
     expect(v.quote).toEqual({ label: null, text: "согласна" });
   });
 
+  test("упоминание в комментарии задачи", () => {
+    const v = notifView({
+      kind: "task.comment",
+      title: "Анна Петрова · Обсудить акцию",
+      body: "Вас упомянули: @Борис Иванов, посмотри",
+      actor_name: "Анна Петрова",
+    });
+    expect(v.kicker).toBe("Вас упомянули в комментарии");
+    expect(v.subject).toBe("Обсудить акцию");
+    expect(v.quote?.text).toBe("@Борис Иванов, посмотри");
+  });
+
   test("упоминание в чате: место крупно, сообщение цитатой", () => {
     const v = notifView({
       kind: "chat.mention",

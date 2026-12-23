@@ -101,7 +101,13 @@ export function useNotifToasts() {
       };
       toast.custom(
         () => <NotifToast event={event} onOpen={open} onClose={() => toast.dismiss(toastId)} />,
-        { id: toastId, duration: persistent ? Infinity : SHOW_MS },
+        {
+          id: toastId,
+          duration: persistent ? Infinity : SHOW_MS,
+          // Фон, рамка и тень — у самой карточки: у обёртки sonner они
+          // прямоугольнее и торчали из-под скругления по углам.
+          classNames: { toast: "bg-transparent! border-0! shadow-none!" },
+        },
       );
     };
 

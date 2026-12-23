@@ -232,6 +232,19 @@ export type RecurrenceTask = {
   deadline_time?: string | null;
 };
 
+/** Шаблон задачи (task_templates_list). */
+export type TaskTemplate = {
+  id: string;
+  name: string;
+  scope: "personal" | "project" | "shared";
+  project_id: string | null;
+  project: ProjectBrief | null;
+  owner_id: string | null;
+  task: RecurrenceTask;
+  updated_at: string;
+  can_edit: boolean;
+};
+
 export type RecurrenceRule =
   | { freq: "daily" }
   | { freq: "workdays" }
@@ -242,6 +255,10 @@ export type RecurrenceRule =
 
 export type Recurrence = {
   id: string;
+  /** Кто ставит задачи; `mine = false` — поставил другой, я участник. */
+  owner_id: string;
+  mine: boolean;
+  my_role: "assignee" | "coassignee" | "watcher" | null;
   task: RecurrenceTask;
   title: string;
   project: ProjectBrief | null;

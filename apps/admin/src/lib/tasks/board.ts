@@ -10,6 +10,13 @@ import type { TaskRow } from "@/lib/tasks/types";
 export const INBOX_TITLE = "Входящие";
 export const DONE_TITLE = "Готово";
 
+/**
+ * Их цвет — всегда один (решение владельца 2026-12-23): первый этап голубой,
+ * «Готово» зелёное; ключи `STAGE_COLORS`. Цвет выбирают только своим этапам.
+ */
+export const INBOX_COLOR = "sky";
+export const DONE_COLOR = "green";
+
 export type StageSort = "deadline" | "created";
 
 /**

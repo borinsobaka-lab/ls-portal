@@ -77,7 +77,8 @@ import {
 import { toast } from "sonner";
 
 import { ScheduleDialog } from "@/components/chats/chat-extras";
-import { StaffAvatar } from "@/components/employee-photo";
+import { MentionList } from "@/components/mention-suggest";
+import { useMentionSuggest, type MentionCandidate } from "@/hooks/use-mention-suggest";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { docText, scheduledLabel } from "@/lib/chats/content";
@@ -110,8 +111,6 @@ import { cn } from "@/lib/utils";
 const loadEmojiPicker = () => import("@/components/chats/emoji-picker");
 const EmojiPicker = lazy(loadEmojiPicker);
 
-export type MentionCandidate = { id: string; name: string; avatar: string | null; hint?: string };
-
 export type ComposerSend = { content: ChatDoc | null; text: string; attachments: ChatAttachment[] };
 
 export type ComposerHandle = {
@@ -140,13 +139,6 @@ type Upload = {
 
 /** Идёт запись голосового: держат кнопку или «без рук». */
 type Recording = { phase: "hold" | "locked"; dx: number };
-
-type SuggestState = {
-  items: MentionCandidate[];
-  index: number;
-  rect: DOMRect | null;
-  command: (item: { id: string; label: string }) => void;
-} | null;
 
 const isTouch = () =>
   typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -251,13 +243,9 @@ const Composer = forwardRef<
   const longPress = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [toolbar, setToolbar] = useState(false);
-  const [suggest, setSuggest] = useState<SuggestState>(null);
+  const { suggest, suggestion, isOpen: mentionOpen } = useMentionSuggest(candidates);
   const [busy, setBusy] = useState(false);
   const [touch] = useState(isTouch);
-  const suggestRef = useRef<SuggestState>(null);
-  suggestRef.current = suggest;
-  const candidatesRef = useRef(candidates);
-  candidatesRef.current = candidates;
   const sendRef = useRef<() => void>(() => {});
   /** Идёт «обычный Enter» редактора по Shift+Enter — не отправка. */
   const plainEnter = useRef(false);
@@ -284,76 +272,6 @@ const Composer = forwardRef<
     skipClick: boolean;
   } | null>(null);
   const [, setTick] = useState(0);
-
-  const suggestion = useCallback(
-    (char: string) => ({
-      char,
-      allowSpaces: false,
-      items: ({ query }: { query: string }) => {
-        const q = query.toLowerCase().replace(/ё/g, "е");
-        return candidatesRef.current
-          .filter((c) =>
-            q === ""
-              ? true
-              : c.name
-                  .toLowerCase()
-                  .replace(/ё/g, "е")
-                  .split(/\s+/)
-                  .some((w) => w.startsWith(q)) ||
-                c.name.toLowerCase().replace(/ё/g, "е").includes(q),
-          )
-          .slice(0, 8);
-      },
-      render: () => ({
-        onStart: (p: {
-          items: MentionCandidate[];
-          clientRect?: (() => DOMRect | null) | null;
-          command: (i: { id: string; label: string }) => void;
-        }) =>
-          setSuggest({
-            items: p.items,
-            index: 0,
-            rect: p.clientRect?.() ?? null,
-            command: p.command,
-          }),
-        onUpdate: (p: {
-          items: MentionCandidate[];
-          clientRect?: (() => DOMRect | null) | null;
-          command: (i: { id: string; label: string }) => void;
-        }) =>
-          setSuggest((s) => ({
-            items: p.items,
-            index: Math.min(s?.index ?? 0, Math.max(p.items.length - 1, 0)),
-            rect: p.clientRect?.() ?? null,
-            command: p.command,
-          })),
-        onKeyDown: ({ event }: { event: KeyboardEvent }) => {
-          const s = suggestRef.current;
-          if (!s || s.items.length === 0) return false;
-          if (event.key === "ArrowDown") {
-            setSuggest({ ...s, index: (s.index + 1) % s.items.length });
-            return true;
-          }
-          if (event.key === "ArrowUp") {
-            setSuggest({ ...s, index: (s.index - 1 + s.items.length) % s.items.length });
-            return true;
-          }
-          if (event.key === "Enter" || event.key === "Tab") {
-            const item = s.items[s.index];
-            s.command({ id: item.id, label: item.name });
-            return true;
-          }
-          if (event.key === "Escape") {
-            setSuggest(null);
-            return true;
-          }
-          return false;
-        },
-        onExit: () => setSuggest(null),
-      }),
-    }),
-    [],
-  );
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -388,7 +306,7 @@ const Composer = forwardRef<
         "aria-label": "Сообщение",
       },
       handleKeyDown: (_view, event) => {
-        if (suggestRef.current && suggestRef.current.items.length > 0) return false;
+        if (mentionOpen()) return false;
         if (plainEnter.current) return false;
         if (event.key === "Enter" && event.shiftKey && !event.isComposing && !isTouch()) {
           // Новый абзац / пункт списка — штатным Enter редактора.
@@ -1234,13 +1152,9 @@ const Composer = forwardRef<
         // С мышью — у курсора; на телефоне — плашкой над полем во всю ширину:
         // координаты курсора при открытой клавиатуре iPhone ненадёжны, а
         // строки нужны крупнее пальца.
-        <div
-          role="listbox"
-          aria-label="Кого упомянуть"
-          className={cn(
-            "z-50 overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg",
-            touch ? "absolute inset-x-2 bottom-full mb-1 max-h-[40vh]" : "fixed w-72",
-          )}
+        <MentionList
+          suggest={suggest}
+          className={touch ? "absolute inset-x-2 bottom-full mb-1 max-h-[40vh]" : "fixed w-72"}
           style={
             touch || !suggest.rect
               ? undefined
@@ -1250,32 +1164,7 @@ const Composer = forwardRef<
                   transform: "translateY(-100%)",
                 }
           }
-        >
-          {suggest.items.map((c, i) => (
-            <button
-              key={c.id}
-              type="button"
-              role="option"
-              aria-selected={i === suggest.index}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                suggest.command({ id: c.id, label: c.name });
-              }}
-              className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm pointer-coarse:py-2",
-                i === suggest.index ? "bg-muted" : "hover:bg-muted/60",
-              )}
-            >
-              <StaffAvatar value={c.avatar} name={c.name} className="size-7 text-xs" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{c.name}</span>
-                {c.hint && (
-                  <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
+        />
       )}
     </div>
   );

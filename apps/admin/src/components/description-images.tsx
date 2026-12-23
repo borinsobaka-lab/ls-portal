@@ -125,7 +125,8 @@ function ImageView({
   }, [url]);
 
   const src = remote ?? pend?.url ?? local;
-  const uploading = url.startsWith(PENDING_IMAGE_PREFIX) && !!pend && !pend.failed;
+  // В окне новой задачи картинка просто ждёт её создания — колёсика нет.
+  const uploading = url.startsWith(PENDING_IMAGE_PREFIX) && !!pend && !pend.failed && !pend.waiting;
 
   return (
     <NodeViewWrapper

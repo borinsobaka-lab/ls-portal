@@ -39,7 +39,9 @@ import { Button } from "@/components/ui/button";
 import { InfoNote } from "@/components/ui/form-field";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
+  DONE_COLOR,
   DONE_TITLE,
+  INBOX_COLOR,
   INBOX_TITLE,
   sortBoardTasks,
   stageActions,
@@ -75,6 +77,14 @@ const REVIEW = "review";
 const DONE = "done";
 const REVIEW_TITLE = "На проверке";
 const REVIEW_HINT = "Задача у постановщика на проверке — дождитесь его решения";
+/** «?» у этапов с заложенной логикой; свои этапы человек называет сам. */
+const TIPS = {
+  inbox:
+    "Сюда сами попадают новые задачи, которые вам поставили или которые вы поставили себе, и те, что вернули на доработку. Перенесите задачу в свой этап — она станет «В работе».",
+  review:
+    "Вы сдали задачу, а постановщик её ещё не принял. Примет — она перейдёт в «Готово», вернёт — снова появится во «Входящих» с его комментарием.",
+  done: "Перенесите сюда задачу — она завершится. Если постановщик попросил проверку, задача сначала встанет в «На проверке» и попадёт сюда, когда он её примет.",
+};
 const MAX_COLUMNS = 10;
 const FILTERS_KEY = "task-plan";
 
@@ -83,6 +93,7 @@ type Lane = {
   title: string;
   column: string | null;
   color?: string | null;
+  tip?: string;
   cards: PlanCard[];
 };
 type Drop = { lane: string; before: string | null };
@@ -129,7 +140,6 @@ export function PlanBoard({
   const filtered = hasExtraFilters(filters);
   const minute = minuteNow();
   const columns = useMemo(() => data?.columns ?? [], [data]);
-  const fixedColors = data?.fixed_colors;
   const first = useMemo(() => data?.cards ?? [], [data]);
   // Завершённые сверх первых 50 — догружаются, когда «Готово» долистали.
   const doneMore = usePlanDone(first.filter((c) => c.task.status === "done").length);
@@ -156,7 +166,8 @@ export function PlanBoard({
         key: INBOX,
         title: INBOX_TITLE,
         column: null,
-        color: fixedColors?.inbox ?? null,
+        color: INBOX_COLOR,
+        tip: TIPS.inbox,
         cards: planColumnCards(open, null),
       },
       ...columns.map((c) => ({
@@ -172,6 +183,7 @@ export function PlanBoard({
               key: REVIEW,
               title: REVIEW_TITLE,
               column: null,
+              tip: TIPS.review,
               cards: review.map((t) => reviewById.get(t.id)!),
             },
           ]
@@ -180,14 +192,15 @@ export function PlanBoard({
         key: DONE,
         title: DONE_TITLE,
         column: null,
-        color: fixedColors?.done ?? null,
+        color: DONE_COLOR,
+        tip: TIPS.done,
         cards: sortBoardTasks(
           done.map((c) => c.task),
           doneSort,
         ).map((t) => byTask.get(t.id)!),
       },
     ];
-  }, [cards, open, columns, doneSort, fixedColors]);
+  }, [cards, open, columns, doneSort]);
   /** Что видно на доске: те же этапы, карточки — под фильтр. */
   const shownLanes = useMemo((): Lane[] => {
     if (!filtered) return lanes;
@@ -346,6 +359,7 @@ export function PlanBoard({
               <BoardColumn
                 key={lane.key}
                 title={lane.title}
+                tip={lane.tip}
                 color={lane.color}
                 onColor={
                   lane.column
@@ -356,15 +370,7 @@ export function PlanBoard({
                             p_color: color,
                           }),
                         )
-                    : lane.key === INBOX || lane.key === DONE
-                      ? (color) =>
-                          run(
-                            planAction(qc, "task_plan_stage_color", {
-                              p_stage: lane.key,
-                              p_color: color,
-                            }),
-                          )
-                      : undefined
+                    : undefined
                 }
                 count={lane.cards.length}
                 over={over}

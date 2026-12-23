@@ -17160,7 +17160,8 @@ AS $function$
                                  'deleted', m.deleted_at is not null,
                                  'system', m.content->'system')
          from public.chat_messages m
-        where m.chat_id = c.id order by m.seq desc limit 1)
+        where m.chat_id = c.id and (c.kind <> 'self' or m.deleted_at is null)
+        order by m.seq desc limit 1)
    where c.id = p_chat
 $function$;
 
@@ -26945,6 +26946,7 @@ begin
   select * into s from public.portal_user_settings where user_id = v_uid;
   return jsonb_build_object(
     'timezone', coalesce(s.timezone, 'Europe/Moscow'),
+    'timezone_auto', coalesce(s.timezone_auto, true),
     'workday_end', to_char(coalesce(s.workday_end, '18:00'::time), 'HH24:MI'),
     'prefs', coalesce(s.prefs, '{}'::jsonb),
     'dnd_until', s.dnd_until,
@@ -26999,6 +27001,9 @@ begin
 
   update public.portal_user_settings s
      set timezone = case when p ? 'timezone' then p->>'timezone' else s.timezone end,
+         timezone_auto = case when p ? 'timezone_auto' then coalesce((p->>'timezone_auto')::boolean, true)
+                              when p ? 'timezone' then false
+                              else s.timezone_auto end,
          workday_end = case when p ? 'workday_end' then (p->>'workday_end')::time else s.workday_end end,
          prefs = case when p ? 'prefs' then v_prefs else s.prefs end,
          dnd_until = case when p ? 'dnd_until' then nullif(p->>'dnd_until', '')::timestamptz else s.dnd_until end,
@@ -31162,6 +31167,7 @@ declare
   v_preview text;
   v_u uuid;
   v_level text;
+  v_mentioned uuid[];
 begin
   r := public.task_require(p_task, 'read');
   v_boss := r.roles && array['creator', 'manager'];
@@ -31214,10 +31220,13 @@ begin
   -- Уведомления: всем, кто в задаче, и тому, кому ответили.
   select * into t from public.tasks where id = p_task;
   v_author := coalesce(nullif(btrim(public.chat_display_name(r.uid)), ''), 'Сотрудник');
-  v_preview := left(regexp_replace(v_body, '\s+', ' ', 'g'), 300);
+  v_preview := public.task_comment_preview(v_body);
   if v_preview = '' then
     v_preview := case when n = 1 then 'Файл: ' || (v_files->0->>'name') else 'Файлы: ' || n end;
   end if;
+  v_mentioned := public.task_comment_notify_mentions(c, r.uid,
+    r.roles && array['creator', 'manager', 'assignee', 'coassignee'],
+    public.task_comment_mentions(v_body));
   for v_u in
     select m.user_id from public.task_members m where m.task_id = p_task and m.user_id <> r.uid
     union
@@ -31225,6 +31234,8 @@ begin
      where v_reply.author_id is not null and v_reply.author_id <> r.uid
        and cardinality(public.task_roles(p_task, v_reply.author_id)) > 0
   loop
+    continue when v_u = any (v_mentioned);
+    v_level := null;
     select s.notify into v_level from public.task_user_state s where s.task_id = p_task and s.user_id = v_u;
     v_level := coalesce(v_level, 'all');
     continue when v_level = 'none'
@@ -31279,6 +31290,7 @@ declare
   c public.task_comments;
   r record;
   v_body text := btrim(coalesce(p_body, ''));
+  v_before uuid[];
 begin
   select * into c from public.task_comments where id = p_id for update;
   if not found then
@@ -31295,7 +31307,11 @@ begin
     raise exception 'task_comment_empty' using errcode = '22023';
   end if;
   if v_body is distinct from c.body then
+    v_before := public.task_comment_mentions(c.body);
     update public.task_comments set body = v_body, edited_at = now() where id = p_id returning * into c;
+    perform public.task_comment_notify_mentions(c, r.uid,
+      r.roles && array['creator', 'manager', 'assignee', 'coassignee'],
+      array(select u from unnest(public.task_comment_mentions(v_body)) u where u <> all (v_before)));
     perform public.task_broadcast(c.task_id);
   end if;
   return public.task_comment_json(c, r.uid, r.roles && array['creator', 'manager']);
@@ -31327,6 +31343,72 @@ AS $function$
     'deleted', c.deleted_at is not null,
     'can_edit', c.deleted_at is null and c.author_id = p_uid,
     'can_delete', c.deleted_at is null and (c.author_id = p_uid or p_boss))
+$function$;
+
+-- task_comment_mentions(p_body text) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_comment_mentions(p_body text)
+ RETURNS uuid[]
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(array_agg(u), '{}'::uuid[]) from (
+    select distinct (m[1])::uuid as u
+      from regexp_matches(coalesce(p_body, ''),
+        '\]\(mention:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)', 'g') m
+     limit 20) x
+$function$;
+
+-- task_comment_notify_mentions(c task_comments, p_actor uuid, p_worker boolean, p_users uuid[]) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_comment_notify_mentions(c task_comments, p_actor uuid, p_worker boolean, p_users uuid[])
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.tasks;
+  v_u uuid;
+  v_added jsonb := '[]'::jsonb;
+  v_sent uuid[] := '{}';
+  v_author text := coalesce(nullif(btrim(public.chat_display_name(p_actor)), ''), 'Сотрудник');
+begin
+  select * into t from public.tasks where id = c.task_id;
+  for v_u in select distinct u from unnest(p_users) u where u is distinct from p_actor loop
+    continue when not public.is_portal_user(v_u);
+    if cardinality(public.task_roles(c.task_id, v_u)) = 0 then
+      continue when not p_worker;
+      insert into public.task_members (task_id, user_id, role) values (c.task_id, v_u, 'watcher')
+      on conflict do nothing;
+      v_added := v_added || jsonb_build_array(jsonb_build_object('user_id', v_u, 'role', 'watcher'));
+    end if;
+    continue when exists (select 1 from public.task_user_state s
+                           where s.task_id = c.task_id and s.user_id = v_u and s.notify = 'none');
+    -- Своя строка ленты: следующий комментарий её не перепишет.
+    perform public.notif_send(v_u, 'task.comment', v_author || ' · ' || t.title,
+      'Вас упомянули: ' || public.task_comment_preview(c.body),
+      '/tasks/' || t.number || '?comment=' || c.id, p_actor, 'taskmention:' || c.id);
+    v_sent := v_sent || v_u;
+  end loop;
+  if v_added <> '[]'::jsonb then
+    perform public.task_event(c.task_id, p_actor, 'members',
+      jsonb_build_object('added', v_added, 'removed', '[]'::jsonb));
+    perform public.task_broadcast(c.task_id);
+  end if;
+  return v_sent;
+end;
+$function$;
+
+-- task_comment_preview(p_body text) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_comment_preview(p_body text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select left(regexp_replace(
+           regexp_replace(coalesce(p_body, ''), '\[(@[^\]]*)\]\(mention:[0-9a-f-]{36}\)', '\1', 'g'),
+           '\s+', ' ', 'g'), 300)
 $function$;
 
 -- task_comments(p_task uuid, p_before timestamp with time zone, p_limit integer) — выдана: authenticated
@@ -33385,16 +33467,31 @@ begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
              'id', r.id, 'task', r.task, 'title', r.task->>'title',
+             'owner_id', r.owner_id, 'mine', r.owner_id = v_uid,
+             'my_role', case when coalesce(r.task->'assignees' ? v_uid::text, false) then 'assignee'
+                             when coalesce(r.task->'coassignees' ? v_uid::text, false) then 'coassignee'
+                             when coalesce(r.task->'watchers' ? v_uid::text, false) then 'watcher' end,
              'project', case when nullif(r.task->>'project_id', '') is not null
                              then public.task_project_brief((r.task->>'project_id')::uuid) end,
              'rule', r.rule, 'at_time', to_char(r.at_time, 'HH24:MI'),
              'tz', r.tz, 'mode', r.mode, 'active', r.active, 'next_run_at', r.next_run_at,
-             'last_run_at', r.last_run_at, 'last_error', r.last_error,
-             'last_task', (select jsonb_build_object('number', t.number, 'status', t.status)
-                             from public.tasks t where t.id = r.last_task_id))
+             'last_run_at', r.last_run_at,
+             'last_error', case when r.owner_id = v_uid then r.last_error end,
+             'last_task', case when r.owner_id = v_uid
+               then (select jsonb_build_object('number', t.number, 'status', t.status)
+                       from public.tasks t where t.id = r.last_task_id)
+               else (select jsonb_build_object('number', t.number, 'status', t.status)
+                       from public.tasks t
+                      where t.recurrence_id = r.id
+                        and exists (select 1 from public.task_members m
+                                     where m.task_id = t.id and m.user_id = v_uid)
+                      order by t.created_at desc limit 1) end)
            order by r.active desc, r.next_run_at nulls last)
       from public.task_recurrences r
-     where r.owner_id = v_uid), '[]');
+     where r.owner_id = v_uid
+        or (r.active and (r.task->'assignees' ? v_uid::text
+                       or r.task->'coassignees' ? v_uid::text
+                       or r.task->'watchers' ? v_uid::text))), '[]');
 end;
 $function$;
 
@@ -34088,6 +34185,134 @@ begin
                                         order by cardinality(u.path), u.sort_order, u.name), '[]'::jsonb)
                 from public.org_units u where u.id = any (v_units)),
     'people', v_rows);
+end;
+$function$;
+
+-- task_template_delete(p_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_template_delete(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  tp public.task_templates;
+begin
+  select * into tp from public.task_templates where id = p_id;
+  if not found then
+    return;
+  end if;
+  if not public.task_template_editable(tp, v_uid) then
+    raise exception 'template_forbidden' using errcode = '42501';
+  end if;
+  delete from public.task_templates where id = p_id;
+end;
+$function$;
+
+-- task_template_editable(tp task_templates, p_uid uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_template_editable(tp task_templates, p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case tp.scope
+    when 'personal' then tp.owner_id is not distinct from p_uid
+    when 'project' then coalesce(public.task_project_manages(tp.project_id, p_uid), false)
+                     or public.access_has_right(p_uid, 'tasks.admin')
+    else public.access_has_right(p_uid, 'tasks.admin') end
+$function$;
+
+-- task_template_save(p_id uuid, p jsonb) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_template_save(p_id uuid, p jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_scope text := coalesce(nullif(p->>'scope', ''), 'personal');
+  v_project uuid;
+  v_task jsonb := case when jsonb_typeof(p->'task') = 'object' then p->'task' else '{}'::jsonb end;
+  v_id uuid := p_id;
+  tp public.task_templates;
+begin
+  if char_length(btrim(coalesce(p->>'name', ''))) not between 1 and 120 then
+    raise exception 'template_name_invalid' using errcode = '22023';
+  end if;
+  if char_length(btrim(coalesce(v_task->>'title', ''))) not between 1 and 300 then
+    raise exception 'task_title_invalid' using errcode = '22023';
+  end if;
+  if octet_length(v_task::text) > 200000 then
+    raise exception 'task_too_large' using errcode = '22023';
+  end if;
+  if v_scope not in ('personal', 'project', 'shared') then
+    raise exception 'template_forbidden' using errcode = '42501';
+  end if;
+  if v_scope = 'project' then
+    v_project := nullif(p->>'project_id', '')::uuid;
+    -- Задачи шаблона проекта — в этом проекте.
+    v_task := v_task || jsonb_build_object('project_id', v_project);
+  end if;
+  v_task := v_task - 'recurrence_id' - 'deadline' - 'source' - 'parent_id' - 'files';
+  if v_id is not null then
+    select * into tp from public.task_templates where id = v_id for update;
+    if not found or not public.task_template_editable(tp, v_uid) then
+      raise exception 'template_forbidden' using errcode = '42501';
+    end if;
+  elsif (select count(*) from public.task_templates x
+          where case v_scope when 'personal' then x.owner_id = v_uid
+                             when 'project' then x.project_id = v_project
+                             else x.scope = 'shared' end) >= 200 then
+    raise exception 'too_many_templates' using errcode = '22023';
+  end if;
+  -- Куда кладут — тоже по правам: личный становится личным того, кто сохранил.
+  tp.scope := v_scope;
+  tp.project_id := v_project;
+  if v_scope = 'project' and v_project is null then
+    raise exception 'template_forbidden' using errcode = '42501';
+  end if;
+  tp.owner_id := case when v_scope = 'personal' then v_uid end;
+  if not public.task_template_editable(tp, v_uid) then
+    raise exception 'template_forbidden' using errcode = '42501';
+  end if;
+  if v_id is not null then
+    update public.task_templates
+       set name = btrim(p->>'name'), scope = v_scope, project_id = v_project, task = v_task,
+           owner_id = tp.owner_id, updated_at = now()
+     where id = v_id;
+  else
+    insert into public.task_templates (owner_id, scope, project_id, name, task)
+    values (tp.owner_id, v_scope, v_project, btrim(p->>'name'), v_task)
+    returning id into v_id;
+  end if;
+  return v_id;
+end;
+$function$;
+
+-- task_templates_list() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_templates_list()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', tp.id, 'name', tp.name, 'scope', tp.scope, 'project_id', tp.project_id,
+             'project', case when tp.project_id is not null then public.task_project_brief(tp.project_id) end,
+             'owner_id', tp.owner_id, 'task', tp.task, 'updated_at', tp.updated_at,
+             'can_edit', public.task_template_editable(tp, v_uid))
+           order by case tp.scope when 'personal' then 0 when 'project' then 1 else 2 end, lower(tp.name))
+      from public.task_templates tp
+     where tp.scope = 'shared'
+        or (tp.scope = 'personal' and tp.owner_id = v_uid)
+        or (tp.scope = 'project' and public.task_project_role(tp.project_id, v_uid) is not null)), '[]');
 end;
 $function$;
 
