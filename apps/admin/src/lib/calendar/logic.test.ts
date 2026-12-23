@@ -4,6 +4,7 @@ import {
   calColor,
   calendarSearch,
   calErrorText,
+  dropDeadline,
   durationLabel,
   durationOptions,
   eventColor,
@@ -21,6 +22,24 @@ import {
 } from "./logic";
 
 const TZ = "Europe/Moscow";
+
+describe("срок перетащенной задачи", () => {
+  const now = new Date("2026-12-23T12:00:00Z"); // 15:00 в Москве
+  const drop = (wall: string, allDay: boolean, at = now) =>
+    dropDeadline(new Date(`${wall}Z`), allDay, TZ, "18:00", at)?.toISOString() ?? null;
+
+  test("на часы — ровно это время", () => {
+    expect(drop("2026-12-23T16:30:00", false)).toBe("2026-12-23T13:30:00.000Z");
+    expect(drop("2026-12-23T14:30:00", false)).toBeNull();
+  });
+  test("на день — конец рабочего дня, сегодня после него — 23:59", () => {
+    expect(drop("2026-12-25T00:00:00", true)).toBe("2026-12-25T15:00:00.000Z");
+    expect(drop("2026-12-23T00:00:00", true, new Date("2026-12-23T16:00:00Z"))).toBe(
+      "2026-12-23T20:59:00.000Z",
+    );
+    expect(drop("2026-12-22T00:00:00", true)).toBeNull();
+  });
+});
 
 describe("время в поясе для сетки", () => {
   test("стенное время и обратно", () => {
