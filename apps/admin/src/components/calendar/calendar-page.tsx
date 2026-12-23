@@ -21,12 +21,16 @@ import { EventCardDialog } from "@/components/calendar/event-card";
 import { EventFormDialog, type EventDraft } from "@/components/calendar/event-form";
 import { GoogleEventDialog } from "@/components/calendar/google-event-card";
 import { InvitesDialog } from "@/components/calendar/invites-dialog";
+import { CalendarTasksPanel } from "@/components/calendar/tasks-panel";
+import { useCalendarTasks } from "@/components/calendar/use-calendar-tasks";
 import { PersonCardDialog } from "@/components/people/person-card";
 import { TableToolbar } from "@/components/table-toolbar";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useWide } from "@/hooks/use-wide";
 import {
   calendarsQuery,
   googleAccountQuery,
@@ -52,6 +56,7 @@ import {
 } from "@/lib/calendar/google";
 import type { CalOccurrence, CalOverlays, CalView } from "@/lib/calendar/types";
 import { usePeople } from "@/lib/chats/people";
+import { canOpenSection } from "@/lib/nav-sections";
 import { ABSENCE_KIND_LABEL, type AbsenceKind } from "@/lib/people-calendar";
 import { addDays, localDay, localTime, zoned } from "@/lib/tasks/logic";
 import { useTaskClock } from "@/lib/tasks/data";
@@ -115,6 +120,11 @@ export function CalendarPage({
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [person, setPerson] = useState<string | null>(null);
   const api = useRef<GridApi | null>(null);
+  // Задачи справа от сетки: рядом с ней они помещаются с lg.
+  const wide = useWide();
+  const showTasks = canOpenSection(useAdminAccess(), "tasks") && wide && mounted;
+  const tasks = useCalendarTasks(showTasks, () => prefs.showLayer("tasks"));
+  const [dragSource, setDragSource] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     setView(readView(window.matchMedia("(max-width: 767px)").matches));
@@ -323,31 +333,43 @@ export function CalendarPage({
             options={VIEWS.map((v) => ({ value: v.value, label: mobile ? v.short : v.label }))}
           />
         </TableToolbar>
-        <div className="cal-grid min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">
-          {/* Сетку не держим до списка календарей: её код и период нужны
+        <div className="flex min-h-0 flex-1 gap-3">
+          <div className="cal-grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border bg-background">
+            {/* Сетку не держим до списка календарей: её код и период нужны
               раньше — события запрашиваются, как только пришёл список. */}
-          {mounted ? (
-            <Suspense fallback={<GridSkeleton />}>
-              <CalendarGrid
-                key={tz}
-                view={view}
-                tz={tz}
-                events={events}
-                apiRef={api}
-                onRange={onRange}
-                onSelect={onSelect}
-                onEventClick={onEventClick}
-                onEventChange={(arg) => void onEventChange(arg)}
-              />
-            </Suspense>
-          ) : (
-            <GridSkeleton />
+            {mounted ? (
+              <Suspense fallback={<GridSkeleton />}>
+                <CalendarGrid
+                  key={tz}
+                  view={view}
+                  tz={tz}
+                  events={events}
+                  apiRef={api}
+                  onRange={onRange}
+                  onSelect={onSelect}
+                  onEventClick={onEventClick}
+                  onEventChange={(arg) => void onEventChange(arg)}
+                  dragSource={dragSource}
+                  onTaskDrop={tasks.onDrop}
+                />
+              </Suspense>
+            ) : (
+              <GridSkeleton />
+            )}
+          </div>
+          {showTasks && (
+            <CalendarTasksPanel
+              tasks={tasks}
+              canDrop={view !== "listWeek"}
+              dragRef={setDragSource}
+            />
           )}
         </div>
         {/* Справа — запас под плавающие кнопки: ссылка «Сменить пояс» уходила под них. */}
         <InfoNote variant="help" className="mr-56 max-md:hidden">
-          Выделите время на сетке — новое событие; перетащите своё событие — перенести. Время — по
-          вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
+          Выделите время на сетке — новое событие; перетащите своё событие — перенести.
+          {showTasks && " Задачу из списка справа перетащите на сетку — это станет её сроком."}{" "}
+          Время — по вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
           <Link to="/notifications/settings" className="underline underline-offset-2">
             Сменить пояс
           </Link>
@@ -386,6 +408,7 @@ export function CalendarPage({
         calendar={google?.google_calendars.find((c) => c.id === googleOpen?.gcal_id) ?? null}
         onClose={() => setGoogleOpen(null)}
       />
+      {tasks.dialog}
       {confirmDialog}
     </AdminShell>
   );

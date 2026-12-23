@@ -3,7 +3,7 @@
  * для сетки (FullCalendar работает в «стенном» времени UTC, пояс считаем
  * сами), подписи повторов, напоминаний и времени события, форма события.
  */
-import { addDays, isoDow, localDay, localTime, plural, zoned } from "@/lib/tasks/logic";
+import { addDays, hhmm, isoDow, localDay, localTime, plural, zoned } from "@/lib/tasks/logic";
 import type { CalColor, CalEvent, CalLevel, Response, RRule, RRuleFreq } from "./types";
 
 export const CAL_COLORS: Record<CalColor, { label: string; solid: string }> = {
@@ -104,6 +104,29 @@ export function fromWallClock(d: Date, tz: string): Date {
 
 /** День сетки FullCalendar «2026-11-10» (поля UTC). */
 export const wallDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Срок задачи, которую перетащили на сетку: место на часах — это время; день
+ * целиком (месяц, строка «Весь день») — конец рабочего дня человека, а если
+ * он сегодня уже прошёл — 23:59. Время в прошлом — null.
+ */
+export function dropDeadline(
+  wall: Date,
+  allDay: boolean,
+  tz: string,
+  workdayEnd: string,
+  now = new Date(),
+): Date | null {
+  if (!allDay) {
+    const at = fromWallClock(wall, tz);
+    return at > now ? at : null;
+  }
+  const day = wallDay(wall);
+  const end = zoned(day, hhmm(workdayEnd), tz);
+  if (end > now) return end;
+  const last = zoned(day, "23:59", tz);
+  return last > now ? last : null;
+}
 
 const DAY_FMT = new Intl.DateTimeFormat("ru-RU", {
   weekday: "long",

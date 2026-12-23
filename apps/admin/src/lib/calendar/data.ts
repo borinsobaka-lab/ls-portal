@@ -69,15 +69,36 @@ export function useCalendarEvents(
   });
 }
 
+const OVERLAYS_KEY = ["cal", "overlays"] as const;
+
 export function useCalendarOverlays(from: string | null, to: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: ["cal", "overlays", from, to],
+    queryKey: [...OVERLAYS_KEY, from, to],
     queryFn: () => calRpc<CalOverlays>("cal_overlays", { p_from: from, p_to: to }),
     enabled: enabled && !!from && !!to,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
+
+/**
+ * Срок задачи — на сетку сразу, до ответа базы (перетащили из списка задач).
+ * Сбой — вызывающий перезапрашивает слои (`refreshOverlays`).
+ */
+export async function putTaskOnGrid(qc: QueryClient, task: CalOverlays["tasks"][number]) {
+  await qc.cancelQueries({ queryKey: OVERLAYS_KEY });
+  for (const [key, data] of qc.getQueriesData<CalOverlays>({ queryKey: OVERLAYS_KEY })) {
+    if (!data) continue;
+    const [, , from, to] = key as [string, string, string, string];
+    const at = Date.parse(task.deadline);
+    const tasks = data.tasks.filter((t) => Number(t.number) !== task.number);
+    if (at >= Date.parse(from) && at < Date.parse(to)) tasks.push(task);
+    qc.setQueryData<CalOverlays>(key, { ...data, tasks });
+  }
+}
+
+export const refreshOverlays = (qc: QueryClient) =>
+  qc.invalidateQueries({ queryKey: OVERLAYS_KEY });
 
 export const calEventQuery = (id: string, occ: string | null) =>
   queryOptions({
@@ -244,5 +265,9 @@ export function useCalendarPrefs() {
     const cur = readPrefs();
     writePrefs({ ...cur, layers: { ...cur.layers, [layer]: !cur.layers[layer] } });
   }, []);
-  return { ...p, toggleCalendar, showCalendar, toggleLayer };
+  const showLayer = useCallback((layer: CalLayer) => {
+    const cur = readPrefs();
+    if (!cur.layers[layer]) writePrefs({ ...cur, layers: { ...cur.layers, [layer]: true } });
+  }, []);
+  return { ...p, toggleCalendar, showCalendar, toggleLayer, showLayer };
 }

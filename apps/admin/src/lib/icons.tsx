@@ -148,6 +148,8 @@ import {
   Music as MusicArt,
   Network as NetworkArt,
   PanelLeft as PanelLeftArt,
+  PanelRightClose as PanelRightCloseArt,
+  PanelRightOpen as PanelRightOpenArt,
   Paperclip as PaperclipArt,
   Pause as PauseArt,
   PencilEdit02Icon as PencilArt,
@@ -357,6 +359,8 @@ export const MoreHorizontal = icon(MoreHorizontalArt, "MoreHorizontal");
 export const Music = icon(MusicArt, "Music");
 export const Network = icon(NetworkArt, "Network");
 export const PanelLeft = icon(PanelLeftArt, "PanelLeft");
+export const PanelRightClose = icon(PanelRightCloseArt, "PanelRightClose");
+export const PanelRightOpen = icon(PanelRightOpenArt, "PanelRightOpen");
 export const Paperclip = icon(PaperclipArt, "Paperclip");
 export const Pause = icon(PauseArt, "Pause");
 export const Pencil = icon(PencilArt, "Pencil");

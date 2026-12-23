@@ -86,9 +86,14 @@ export function markOwnRefresh(at = Date.now()) {
   ownRefreshAt = at;
 }
 
+/** Сроки моих задач на сетке «Календаря» (`useCalendarOverlays`) — следом за задачами. */
+const invalidateCalendarTasks = (qc: QueryClient) =>
+  void qc.invalidateQueries({ queryKey: ["cal", "overlays"] });
+
 /** Задачи: списки, карточки, история, счётчики, план, счётчики проектов. */
 export const invalidateTasks = (qc: QueryClient) => {
   markOwnRefresh();
+  invalidateCalendarTasks(qc);
   return qc.invalidateQueries({ queryKey: ["tasks"] });
 };
 
@@ -98,6 +103,7 @@ export const invalidateTaskRefs = (qc: QueryClient) => qc.invalidateQueries({ qu
 /** То же, что invalidateTasks, но без карточки, которую только что положили в кэш. */
 const invalidateTasksExceptCard = (qc: QueryClient, number: number) => {
   markOwnRefresh();
+  invalidateCalendarTasks(qc);
   return qc.invalidateQueries({
     queryKey: ["tasks"],
     predicate: (q) => !(q.queryKey[1] === "card" && q.queryKey[2] === number),
@@ -145,6 +151,7 @@ export function invalidateTaskEvent(
     eventAll = false;
     eventNumbers.clear();
     eventIds.clear();
+    invalidateCalendarTasks(qc);
     void qc.invalidateQueries({
       queryKey: ["tasks"],
       predicate: (q) => {

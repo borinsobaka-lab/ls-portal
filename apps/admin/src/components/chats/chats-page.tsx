@@ -7,7 +7,7 @@
  * темы («Общая» — сама группа). С lg — обе рядом; уже — по очереди: список
  * тем, затем тема (назад — к темам). Сведения темы — сведения её группы.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
@@ -24,23 +24,9 @@ import { prefetchChat, useChatList } from "@/lib/chats/data";
 import type { FolderKey } from "@/lib/chats/folders";
 import { usePeople } from "@/lib/chats/people";
 import { isForum } from "@/lib/chats/topics";
+import { useWide } from "@/hooks/use-wide";
 import { cn } from "@/lib/utils";
 import { CHAT_BACKDROP } from "@/lib/backdrop";
-
-const WIDE = "(min-width: 1024px)";
-const subscribeWide = (cb: () => void) => {
-  const mq = window.matchMedia(WIDE);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-};
-/** С lg колонка тем стоит рядом с перепиской. */
-function useWide() {
-  return useSyncExternalStore(
-    subscribeWide,
-    () => window.matchMedia(WIDE).matches,
-    () => true,
-  );
-}
 
 export function ChatsPage({
   chatId,
