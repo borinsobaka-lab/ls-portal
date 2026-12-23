@@ -8,7 +8,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Repeat } from "lucide-react";
 import { toast } from "sonner";
 
-import { FREQS, ScheduleFields, useSchedule } from "@/components/tasks/schedule-fields";
+import { DraftDeadline } from "@/components/tasks/draft-deadline";
+import {
+  FREQS,
+  ScheduleExample,
+  ScheduleFields,
+  useSchedule,
+} from "@/components/tasks/schedule-fields";
 import { TASK_SECTION } from "@/components/tasks/task-bits";
 import { TaskDraftDetails, TaskDraftMain } from "@/components/tasks/task-draft-fields";
 import { useTaskDraft } from "@/components/tasks/use-task-draft";
@@ -23,10 +29,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FormField } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { taskAction, taskErrorText } from "@/lib/tasks/data";
-import type { Recurrence, RecurrenceTask } from "@/lib/tasks/types";
+import type { Recurrence, RecurrenceRule, RecurrenceTask } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
 export function RecurrenceDialog({
@@ -114,25 +128,57 @@ function RecurrenceForm({
         <DialogDescription>
           {firstTasks
             ? "Эта задача уже поставлена — следующие появятся сами, с этими полями и по расписанию."
-            : "Задача ставится сама от вашего имени: по расписанию, в вашем часовом поясе."}
+            : "Портал сам будет ставить такую задачу от вашего имени — в дни и время, которые вы выберете."}
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="py-5">
         <div className="divide-y">
-          <TaskDraftMain draft={draft} me={me} />
+          <TaskDraftMain draft={draft} me={me} deadline={false} />
 
-          <section className={cn(TASK_SECTION, "space-y-3")}>
+          <section className={cn(TASK_SECTION, "space-y-4")}>
             <h3 className="flex items-center gap-2 font-semibold">
-              <Repeat className="size-4 text-muted-foreground" /> Расписание
+              <Repeat className="size-4 text-muted-foreground" /> Когда ставить и когда выполнить
             </h3>
+            {/* На телефоне пять сегментов не помещаются — там список. */}
+            <Select
+              value={schedule.freq}
+              onValueChange={(v) => schedule.setFreq(v as RecurrenceRule["freq"])}
+            >
+              <SelectTrigger aria-label="Повторять" className="sm:hidden">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FREQS.map((f) => (
+                  <SelectItem key={f.value} value={f.value}>
+                    {f.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <SegmentedControl
               aria-label="Повторять"
+              className="max-sm:hidden"
               fullWidth
               value={schedule.freq}
               onChange={schedule.setFreq}
               options={FREQS}
             />
-            <ScheduleFields schedule={schedule} />
+            <ScheduleFields schedule={schedule}>
+              <FormField
+                label="Срок выполнения"
+                tip="Одну дату выбрать нельзя: задача повторяется, и у каждой новой срок свой. Он считается от дня, когда она появилась, без выходных и праздников."
+                htmlFor={null}
+              >
+                <DraftDeadline draft={draft} />
+              </FormField>
+            </ScheduleFields>
+            <ScheduleExample
+              schedule={schedule}
+              deadlineDays={draft.days.trim() === "" ? null : Number(draft.days)}
+              deadlineTime={draft.deadlineTime || null}
+              firstPosted={!!firstTasks}
+              isNew={!initial.id}
+            />
           </section>
 
           <TaskDraftDetails draft={draft} id="recurring-description" />

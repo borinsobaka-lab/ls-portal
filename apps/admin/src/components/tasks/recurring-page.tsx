@@ -129,7 +129,7 @@ export function RecurringPage() {
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {recurrenceText(r.rule, r.at_time)}
-                    {r.mode === "skip" ? " · незакрытая прежняя закрывается" : ""}
+                    {r.mode === "skip" ? " · невыполненная прошлая заменяется новой" : ""}
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {whoText(
@@ -148,7 +148,9 @@ export function RecurringPage() {
                     {r.active && r.next_run_at && (
                       <span>Следующая: {formatMoment(r.next_run_at, tz)}</span>
                     )}
-                    {r.active && !r.next_run_at && <span>Следующая — после закрытия прежней</span>}
+                    {r.active && !r.next_run_at && (
+                      <span>Следующая — после выполнения прошлой</span>
+                    )}
                     {r.last_task && (
                       <span className="inline-flex items-center gap-1.5">
                         Последняя:
