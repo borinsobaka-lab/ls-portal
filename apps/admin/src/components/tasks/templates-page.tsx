@@ -87,7 +87,6 @@ export function TemplatesPage() {
   return (
     <AdminShell
       title="Шаблоны задач"
-      dock
       actions={
         <Button onClick={() => setEditing("new")}>
           <Plus className="size-4" /> Новый шаблон

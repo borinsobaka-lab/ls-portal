@@ -109,7 +109,6 @@ export function TasksListPage({
 
   return (
     <AdminShell
-      dock
       title={title === "Все" ? "Задачи" : `Задачи: ${title.toLowerCase()}`}
       actions={
         <Button onClick={() => setCreating(true)}>

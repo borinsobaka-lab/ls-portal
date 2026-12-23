@@ -840,8 +840,18 @@ input[type="number"]::-webkit-outer-spin-button {
     --main-pad: 1rem;
   }
 }
+/* Запас под плавающий угол — --fab-clear: не меньше обычной высоты кнопок
+   (до гидратации) и не меньше измеренной (--fab-stack-h ставит AdminShell:
+   кнопки могли перенестись на вторую строку). Содержимое всегда идёт до
+   края экрана под кнопками, а в конце прокручивается выше них (решение
+   владельца 2026-12-23). Своя прокрутка до края (.page-to-edge) берёт этот
+   же запас. */
 .admin-main {
-  padding-bottom: 5.5rem;
+  --fab-clear: max(
+    5.5rem + var(--mobile-tabbar-h, 0px),
+    var(--fab-stack-h, 0px) + 2rem + var(--mobile-tabbar-h, 0px)
+  );
+  padding-bottom: var(--fab-clear);
 }
 /* Каркас портала не пружинит (решение владельца 2026-12-17: на телефоне
    при оттягивании ехали шапка, нижняя панель и фильтры — «как веб-страница»).
@@ -865,37 +875,28 @@ html:has([data-app-shell]) body {
   }
 }
 /* На телефоне действия и «Сообщить об ошибке» — в одну строку
-   (FLOATING_STACK_CLASS): запас — на одну кнопку. */
-.admin-main:has(.fab-actions) {
-  padding-bottom: 5.5rem;
-}
+   (FLOATING_STACK_CLASS), с sm — колонкой. Нижняя панель телефона плавает
+   поверх рабочей области — её высота входит в запас (с md она 0). */
 @media (min-width: 640px) {
   .admin-main {
-    padding-bottom: 5rem;
+    --fab-clear: max(
+      5rem + var(--mobile-tabbar-h, 0px),
+      var(--fab-stack-h, 0px) + 2.5rem + var(--mobile-tabbar-h, 0px)
+    );
   }
   .admin-main:has(.fab-actions) {
-    padding-bottom: 9.5rem;
+    --fab-clear: max(
+      9.5rem + var(--mobile-tabbar-h, 0px),
+      var(--fab-stack-h, 0px) + 2.5rem + var(--mobile-tabbar-h, 0px)
+    );
   }
 }
 @media (min-width: 1024px) {
   .admin-main {
-    padding-bottom: 5.5rem;
+    --fab-clear: max(5.5rem, var(--fab-stack-h, 0px) + 3rem);
   }
   .admin-main:has(.fab-actions) {
-    padding-bottom: 9.75rem;
-  }
-}
-/* Телефон: панель разделов плавает поверх рабочей области — к запасу под
-   плавающие кнопки добавляется её высота. */
-@media (max-width: 767px) {
-  .admin-main,
-  .admin-main:has(.fab-actions) {
-    padding-bottom: calc(5.5rem + var(--mobile-tabbar-h, 0px));
-  }
-}
-@media (min-width: 640px) and (max-width: 767px) {
-  .admin-main:has(.fab-actions) {
-    padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px));
+    --fab-clear: max(9.75rem, var(--fab-stack-h, 0px) + 3rem);
   }
 }
 /* Телефон: серая шапка (MobileHeader) закреплена вверху прокрутки, а
@@ -904,8 +905,7 @@ html:has([data-app-shell]) body {
    области переходят на лист; у main полей нет, поэтому закреплённые
    фильтры (.mobile-sticky-bar) прилипают к самому верху (top: 0). */
 @media (max-width: 767px) {
-  .admin-main.admin-main-sheet,
-  .admin-main.admin-main-sheet:has(.fab-actions) {
+  .admin-main.admin-main-sheet {
     display: flex;
     flex-direction: column;
     padding: 0;
@@ -919,7 +919,7 @@ html:has([data-app-shell]) body {
        шапку скруглённым краем. */
     margin-top: -0.75rem;
     padding: var(--main-pad);
-    padding-bottom: calc(5.5rem + var(--mobile-tabbar-h, 0px));
+    padding-bottom: var(--fab-clear);
     border-radius: 1.5rem 1.5rem 0 0;
     overflow: clip;
     box-shadow: 0 -6px 18px -8px rgb(0 0 0 / 0.12);
@@ -928,49 +928,22 @@ html:has([data-app-shell]) body {
     top: 0;
   }
 }
-@media (min-width: 640px) and (max-width: 767px) {
-  .admin-main:has(.fab-actions) > .admin-sheet {
-    padding-bottom: calc(9.5rem + var(--mobile-tabbar-h, 0px));
-  }
-}
-/* Страница-список с `dock` (AdminShell): с md кнопки (колонкой, как везде)
-   стоят на полосе фона, прилипшей к низу рабочей области, — строки списка уходят под полосу,
-   а не под кнопки. Запас снизу — сама полоса. */
-.admin-dock-strip {
-  display: none;
-}
+/* Страница высотой по экрану со своей прокруткой («Календарь»,
+   «Расписание»): сетка доходит до края экрана под кнопками, запас
+   --fab-clear — внутри её прокрутки. У «Календаря» так и на телефоне. */
 @media (min-width: 768px) {
-  .admin-main.admin-main-dock,
-  .admin-main.admin-main-dock:has(.fab-actions) {
+  .admin-main:has(.page-to-edge) {
     padding-bottom: 0;
   }
-  .admin-dock-strip {
-    display: block;
-    position: sticky;
-    bottom: 0;
-    z-index: 30;
-    height: 8.5rem;
-    margin-top: 0.75rem;
-    margin-inline: -1rem;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--canvas) 0%, transparent) 0,
-      var(--canvas) 0.75rem
-    );
-    pointer-events: none;
-  }
 }
-@media (min-width: 1024px) {
-  .admin-dock-strip {
-    height: 9.25rem;
-    margin-inline: -1.5rem;
-  }
-}
-/* «Календарь»: сетка сама доходит до кнопок, запас снизу не нужен. */
-@media (min-width: 768px) {
-  .admin-main.admin-main:has(.cal-page) {
+@media (max-width: 767px) {
+  .admin-sheet:has(.cal-page) {
     padding-bottom: 0;
   }
+}
+.cal-grid .fc .fc-scroller-liquid,
+.cal-grid .fc .fc-scroller-liquid-absolute {
+  padding-bottom: var(--fab-clear);
 }
 /* Стрелки пагинации — левее плавающих кнопок: пока таблица не докручена до
    конца, кнопки лежали прямо на них. --fab-width ставит FloatingActions.
