@@ -944,6 +944,66 @@ html:has([data-app-shell]) body {
 .cal-grid .fc .fc-scroller-liquid,
 .cal-grid .fc .fc-scroller-liquid-absolute {
   padding-bottom: var(--fab-clear);
+  scrollbar-width: none;
+}
+/* Запас под кнопками — фон раздела, а не белое поле: блок заканчивается
+   вместе с содержимым своей рамкой со скруглением (решение владельца
+   2026-12-24). Поэтому белый фон и рамка — не у коробки сетки, а у её шапки и
+   у прокручиваемого содержимого (рамка — поверх, ширину столбцов не меняет). */
+.cal-grid .fc .fc-scrollgrid-section > * {
+  border-right: 0;
+}
+.cal-grid .fc .fc-scrollgrid-section-liquid > * {
+  border: 0;
+}
+.cal-grid .fc .fc-scrollgrid-section:not(.fc-scrollgrid-section-liquid) > * {
+  position: relative;
+  background: var(--background);
+}
+.cal-grid .fc .fc-scrollgrid-section:not(.fc-scrollgrid-section-liquid) > *::after,
+.cal-grid .fc .fc-scroller-liquid-absolute > *::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border: 0 solid var(--border);
+  border-inline-width: 1px;
+  pointer-events: none;
+}
+.cal-grid .fc thead > .fc-scrollgrid-section:first-child > * {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.cal-grid .fc thead > .fc-scrollgrid-section:first-child > *::after {
+  border-top-width: 1px;
+  border-radius: inherit;
+}
+.cal-grid .fc .fc-scroller-liquid-absolute > * {
+  overflow: clip;
+  background: var(--background);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.cal-grid .fc .fc-scroller-liquid-absolute > *::after {
+  border-bottom-width: 1px;
+  border-radius: inherit;
+}
+/* «Список»: рамка — у таблицы. */
+.cal-grid .fc .fc-list {
+  border: 0;
+  background: transparent;
+}
+.cal-grid .fc .fc-list-table {
+  overflow: clip;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+}
+.cal-grid .fc .fc-list-table tr > * {
+  border-top: 0;
+}
+.cal-grid .fc .fc-list-table tbody > tr:last-child > * {
+  border-bottom: 0;
 }
 /* Стрелки пагинации — левее плавающих кнопок: пока таблица не докручена до
    конца, кнопки лежали прямо на них. --fab-width ставит FloatingActions.
@@ -1683,6 +1743,9 @@ body[data-sidebar-resizing] {
   background: var(--muted);
 }
 .cal-grid .fc .fc-list-empty {
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   background: var(--background);
   color: var(--muted-foreground);
 }

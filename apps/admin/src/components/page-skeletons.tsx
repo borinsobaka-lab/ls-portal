@@ -631,18 +631,22 @@ export function EntryCardSkeleton() {
 function ScheduleGridSkeleton({ days }: { days: number }) {
   const single = days === 1;
   return (
-    <div className="overflow-auto rounded-lg border bg-background md:min-h-0 md:flex-1 md:rounded-b-none md:border-b-0 md:pb-(--fab-clear)">
+    <div className="overflow-auto rounded-lg border bg-background md:min-h-0 md:flex-1 md:rounded-b-none md:border-0 md:bg-transparent md:pb-(--fab-clear)">
       <div
-        className={cn("grid", !single && "min-w-[1200px]")}
+        className={cn(
+          "grid",
+          !single &&
+            "min-w-[1200px] rounded-b-lg border-x border-b bg-background [&>div:last-child>*]:border-b-0 [&>div:last-child>:first-child]:rounded-bl-lg [&>div:last-child>:last-child]:rounded-br-lg",
+        )}
         style={{ gridTemplateColumns: `${single ? 52 : 60}px repeat(${days}, minmax(0, 1fr))` }}
       >
         {!single && (
           <>
-            <div className="sticky top-0 z-20 border-b border-r bg-background" />
+            <div className="sticky top-0 z-20 -ml-px rounded-tl-lg border bg-background" />
             {DAY_NAMES.map((d) => (
               <div
                 key={d}
-                className="sticky top-0 z-20 space-y-1 border-b border-r bg-background p-2 text-center text-xs"
+                className="sticky top-0 z-20 space-y-1 border-t border-b border-r bg-background p-2 text-center text-xs last:rounded-tr-lg"
               >
                 <div className="uppercase tracking-wide text-muted-foreground">{d}</div>
                 <Skeleton className="mx-auto h-3 w-10" />
@@ -4276,7 +4280,7 @@ export function CalendarPageSkeleton() {
           </div>
           <Skeleton className="toolbar-full h-10 w-72" />
         </ToolbarSkeleton>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-lg border bg-background p-3">
+        <div className="mb-(--fab-clear) flex min-h-0 flex-1 flex-col gap-2 rounded-lg border bg-background p-3">
           <div className="grid grid-cols-7 gap-2">
             {Array.from({ length: 7 }, (_, i) => (
               <Skeleton key={i} className="h-5" />
