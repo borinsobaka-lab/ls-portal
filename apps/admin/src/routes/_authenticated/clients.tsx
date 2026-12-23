@@ -217,7 +217,7 @@ function ClientsPage() {
       if (appFrom) query = query.gte("app_last_seen_at", appFrom);
       if (appTo) query = query.lt("app_last_seen_at", appTo);
       return orderBy(query, sort.sort, SORT_COLUMNS, (q) =>
-        q.order("created_at", { ascending: false }),
+        q.order("created_at", { ascending: false }).order("id"),
       ).range(from, to);
     },
     enabled: !!studioId && !!networkIds,

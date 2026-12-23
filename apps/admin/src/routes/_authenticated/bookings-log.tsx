@@ -126,7 +126,7 @@ function BookingsLogPage() {
       if (cancelledBy) query = query.eq("cancelled_by_kind", cancelledBy);
       if (term) query = query.ilike("search_text", `%${term}%`);
       return orderBy(query, sort.sort, SORT_COLUMNS, (q) =>
-        q.order("starts_at", { ascending: false }),
+        q.order("starts_at", { ascending: false }).order("id"),
       ).range(from, to);
     },
     enabled: !!studioId,

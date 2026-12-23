@@ -96,6 +96,13 @@ export async function unwrapPage<T>(
   return { rows: (data ?? []) as T[], count: count ?? 0 };
 }
 
+/** Только число строк: запрос с { count: "exact", head: true }. */
+export async function countRows(query: PromiseLike<SupabaseResult>): Promise<number> {
+  const { error, count } = await query;
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 /**
  * Кэш под нового вошедшего (onAuthStateChange в __root.tsx): неактивные
  * запросы удаляются, активные перезапрашиваются, а данные на экране
