@@ -120,8 +120,8 @@ export function recurrenceText(rule: RecurrenceRule, time: string): string {
       return `Каждый месяц ${ruleMonthdays(rule).join(", ")}-го ${at}`;
     case "after_close":
       return rule.after_days === 0
-        ? `Сразу после закрытия прежней, ${at}`
-        : `Через ${rule.after_days} ${plural(rule.after_days, "день", "дня", "дней")} после закрытия прежней, ${at}`;
+        ? `В день выполнения прошлой, ${at}`
+        : `Через ${rule.after_days} ${plural(rule.after_days, "день", "дня", "дней")} после выполнения прошлой, ${at}`;
   }
 }
 
