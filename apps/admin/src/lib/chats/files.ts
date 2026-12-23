@@ -9,9 +9,7 @@
  */
 import {
   downloadStorageFile,
-  FileTooLarge,
   formatFileSize,
-  MAX_FILE_BYTES,
   signedFileUrl,
   startResumableUpload,
   useSignedFileUrl,
@@ -25,10 +23,8 @@ import { squareImage } from "@/lib/storage";
 import type { ChatAttachment } from "./types";
 
 export const CHAT_BUCKET = "chat-files";
-export const CHAT_MAX_FILE_BYTES = MAX_FILE_BYTES;
 
 export { formatFileSize };
-export { FileTooLarge as ChatFileTooLarge };
 export type ChatUploadState = UploadState;
 export type ChatUpload = ResumableUpload;
 

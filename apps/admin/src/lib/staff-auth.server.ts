@@ -21,7 +21,7 @@ export async function authenticate(
 }
 
 /** Студия сотрудника — profiles.studio_id (null, если профиля нет). */
-export async function getProfileStudioId(
+async function getProfileStudioId(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<string | null> {
@@ -35,7 +35,7 @@ export async function getProfileStudioId(
 }
 
 /** Роли сотрудника в конкретной студии. */
-export async function getStudioStaffRoles(
+async function getStudioStaffRoles(
   supabase: SupabaseClient,
   userId: string,
   studioId: string,
@@ -71,7 +71,7 @@ export async function getStaffStudio(
 }
 
 /** Активная студия из заголовка запроса. */
-export function requestedStudioId(headers: Headers): string | null {
+function requestedStudioId(headers: Headers): string | null {
   return headers.get(ACTIVE_STUDIO_HEADER);
 }
 

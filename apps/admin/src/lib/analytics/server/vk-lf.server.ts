@@ -69,7 +69,7 @@ async function accountsById(ids: number[]): Promise<Map<number, Account & { is_a
 }
 
 /** Их discover_pilot_lead_forms: список лид-форм кабинета (без заявок). */
-export async function discoverLeadForms(account: Account, token: string) {
+async function discoverLeadForms(account: Account, token: string) {
   const run = (await must(
     db()
       .from("an_vk_sync_runs")
@@ -454,7 +454,7 @@ export async function backfillLfMetrics(): Promise<JobResult> {
 }
 
 /** Их activate_account: таблица кабинета — лист, старт сбора «сейчас», шапка A–W. */
-export async function activateLfAccount(
+async function activateLfAccount(
   accountId: number,
   spreadsheetId: string,
   sheetName = LF_DEFAULT_SHEET,

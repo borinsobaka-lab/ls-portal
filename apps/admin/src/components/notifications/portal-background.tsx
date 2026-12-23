@@ -145,7 +145,13 @@ export function PortalBackground() {
 
   // «В сети» коллег: лёгкий запрос раз в минуту вписывается в справочник
   // (сам справочник при этом не перезапрашивается и не «молодеет»).
-  const { data: presence } = useQuery({ ...companyPresenceQuery, enabled: !!userId });
+  // Пока справочник никем не загружен (база знаний, «Академия»), вписывать
+  // некуда — и опроса нет: подписка на кэш справочника без своего запроса.
+  const { data: people } = useQuery({ ...companyPeopleQuery, enabled: false });
+  const { data: presence } = useQuery({
+    ...companyPresenceQuery,
+    enabled: !!userId && !!people,
+  });
   useEffect(() => {
     if (!presence) return;
     const state = queryClient.getQueryState(companyPeopleQuery.queryKey);

@@ -29,7 +29,7 @@ export function formatStat(format: StatFormat, n: number) {
 }
 
 /** Доля в процентах: до 10% — с десятыми, дальше целыми. */
-export function formatPercent(n: number) {
+function formatPercent(n: number) {
   return `${Math.abs(n) < 10 ? decimal.format(n) : formatNumber(Math.round(n))}%`;
 }
 

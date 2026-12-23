@@ -15,7 +15,7 @@ import { unwrap } from "@/lib/query";
 
 type FocusMember = { user_id: string; full_name: string | null };
 
-export const DEV_INTRO_CLASS =
+const DEV_INTRO_CLASS =
   "space-y-3 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-950 dark:border-orange-400/30 dark:bg-orange-400/10 dark:text-orange-100";
 
 export function DevIntro() {

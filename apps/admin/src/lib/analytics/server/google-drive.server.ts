@@ -19,7 +19,7 @@ const authUrl = () => `${testOrigin() ?? "https://accounts.google.com"}/o/oauth2
 const driveUrl = (path: string) => `${testOrigin() ?? "https://www.googleapis.com"}${path}`;
 
 /** Адрес возврата после входа Google: страница «Сбор лид-форм» портала. */
-export function driveRedirectUri(): string {
+function driveRedirectUri(): string {
   const base = process.env.ADMIN_APP_URL?.replace(/\/+$/, "");
   if (!base) throw new Error("На сервере не задан ADMIN_APP_URL.");
   return `${base}/analytics/vk/lead-forms`;

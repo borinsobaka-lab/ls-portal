@@ -19,7 +19,7 @@ import {
 export type { CountryCode };
 
 /** Страна номера без «+» — клубы в России. */
-export const DEFAULT_PHONE_COUNTRY: CountryCode = "RU";
+const DEFAULT_PHONE_COUNTRY: CountryCode = "RU";
 
 /** Страны, откуда чаще всего клиенты, — вверху списка. */
 const TOP_COUNTRIES: CountryCode[] = ["RU", "KZ", "BY", "UA", "AM", "AZ", "UZ", "KG", "GE", "TR"];

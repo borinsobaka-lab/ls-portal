@@ -27,7 +27,7 @@ export function messageText(message: Pick<UIMessage, "parts">): string {
 }
 
 /** Имена инструментов, которые вызывала Kate в ответе (части `tool-<имя>`). */
-export function messageTools(message: Pick<UIMessage, "parts">): string[] {
+function messageTools(message: Pick<UIMessage, "parts">): string[] {
   const names = message.parts
     .map((p) => (p.type.startsWith("tool-") ? p.type.slice("tool-".length) : null))
     .filter((n): n is string => !!n);

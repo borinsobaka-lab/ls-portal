@@ -119,7 +119,7 @@ export function rateMetric(metric: string, value: number | null | undefined): Ra
 }
 
 /** Запрос к базе: от 800 мс — медленно, от 400 — терпимо. */
-export const SLOW_REQUEST_MS = 800;
+const SLOW_REQUEST_MS = 800;
 export function rateRequestMs(ms: number | null | undefined): Rating | null {
   if (ms === null || ms === undefined) return null;
   return ms >= SLOW_REQUEST_MS ? "bad" : ms >= SLOW_REQUEST_MS / 2 ? "mid" : "good";

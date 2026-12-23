@@ -11,7 +11,7 @@ import { unwrap } from "@/lib/query";
 
 import { ANALYTICS_KEY } from "../data";
 
-export const QUIZ_KEY = [ANALYTICS_KEY, "quiz"] as const;
+const QUIZ_KEY = [ANALYTICS_KEY, "quiz"] as const;
 
 const rpc = <T>(name: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(name, args));

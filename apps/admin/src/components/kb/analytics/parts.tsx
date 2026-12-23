@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 
 import { FieldHint } from "@/components/ui/field-hint";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatusChip } from "@/components/ui/status-chip";
 import { KB_READ_STATE, percentText, type KbReadState } from "@/lib/kb/analytics";
 import { cn } from "@/lib/utils";
 
@@ -152,16 +151,6 @@ export function ReadBar({
         </ul>
       )}
     </div>
-  );
-}
-
-/** Бейдж состояния чтения: «Прочитал», «Читал прежнюю версию», «Не открывал». */
-export function ReadStateChip({ state, short }: { state: KbReadState; short?: boolean }) {
-  const s = KB_READ_STATE[state];
-  return (
-    <StatusChip tone={s.tone} size="sm">
-      {short && state === "outdated" ? "Прежняя версия" : s.label}
-    </StatusChip>
   );
 }
 

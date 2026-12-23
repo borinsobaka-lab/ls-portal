@@ -54,7 +54,7 @@ export const STATUS_ORDER: TaskStatus[] = [
   "cancelled",
 ];
 
-export const ROLE_LABEL: Record<TaskRole, string> = {
+const ROLE_LABEL: Record<TaskRole, string> = {
   creator: "Постановщик",
   assignee: "Исполнитель",
   coassignee: "Соисполнитель",
@@ -275,7 +275,7 @@ export function statusOptions(
   return out.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
 }
 
-export const isClosed = (s: TaskStatus) => s === "done" || s === "cancelled";
+const isClosed = (s: TaskStatus) => s === "done" || s === "cancelled";
 
 /**
  * Время в ленте комментариев и событий (как в таск-трекере владельца):
@@ -380,9 +380,9 @@ export function isoDow(day: string): number {
 }
 
 export type WorkCalendar = ReadonlyMap<string, DayKind>;
-export const isWorking = (day: string, cal: WorkCalendar) => dayKind(day, cal) !== "off";
+const isWorking = (day: string, cal: WorkCalendar) => dayKind(day, cal) !== "off";
 
-export function nextWorkingDay(day: string, cal: WorkCalendar): string {
+function nextWorkingDay(day: string, cal: WorkCalendar): string {
   let d = day;
   for (let i = 0; i < 40 && !isWorking(d, cal); i++) d = addDays(d, 1);
   return d;
@@ -473,7 +473,7 @@ export function formatMoment(iso: string | null | undefined, tz: string): string
 export type ColumnKey = "overdue" | "today" | "tomorrow" | "week" | "next" | "later" | "none";
 
 /** Группы списка по сроку: «Без срока» — первой (решение владельца 2026-12-18). */
-export const COLUMNS: { key: ColumnKey; title: string }[] = [
+const COLUMNS: { key: ColumnKey; title: string }[] = [
   { key: "none", title: "Без срока" },
   { key: "overdue", title: "Просрочены" },
   { key: "today", title: "Сегодня" },

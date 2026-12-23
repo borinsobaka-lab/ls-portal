@@ -11,7 +11,7 @@ import { ANALYTICS_KEY } from "../data";
 import type { Inflate } from "../onec/xlsx-read";
 import { reviewPeriod, reviewRecords, type ReviewRecord } from "./parse";
 
-export const RV_KEY = [ANALYTICS_KEY, "reviews"] as const;
+const RV_KEY = [ANALYTICS_KEY, "reviews"] as const;
 
 export type RvComment = {
   id: number;

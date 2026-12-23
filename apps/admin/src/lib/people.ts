@@ -78,7 +78,7 @@ export function usePersonShort(userId: string | null | undefined) {
 }
 
 /** Уже известные короткие данные (из списка кандидатов) — без запроса. */
-export function primePeople(client: QueryClient, rows: PersonShort[]) {
+function primePeople(client: QueryClient, rows: PersonShort[]) {
   for (const r of rows) client.setQueryData([SHORT_KEY, r.user_id], r);
 }
 

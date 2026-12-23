@@ -18,7 +18,7 @@ import type { PushPermission } from "./push-client";
 
 export type PushPromptStep = "install-ios" | "enable" | null;
 
-export const DISMISS_DAYS = 7;
+const DISMISS_DAYS = 7;
 export const DISMISS_STORAGE = "portal.pushPrompt.dismissedUntil";
 
 export function pushPromptStep(s: {

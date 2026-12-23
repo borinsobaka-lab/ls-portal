@@ -69,7 +69,7 @@ type ClientRef = {
 };
 
 /** «Фамилия Имя», как в админке; нет частей — full_name. */
-export function clientName(c: ClientRef | null | undefined): string | null {
+function clientName(c: ClientRef | null | undefined): string | null {
   if (!c) return null;
   return (
     [c.last_name, c.first_name].filter(Boolean).join(" ").trim() || c.full_name?.trim() || null

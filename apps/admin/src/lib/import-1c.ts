@@ -41,7 +41,7 @@ export type ImportSummary = {
   byCatalog: { catalog: string; count: number }[];
 };
 
-export const CHUNK_RESULT_KEYS = [
+const CHUNK_RESULT_KEYS = [
   "clients_created",
   "clients_existing",
   "clients_reused",
@@ -54,7 +54,7 @@ export const CHUNK_RESULT_KEYS = [
 export type ChunkResult = Record<(typeof CHUNK_RESULT_KEYS)[number], number>;
 
 /** Клиентов в пачке: ~150 мс в базе, далеко от лимита запроса. */
-export const IMPORT_CHUNK_SIZE = 100;
+const IMPORT_CHUNK_SIZE = 100;
 
 /** Разбор файла заливки; ошибка — понятным текстом для администратора. */
 export function parseImportFile(text: string): ImportFile {

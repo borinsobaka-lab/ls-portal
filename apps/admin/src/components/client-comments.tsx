@@ -297,7 +297,7 @@ const CLIENT_TARGET = "client";
 const ALL = "all";
 
 /** Окно ленты: монтируется только открытым — запросы не идут на каждую строку таблицы. */
-export function ClientCommentsDialog({
+function ClientCommentsDialog({
   open,
   onOpenChange,
   ...props

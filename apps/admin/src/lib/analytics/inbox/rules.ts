@@ -45,8 +45,7 @@ export class InboxError extends Error {}
 class InboxIdTooLarge extends InboxError {}
 
 type Dict = Record<string, unknown>;
-export const isDict = (v: unknown): v is Dict =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Python int(): число (дробь — к нулю), bool, строка из цифр; иначе — ошибка. */
 export function pyInt(v: unknown): number {
@@ -304,7 +303,7 @@ export const inboxCallbackUrl = (origin: string, id: number) =>
 export const INBOX_MAX_IMAGES = 10;
 export const INBOX_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const INBOX_REPLY_MAX = 4000;
-export const INBOX_VK_TEXT_MAX = 4096;
+const INBOX_VK_TEXT_MAX = 4096;
 
 export const INBOX_SEND_TEXT = {
   images: `Можно отправить до ${INBOX_MAX_IMAGES} фото общим размером до 8 МБ.`,
@@ -382,7 +381,7 @@ export function uploadUrlAllowed(url: string, extra?: string): boolean {
 }
 
 /** Их _upload_error_code: только число 1–99999 из error.error_code или error_code. */
-export function uploadErrorCode(payload: unknown): number | null {
+function uploadErrorCode(payload: unknown): number | null {
   if (!isDict(payload)) return null;
   const err = payload.error;
   const value = isDict(err) ? err.error_code : payload.error_code;

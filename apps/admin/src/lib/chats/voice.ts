@@ -7,17 +7,17 @@
 import type { ChatAttachment } from "./types";
 
 /** Сколько полосок волны хранит сообщение (база принимает до 100). */
-export const WAVEFORM_BARS = 48;
+const WAVEFORM_BARS = 48;
 /** Дольше — запись останавливается и уходит сама. */
 export const VOICE_MAX_SECONDS = 15 * 60;
 /** Короче — не отправляем: нажали, а не держали. */
 export const VOICE_MIN_SECONDS = 0.7;
 /** Жест: увести палец влево — отмена, вверх — «без рук». */
-export const CANCEL_DX = -90;
-export const LOCK_DY = -70;
+const CANCEL_DX = -90;
+const LOCK_DY = -70;
 
 /** Форматы записи по порядку предпочтения (Chrome, Firefox — webm/opus; Safari — mp4/aac). */
-export const VOICE_MIME_CANDIDATES = [
+const VOICE_MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
   "audio/webm",
   "audio/ogg;codecs=opus",
@@ -30,7 +30,7 @@ export function pickVoiceMime(isSupported: (mime: string) => boolean): string {
 }
 
 /** Расширение файла по типу записи. */
-export function voiceExt(mime: string): string {
+function voiceExt(mime: string): string {
   if (/^audio\/webm/.test(mime)) return "webm";
   if (/^audio\/ogg/.test(mime)) return "ogg";
   if (/^audio\/(mp4|aac|x-m4a)/.test(mime)) return "m4a";

@@ -15,7 +15,7 @@ import type { PlanInput } from "./plans";
 import type { RegisterPayload } from "./register";
 import type { VkAccountRow, VkSpendRow } from "./view";
 
-export const VK_KEY = [ANALYTICS_KEY, "vk"] as const;
+const VK_KEY = [ANALYTICS_KEY, "vk"] as const;
 
 const rpc = <T>(name: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(name, args));

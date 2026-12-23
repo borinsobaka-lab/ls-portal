@@ -53,7 +53,7 @@ const USER_AGENT = "LadyStretch-VKInbox/1.0";
 export const vkApiOrigin = () =>
   process.env.ANALYTICS_VK_API_ORIGIN?.replace(/\/+$/, "") || "https://api.vk.com";
 
-export const inboxTokenRef = (id: number) => ({ kind: "vk_inbox", ref: String(id), name: "token" });
+const inboxTokenRef = (id: number) => ({ kind: "vk_inbox", ref: String(id), name: "token" });
 
 /** Их _hash_secret. */
 export const inboxSecretHash = (secret: string) =>
@@ -93,7 +93,7 @@ async function vkPost(
 }
 
 /** Их _vk_request (таймаут 25 с): ответ VK или InboxError с их текстом. */
-export async function vkMethod(method: string, params: Record<string, string>): Promise<unknown> {
+async function vkMethod(method: string, params: Record<string, string>): Promise<unknown> {
   const r = await vkPost(method, { ...params, v: VK_API_VERSION }, 25_000);
   if (!r.ok) throw new InboxError(INBOX_TEXT.vkNetwork);
   return vkMethodResponse(r.payload);

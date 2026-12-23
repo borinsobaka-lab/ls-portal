@@ -87,7 +87,6 @@ import { isHiddenPermission } from "@/lib/launch";
 import { portalSections } from "@/lib/access/portal-sections";
 import { PortalSectionsList } from "@/components/access/portal-sections-list";
 import { unwrap } from "@/lib/query";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/access/users/$userId")({
   head: () => ({ meta: [{ title: "Пользователь — LadyFitPro" }] }),

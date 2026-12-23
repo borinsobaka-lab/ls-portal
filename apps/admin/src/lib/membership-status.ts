@@ -75,8 +75,8 @@ export function isLiveStatus(s: CMStatus) {
  * владельца 2026-10-13): остаток посещений и дата окончания красным, когда
  * посещений меньше 5 или до конца срока меньше 14 дней.
  */
-export const RENEWAL_HINT_VISITS = 5;
-export const RENEWAL_HINT_DAYS = 14;
+const RENEWAL_HINT_VISITS = 5;
+const RENEWAL_HINT_DAYS = 14;
 
 /** Посещений осталось меньше порога; безлимит (null) — нет. */
 export function fewVisitsLeft(left: number | null | undefined) {

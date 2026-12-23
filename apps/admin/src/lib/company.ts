@@ -88,7 +88,7 @@ export const companyStructureQuery = queryOptions({
 });
 
 /** В сети — пульс вкладки портала за последние 2 минуты (раз в минуту). */
-export const ONLINE_MS = 2 * 60_000;
+const ONLINE_MS = 2 * 60_000;
 
 export function isOnline(lastSeen: string | null, now = Date.now()): boolean {
   return !!lastSeen && now - new Date(lastSeen).getTime() < ONLINE_MS;

@@ -60,7 +60,7 @@ const KEY = "notif_items";
  * (lib/shell/counts.ts): по событию Realtime, при возврате во вкладку и
  * страховочным опросом. Ключ прежний — ["notif_items", "unread"].
  */
-export const notifUnreadQuery = shellPartQuery("notifications");
+const notifUnreadQuery = shellPartQuery("notifications");
 
 export function useNotifUnread(): number {
   return useShellPart("notifications").data ?? 0;

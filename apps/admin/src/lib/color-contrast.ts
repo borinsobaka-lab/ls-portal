@@ -30,7 +30,7 @@ export function contrastRatio(a: Rgb, b: Rgb) {
 }
 
 /** Смесь как у `color-mix(in srgb, color P%, base)`. */
-export function mix(color: Rgb, base: Rgb, share: number): Rgb {
+function mix(color: Rgb, base: Rgb, share: number): Rgb {
   return color.map((v, i) => v * share + base[i] * (1 - share)) as Rgb;
 }
 

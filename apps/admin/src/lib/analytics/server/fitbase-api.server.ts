@@ -42,7 +42,7 @@ export type FbSession = {
 };
 
 const TRANSIENT = ["HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"];
-export const fbTransient = (message: string) =>
+const fbTransient = (message: string) =>
   message.includes("временно недоступен") || TRANSIENT.some((t) => message.includes(t));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

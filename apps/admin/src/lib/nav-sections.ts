@@ -14,19 +14,16 @@ import {
   Bolt,
   Calendar,
   Broom,
-  Buildings2,
   CalendarMinimalistic,
   Gift,
   Card,
   Chart2,
   ChartSquare,
-  City,
   ChatRoundDots,
   ChatRoundLine,
   ClipboardCheck,
   ClipboardList,
   CodeSquare,
-  CupStar,
   DocumentText,
   DownloadMinimalistic,
   Dumbbell,
@@ -198,7 +195,7 @@ export const CLUB_GROUPS: NavGroup<ClubNavItem>[] = [
  * каждой студии (ключ dashboard в разделах клуба): студия попадает на
  * дашборд, только если он ей открыт.
  */
-export const DASHBOARD_ITEM: ClubNavItem = {
+const DASHBOARD_ITEM: ClubNavItem = {
   title: "Дашборд",
   url: "/dashboard",
   icon: Widget5,
@@ -225,7 +222,7 @@ export const DASHBOARD_ITEMS: NavItem[] = [
  * своему праву (`need`, lib/analytics/access.ts: их allowed_dashboards).
  * Модули добавляются сюда по мере переноса.
  */
-export const ANALYTICS_URL = "/analytics";
+const ANALYTICS_URL = "/analytics";
 export type AnalyticsNavItem = NavItem & { need: AnNeed };
 export const ANALYTICS_GROUPS: NavGroup<AnalyticsNavItem>[] = [
   {
@@ -543,19 +540,13 @@ const ANALYTICS_NAV = ANALYTICS_GROUPS.flatMap((g) => g.items);
 const ANALYTICS_PATHS = ANALYTICS_NAV.map((i) => i.url);
 
 /** Пункт меню «Аналитики», которому принадлежит страница (самый длинный адрес). */
-export function analyticsNavItemOf(pathname: string): AnalyticsNavItem | null {
+function analyticsNavItemOf(pathname: string): AnalyticsNavItem | null {
   return (
     ANALYTICS_NAV.filter((i) => (i.exact ? pathname === i.url : matches(pathname, i.url))).sort(
       (a, b) => b.url.length - a.url.length,
     )[0] ?? null
   );
 }
-
-/** Разделы студии в форме «Доступов»: дашборд и меню клуба. */
-export const STUDIO_SECTION_GROUPS: NavGroup<ClubNavItem>[] = [
-  { key: "dashboard", label: "Дашборд", items: [DASHBOARD_ITEM] },
-  ...CLUB_GROUPS,
-];
 
 /**
  * Меню раздела «Мобильное приложение»: приложение общее для всех студий,
@@ -619,7 +610,7 @@ export const SCRIPTS_SETTINGS_URL = "/scripts/settings";
  * «Управлении» → «Знания» (KB_BASES_URL).
  */
 export const KB_URL = "/kb";
-export const KB_BASES_URL = "/kb-bases";
+const KB_BASES_URL = "/kb-bases";
 
 /** База знаний страницы (/kb/<id>/…); null — не страница базы. */
 export function kbBaseIdOf(pathname: string): string | null {
@@ -644,7 +635,7 @@ export function isKbToolPath(pathname: string): boolean {
  * (назначен курс или есть права), team — создателям и проверяющим, create —
  * «Создаёт курсы», review — «Проверяет ответы»; владельцу — всё.
  */
-export const ACADEMY_URL = "/academy";
+const ACADEMY_URL = "/academy";
 export type AcademyNeed = "any" | "team" | "create" | "review";
 export const ACADEMY_ITEMS: (NavItem & { need: AcademyNeed })[] = [
   {
@@ -662,7 +653,7 @@ export const ACADEMY_ITEMS: (NavItem & { need: AcademyNeed })[] = [
 ];
 
 /** Какое право нужно странице «Академии». */
-export function academyNeed(pathname: string): AcademyNeed {
+function academyNeed(pathname: string): AcademyNeed {
   const item = ACADEMY_ITEMS.filter((i) => i.url !== ACADEMY_URL).find(
     (i) => pathname === i.url || pathname.startsWith(`${i.url}/`),
   );
@@ -686,7 +677,7 @@ export function hasAcademyRight(access: AdminAccess, need: AcademyNeed): boolean
  * (components/chats/chat-folders-menu.tsx). Пока в разработке — фокус-группам
  * (PREVIEW_SECTIONS).
  */
-export const CHATS_URL = "/chats";
+const CHATS_URL = "/chats";
 
 /**
  * «Задачи» (TASKS_CHATS_PLAN.md, веха 3) — задачи портала вместо Битрикс24,
@@ -713,7 +704,7 @@ export const CALENDAR_URL = "/calendar";
  * рабочей области — полоска «Раздел в разработке» (`PreviewStripe` в admin-shell.tsx).
  * Раздел готов — убрать его отсюда: снова откроется всем.
  */
-export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
+const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
   chats: "preview.chats",
   tasks: "preview.tasks",
   calendar: "preview.calendar",
@@ -731,8 +722,8 @@ export const PREVIEW_SECTIONS: Partial<Record<RailSectionKey, AccessRight>> = {
  * гаечного ключа и полосы «в разработке» у него нет. Прежний адрес
  * «Сообщений об ошибках» (/bug-reports) ведёт в «Доработки».
  */
-export const DEV_URL = "/dev";
-export const BUG_REPORTS_URL = "/bug-reports";
+const DEV_URL = "/dev";
+const BUG_REPORTS_URL = "/bug-reports";
 export const DEV_BOARD_URL = "/dev/board";
 /** Подразделы (решение владельца 2026-12-17): чек-листы и доска заявок. */
 export const DEV_ITEMS: NavItem[] = [
@@ -763,7 +754,7 @@ export function canOpenSection(access: AdminAccess | null | undefined, key: Rail
  * решение владельца 2026-11-07). Правят людей и структуру по-прежнему в
  * «Управлении» → «Пользователи и роли».
  */
-export const COMPANY_URL = "/company";
+const COMPANY_URL = "/company";
 export const COMPANY_ITEMS: NavItem[] = [
   { title: "Сотрудники", url: COMPANY_URL, icon: UsersGroupRounded, exact: true },
   { title: "Структура", url: "/company/structure", icon: Structure },
@@ -877,8 +868,8 @@ export const SECTIONS: RailSection[] = ALL_SECTIONS.filter((s) => !HIDDEN_RAIL_S
  * «Знания» — администратору баз знаний, «Пользователи и роли» (2026-10-25,
  * ACCESS.md) — тем, кто управляет людьми, ролями или структурой.
  */
-export const ACCESS_URL = "/access";
-export const ACCESS_ITEMS: NavItem[] = [
+const ACCESS_URL = "/access";
+const ACCESS_ITEMS: NavItem[] = [
   {
     title: "Пользователи",
     url: ACCESS_URL,
@@ -893,18 +884,18 @@ export const ACCESS_ITEMS: NavItem[] = [
   { title: "Импорт из 1С", url: "/import-1c", icon: ClipboardList },
 ];
 /** Свой сбор ошибок и замеров скорости (lib/telemetry/). */
-export const PORTAL_SPEED_URL = "/portal-speed";
+const PORTAL_SPEED_URL = "/portal-speed";
 /**
  * Выгрузки в Excel (2026-11-15; с 2026-12-10 — и прозвон, почты, телефоны) —
  * владельцу клуба: в файлах личные данные клиентов.
  */
-export const EXPORT_ITEMS: NavItem[] = [
+const EXPORT_ITEMS: NavItem[] = [
   { title: "Выгрузки в Excel", url: "/export", icon: DownloadMinimalistic },
 ];
 
 /** Боты Telegram и MAX — копии уведомлений (lib/messengers/). */
-export const MESSENGERS_URL = "/messengers";
-export const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
+const MESSENGERS_URL = "/messengers";
+const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
 // «Импорт из 1С» скрыт, «Клубы» и «Экспорт» — по праву preview.club
 // (lib/launch.ts).
 export const MANAGE_GROUPS: NavGroup[] = [
@@ -967,12 +958,12 @@ export function railSectionKey(pathname: string): RailSectionKey {
 }
 
 /** Страница раздела «Сотрудники» (пункт меню клуба с правом раздела рейки). */
-export function isStaffPath(pathname: string): boolean {
+function isStaffPath(pathname: string): boolean {
   return STAFF_ITEMS.some((i) => matches(pathname, i.url));
 }
 
 /** Пункт меню клуба, которому принадлежит страница (null — не пункт меню). */
-export function clubNavItemOf(pathname: string): ClubNavItem | null {
+function clubNavItemOf(pathname: string): ClubNavItem | null {
   for (const group of CLUB_GROUPS) {
     const item = group.items.find((i) => matches(pathname, i.url));
     if (item) return item;
@@ -1035,7 +1026,7 @@ export function canOpenPath(
  * или журнал — для просмотра), роли и структура — им же, журнал — audit.view
  * или roles.manage.
  */
-export function canOpenManagePath(access: AdminAccess, pathname: string): boolean {
+function canOpenManagePath(access: AdminAccess, pathname: string): boolean {
   const any = (...rights: AccessRight[]) => rights.some((r) => access.rights.includes(r));
   if ([...HIDDEN_MANAGE_URLS].some((url) => matches(pathname, url))) return false;
   if ([...CLUB_MANAGE_URLS].some((url) => matches(pathname, url)) && !any(CLUBS_PREVIEW_RIGHT))

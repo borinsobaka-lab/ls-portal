@@ -249,7 +249,7 @@ export function fbMoneyCents(value: unknown): number {
 
 // --- Время -----------------------------------------------------------------------------
 
-export const FB_MSK = "Europe/Moscow";
+const FB_MSK = "Europe/Moscow";
 /** Их REVENUE_TZ: выручка — по Самаре. */
 export const FB_REVENUE_TZ = "Europe/Samara";
 
@@ -287,7 +287,7 @@ export function fbDay(epochSeconds: number, zone = FB_MSK): string {
 }
 
 /** Год метки времени в поясе зоны. */
-export function fbYear(epochSeconds: number, zone = FB_MSK): number {
+function fbYear(epochSeconds: number, zone = FB_MSK): number {
   return zoneParts(Math.floor(epochSeconds) * 1000, zone).year;
 }
 
@@ -590,7 +590,7 @@ export function fbIsoDate(text: string): { y: number; m: number; d: number } {
   }
   return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
 }
-export const fbIso = (x: { y: number; m: number; d: number }) =>
+const fbIso = (x: { y: number; m: number; d: number }) =>
   `${String(x.y).padStart(4, "0")}-${String(x.m).padStart(2, "0")}-${String(x.d).padStart(2, "0")}`;
 export function fbAddDays(day: string, days: number): string {
   const t = new Date(`${day}T00:00:00Z`);

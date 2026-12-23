@@ -44,7 +44,6 @@ import {
   TASK_FIELD,
   TASK_SECTION,
   TaskBlockTitle,
-  TaskStatusChip,
   UrgentMark,
 } from "@/components/tasks/task-bits";
 import { useAutosave, type AutosaveResult } from "@/components/kb/use-autosave";

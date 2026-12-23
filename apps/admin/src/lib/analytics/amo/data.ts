@@ -12,7 +12,7 @@ import { ANALYTICS_KEY } from "../data";
 import type { MktPayload, MktResult } from "./marketing";
 import type { AmoField, AmoPipeline, AmoSettings, AmoUser } from "./rules";
 
-export const AMO_KEY = [ANALYTICS_KEY, "amo"] as const;
+const AMO_KEY = [ANALYTICS_KEY, "amo"] as const;
 
 const rpc = <T>(name: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(name, args));

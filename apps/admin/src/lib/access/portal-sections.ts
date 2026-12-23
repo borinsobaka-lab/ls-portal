@@ -88,7 +88,7 @@ export function anMeFromRights(rights: string[]): AnMe {
 }
 
 /** Права человека в том виде, в каком их читают рейка и меню. */
-export function accessFromEffective(e: Effective): AdminAccess {
+function accessFromEffective(e: Effective): AdminAccess {
   const rights = (e.rights ?? []) as AccessRight[];
   const superadmin = rights.includes("portal.admin" as AccessRight);
   const kbAdmin = superadmin || rights.includes("kb.admin" as AccessRight);

@@ -130,7 +130,7 @@ export function mapPreludeError(code: string | undefined): PhoneLoginError {
 }
 
 /** Откуда разрешено звать API (CORS): клиентские приложения и доп. адреса из окружения. */
-export const DEFAULT_PHONE_LOGIN_ORIGINS = [
+const DEFAULT_PHONE_LOGIN_ORIGINS = [
   "https://app.base40.fit",
   "https://app.lady-stretch.one",
   "https://pack.base40.fit",

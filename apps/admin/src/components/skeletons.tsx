@@ -328,7 +328,7 @@ export function ToolbarSkeleton({
 }
 
 /** Подвал пагинации (DataPagination): «строк на странице», счётчик, стрелки. */
-export function PaginationSkeleton() {
+function PaginationSkeleton() {
   const arrow = "size-10 shrink-0 rounded-full border bg-background";
   return (
     <div className="flex items-center justify-between gap-2 rounded-b-lg border-t bg-background px-2 py-2 sm:gap-3 sm:px-3">
@@ -401,7 +401,7 @@ export function TableCardSkeleton({
  * запасной вариант (роут без своего скелетона) — у каждой страницы должен
  * быть свой, см. page-skeletons.tsx.
  */
-export function PageBodySkeleton() {
+function PageBodySkeleton() {
   return (
     <div className="space-y-3">
       <ToolbarSkeleton controls={["w-40"]} />

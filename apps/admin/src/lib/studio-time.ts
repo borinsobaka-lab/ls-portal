@@ -161,12 +161,6 @@ export function studioMinutes(at: string | number | Date, tz: string): number {
   return p.h * 60 + p.mi;
 }
 
-/** Пояс клуба отличается от пояса браузера сейчас — стоит подписать время. */
-export function differsFromBrowser(tz: string): boolean {
-  const now = Date.now();
-  return offsetMs(now, tz) !== -new Date(now).getTimezoneOffset() * 60_000;
-}
-
 /** Короткая подпись «по времени клуба, UTC+10». */
 export function utcOffsetLabel(tz: string, at: number = Date.now()): string {
   const minutes = Math.round(offsetMs(at, tz) / 60_000);

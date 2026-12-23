@@ -6,8 +6,6 @@ import { Loader2, Pencil, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
-import { TableToolbar } from "@/components/table-toolbar";
-import { FieldHint } from "@/components/ui/field-hint";
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 import { Button } from "@/components/ui/button";

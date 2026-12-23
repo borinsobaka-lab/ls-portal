@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { CalendarDays, ChevronDown, FileText, Info, MapPin, MessageCircle } from "lucide-react";
+import { CalendarDays, ChevronDown, FileText, MapPin, MessageCircle } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { DateRangeFilter, type DateRange } from "@/components/date-range-filter";

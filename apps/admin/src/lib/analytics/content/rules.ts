@@ -39,8 +39,8 @@ export const CONTENT_TEXT = {
 };
 
 /** Их MAX_CONTENT_IMAGES / MAX_CONTENT_MEDIA_BYTES. */
-export const CONTENT_MAX_IMAGES = 10;
-export const CONTENT_MAX_BYTES = 24 * 1024 * 1024;
+const CONTENT_MAX_IMAGES = 10;
+const CONTENT_MAX_BYTES = 24 * 1024 * 1024;
 const ALLOWED: Record<string, string[]> = {
   "image/jpeg": [".jpg", ".jpeg"],
   "image/png": [".png"],

@@ -8,16 +8,11 @@
  * React: его читает и сервер «Доступов».
  */
 
-export const KB_GRANT_LEVELS = ["view", "edit"] as const;
+const KB_GRANT_LEVELS = ["view", "edit"] as const;
 export type KbGrantLevel = (typeof KB_GRANT_LEVELS)[number];
 export type KbLevel = KbGrantLevel | "manage";
 
 export type KbGrant = { base_id: string; level: KbGrantLevel };
-
-export const KB_LEVEL_LABEL: Record<KbGrantLevel, string> = {
-  view: "Просмотр",
-  edit: "Правка",
-};
 
 /** Уровень в базе: владельцу — manage, иначе из выданного; null — закрыта. */
 export function kbLevelOf(kbAdmin: boolean, grants: KbGrant[], baseId: string): KbLevel | null {

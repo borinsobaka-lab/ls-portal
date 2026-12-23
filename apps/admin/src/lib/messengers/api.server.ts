@@ -66,7 +66,7 @@ function tgKeyboard(buttons?: Button[][]) {
   };
 }
 
-export function telegramApi(o: {
+function telegramApi(o: {
   token: string;
   gatewayUrl?: string | null;
   gatewaySecret?: string | null;
@@ -170,7 +170,7 @@ export function telegramApi(o: {
 
 // ------------------------------------------------------------------ MAX
 
-export const MAX_API = "https://platform-api2.max.ru";
+const MAX_API = "https://platform-api2.max.ru";
 
 function maxKeyboard(buttons?: Button[][]) {
   if (!buttons?.length) return [];
@@ -190,7 +190,7 @@ function maxKeyboard(buttons?: Button[][]) {
   ];
 }
 
-export function maxApi(o: { token: string; baseUrl?: string | null }) {
+function maxApi(o: { token: string; baseUrl?: string | null }) {
   const base = (o.baseUrl || MAX_API).replace(/\/+$/, "");
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {

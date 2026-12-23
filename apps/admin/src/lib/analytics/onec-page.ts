@@ -18,7 +18,7 @@ import {
 import { iterRows, openXlsx, type Cell, type Inflate } from "./onec/xlsx-read";
 import { writeXlsx, type Deflate } from "./onec/xlsx-write";
 
-export const ONEC_BUCKET = "an-onec";
+const ONEC_BUCKET = "an-onec";
 export const onecKey = (...parts: unknown[]) => [ANALYTICS_KEY, "onec", ...parts];
 
 export type OnecRunStatus =
@@ -214,7 +214,7 @@ export function formatBytes(n: number): string {
 // --- Выгрузки ---------------------------------------------------------------------
 
 /** Имя в папке без «_очищено» (у них обработчик берёт результат ExcelCleaner). */
-export function onecFileName(fileName: string): { name: string; cleaned: boolean } {
+function onecFileName(fileName: string): { name: string; cleaned: boolean } {
   const m = fileName.match(/^(.*)_очищено(\.xlsx)$/i);
   return m ? { name: m[1] + m[2], cleaned: true } : { name: fileName, cleaned: false };
 }

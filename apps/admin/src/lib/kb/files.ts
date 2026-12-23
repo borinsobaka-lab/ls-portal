@@ -12,8 +12,8 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/integrations/supabase/env";
 import { documentFilePaths, replaceDocumentFiles } from "@/lib/kb/document";
 import { shrinkImage } from "@/lib/image-shrink";
 
-export const KB_BUCKET = "kb-media";
-export const KB_FILE_PREFIX = "kbfile:";
+const KB_BUCKET = "kb-media";
+const KB_FILE_PREFIX = "kbfile:";
 /**
  * Лимит бакета — 200 МБ на файл (решение владельца 2026-10-30, было 50 МБ;
  * бакет — db/migrations/2026-10-30_zz_kb_media_200mb.sql).
@@ -32,7 +32,7 @@ export const kbArticleFolder = (baseId: string, nodeId: string) => `${baseId}/${
 /** Папка файлов шаблона: шаблоны общие для всех баз. */
 export const kbTemplateFolder = (templateId: string) => `templates/${templateId}`;
 
-export function kbFilePath(url: string): string {
+function kbFilePath(url: string): string {
   return url.slice(KB_FILE_PREFIX.length);
 }
 
@@ -57,7 +57,7 @@ export class KbFileTooLarge extends Error {}
  * (формат браузеру незнаком) или копия не легче — уходит оригинал. Сжатие —
  * общее с чатами (lib/image-shrink.ts).
  */
-export const shrinkKbImage = (file: File): Promise<File> => shrinkImage(file);
+const shrinkKbImage = (file: File): Promise<File> => shrinkImage(file);
 
 /**
  * Загрузить файл статьи; вернуть ссылку для документа (`kbfile:…`).

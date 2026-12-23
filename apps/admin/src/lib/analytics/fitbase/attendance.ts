@@ -18,7 +18,7 @@ export const FB_ATT_METRICS = [
 ] as const;
 export type FbAttMetric = (typeof FB_ATT_METRICS)[number];
 export type FbAttView = "current" | "month" | "year";
-export const FB_ATT_VIEWS: FbAttView[] = ["current", "month", "year"];
+const FB_ATT_VIEWS: FbAttView[] = ["current", "month", "year"];
 
 /** Их подписи плиток (labels). */
 export const FB_ATT_LABELS: Record<FbAttMetric, string> = {
@@ -110,7 +110,7 @@ const keyOf = (k: FbAttKey) => JSON.stringify(k);
 const codeSort = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Их metrics(): средние и доходимость из количеств. */
-export function fbAttMetrics(lessons: number, registered: number, visited: number): FbAttMetrics {
+function fbAttMetrics(lessons: number, registered: number, visited: number): FbAttMetrics {
   return {
     lessons,
     registered,

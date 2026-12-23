@@ -50,7 +50,7 @@ export async function tgSettingsRow(): Promise<TgSettingsRow> {
 }
 
 /** Их _telegram_api: шлюз, если сохранены адрес и секрет, иначе — напрямую. */
-export async function tgApi(
+async function tgApi(
   method: string,
   payload: Record<string, string> = {},
 ): Promise<Record<string, unknown>> {
@@ -191,7 +191,7 @@ type PendingDelivery = {
  * Их dispatch_budget_alerts: каждое новое активное предупреждение — один раз
  * в чат партнёра кабинета; ошибка отправки записывается и не повторяется.
  */
-export async function dispatchBudgetAlerts(): Promise<{ sent: number; failed: number }> {
+async function dispatchBudgetAlerts(): Promise<{ sent: number; failed: number }> {
   const rows = (await must(db().rpc("an_vk_budget_pending"))) as PendingDelivery[];
   let sent = 0;
   let failed = 0;

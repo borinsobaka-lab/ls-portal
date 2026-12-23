@@ -54,7 +54,7 @@ async function listFiles(prefix: string): Promise<string[]> {
   return out;
 }
 
-export async function runKbTrashPurge(): Promise<void> {
+async function runKbTrashPurge(): Promise<void> {
   const admin = getSupabaseAdmin();
   try {
     const { error: dueError } = await admin.rpc("kb_trash_purge_due");
@@ -92,7 +92,7 @@ export async function runKbTrashPurge(): Promise<void> {
 }
 
 /** Уборка раз в сутки: файлы без ссылок и старые строки журналов. */
-export async function runKbDaily(now = new Date()): Promise<void> {
+async function runKbDaily(now = new Date()): Promise<void> {
   const day = now.toISOString().slice(0, 10);
   if (state.dailyDone === day) return;
   const admin = getSupabaseAdmin();

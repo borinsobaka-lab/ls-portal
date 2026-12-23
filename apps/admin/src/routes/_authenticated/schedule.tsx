@@ -35,7 +35,7 @@ import {
 import { useCatalogStudioIds, useNetworkStudioIds } from "@/hooks/use-catalog-studios";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { fieldClass, fieldTriggerClass } from "@/components/ui/field-styles";
+import { fieldTriggerClass } from "@/components/ui/field-styles";
 import { StatusChip } from "@/components/ui/status-chip";
 import { PeriodStepper } from "@/components/period-stepper";
 import { ChoiceCard } from "@/components/ui/choice-card";

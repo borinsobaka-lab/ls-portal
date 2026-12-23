@@ -31,7 +31,7 @@ const parse = (text: string | null) => {
   }
 };
 
-export const BnBlock = Node.create({
+const BnBlock = Node.create({
   name: "bnBlock",
   group: "block",
   atom: true,
@@ -68,7 +68,7 @@ export const BnBlock = Node.create({
   },
 });
 
-export const BnInline = Node.create({
+const BnInline = Node.create({
   name: "bnInline",
   group: "inline",
   inline: true,
@@ -95,7 +95,7 @@ export const BnInline = Node.create({
   },
 });
 
-export const BnStyle = Mark.create({
+const BnStyle = Mark.create({
   name: "bnStyle",
   addAttributes() {
     return {
@@ -115,7 +115,7 @@ export const BnStyle = Mark.create({
   },
 });
 
-export const BnAttrs = Extension.create({
+const BnAttrs = Extension.create({
   name: "bnAttrs",
   addGlobalAttributes() {
     return [

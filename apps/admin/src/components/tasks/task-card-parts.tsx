@@ -275,7 +275,7 @@ export function AskTextDialog({ ask, onClose }: { ask: Ask | null; onClose: () =
   );
 }
 
-export function AskTextForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+function AskTextForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   const [text, setText] = useState(ask.initial ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

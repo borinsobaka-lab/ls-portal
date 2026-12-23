@@ -56,7 +56,7 @@ const DETAIL_FIELDS: (keyof Top10Row)[] = [
   "returned",
   "renewals",
 ];
-export const TOP10_DETAIL_HEADS = [
+const TOP10_DETAIL_HEADS = [
   "Месяц",
   "Городская группа",
   "Записались",

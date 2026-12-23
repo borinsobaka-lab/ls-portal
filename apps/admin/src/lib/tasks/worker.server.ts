@@ -28,7 +28,7 @@ export function startTaskWorker() {
   setInterval(() => void runTaskTick(), TICK_MS);
 }
 
-export async function runTaskTick(): Promise<void> {
+async function runTaskTick(): Promise<void> {
   if (state.busy) return;
   state.busy = true;
   try {
@@ -54,7 +54,7 @@ export function yearsToLoad(loaded: number[], now = new Date()): number[] {
   return want.filter((y) => !loaded.includes(y));
 }
 
-export async function loadWorkCalendar(): Promise<void> {
+async function loadWorkCalendar(): Promise<void> {
   const admin = getSupabaseAdmin();
   try {
     const { data, error } = await admin.rpc("work_calendar_years_loaded");

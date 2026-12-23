@@ -59,7 +59,7 @@ export function searchEmoji(groups: EmojiGroup[], query: string, limit = 120): E
 }
 
 const RECENT_KEY = "chat_recent_emoji";
-export const RECENT_MAX = 32;
+const RECENT_MAX = 32;
 
 /** Недавние — свежие сверху, без повторов. */
 export function pushRecent(list: string[], emoji: string, max = RECENT_MAX): string[] {

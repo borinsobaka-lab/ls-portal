@@ -18,12 +18,12 @@ const REF_RE =
   /!\[[^\]]*\]\(\s*https?:\/\/[a-z0-9.-]*platrum\.ru\/file\/get\?id=([0-9a-z]+)[^)]*\)/gi;
 /** Квадратик — ширина или высота в разметке не больше этого. */
 const CHECKBOX_MAX = 32;
-export const PLATRUM_CHECKBOX = "☐";
+const PLATRUM_CHECKBOX = "☐";
 
 export type PlatrumRef = { id: string; checkbox: boolean };
 
 /** Ссылки Platrum в тексте. */
-export function platrumRefs(text: string): PlatrumRef[] {
+function platrumRefs(text: string): PlatrumRef[] {
   return [...text.matchAll(REF_RE)].map((m) => ({
     id: m[1].toLowerCase(),
     checkbox: isCheckbox(m[0]),

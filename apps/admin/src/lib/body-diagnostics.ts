@@ -97,7 +97,7 @@ type MetricKey =
   | "activity_level";
 
 /** Показатели таблицы динамики: подпись, единица, что считать улучшением. */
-export const DYNAMICS_METRICS: {
+const DYNAMICS_METRICS: {
   key: MetricKey;
   label: string;
   unit: string;
@@ -116,7 +116,7 @@ export const DYNAMICS_METRICS: {
 ];
 
 /** Значение показателя; наклон — см до пола, «достаёт» — 0. */
-export function metricValue(d: BodyDiagnosticRow, key: MetricKey): number | null {
+function metricValue(d: BodyDiagnosticRow, key: MetricKey): number | null {
   if (key === "bend_gap_cm") {
     if (!d.forward_bend) return null;
     return d.forward_bend === BEND_NOT_REACH ? num(d.forward_bend_cm) : 0;

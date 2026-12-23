@@ -3,7 +3,7 @@
  * считаются по времени сети (Москва, UTC+3, без перехода на летнее время;
  * клубы в других поясах — ИИ пока выключен, у Kate пояс сети).
  */
-export const STUDIO_TIME_ZONE = "Europe/Moscow";
+const STUDIO_TIME_ZONE = "Europe/Moscow";
 const STUDIO_UTC_OFFSET = "+03:00";
 
 /** Сегодняшняя дата студии (YYYY-MM-DD). */

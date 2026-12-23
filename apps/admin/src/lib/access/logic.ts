@@ -3,7 +3,7 @@
  * матрица прав роли, области и сроки назначений, ошибки базы). Модуль
  * читает и сервер. Тест — logic.test.ts.
  */
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { plural } from "@/lib/academy/logic";
 import { isHiddenPermission } from "@/lib/launch";
 import type {
@@ -14,7 +14,6 @@ import type {
   PermissionDef,
   PortalUserRow,
   RolePerm,
-  ScopeType,
   Tier,
   UserType,
 } from "./types";
@@ -45,15 +44,8 @@ export const ACCESS_RIGHTS = [
 ] as const;
 export type AccessRight = (typeof ACCESS_RIGHTS)[number];
 
-export const BLOCK_ORDER: PermBlock[] = [
-  "club",
-  "sections",
-  "knowledge",
-  "analytics",
-  "preview",
-  "admin",
-];
-export const BLOCK_LABEL: Record<PermBlock, string> = {
+const BLOCK_ORDER: PermBlock[] = ["club", "sections", "knowledge", "analytics", "preview", "admin"];
+const BLOCK_LABEL: Record<PermBlock, string> = {
   club: "Клуб — данные и разделы",
   sections: "Разделы админки",
   knowledge: "База знаний и Академия",
@@ -61,7 +53,7 @@ export const BLOCK_LABEL: Record<PermBlock, string> = {
   preview: "Тестовые разделы",
   admin: "Управление порталом",
 };
-export const BLOCK_HINT: Record<PermBlock, string> = {
+const BLOCK_HINT: Record<PermBlock, string> = {
   club: "Действуют в клубах, выбранных при назначении роли: во всех, в клубах бренда или в отдельных.",
   sections: "Общие для всей сети.",
   knowledge: "Базы знаний и курсы общие для сети.",
@@ -96,13 +88,6 @@ export const LEVEL_LABEL: Record<string, string> = {
   view: "просмотр",
   edit: "правка",
   ...TIER_LABEL,
-};
-
-export const SCOPE_LABEL: Record<ScopeType, string> = {
-  all: "Во всей сети — и в новых клубах",
-  brands: "В клубах брендов — и в новых",
-  studios: "В выбранных клубах",
-  owned: "В клубах, где он собственник",
 };
 
 // --- Статус человека --------------------------------------------------------
@@ -420,7 +405,7 @@ export function normalizeName(v: string | null | undefined): string {
 }
 
 /** Цифры телефона для сравнения (последние 10 — без кода страны). */
-export function phoneKey(v: string | null | undefined): string {
+function phoneKey(v: string | null | undefined): string {
   const digits = (v ?? "").replace(/\D/g, "");
   return digits.length >= 10 ? digits.slice(-10) : "";
 }
@@ -467,10 +452,6 @@ export function splitFullName(fullName: string | null) {
 
 export function lastSeenText(v: string | null): string {
   return v ? formatDateTime(v) : "не входил";
-}
-
-export function untilText(v: string | null): string | null {
-  return v ? `до ${formatDate(v)}` : null;
 }
 
 /** «2026-11-12T18:00» (input datetime-local) ⇄ ISO с часовым поясом браузера. */
@@ -539,7 +520,7 @@ export type EffectiveNames = {
 };
 
 /** Итог прав строками «Клуб «Тбилиси»: администратор» — для сравнения. */
-export function effectiveLines(e: Effective | null | undefined, names: EffectiveNames): string[] {
+function effectiveLines(e: Effective | null | undefined, names: EffectiveNames): string[] {
   if (!e) return [];
   const out: string[] = [];
   if (e.active === false) out.push("Доступ выключен (заблокирован или истёк срок)");

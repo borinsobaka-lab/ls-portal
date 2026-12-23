@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Loader2, Pencil, Trash2, MessageCircle } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -11,7 +11,6 @@ import { useStudios } from "@/hooks/use-studios";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PAY_FORMATS, type PayFormat } from "@/lib/payroll";
 import { supabase } from "@/integrations/supabase/client";
-import { unwrap } from "@/lib/query";
 import { isHttpUrl } from "@/lib/format";
 import { EmployeePhoto, TrainerRoleBadge } from "@/components/employee-photo";
 import {
@@ -31,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CheckboxOption, FormField, InfoNote } from "@/components/ui/form-field";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,

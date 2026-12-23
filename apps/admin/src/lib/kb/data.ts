@@ -25,9 +25,9 @@ import {
 import type { KbBase, KbDraft, KbNodeFull, KbTreeNode } from "./types";
 
 export const KB_BASES_KEY = "kb_bases";
-export const KB_GRANTS_KEY = "kb_grants";
+const KB_GRANTS_KEY = "kb_grants";
 export const KB_NODES_KEY = "kb_nodes";
-export const KB_NODE_KEY = "kb_node";
+const KB_NODE_KEY = "kb_node";
 export const KB_DRAFTS_KEY = "kb_drafts";
 export const KB_TAGS_KEY = "kb_tags";
 export const KB_NODE_TAGS_KEY = "kb_node_tags";
@@ -77,7 +77,7 @@ export const kbOwnGrantsQuery = queryOptions({
 const KB_TREE_STALE_MS = 2 * 60_000;
 const KB_TAGS_STALE_MS = 5 * 60_000;
 
-export function kbTreeQuery(baseId: string) {
+function kbTreeQuery(baseId: string) {
   return queryOptions({
     queryKey: [KB_NODES_KEY, baseId],
     queryFn: () =>
@@ -132,7 +132,7 @@ export function useKbDrafts(baseId: string | null, enabled: boolean) {
 }
 
 /** Черновик статьи для редактора (null — правок нет). */
-export async function loadKbDraft(nodeId: string): Promise<KbDraft | null> {
+async function loadKbDraft(nodeId: string): Promise<KbDraft | null> {
   const rows = await unwrap<KbDraft[]>(
     supabase
       .from("kb_drafts")

@@ -23,7 +23,7 @@ export const WORKDAY_KEY = "workday";
  * Пункты клуба и отметки за сегодня. Отмечают несколько человек сразу —
  * раз в минуту и при возврате на вкладку список перезапрашивается.
  */
-export function useWorkday(studioId: string | null, day: string) {
+function useWorkday(studioId: string | null, day: string) {
   return useQuery({
     queryKey: [WORKDAY_KEY, studioId, day],
     queryFn: async (): Promise<WorkdayData> => {
@@ -78,7 +78,7 @@ export function useWorkdayAdmins(studioId: string | null, day: string) {
 }
 
 /** Сейчас по часам клуба; обновляется раз в 30 секунд — «просрочено» загорается само. */
-export function useStudioClock(tz: string) {
+function useStudioClock(tz: string) {
   const [at, setAt] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setAt(new Date()), 30_000);

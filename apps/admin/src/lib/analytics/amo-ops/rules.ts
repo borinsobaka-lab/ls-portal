@@ -43,7 +43,7 @@ const pyInt = (v: unknown): number => {
   throw new TypeError("int");
 };
 /** Сравнение строк Python (по кодовым точкам). */
-export const pyCmp = (a: string, b: string) => {
+const pyCmp = (a: string, b: string) => {
   const x = [...a];
   const y = [...b];
   for (let i = 0; i < Math.min(x.length, y.length); i++) {

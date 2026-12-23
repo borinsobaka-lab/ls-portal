@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ColorInput } from "@/components/ui/color-input";
-import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
+import { FormField, SwitchRow } from "@/components/ui/form-field";
 import {
   Table,
   TableBody,

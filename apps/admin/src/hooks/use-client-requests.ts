@@ -28,7 +28,7 @@ export const OPEN_REQUESTS_KEY = "client_requests_open";
  * рейке и на «Заявках» в меню. Раз в минуту и при возвращении на вкладку:
  * новые заявки приходят из приложения, страницу никто не обновляет.
  */
-export function useOpenRequestsCount(studioIds: string, enabled: boolean) {
+function useOpenRequestsCount(studioIds: string, enabled: boolean) {
   return useQuery({
     queryKey: [OPEN_REQUESTS_KEY, studioIds],
     queryFn: async () => {

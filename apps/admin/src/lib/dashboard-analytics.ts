@@ -341,7 +341,7 @@ export function foldSlices(
 }
 
 /** Возрастные группы клиентов: десятилетия и «не указан». */
-export const AGE_GROUPS = [
+const AGE_GROUPS = [
   { key: "10", label: "10–20", max: 20 },
   { key: "20", label: "20–30", max: 30 },
   { key: "30", label: "30–40", max: 40 },
@@ -350,7 +350,7 @@ export const AGE_GROUPS = [
   { key: "60", label: "60+", max: Infinity },
 ] as const;
 
-export const AGE_UNKNOWN = { key: "none", label: "Не указан" } as const;
+const AGE_UNKNOWN = { key: "none", label: "Не указан" } as const;
 
 /** Полных лет на дату; дата рождения пустая или нелепая (будущее, старше 110) — null. */
 export function ageOn(birthday: string | null | undefined, today: Date): number | null {

@@ -17,10 +17,10 @@ import { unwrap } from "@/lib/query";
 
 const NONE = "none";
 
-export const TRAINER_LINK_TIP =
+const TRAINER_LINK_TIP =
   "Этот пользователь мобильного приложения — тренер. Ему в приложении откроются «Моё расписание», записанные на его тренировки с анкетами, комментарии тренеров и уведомления об отмене и замене.";
 
-export const ADMIN_LINK_TIP =
+const ADMIN_LINK_TIP =
   "Этот пользователь мобильного приложения — администратор. Ему в приложении откроются «Мои смены» из «Графика» и «Выплаты»: начисления за смены, бонус с продаж по его проценту, платежи по продажам и день выплаты.";
 
 type TrainerOption = { id: string; full_name: string; photo_url: string | null };

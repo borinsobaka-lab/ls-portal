@@ -28,7 +28,7 @@ const PAGE = "#f4f4f6";
 const MUTED = "#5f6873";
 const FAINT = "#8a929c";
 
-export function escapeHtml(s: string): string {
+function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -38,7 +38,7 @@ export function escapeHtml(s: string): string {
 }
 
 /** Адрес портала без «/» в конце (ADMIN_APP_URL); нет — ссылок в письме нет. */
-export function portalOrigin(env: Env = process.env): string | null {
+function portalOrigin(env: Env = process.env): string | null {
   const raw = env.ADMIN_APP_URL?.trim().replace(/\/+$/, "");
   return raw && /^https?:\/\//.test(raw) ? raw : null;
 }

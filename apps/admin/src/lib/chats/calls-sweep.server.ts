@@ -23,7 +23,7 @@ export function startChatCallSweep() {
   setInterval(() => void runChatCallSweep(), TICK_MS);
 }
 
-export async function runChatCallSweep(): Promise<void> {
+async function runChatCallSweep(): Promise<void> {
   if (state.running) return;
   state.running = true;
   const admin = getSupabaseAdmin();

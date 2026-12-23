@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight, Info, Wallet } from "lucide-react";
 
 import {
   ShellSkeleton,
-  ControlSkeletonView,
   TableCardSkeleton,
   TableSkeletonRows,
   ToolbarSkeleton,
@@ -273,7 +272,7 @@ export function DashboardStatsSkeleton({
 }
 
 /** Панель графика дашборда: настоящий заголовок, болванка графика (components/dashboard/chart-panel.tsx). */
-export function DashboardChartSkeleton({
+function DashboardChartSkeleton({
   title,
   height,
   className,
@@ -1780,7 +1779,7 @@ export function AssistantPageSkeleton() {
 // Скрипты LS
 
 /** Карточка скрипта: тёмная шапка, сообщения в «колодцах», подвал. */
-export function ScriptCardSkeleton({ messages = 1 }: { messages?: number }) {
+function ScriptCardSkeleton({ messages = 1 }: { messages?: number }) {
   return (
     <div className="overflow-hidden rounded-lg border bg-background">
       <div className="flex items-center gap-2 bg-sidebar px-4 py-3">
@@ -1895,7 +1894,7 @@ export function ScriptsFeedSkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 /** Плитки статистики скриптов («Копирования», «Звонки»). */
-export function ScriptsStatTilesSkeleton({ labels }: { labels: string[] }) {
+function ScriptsStatTilesSkeleton({ labels }: { labels: string[] }) {
   return (
     <div
       className={cn(
@@ -1981,7 +1980,7 @@ function PeriodFilterSkeleton() {
 }
 
 /** «Статистика» (копирования): фильтры, четыре плитки, таблица скриптов. */
-export function CopyStatsSkeleton({ tabs }: { tabs?: ReactNode } = {}) {
+function CopyStatsSkeleton({ tabs }: { tabs?: ReactNode } = {}) {
   return (
     <div className="space-y-3">
       <ToolbarSkeleton search={false} tabs={tabs}>
@@ -2014,7 +2013,7 @@ export function CopyStatsSkeleton({ tabs }: { tabs?: ReactNode } = {}) {
 const CALL_TILES = ["Звонков за период", "Дошли до конца сценария", "Шагов сценария в среднем"];
 
 /** «Звонки»: фильтр периода, «Сводка / Звонки» и сводка. */
-export function CallStatsSkeleton({ tabs }: { tabs?: ReactNode } = {}) {
+function CallStatsSkeleton({ tabs }: { tabs?: ReactNode } = {}) {
   return (
     <div className="space-y-3">
       <ToolbarSkeleton search={false} tabs={tabs}>
@@ -4248,7 +4247,7 @@ export function TasksPlanPageSkeleton() {
 }
 
 /** Колонки канбан-доски задач (`components/tasks/board-kit.tsx`) и «Добавить этап». */
-export function BoardColumnsSkeleton({ columns = 5 }: { columns?: number }) {
+function BoardColumnsSkeleton({ columns = 5 }: { columns?: number }) {
   return (
     <div className="flex gap-3 overflow-hidden">
       {Array.from({ length: columns }, (_, i) => (

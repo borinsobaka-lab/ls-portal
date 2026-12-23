@@ -22,7 +22,7 @@ export function startTelemetryHousekeeping() {
   setInterval(() => void runTelemetryHousekeeping(), TICK_MS);
 }
 
-export async function runTelemetryHousekeeping(now = new Date()): Promise<void> {
+async function runTelemetryHousekeeping(now = new Date()): Promise<void> {
   const day = now.toISOString().slice(0, 10);
   if (state.running || state.dailyDone === day) return;
   state.running = true;

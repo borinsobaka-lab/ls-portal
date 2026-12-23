@@ -15,7 +15,7 @@ export const VK_PLANS_PAGE_PAUSE_MS = 200;
 /** Их range(0, 20000, AD_PLANS_PAGE_SIZE): больше страниц — сбор останавливается. */
 export const VK_PLANS_MAX_OFFSET = 20000;
 
-export const VK_ORIGIN = "https://ads.vk.com";
+const VK_ORIGIN = "https://ads.vk.com";
 
 /** Адрес запроса: пути `/api/…` — от корня, остальные — от `/api/v2`. */
 export function vkUrl(path: string, origin = VK_ORIGIN): string {
