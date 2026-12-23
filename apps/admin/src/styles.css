@@ -1664,6 +1664,11 @@ body[data-sidebar-resizing] {
   background: var(--muted);
   border-left: 3px solid var(--muted-foreground);
 }
+/* Срок — момент, а не промежуток: «10:00 - 10:30» занимало плашку вместо
+   названия задачи; время видно по сетке. */
+.cal-grid .fc .fc-timegrid-event.cal-ev-task .fc-event-time {
+  display: none;
+}
 .cal-grid .fc .fc-event.cal-ev-task.cal-ev-urgent {
   border-left-color: var(--destructive);
 }

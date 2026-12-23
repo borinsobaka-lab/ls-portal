@@ -12,7 +12,7 @@ import FullCalendar from "@fullcalendar/react";
 import type { DateSelectArg, EventChangeArg, EventClickArg, EventInput } from "@fullcalendar/core";
 import ruLocale from "@fullcalendar/core/locales/ru";
 import dayGridPlugin from "@fullcalendar/daygrid";
-import interactionPlugin from "@fullcalendar/interaction";
+import interactionPlugin, { Draggable } from "@fullcalendar/interaction";
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
 
@@ -29,6 +29,8 @@ export default function CalendarGrid({
   onSelect,
   onEventClick,
   onEventChange,
+  dragSource,
+  onTaskDrop,
   apiRef,
 }: {
   view: CalView;
@@ -38,6 +40,10 @@ export default function CalendarGrid({
   onSelect: (arg: DateSelectArg) => void;
   onEventClick: (arg: EventClickArg) => void;
   onEventChange: (arg: EventChangeArg) => void;
+  /** Список задач справа: строки `data-cal-task` тащатся на сетку. */
+  dragSource: HTMLElement | null;
+  /** Задачу положили на сетку: `wall` — стенное время в полях UTC. */
+  onTaskDrop: (number: number, wall: Date, allDay: boolean) => void;
   apiRef: { current: GridApi | null };
 }) {
   const ref = useRef<FullCalendar>(null);
@@ -59,50 +65,82 @@ export default function CalendarGrid({
     };
   }, [apiRef]);
 
+  useEffect(() => {
+    if (!dragSource) return;
+    const drag = new Draggable(dragSource, {
+      itemSelector: "[data-cal-task]",
+      longPressDelay: 400,
+      // create: false — плашку срока рисует слой «Сроки моих задач», не сетка сама.
+      eventData: (el) => ({
+        title: `Срок: ${el.dataset.title ?? ""}`,
+        duration: "00:30",
+        create: false,
+        classNames: ["cal-ev-task"],
+      }),
+    });
+    return () => drag.destroy();
+  }, [dragSource]);
+
+  // Панель задач свернули или развернули — ширина сетки другая.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!box.current) return;
+    const ro = new ResizeObserver(() => ref.current?.getApi().updateSize());
+    ro.observe(box.current);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <FullCalendar
-      ref={ref}
-      plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
-      locale={ruLocale}
-      timeZone="UTC"
-      now={() => wallClock(new Date(), tz)}
-      initialView={view}
-      views={{ timeGrid3Day: { type: "timeGrid", duration: { days: 3 } } }}
-      headerToolbar={false}
-      height="100%"
-      firstDay={1}
-      nowIndicator
-      scrollTime="08:00:00"
-      allDayText="Весь день"
-      dayMaxEvents
-      slotEventOverlap={false}
-      selectable
-      selectMirror
-      selectLongPressDelay={400}
-      eventLongPressDelay={400}
-      eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
-      slotLabelFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
-      noEventsText="Событий нет"
-      events={events}
-      // Длинное название в сетке обрезается — целиком оно в подсказке.
-      eventDidMount={(arg) => {
-        arg.el.title = arg.event.title;
-      }}
-      datesSet={(arg) =>
-        onRange({
-          start: arg.start,
-          end: arg.end,
-          title: arg.view.title,
-          day: arg.view.currentStart.toISOString().slice(0, 10),
-          dayEnd: arg.view.currentEnd.toISOString().slice(0, 10),
-        })
-      }
-      select={(arg) => {
-        onSelect(arg);
-        ref.current?.getApi().unselect();
-      }}
-      eventClick={onEventClick}
-      eventChange={onEventChange}
-    />
+    <div ref={box} className="h-full">
+      <FullCalendar
+        ref={ref}
+        plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+        locale={ruLocale}
+        timeZone="UTC"
+        now={() => wallClock(new Date(), tz)}
+        initialView={view}
+        views={{ timeGrid3Day: { type: "timeGrid", duration: { days: 3 } } }}
+        headerToolbar={false}
+        height="100%"
+        firstDay={1}
+        nowIndicator
+        scrollTime="08:00:00"
+        allDayText="Весь день"
+        dayMaxEvents
+        slotEventOverlap={false}
+        selectable
+        selectMirror
+        selectLongPressDelay={400}
+        eventLongPressDelay={400}
+        eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
+        slotLabelFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
+        noEventsText="Событий нет"
+        events={events}
+        // Длинное название в сетке обрезается — целиком оно в подсказке.
+        eventDidMount={(arg) => {
+          arg.el.title = arg.event.title;
+        }}
+        datesSet={(arg) =>
+          onRange({
+            start: arg.start,
+            end: arg.end,
+            title: arg.view.title,
+            day: arg.view.currentStart.toISOString().slice(0, 10),
+            dayEnd: arg.view.currentEnd.toISOString().slice(0, 10),
+          })
+        }
+        select={(arg) => {
+          onSelect(arg);
+          ref.current?.getApi().unselect();
+        }}
+        eventClick={onEventClick}
+        eventChange={onEventChange}
+        droppable
+        drop={(arg) => {
+          const number = Number(arg.draggedEl.dataset.calTask);
+          if (number) onTaskDrop(number, arg.date, arg.allDay);
+        }}
+      />
+    </div>
   );
 }
