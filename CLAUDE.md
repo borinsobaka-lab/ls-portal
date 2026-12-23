@@ -2176,6 +2176,30 @@ DEPLOY.md.
   выборки, ошибки — по тексту), чистка — `portal_telemetry_housekeeping`
   (только service_role, сервер портала раз в сутки). Тесты —
   `db/telemetry.test.ts`.
+  **Скоростные правки без смены поведения** (рефакторинг 2026-12-23):
+  `db/migrations/2026-12-23_portal_speed_refactor.sql` — замеры на 500
+  сотрудниках, 30 000 задач, 60 000 событий; ответы функций прежние.
+  `acad_pairs(курс, человек)` для одного человека считает роли портала через
+  `access_applicable(человек)`, а не по всем людям, `acad_access` считает
+  курсы и право проверки один раз (счётчики каркаса с «Академией»:
+  236 мс → 3–6 мс); `auth_kb_view_base_ids` — список разделов один раз на
+  запрос; `portal_tz_valid` — по таблице `portal_tz_names` (копия
+  `pg_timezone_names`, закрыта браузеру; вью читала каталог поясов с диска на
+  каждое уведомление); «Мой план» (`task_plan_get`, `task_plan_done`) берёт
+  кандидатов от человека — его задачи и добавленные вручную, а не обходит все
+  задачи компании (8,5 с → 9 мс); `cal_tick` находит события «рядом с
+  сейчас» индексом `cal_events_single_ends_idx` (1,8 с → 0,2 с каждую
+  минуту); `cal_tick` и `cal_events_range` — без JIT (250 мс → 3 мс);
+  `cal_calendars_list` не проверяет чужие личные календари. Индексы под
+  существующие запросы: `chat_pins_message_idx`, `chat_messages_files_idx`,
+  `chat_messages_links_idx`, `notif_items_feed_idx`,
+  `portal_email_deliveries_notif_idx`, `messenger_deliveries_notif_idx`,
+  `tasks_stage_idx`; неиспользуемые `chat_messages_mentions_idx` и
+  `schedule_bookings_charged_cm_idx` удалены. Актуальные определения
+  перечисленных функций — здесь. **Выборка «что видит человек» — от строк
+  человека** (его участие, его назначения), а не «все строки + проверка
+  функцией на каждой»; функция с `cross join lateral` по функции-множеству —
+  с `set jit to 'off'`. Тесты — `db/speed-refactor.test.ts`.
   **Миниатюры картинок** (решение владельца 2026-12-15):
   `db/migrations/2026-12-15_zzz_image_thumbs.sql` — у вложения сообщения
   `thumb` (путь уменьшенной копии в `chat-files`, только у `image/*` и только

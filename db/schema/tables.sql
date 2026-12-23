@@ -3488,6 +3488,7 @@ create table cal_events (
 CREATE INDEX cal_events_cal_idx ON public.cal_events USING btree (calendar_id, starts_at);
 CREATE INDEX cal_events_recurring_idx ON public.cal_events USING btree (calendar_id) WHERE (rrule IS NOT NULL);
 CREATE INDEX cal_events_series_idx ON public.cal_events USING btree (series_id) WHERE (series_id IS NOT NULL);
+CREATE INDEX cal_events_single_ends_idx ON public.cal_events USING btree (ends_at) WHERE (rrule IS NULL);
 CREATE INDEX cal_events_starts_idx ON public.cal_events USING btree (starts_at);
 -- RLS: включена
 CREATE TRIGGER cal_events_cleanup_ad AFTER DELETE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_cleanup_ad();
@@ -3855,7 +3856,8 @@ CREATE INDEX chat_messages_attachments_idx ON public.chat_messages USING gin (at
 CREATE INDEX chat_messages_chat_created_idx ON public.chat_messages USING btree (chat_id, created_at);
 CREATE UNIQUE INDEX chat_messages_client_uidx ON public.chat_messages USING btree (chat_id, client_id) WHERE (client_id IS NOT NULL);
 CREATE INDEX chat_messages_created_idx ON public.chat_messages USING btree (created_at);
-CREATE INDEX chat_messages_mentions_idx ON public.chat_messages USING gin (mentions);
+CREATE INDEX chat_messages_files_idx ON public.chat_messages USING btree (chat_id, seq) WHERE ((deleted_at IS NULL) AND (jsonb_array_length(attachments) > 0));
+CREATE INDEX chat_messages_links_idx ON public.chat_messages USING btree (chat_id, seq) WHERE ((deleted_at IS NULL) AND (body_text ~ 'https?://'::text));
 CREATE INDEX chat_messages_search_idx ON public.chat_messages USING gin (search);
 -- RLS: включена
 CREATE TRIGGER chat_messages_ack_bi BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_ack_bi();
@@ -3877,6 +3879,7 @@ create table chat_pins (
   constraint chat_pins_pinned_by_fkey FOREIGN KEY (pinned_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint chat_pins_pkey PRIMARY KEY (chat_id, message_id)
 );
+CREATE INDEX chat_pins_message_idx ON public.chat_pins USING btree (message_id);
 -- RLS: включена
 -- права anon: нет
 -- права authenticated: нет
@@ -5310,6 +5313,7 @@ create table messenger_deliveries (
 );
 CREATE INDEX messenger_deliveries_account_idx ON public.messenger_deliveries USING btree (account_id);
 CREATE INDEX messenger_deliveries_due_idx ON public.messenger_deliveries USING btree (next_at, id) WHERE (status = 'pending'::text);
+CREATE INDEX messenger_deliveries_notif_idx ON public.messenger_deliveries USING btree (notif_id) WHERE (notif_id IS NOT NULL);
 CREATE INDEX messenger_deliveries_user_idx ON public.messenger_deliveries USING btree (user_id, created_at);
 -- RLS: включена
 -- права anon: нет
@@ -5444,6 +5448,7 @@ create table notif_items (
   constraint notif_items_url_check CHECK (url IS NULL OR char_length(url) <= 1000 AND url ~~ '/%'::text),
   constraint notif_items_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
+CREATE INDEX notif_items_feed_idx ON public.notif_items USING btree (user_id, updated_at DESC) WHERE feed;
 CREATE INDEX notif_items_feed_unread_idx ON public.notif_items USING btree (user_id) WHERE ((read_at IS NULL) AND feed);
 CREATE UNIQUE INDEX notif_items_group_uidx ON public.notif_items USING btree (user_id, group_key) WHERE ((read_at IS NULL) AND (group_key IS NOT NULL));
 CREATE INDEX notif_items_unread_idx ON public.notif_items USING btree (user_id) WHERE (read_at IS NULL);
@@ -5885,6 +5890,7 @@ create table portal_email_deliveries (
   constraint portal_email_deliveries_url_check CHECK (url IS NULL OR char_length(url) <= 1000 AND url ~~ '/%'::text),
   constraint portal_email_deliveries_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
+CREATE INDEX portal_email_deliveries_notif_idx ON public.portal_email_deliveries USING btree (notif_id) WHERE (notif_id IS NOT NULL);
 CREATE INDEX portal_email_deliveries_queue_idx ON public.portal_email_deliveries USING btree (created_at) WHERE (status = ANY (ARRAY['pending'::text, 'sending'::text]));
 CREATE INDEX portal_email_deliveries_user_idx ON public.portal_email_deliveries USING btree (user_id, created_at DESC);
 -- RLS: включена
@@ -6005,6 +6011,16 @@ create table portal_telemetry_quota (
   used integer default 0 not null,
   constraint portal_telemetry_quota_pkey PRIMARY KEY (user_id),
   constraint portal_telemetry_quota_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица portal_tz_names
+create table portal_tz_names (
+  name text not null,
+  constraint portal_tz_names_pkey PRIMARY KEY (name)
 );
 -- RLS: включена
 -- права anon: нет
@@ -6638,7 +6654,6 @@ create table schedule_bookings (
   constraint schedule_bookings_studio_id_fkey FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE,
   constraint schedule_bookings_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
-CREATE INDEX schedule_bookings_charged_cm_idx ON public.schedule_bookings USING btree (charged_membership_id) WHERE (charged_membership_id IS NOT NULL);
 CREATE INDEX schedule_bookings_charged_idx ON public.schedule_bookings USING btree (charged_membership_id) WHERE (charged_membership_id IS NOT NULL);
 CREATE INDEX schedule_bookings_client_idx ON public.schedule_bookings USING btree (client_id);
 CREATE UNIQUE INDEX schedule_bookings_entry_client_uniq ON public.schedule_bookings USING btree (entry_id, client_id) WHERE (client_id IS NOT NULL);
@@ -7688,6 +7703,7 @@ CREATE INDEX tasks_parent_idx ON public.tasks USING btree (parent_id) WHERE (par
 CREATE INDEX tasks_project_idx ON public.tasks USING btree (project_id) WHERE (project_id IS NOT NULL);
 CREATE INDEX tasks_search_idx ON public.tasks USING gin (search);
 CREATE INDEX tasks_source_chat_idx ON public.tasks USING btree (source_chat_id) WHERE (source_chat_id IS NOT NULL);
+CREATE INDEX tasks_stage_idx ON public.tasks USING btree (stage_id) WHERE (stage_id IS NOT NULL);
 -- RLS: включена
 CREATE TRIGGER tasks_cleanup_ad AFTER DELETE ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_cleanup_ad();
 CREATE TRIGGER tasks_done_stage_bu BEFORE UPDATE OF status ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_done_stage_bu();
