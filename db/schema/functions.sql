@@ -517,7 +517,7 @@ AS $function$
   select raw.course_id, raw.user_id, min(raw.assigned_at),
          min(coalesce(raw.due_date,
                       case when raw.due_days is not null
-                           then (raw.assigned_at at time zone 'Asia/Tbilisi')::date + raw.due_days end))
+                           then (raw.assigned_at at time zone public.network_tz())::date + raw.due_days end))
     from raw
    where case when p_user is null then public.is_portal_user(raw.user_id)
               else (select public.is_portal_user(p_user)) end
@@ -2599,7 +2599,7 @@ CREATE OR REPLACE FUNCTION public.access_today()
  LANGUAGE sql
  STABLE
 AS $function$
-  select (now() at time zone 'Asia/Tbilisi')::date
+  select (now() at time zone public.network_tz())::date
 $function$;
 
 -- access_user(p_user uuid) — выдана: authenticated, service_role
@@ -19474,6 +19474,73 @@ begin
 end;
 $function$;
 
+-- club_counts_shell_aiud() — выдана: —
+CREATE OR REPLACE FUNCTION public.club_counts_shell_aiud()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.portal_shell_broadcast(u.user_id, array['club'])
+     from (
+       select distinct ur.user_id
+         from (select distinct studio_id from changed) c
+         join public.user_roles ur on ur.studio_id = c.studio_id
+        where ur.role in ('owner', 'admin', 'trainer')
+       union
+       select r.user_id
+         from public.access_user_rights r
+        where r.portal and r.rights @> array['portal.admin']
+          and exists (select 1 from changed where studio_id is null)
+     ) u;
+  return null;
+end;
+$function$;
+
+-- club_shell_counts(p jsonb) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.club_shell_counts(p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_feedback uuid[];
+  v_nps uuid[];
+  v_requests uuid[];
+  v_out jsonb := jsonb_build_object('feedback', 0, 'comments', 0, 'requests', 0, 'nps', 0);
+begin
+  if p ? 'feedback' and jsonb_typeof(p -> 'feedback') = 'array' then
+    select coalesce(array_agg(x::uuid), '{}') into v_feedback
+      from jsonb_array_elements_text(p -> 'feedback') x;
+    v_out := v_out || jsonb_build_object(
+      'feedback', (select count(*) from public.feedback f
+                    where f.status = 'pending'
+                      and (f.studio_id = any (v_feedback) or f.studio_id is null)),
+      'comments', (select count(*) from public.client_trainer_comments c
+                    where c.status = 'pending'
+                      and (c.studio_id = any (v_feedback) or c.studio_id is null)));
+  end if;
+  if p ? 'nps' and jsonb_typeof(p -> 'nps') = 'array' then
+    select coalesce(array_agg(x::uuid), '{}') into v_nps
+      from jsonb_array_elements_text(p -> 'nps') x;
+    v_out := v_out || jsonb_build_object(
+      'nps', (select count(*) from public.nps_responses n
+               where n.read_at is null
+                 and (n.studio_id = any (v_nps) or n.studio_id is null)));
+  end if;
+  if p ? 'requests' and jsonb_typeof(p -> 'requests') = 'array' then
+    select coalesce(array_agg(x::uuid), '{}') into v_requests
+      from jsonb_array_elements_text(p -> 'requests') x;
+    v_out := v_out || jsonb_build_object(
+      'requests', (select count(*) from public.client_requests r
+                    where r.processed_at is null and r.studio_id = any (v_requests)));
+  end if;
+  return v_out;
+end;
+$function$;
+
 -- company_people() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.company_people()
  RETURNS TABLE(user_id uuid, full_name text, avatar_url text, email text, phone text, user_type text, position_id uuid, position_name text, units jsonb, clubs jsonb, cities text[], last_seen_at timestamp with time zone)
@@ -20800,8 +20867,8 @@ declare
   d_to date := public.kb_today();
   d_from date := public.kb_today() - (least(greatest(coalesce(p_days, 30), 1), 366) - 1);
   p_from date := d_from - days;
-  t_from timestamptz := (d_from::timestamp at time zone 'Asia/Tbilisi');
-  t_prev timestamptz := (p_from::timestamp at time zone 'Asia/Tbilisi');
+  t_from timestamptz := (d_from::timestamp at time zone public.network_tz());
+  t_prev timestamptz := (p_from::timestamp at time zone public.network_tz());
   result jsonb;
 begin
   perform public.kb_analytics_guard(p_base);
@@ -21062,8 +21129,8 @@ declare
   days integer := least(greatest(coalesce(p_days, 30), 1), 366);
   d_to date := public.kb_today();
   d_from date := public.kb_today() - (least(greatest(coalesce(p_days, 30), 1), 366) - 1);
-  t_from timestamptz := (d_from::timestamp at time zone 'Asia/Tbilisi');
-  t_prev timestamptz := ((d_from - days)::timestamp at time zone 'Asia/Tbilisi');
+  t_from timestamptz := (d_from::timestamp at time zone public.network_tz());
+  t_prev timestamptz := ((d_from - days)::timestamp at time zone public.network_tz());
   result jsonb;
 begin
   perform public.kb_analytics_guard(p_base);
@@ -22217,9 +22284,9 @@ declare
   d_to date := public.kb_today();
   d_from date := d_to - (days - 1);
   t_from timestamptz := case when p_days is null then '-infinity'::timestamptz
-                             else (d_from::timestamp at time zone 'Asia/Tbilisi') end;
+                             else (d_from::timestamp at time zone public.network_tz()) end;
   t_prev timestamptz := case when p_days is null then '-infinity'::timestamptz
-                             else ((d_from - days)::timestamp at time zone 'Asia/Tbilisi') end;
+                             else ((d_from - days)::timestamp at time zone public.network_tz()) end;
   result jsonb;
 begin
   perform public.kb_analytics_guard(p_base);
@@ -22540,7 +22607,7 @@ CREATE OR REPLACE FUNCTION public.kb_today()
  LANGUAGE sql
  STABLE
 AS $function$
-  select (now() at time zone 'Asia/Tbilisi')::date
+  select (now() at time zone public.network_tz())::date
 $function$;
 
 -- kb_track_reading(p_node uuid, p_seconds integer, p_scroll integer) — выдана: authenticated, service_role
@@ -27012,6 +27079,33 @@ begin
 end;
 $function$;
 
+-- portal_shell_counts_v2(p_parts text[], p_club jsonb) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.portal_shell_counts_v2(p_parts text[] DEFAULT NULL::text[], p_club jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_parts text[] := coalesce(
+    p_parts, array['notifications', 'chats', 'tasks', 'calendar', 'academy', 'bugs', 'club']);
+  v_out jsonb;
+  v_club jsonb;
+begin
+  -- Проверка «человек портала» — внутри (и при одной части `club`).
+  v_out := public.portal_shell_counts(array_remove(v_parts, 'club'));
+  if 'club' = any (v_parts) then
+    begin
+      v_club := public.club_shell_counts(coalesce(p_club, '{}'::jsonb));
+    exception when others then
+      v_club := null;
+    end;
+    v_out := v_out || jsonb_build_object('club', v_club);
+  end if;
+  return v_out;
+end;
+$function$;
+
 -- portal_telemetry_housekeeping() — выдана: service_role
 CREATE OR REPLACE FUNCTION public.portal_telemetry_housekeeping()
  RETURNS integer
@@ -30786,8 +30880,10 @@ begin
       union
       select u from unnest(coalesce(p_also, '{}'::uuid[])) u
     loop
-      perform realtime.send(jsonb_build_object('type', 'task', 'task_id', p_task, 'number', v_number),
-                            'task', 'user:' || r.user_id::text, true);
+      perform realtime.send(
+        jsonb_build_object('type', 'task', 'task_id', p_task, 'number', v_number,
+                           'by', auth.uid()),
+        'task', 'user:' || r.user_id::text, true);
     end loop;
   exception when others then
     null;

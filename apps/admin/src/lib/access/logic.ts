@@ -400,7 +400,7 @@ export function realEmail(email: string | null | undefined): string | null {
 // --- Поиск и дубли ----------------------------------------------------------------
 
 /** Нормализованное имя для сравнения: без регистра, ё = е, пробелы схлопнуты. */
-export function normalizeName(v: string | null | undefined): string {
+function normalizeName(v: string | null | undefined): string {
   return (v ?? "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 }
 

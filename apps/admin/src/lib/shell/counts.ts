@@ -48,11 +48,62 @@ export type ShellValues = {
   calendar: { invites: number };
   academy: AcadAccessInfo;
   bugs: number;
+  club: ClubCounts;
 };
+
+/** Счётчики меню клуба: что ждёт действия в клубах сотрудника. */
+export type ClubCounts = {
+  /** Неотработанные обращения «Обратной связи». */
+  feedback: number;
+  /** Комментарии о тренерах на модерации. */
+  comments: number;
+  /** Неотработанные заявки клиентов. */
+  requests: number;
+  /** Непрочитанные ответы NPS. */
+  nps: number;
+};
+
+/**
+ * Клубы разделов, по которым считать счётчики клуба (как их открывают
+ * «Доступы»); раздела нет — его счётчик 0. Ставит `useClubCounts`.
+ */
+export type ClubScope = { feedback?: string[]; nps?: string[]; requests?: string[] };
+
+let clubScope: ClubScope = {};
+
+/** Прежние отдельные запросы счётчиков клуба — для сервера без общей функции. */
+async function loadClubCountsLegacy(): Promise<ClubCounts> {
+  const scope = clubScope;
+  const count = async (
+    table: "feedback" | "client_trainer_comments" | "nps_responses" | "client_requests",
+    ids: string[] | undefined,
+  ) => {
+    if (!ids) return 0;
+    let q = supabase.from(table).select("id", { count: "exact", head: true });
+    if (table === "client_requests") q = q.in("studio_id", ids).is("processed_at", null);
+    else {
+      q = table === "nps_responses" ? q.is("read_at", null) : q.eq("status", "pending");
+      if (ids.length) q = q.or(`studio_id.in.(${ids.join(",")}),studio_id.is.null`);
+    }
+    const { count: n, error } = await q;
+    if (error) throw new Error(error.message);
+    return n ?? 0;
+  };
+  const [feedback, comments, requests, nps] = await Promise.all([
+    count("feedback", scope.feedback),
+    count("client_trainer_comments", scope.feedback),
+    count("client_requests", scope.requests),
+    count("nps_responses", scope.nps),
+  ]);
+  return { feedback, comments, requests, nps };
+}
 
 const loader = createShellLoader({
   fetchParts: async (parts) => {
-    const { data, error } = await supabase.rpc("portal_shell_counts", { p_parts: parts });
+    // Счётчики клуба зависят от клубов разделов — с ними своя функция.
+    const { data, error } = parts.includes("club")
+      ? await supabase.rpc("portal_shell_counts_v2", { p_parts: parts, p_club: clubScope })
+      : await supabase.rpc("portal_shell_counts", { p_parts: parts });
     if (error) {
       if (isMissingFunction(error)) throw new ShellUnavailableError();
       throw new Error(error.message);
@@ -73,6 +124,7 @@ const loader = createShellLoader({
     academy: () => unwrap<AcadAccessInfo>(supabase.rpc("acad_access")),
     bugs: async () =>
       (await unwrap<number | null>(supabase.rpc("portal_bug_reports_open_count"))) ?? 0,
+    club: loadClubCountsLegacy,
   },
   // Сообщения об ошибках — только суперадминистратору: остальным база отдаёт null.
   whenNull: { bugs: 0 },
@@ -106,6 +158,27 @@ export function useShellPart<P extends ShellPart>(part: P, enabled = true) {
   });
 }
 
+const ZERO_CLUB: ClubCounts = { feedback: 0, comments: 0, requests: 0, nps: 0 };
+
+/**
+ * Счётчики меню клуба из общего запроса. `scope` — клубы разделов, открытых
+ * сотруднику (null — права ещё грузятся или разделов клуба нет): сменились —
+ * счётчики пересчитываются. Обновляют их события `shell` из базы (строки
+ * клуба изменились) и страницы разделов после своих действий
+ * (`refreshShellSoon(qc, ["club"])`).
+ */
+export function useClubCounts(scope: ClubScope | null): ClubCounts {
+  const qc = useQueryClient();
+  const key = scope ? JSON.stringify(scope) : null;
+  useEffect(() => {
+    if (key === null) return;
+    clubScope = JSON.parse(key) as ClubScope;
+    void qc.invalidateQueries({ queryKey: SHELL_KEYS.club, exact: true });
+  }, [key, qc]);
+  const { data } = useShellPart("club", key !== null);
+  return (key !== null && data) || ZERO_CLUB;
+}
+
 /** Обновить счётчики сейчас: сброс их ключей, запрос — один на все части. */
 export function refreshShell(qc: QueryClient, parts: readonly ShellPart[] = SHELL_PARTS) {
   for (const part of parts) {
@@ -133,7 +206,9 @@ export function warmShellCounts(qc: QueryClient, fresh = false) {
   const staleTime = fresh ? 0 : shellStaleTime(isRealtimeConnected());
   for (const part of SHELL_PARTS) {
     // «Академия» — в запросах каркаса (acadAccessQuery, свой срок свежести).
-    if (part !== "academy") void qc.prefetchQuery({ ...shellPartQuery(part), staleTime });
+    // Счётчики клуба ждут клубов разделов — их спросит меню (useClubCounts).
+    if (part !== "academy" && part !== "club")
+      void qc.prefetchQuery({ ...shellPartQuery(part), staleTime });
   }
 }
 

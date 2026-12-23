@@ -9817,6 +9817,28 @@
     "definer": true
    }
   ],
+  "club_counts_shell_aiud": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "club_shell_counts": [
+   {
+    "args": [
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
   "company_people": [
    {
     "args": [],
@@ -13350,6 +13372,25 @@
      "service_role"
     ],
     "definer": true
+   }
+  ],
+  "portal_shell_counts_v2": [
+   {
+    "args": [
+     {
+      "name": "p_parts",
+      "required": false
+     },
+     {
+      "name": "p_club",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "portal_telemetry_housekeeping": [

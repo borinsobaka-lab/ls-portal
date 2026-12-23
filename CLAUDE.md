@@ -2200,6 +2200,27 @@ DEPLOY.md.
   человека** (его участие, его назначения), а не «все строки + проверка
   функцией на каждой»; функция с `cross join lateral` по функции-множеству —
   с `set jit to 'off'`. Тесты — `db/speed-refactor.test.ts`.
+  **Дни по Москве, счётчики клуба в общем запросе, автор в событии задачи**
+  (решения владельца 2026-12-23):
+  `db/migrations/2026-12-23_z_moscow_days_club_counts.sql` — «день» базы
+  знаний, «Академии» и сроков ролей — по `network_tz()` (Москва), а не по
+  Тбилиси: срок курса «через N дней» (`acad_pairs`), `kb_today` (просрочка
+  курса, дни чтения, периоды аналитики базы знаний), `access_today`,
+  `kb_analytics_overview` / `_search`, `kb_ratings_report` — актуальные
+  определения здесь; упоминания Тбилиси в абзацах выше про базу знаний —
+  история. Счётчики меню клуба — часть `club` общего запроса:
+  `club_shell_counts(p)` (security invoker — считает RLS вызывающего; p —
+  клубы разделов `feedback` / `nps` / `requests`, как их открывают
+  «Доступы»; ответ — `feedback`, `comments`, `requests`, `nps`) и
+  `portal_shell_counts_v2(p_parts, p_club)` (прежние части —
+  `portal_shell_counts`, плюс `club`); событие `shell` с частью `club`
+  сотрудникам клуба изменённых строк — триггеры `…_club_shell_ai/au/ad` на
+  `feedback`, `client_trainer_comments`, `client_requests`, `nps_responses`
+  (`club_counts_shell_aiud`, одно событие на человека за команду; строка без
+  клуба — суперадминистраторам). `task_broadcast` кладёт в событие `by` —
+  кто сделал (null — сервер): вкладка, только что записавшая сама,
+  собственное событие пропускает. Тесты — `db/shell-counts.test.ts`,
+  `db/academy.test.ts`.
   **Миниатюры картинок** (решение владельца 2026-12-15):
   `db/migrations/2026-12-15_zzz_image_thumbs.sql` — у вложения сообщения
   `thumb` (путь уменьшенной копии в `chat-files`, только у `image/*` и только

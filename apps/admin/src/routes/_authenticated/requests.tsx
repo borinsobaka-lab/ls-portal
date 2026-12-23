@@ -11,11 +11,7 @@ import { RequireStudio } from "@/components/require-studio";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
 import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
 import { StudioFilter, StudioLabel } from "@/components/studio-label";
-import {
-  OPEN_REQUESTS_KEY,
-  REQUEST_KIND_LABEL,
-  type ClientRequestKind,
-} from "@/hooks/use-client-requests";
+import { REQUEST_KIND_LABEL, type ClientRequestKind } from "@/hooks/use-client-requests";
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 import { useTableSort } from "@/hooks/use-table-sort";
@@ -49,6 +45,7 @@ import { CommentCell } from "@/components/comment-cell";
 import { ClientNameLink } from "@/components/client-name-link";
 import { RequestsPageSkeleton, RequestsStatsSkeleton } from "@/components/page-skeletons";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { refreshShellSoon } from "@/lib/shell/counts";
 
 /**
  * «Заявки» (2026-10-15, «Обратная связь», пакетные клубы): клиент в
@@ -223,7 +220,7 @@ function RequestsPage() {
 
   const reload = () => {
     queryClient.invalidateQueries({ queryKey: ["client_requests"] });
-    queryClient.invalidateQueries({ queryKey: [OPEN_REQUESTS_KEY] });
+    refreshShellSoon(queryClient, ["club"]);
   };
 
   // «Отработано» / «Вернуть в работу»: кто и когда — ставит база.

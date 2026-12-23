@@ -12,7 +12,7 @@ import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack
 import { playSound } from "@/lib/sounds";
 import type { UploadedFile } from "@/lib/resumable-upload";
 
-import { taskRpc } from "./data";
+import { markOwnRefresh, taskRpc } from "./data";
 
 export type CommentFile = UploadedFile;
 
@@ -90,6 +90,8 @@ export async function addComment(
     clientId: string;
   },
 ) {
+  // Списки комментарий не перезапрашивает — их обновит его же событие.
+  markOwnRefresh(0);
   const c = await taskRpc<TaskComment>("task_comment_add", {
     p_task: p.taskId,
     p_body: p.body,
@@ -110,6 +112,7 @@ export async function editComment(qc: QueryClient, id: string, body: string) {
 }
 
 export async function deleteComment(qc: QueryClient, taskId: string, id: string) {
+  markOwnRefresh(0);
   await taskRpc("task_comment_delete", { p_id: id });
   await qc.invalidateQueries({ queryKey: commentsKey(taskId) });
   void qc.invalidateQueries({ queryKey: ["tasks", "card"] });

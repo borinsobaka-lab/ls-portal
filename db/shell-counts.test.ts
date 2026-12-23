@@ -281,4 +281,144 @@ describe.skipIf(!url)("счётчики каркаса (база)", () => {
       expect(await shellEvents(tx, admin)).toEqual(["bugs", "bugs"]);
     });
   });
+
+  async function client(tx: Tx, studioId: string): Promise<string> {
+    const [{ id }] =
+      await tx`insert into clients (studio_id, full_name) values (${studioId}, 'Клиент') returning id`;
+    return id as string;
+  }
+
+  test("счётчики клуба — часть общего запроса, по RLS вызывающего", async () => {
+    await scenario(async (tx) => {
+      studio = null;
+      const a = await staff(tx, "Анна");
+      const own = studio!;
+      const [{ id: other }] =
+        await tx`insert into studios (name, format) values ('Чужой', 'packages') returning id`;
+      const outsider = await user(tx);
+      await tx`insert into user_roles (user_id, studio_id, role) values (${outsider}, ${other}, 'admin'::app_role)`;
+      await tx`insert into portal_users (user_id) values (${outsider}) on conflict do nothing`;
+      const [{ id: trainer }] =
+        await tx`insert into trainers (full_name) values ('Тренер') returning id`;
+
+      await asServer(tx);
+      for (const s of [own, own, other]) {
+        await tx`insert into feedback (studio_id, topic, message, status, source)
+                 values (${s}, 'other', 'Текст', 'pending', 'link')`;
+        await tx`insert into nps_responses (studio_id, score, survey_type) values (${s}, 9, 'general')`;
+        await tx`insert into client_requests (studio_id, client_id, kind)
+                 values (${s}, ${await client(tx, s)}, 'diagnostic')`;
+        await tx`insert into client_trainer_comments (trainer_id, studio_id, message) values (${trainer}, ${s}, 'Спасибо')`;
+      }
+      // Ответ, внесённый сервером, триггер считает прочитанным — снимаем отметку.
+      await tx`set local session_replication_role = replica`;
+      await tx`update nps_responses set read_at = null`;
+      await tx`set local session_replication_role = origin`;
+      await tx`update feedback set status = 'resolved' where id = (select id from feedback where studio_id = ${own} limit 1)`;
+
+      const club = async (parts: string[] | null, scope: unknown) => {
+        const [{ r }] =
+          await tx`select portal_shell_counts_v2(${parts}::text[], ${JSON.stringify(scope)}::text::jsonb) as r`;
+        return r as Record<string, unknown>;
+      };
+
+      await as(tx, a);
+      const scope = { feedback: [own, other], nps: [own, other], requests: [own, other] };
+      // Чужой клуб в просьбе ничего не открывает: считает RLS.
+      const got = await club(["club"], scope);
+      const [{ n: fb }] =
+        await tx`select count(*)::int as n from feedback where status = 'pending'`;
+      const [{ n: nps }] =
+        await tx`select count(*)::int as n from nps_responses where read_at is null`;
+      const [{ n: req }] =
+        await tx`select count(*)::int as n from client_requests where processed_at is null`;
+      expect(fb).toBe(1);
+      expect(nps).toBe(2);
+      expect(req).toBe(2);
+      // Комментарии о тренерах RLS открывает любому сотруднику — клубы режет просьба.
+      expect(got).toEqual({ club: { feedback: 1, comments: 3, requests: 2, nps: 2 } });
+      expect((await club(["club"], { feedback: [own] })).club).toMatchObject({ comments: 2 });
+      // Раздела нет в просьбе — ноль; прежние части приходят тем же ответом.
+      const mixed = await club(["notifications", "club"], { requests: [own] });
+      expect(mixed.club).toEqual({ feedback: 0, comments: 0, requests: 2, nps: 0 });
+      expect(mixed.notifications).toBe((await counts(tx, ["notifications"])).notifications);
+      // Без частей — все, включая клуб.
+      expect(Object.keys(await club(null, scope)).sort()).toEqual(
+        ["academy", "bugs", "calendar", "chats", "club", "notifications", "tasks"].sort(),
+      );
+
+      await as(tx, outsider);
+      expect((await club(["club"], scope)).club).toMatchObject({
+        feedback: 1,
+        requests: 1,
+        nps: 1,
+      });
+
+      // Не человек портала — отказ, как у прежней функции.
+      await asServer(tx);
+      const stranger = await user(tx);
+      await as(tx, stranger);
+      expect(await failure(tx, () => club(["club"], scope))).toContain("forbidden");
+    });
+  });
+
+  test("строки клуба изменились — событие сотрудникам этого клуба", async () => {
+    await scenario(async (tx) => {
+      studio = null;
+      const a = await staff(tx, "Анна");
+      const own = studio!;
+      const [{ id: other }] =
+        await tx`insert into studios (name, format) values ('Чужой', 'packages') returning id`;
+      const outsider = await user(tx);
+      await tx`insert into user_roles (user_id, studio_id, role) values (${outsider}, ${other}, 'admin'::app_role)`;
+      const admin = await superadmin(tx);
+
+      await asServer(tx);
+      // Три строки одной командой — одно событие.
+      const person = await client(tx, own);
+      await tx`insert into client_requests (studio_id, client_id, kind)
+               select ${own}::uuid, ${person}::uuid, 'diagnostic' from generate_series(1, 3)`;
+      expect(await shellEvents(tx, a)).toEqual(["club"]);
+      expect(await shellEvents(tx, outsider)).toEqual([]);
+      expect(await shellEvents(tx, admin)).toEqual([]);
+
+      await tx`update client_requests set processed_at = now() where studio_id = ${own}`;
+      expect(await shellEvents(tx, a)).toEqual(["club", "club"]);
+      await tx`delete from client_requests where studio_id = ${own}`;
+      expect(await shellEvents(tx, a)).toEqual(["club", "club", "club"]);
+
+      await tx`insert into feedback (studio_id, topic, message, status, source)
+               values (${other}, 'other', 'Текст', 'pending', 'link')`;
+      expect(await shellEvents(tx, outsider)).toEqual(["club"]);
+      await tx`insert into nps_responses (studio_id, score, survey_type) values (${other}, 9, 'general')`;
+      expect(await shellEvents(tx, outsider)).toEqual(["club", "club"]);
+
+      // Строка без клуба — суперадминистраторам.
+      await tx`insert into nps_responses (studio_id, score, survey_type) values (null, 9, 'general')`;
+      expect(await shellEvents(tx, admin)).toEqual(["club"]);
+      expect(await shellEvents(tx, a)).toEqual(["club", "club", "club"]);
+    });
+  });
+
+  test("событие задачи несёт автора: своё эхо портал отличает от чужого", async () => {
+    await scenario(async (tx) => {
+      const { a, b, task } = await busy(tx);
+      const taskEvents = async (to: string) => {
+        await asServer(tx);
+        return (
+          (await tx`select payload from realtime.messages
+                     where topic = ${"user:" + to} and event = 'task' order by id`) as {
+            payload: { task_id: string; number: number; by: string | null };
+          }[]
+        ).map((r) => r.payload);
+      };
+      // Постановка — событие обоим, автор — Анна.
+      const created = (await taskEvents(b)).at(-1)!;
+      expect(created).toMatchObject({ task_id: task.id, number: Number(task.number), by: a });
+      await as(tx, b);
+      await tx`select task_set_status(${task.id}, 'start', null)`;
+      expect((await taskEvents(a)).at(-1)!.by).toBe(b);
+      expect((await taskEvents(b)).at(-1)!.by).toBe(b);
+    });
+  });
 });

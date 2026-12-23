@@ -156,7 +156,7 @@ export function useChatRealtime(userId: string | null) {
         // с id и номером задачи — дозапрос списков и счётчиков, а из карточек —
         // только этой задачи и связанных с ней (не чаще раза в 500 мс).
         .on("broadcast", { event: "task" }, ({ payload }) =>
-          invalidateTaskEvent(qc, payload as TaskEventPayload),
+          invalidateTaskEvent(qc, payload as TaskEventPayload, userId),
         )
         // Календарь (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql,
         // cal_broadcast): приглашение, перенос, ответ — дозапрос календаря.

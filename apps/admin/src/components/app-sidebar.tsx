@@ -36,15 +36,12 @@ import { useKbSidebarWidth } from "@/components/kb/use-kb-sidebar-width";
 import { sectionIcon } from "@/lib/scripts/icons";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useClubRequestsBadge } from "@/hooks/use-client-requests";
+import { useClubBadges } from "@/hooks/use-club-counts";
 import { useOpenBugReports } from "@/hooks/use-bug-reports";
-import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
 import { canOpenClubSection, canOpenRail, type AdminAccess } from "@/lib/admin-access";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { useActiveStudio, useStudios } from "@/hooks/use-studios";
-import { usePendingTrainerComments } from "@/hooks/use-trainer-comments";
 import { MenuSkeleton } from "@/components/skeletons";
-import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStorageUrl } from "@/lib/storage";
 import { SidebarNavGroup, SidebarNavLink } from "@/components/sidebar-nav";
@@ -160,62 +157,6 @@ function useScriptsMenu(enabled: boolean): { groups: NavGroup[]; loading: boolea
 }
 
 /**
- * Сколько обращений «Обратной связи» клуба не отработано — счётчик у пункта
- * меню. Новые обращения приходят из приложения и по QR-коду
- * (db/migrations/2026-10-15_zz_feedback_in_app.sql); счётчик обновляется раз в
- * минуту и при возвращении на вкладку. Ключ начинается с "feedback": страница
- * раздела сбрасывает его вместе со своим списком. Клубы — все клубы раздела
- * (id через запятую), как на странице (2026-10-19).
- */
-function usePendingFeedback(studioIds: string, enabled: boolean): number {
-  const { data = 0 } = useQuery({
-    queryKey: ["feedback", studioIds, "pending-count"],
-    queryFn: async () => {
-      let q = supabase
-        .from("feedback")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "pending");
-      // Как на странице: клубы раздела и старые обращения без клуба.
-      if (studioIds) q = q.or(`studio_id.in.(${studioIds}),studio_id.is.null`);
-      const { count, error } = await q;
-      if (error) throw error;
-      return count ?? 0;
-    },
-    enabled,
-    refetchInterval: 60_000,
-  });
-  return enabled ? data : 0;
-}
-
-/**
- * Сколько ответов NPS клуба не прочитано — счётчик у «NPS-опросов», как у
- * «Заявок». Новые ответы приходят из приложения
- * (db/migrations/2026-10-15_zzz_nps_read_renewal.sql); сотрудник отмечает
- * каждый прочитанным во вкладке «Статистика». Ключ начинается с
- * ["nps_responses", studioIds]: страница сбрасывает его вместе со списком.
- * Клубы — все клубы раздела (id через запятую), как на странице.
- */
-function useUnreadNps(studioIds: string, enabled: boolean): number {
-  const { data = 0 } = useQuery({
-    queryKey: ["nps_responses", studioIds, "unread-count"],
-    queryFn: async () => {
-      let q = supabase
-        .from("nps_responses")
-        .select("id", { count: "exact", head: true })
-        .is("read_at", null);
-      // Как на странице: клубы раздела и старые ответы без клуба.
-      if (studioIds) q = q.or(`studio_id.in.(${studioIds}),studio_id.is.null`);
-      const { count, error } = await q;
-      if (error) throw error;
-      return count ?? 0;
-    },
-    enabled,
-    refetchInterval: 60_000,
-  });
-  return enabled ? data : 0;
-}
-
-/**
  * Логотип активной студии (studios.logo_url). Меню тёмное — логотип нужен
  * светлый на прозрачном фоне. Без логотипа — название студии.
  */
@@ -324,23 +265,13 @@ export function AppSidebar() {
                   }
                 : SECTION_MENUS[key];
   const sectionMenu = menuFor(railKey);
-  const feedbackStudios = useSectionStudios("feedback");
-  const npsStudios = useSectionStudios("nps");
-  const feedbackEnabled =
-    !sectionMenu &&
-    !!feedbackStudios &&
-    !!access &&
-    canOpenClubSection(access, studioId, "feedback");
-  // На «Обратной связи» — неотработанные обращения и комментарии о тренерах
-  // на модерации (вкладки раздела, 2026-11-14).
-  const pendingFeedback =
-    usePendingFeedback(studioIdsKey(feedbackStudios), feedbackEnabled) +
-    usePendingTrainerComments(studioIdsKey(feedbackStudios), feedbackEnabled);
-  const openRequests = useClubRequestsBadge();
-  const unreadNps = useUnreadNps(
-    studioIdsKey(npsStudios),
-    !sectionMenu && !!npsStudios && !!access && canOpenClubSection(access, studioId, "nps"),
-  );
+  // Счётчики меню клуба — одним запросом со счётчиками каркаса. На «Обратной
+  // связи» — неотработанные обращения и комментарии о тренерах на модерации
+  // (вкладки раздела, 2026-11-14).
+  const club = useClubBadges();
+  const pendingFeedback = sectionMenu ? 0 : club.feedback + club.comments;
+  const openRequests = club.requests;
+  const unreadNps = sectionMenu ? 0 : club.nps;
   // Счётчики меню клуба: неотработанные заявки клиентов — на «Заявках»,
   // неотработанная обратная связь — на «Обратной связи», непрочитанные
   // ответы NPS — на «NPS-опросах».
