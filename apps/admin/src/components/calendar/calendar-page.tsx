@@ -341,7 +341,7 @@ export function CalendarPage({
           />
         </TableToolbar>
         <div className="flex min-h-0 flex-1 gap-3">
-          <div className="cal-grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-lg border border-b-0 bg-background">
+          <div className="cal-grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-lg">
             {/* Сетку не держим до списка календарей: её код и период нужны
               раньше — события запрашиваются, как только пришёл список. */}
             {mounted ? (
@@ -542,7 +542,7 @@ function halfHourLater(day: string, time: string): string {
 
 function GridSkeleton() {
   return (
-    <div className="flex h-full flex-col gap-2 p-3">
+    <div className="flex h-[calc(100%-var(--fab-clear))] flex-col gap-2 rounded-lg border bg-background p-3">
       <div className="grid grid-cols-7 gap-2">
         {Array.from({ length: 7 }, (_, i) => (
           <Skeleton key={i} className="h-5" />

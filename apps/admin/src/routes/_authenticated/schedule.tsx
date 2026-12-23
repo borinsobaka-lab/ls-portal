@@ -1062,12 +1062,18 @@ function SchedulePage() {
                 "overflow-auto rounded-lg border bg-background",
                 fullscreen
                   ? "min-h-0 flex-1"
-                  : "md:min-h-0 md:flex-1 md:rounded-b-none md:border-b-0 md:pb-(--fab-clear)",
+                  : // Блок кончается вместе с сеткой, под кнопками — фон раздела.
+                    "md:min-h-0 md:flex-1 md:rounded-b-none md:border-0 md:bg-transparent md:pb-(--fab-clear)",
               )}
             >
               <div
                 ref={fitGridRef}
-                className={cn("grid", !isMobile && !fullscreen && "min-w-[1200px]")}
+                className={cn(
+                  "grid",
+                  !isMobile &&
+                    !fullscreen &&
+                    "min-w-[1200px] rounded-b-lg border-x border-b bg-background [&>div:last-child>*]:border-b-0 [&>div:last-child>:first-child]:rounded-bl-lg [&>div:last-child>:last-child]:rounded-br-lg",
+                )}
                 style={{
                   // Полный экран (скриншот клиенту): время крупнее — столбец шире.
                   gridTemplateColumns: `${fullscreen ? (isMobile ? 64 : 80) : isMobile ? 52 : 60}px repeat(${visibleDays.length}, minmax(0, 1fr))`,
@@ -1075,7 +1081,12 @@ function SchedulePage() {
               >
                 {!isMobile && (
                   <>
-                    <div className="sticky top-0 z-20 border-b border-r bg-background" />
+                    <div
+                      className={cn(
+                        "sticky top-0 z-20 border-b border-r bg-background",
+                        !fullscreen && "-ml-px rounded-tl-lg border-t border-l",
+                      )}
+                    />
                     {weekDays.map((d, i) => {
                       const today = d.toDateString() === now.toDateString();
                       return (
@@ -1083,6 +1094,8 @@ function SchedulePage() {
                           key={i}
                           className={cn(
                             "sticky top-0 z-20 border-r bg-background text-center",
+                            !fullscreen && "border-t",
+                            !fullscreen && i === 6 && "-mr-px rounded-tr-lg",
                             // Полный экран: дата и день недели крупно (их
                             // должно быть видно на скриншоте), одной строкой —
                             // «20 Oct (Mon)»: шапка ниже, сетке больше места.
