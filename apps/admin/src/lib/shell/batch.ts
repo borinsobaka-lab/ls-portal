@@ -15,6 +15,7 @@ export const SHELL_PARTS = [
   "calendar",
   "academy",
   "bugs",
+  "club",
 ] as const;
 
 export type ShellPart = (typeof SHELL_PARTS)[number];
@@ -27,6 +28,7 @@ export const SHELL_KEYS = {
   calendar: ["cal", "counters"],
   academy: ["acad", "access"],
   bugs: ["portal_bug_reports", "open-count"],
+  club: ["club", "counts"],
 } as const satisfies Record<ShellPart, readonly string[]>;
 
 export const isShellPart = (value: unknown): value is ShellPart =>
@@ -48,6 +50,7 @@ const POLL_EVERY: Record<ShellPart, number> = {
   tasks: 2, // 30 с
   calendar: 4, // 60 с
   bugs: 4, // 60 с
+  club: 4, // 60 с
   academy: 8, // 2 мин
 };
 

@@ -69,6 +69,7 @@ import { ClientNameLink } from "@/components/client-name-link";
 import { CommentCell } from "@/components/comment-cell";
 import { useCrmLinks } from "@/hooks/use-crm-links";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { refreshShellSoon } from "@/lib/shell/counts";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -233,7 +234,10 @@ function NpsPage() {
     meta: { errorMessage: "Не удалось загрузить ответы NPS" },
   });
   const loading = studios === null || queryLoading;
-  const reload = () => queryClient.invalidateQueries({ queryKey: ["nps_responses"] });
+  const reload = () => {
+    refreshShellSoon(queryClient, ["club"]);
+    return queryClient.invalidateQueries({ queryKey: ["nps_responses"] });
+  };
   // Фильтр «Клуб» — для обеих вкладок: NPS и показы считаются по выбранным.
   const responses = useMemo(
     () =>
@@ -310,7 +314,7 @@ function NpsPage() {
       queryClient.setQueryData<NpsResponse[]>(queryKey, (prev) =>
         prev?.map((x) => (x.id === r.id ? { ...x, ...data } : x)),
       );
-      queryClient.invalidateQueries({ queryKey: ["nps_responses", idsKey, "unread-count"] });
+      refreshShellSoon(queryClient, ["club"]);
     } finally {
       setBusyId(null);
     }
@@ -330,7 +334,7 @@ function NpsPage() {
       return;
     }
     queryClient.setQueryData<NpsResponse[]>(queryKey, (prev) => prev?.filter((r) => r.id !== id));
-    queryClient.invalidateQueries({ queryKey: ["nps_responses", idsKey, "unread-count"] });
+    refreshShellSoon(queryClient, ["club"]);
     toast.success("Ответ удалён");
   };
 

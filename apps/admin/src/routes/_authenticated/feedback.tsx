@@ -62,6 +62,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TrainerCommentsModeration } from "@/components/trainer-comments-moderation";
 import { useTrainerComments } from "@/hooks/use-trainer-comments";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { refreshShellSoon } from "@/lib/shell/counts";
 
 /** Подсказки «?»: один текст у поля формы и у колонки таблицы. */
 const TIPS = {
@@ -198,7 +199,10 @@ function FeedbackPage() {
     meta: { errorMessage: "Не удалось загрузить обращения" },
   });
   const loading = studios === null || queryLoading;
-  const reload = () => queryClient.invalidateQueries({ queryKey: ["feedback"] });
+  const reload = () => {
+    refreshShellSoon(queryClient, ["club"]);
+    return queryClient.invalidateQueries({ queryKey: ["feedback"] });
+  };
 
   const filtered = useMemo(() => {
     return items.filter((i) => {

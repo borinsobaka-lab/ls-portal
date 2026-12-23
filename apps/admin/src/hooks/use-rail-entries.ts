@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { useClubRequestsBadge } from "@/hooks/use-client-requests";
+import { useClubBadges } from "@/hooks/use-club-counts";
 import { useOpenBugReports } from "@/hooks/use-bug-reports";
 import { useNotifUnread } from "@/lib/notifications/data";
 import { useChatUnread } from "@/lib/chats/data";
@@ -43,7 +43,7 @@ export function useRailEntries(): {
   const activeKey = railSectionKey(pathname);
   const access = useAdminAccess();
   const studioId = useActiveStudioId();
-  const openRequests = useClubRequestsBadge();
+  const openRequests = useClubBadges().requests;
   // Новые заявки на доработки (статус «Новое») — на «Разработке».
   const openBugReports = useOpenBugReports(canOpenSection(access, "dev"));
   const unreadNotifs = useNotifUnread();

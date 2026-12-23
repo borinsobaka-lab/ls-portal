@@ -58,18 +58,48 @@ const cardKey = (number: number) => ["tasks", "card", number] as const;
 const LIST_KEY = ["tasks", "list"] as const;
 const PLAN_KEY = ["tasks", "plan"] as const;
 
+/**
+ * Когда эта вкладка последний раз перезапросила задачи после своей записи.
+ * Собственное событие Realtime приходит следом — второй раз за тем же не идём
+ * (`isOwnEcho`).
+ */
+let ownRefreshAt = 0;
+const OWN_ECHO_MS = 3_000;
+
+/**
+ * Событие вызвано записью этой же вкладки, после которой задачи уже
+ * перезапрошены: автор события — я, и запись была только что. Моё действие с
+ * другого устройства (здесь записи не было) и чужие события — не эхо.
+ */
+export function isOwnEcho(by: unknown, me: string | null, now = Date.now()): boolean {
+  return !!me && by === me && ownRefreshAt > 0 && now - ownRefreshAt < OWN_ECHO_MS;
+}
+
+/**
+ * Отметить момент своего перезапроса; 0 — «не было»: запись, после которой
+ * списки не перезапрашиваются (комментарий), ждёт своего события.
+ */
+export function markOwnRefresh(at = Date.now()) {
+  ownRefreshAt = at;
+}
+
 /** Задачи: списки, карточки, история, счётчики, план, счётчики проектов. */
-export const invalidateTasks = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["tasks"] });
+export const invalidateTasks = (qc: QueryClient) => {
+  markOwnRefresh();
+  return qc.invalidateQueries({ queryKey: ["tasks"] });
+};
 
 /** Проект, стадии, участники, регулярные, фильтры, теги. */
 export const invalidateTaskRefs = (qc: QueryClient) => qc.invalidateQueries({ queryKey: [REFS] });
 
 /** То же, что invalidateTasks, но без карточки, которую только что положили в кэш. */
-const invalidateTasksExceptCard = (qc: QueryClient, number: number) =>
-  qc.invalidateQueries({
+const invalidateTasksExceptCard = (qc: QueryClient, number: number) => {
+  markOwnRefresh();
+  return qc.invalidateQueries({
     queryKey: ["tasks"],
     predicate: (q) => !(q.queryKey[1] === "card" && q.queryKey[2] === number),
   });
+};
 
 /**
  * Событие Realtime «task» (task_broadcast: task_id и number задачи): списки,
@@ -77,16 +107,26 @@ const invalidateTasksExceptCard = (qc: QueryClient, number: number) =>
  * задачи и тех, где она родительская или подзадача. Не чаще раза в 500 мс
  * (массовая постановка — один дозапрос); событие без номера — весь ["tasks"].
  * Счётчики идут общим запросом счётчиков каркаса — вместе с уведомлением,
- * которое обычно приходит с тем же событием (refreshShellSoon).
+ * которое обычно приходит с тем же событием (refreshShellSoon). Эхо своей
+ * записи (в событии `by` — автор) пропускаем: задачи уже перезапрошены.
  */
-export type TaskEventPayload = { task_id?: string | null; number?: number | string | null };
+export type TaskEventPayload = {
+  task_id?: string | null;
+  number?: number | string | null;
+  by?: string | null;
+};
 
 let eventTimer: ReturnType<typeof setTimeout> | null = null;
 let eventAll = false;
 const eventNumbers = new Set<number>();
 const eventIds = new Set<string>();
 
-export function invalidateTaskEvent(qc: QueryClient, e?: TaskEventPayload | null) {
+export function invalidateTaskEvent(
+  qc: QueryClient,
+  e?: TaskEventPayload | null,
+  me: string | null = null,
+) {
+  if (isOwnEcho(e?.by, me)) return;
   const number = Number(e?.number);
   if (e?.task_id && Number.isFinite(number) && number > 0) {
     eventNumbers.add(number);

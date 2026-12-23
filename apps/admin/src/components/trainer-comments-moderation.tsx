@@ -45,6 +45,7 @@ import { DateRangeFilter, type DateRange } from "@/components/date-range-filter"
 import { RowContextMenu, type RowAction } from "@/components/row-context-menu";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { refreshShellSoon } from "@/lib/shell/counts";
 
 /**
  * «Обратная связь» → «Комментарии о тренерах» (решение владельца 2026-11-14):
@@ -92,7 +93,10 @@ export function TrainerCommentsModeration({ studios }: { studios: Studio[] | nul
 
   const { data: items = [], isLoading } = useTrainerComments(studios);
   const loading = studios === null || isLoading;
-  const reload = () => queryClient.invalidateQueries({ queryKey: ["client-trainer-comments"] });
+  const reload = () => {
+    refreshShellSoon(queryClient, ["club"]);
+    return queryClient.invalidateQueries({ queryKey: ["client-trainer-comments"] });
+  };
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [studioFilter, setStudioFilter] = useRememberedState(

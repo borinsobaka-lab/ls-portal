@@ -128,12 +128,12 @@ describe("расписание и события", () => {
   test("без Realtime части спрашиваются с прежней частотой", () => {
     expect(dueParts(1)).toEqual(["chats"]);
     expect(dueParts(2)).toEqual(["notifications", "chats", "tasks"]);
-    expect(dueParts(4)).toEqual(["notifications", "chats", "tasks", "calendar", "bugs"]);
+    expect(dueParts(4)).toEqual(["notifications", "chats", "tasks", "calendar", "bugs", "club"]);
     expect(dueParts(8)).toEqual([...SHELL_PARTS]);
     // За 2 минуты: чаты — 8 раз, уведомления и задачи — 4, календарь — 2, Академия — 1.
     const count = (part: ShellPart) =>
       [1, 2, 3, 4, 5, 6, 7, 8].filter((t) => dueParts(t).includes(part)).length;
-    expect(SHELL_PARTS.map(count)).toEqual([4, 8, 4, 2, 1, 2]);
+    expect(SHELL_PARTS.map(count)).toEqual([4, 8, 4, 2, 1, 2, 2]);
   });
 
   test("уведомление: свой счётчик и счётчик раздела", () => {

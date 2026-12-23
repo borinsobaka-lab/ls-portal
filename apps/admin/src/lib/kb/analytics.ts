@@ -20,7 +20,7 @@ export const KB_READ_STATE: Record<
   unread: { label: "Не открывал", short: "Не открывали", tone: "neutral", color: "#D9DDE3" },
 };
 
-/** Период аналитики, дней (сегодня включительно, дни — по Тбилиси). */
+/** Период аналитики, дней (сегодня включительно, дни — по Москве). */
 export const KB_PERIODS = [
   { value: "7", label: "7 дней" },
   { value: "30", label: "30 дней" },

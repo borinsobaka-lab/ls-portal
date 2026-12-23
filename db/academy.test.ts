@@ -224,7 +224,7 @@ describe.skipIf(!url)("академия (база)", () => {
       expect(await courses(fresh)).toEqual([t.course]);
       const [{ d }] = await tx`select due_date::text as d from acad_pairs(${t.course}, ${fresh})`;
       expect(d).toBe(
-        (await tx`select ((now() at time zone 'Asia/Tbilisi')::date + 14)::text as d`)[0].d as string,
+        (await tx`select ((now() at time zone 'Europe/Moscow')::date + 14)::text as d`)[0].d as string,
       );
       // Черновик ученики не видят.
       await tx`update acad_courses set status = 'draft' where id = ${t.course}`;

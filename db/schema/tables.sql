@@ -4250,6 +4250,9 @@ create policy "client_requests own select" on client_requests for select to auth
 create policy "client_requests staff" on client_requests for all to authenticated
   using (is_trainer(auth.uid(), studio_id))
   with check (is_trainer(auth.uid(), studio_id));
+CREATE TRIGGER client_requests_club_shell_ad AFTER DELETE ON client_requests REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER client_requests_club_shell_ai AFTER INSERT ON client_requests REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER client_requests_club_shell_au AFTER UPDATE ON client_requests REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_requests_guard_bu BEFORE UPDATE ON client_requests FOR EACH ROW EXECUTE FUNCTION client_requests_guard();
 -- права anon: нет
 -- права authenticated: delete, select, update
@@ -4316,6 +4319,9 @@ create policy "client_trainer_comments staff delete" on client_trainer_comments 
 create policy "client_trainer_comments staff update" on client_trainer_comments for update to authenticated
   using (is_staff(auth.uid()))
   with check (is_staff(auth.uid()));
+CREATE TRIGGER client_trainer_comments_club_shell_ad AFTER DELETE ON client_trainer_comments REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER client_trainer_comments_club_shell_ai AFTER INSERT ON client_trainer_comments REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER client_trainer_comments_club_shell_au AFTER UPDATE ON client_trainer_comments REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_trainer_comments_insert_guard_bi BEFORE INSERT ON client_trainer_comments FOR EACH ROW EXECUTE FUNCTION client_trainer_comments_insert_guard();
 CREATE TRIGGER client_trainer_comments_update_guard_bu BEFORE UPDATE ON client_trainer_comments FOR EACH ROW EXECUTE FUNCTION client_trainer_comments_update_guard();
 -- права anon: нет
@@ -4613,6 +4619,9 @@ create policy "feedback staff select" on feedback for select to authenticated
 create policy "feedback staff update" on feedback for update to authenticated
   using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) OR studio_id IS NULL AND (( SELECT auth_access_rights() AS auth_access_rights)) @> ARRAY['portal.admin'::text])
   with check ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) OR studio_id IS NULL AND (( SELECT auth_access_rights() AS auth_access_rights)) @> ARRAY['portal.admin'::text]);
+CREATE TRIGGER feedback_club_shell_ad AFTER DELETE ON feedback REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER feedback_club_shell_ai AFTER INSERT ON feedback REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER feedback_club_shell_au AFTER UPDATE ON feedback REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER feedback_insert_guard_bi BEFORE INSERT ON feedback FOR EACH ROW EXECUTE FUNCTION feedback_insert_guard();
 -- права anon: insert
 -- права authenticated: delete, insert, select, update
@@ -5497,6 +5506,9 @@ create policy "nps staff select" on nps_responses for select to authenticated
 create policy "nps staff update" on nps_responses for update to authenticated
   using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) OR studio_id IS NULL AND (( SELECT auth_access_rights() AS auth_access_rights)) @> ARRAY['portal.admin'::text])
   with check ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) OR studio_id IS NULL AND (( SELECT auth_access_rights() AS auth_access_rights)) @> ARRAY['portal.admin'::text]);
+CREATE TRIGGER nps_responses_club_shell_ad AFTER DELETE ON nps_responses REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER nps_responses_club_shell_ai AFTER INSERT ON nps_responses REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
+CREATE TRIGGER nps_responses_club_shell_au AFTER UPDATE ON nps_responses REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER nps_responses_read_biu BEFORE INSERT OR UPDATE ON nps_responses FOR EACH ROW EXECUTE FUNCTION nps_responses_read_biu();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
