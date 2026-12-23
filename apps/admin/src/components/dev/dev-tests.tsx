@@ -5,14 +5,15 @@
  * у каждого, «Закончить тестирование» — когда отмечено всё. У чек-листа —
  * кто протестировал и кто ещё тестирует. Чек-лист сворачивается (решение
  * владельца 2026-12-17): свёрнутый — название, мой прогресс и люди коротко,
- * раскрытые помнятся на устройстве. Логика — lib/dev/tests.ts, схема —
+ * раскрытые помнятся на устройстве; внизу карточки — кнопка «Развернуть» /
+ * «Свернуть» (решение владельца 2026-12-23: стрелки у названия не хватало). Логика — lib/dev/tests.ts, схема —
  * db/migrations/2026-12-16_zzzzzz_dev_test_plans.sql.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Bug, CheckCircle2, ChevronDown, RotateCcw } from "lucide-react";
+import { Bug, CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { DevTestsSkeleton } from "@/components/page-skeletons";
@@ -148,12 +149,20 @@ function DevTestCard({
   const finished = !!plan.finished_at;
   const people = splitPeople(plan);
   const ready = canFinish(plan);
+  const cardRef = useRef<HTMLElement>(null);
+
+  // Свернули снизу длинного списка — начало карточки могло остаться выше экрана.
+  const toggle = () => {
+    onOpenChange(!open);
+    if (open) requestAnimationFrame(() => cardRef.current?.scrollIntoView({ block: "nearest" }));
+  };
 
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
       <section
+        ref={cardRef}
         aria-label={`Что тестировать: ${plan.title}`}
-        className="rounded-lg border bg-background shadow-xs"
+        className="scroll-mt-36 rounded-lg border bg-background shadow-xs sm:scroll-mt-28"
       >
         <CollapsibleTrigger className="group/plan flex w-full cursor-pointer items-start gap-3 rounded-lg p-4 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronDown className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]/plan:-rotate-90" />
@@ -283,6 +292,19 @@ function DevTestCard({
             />
           </div>
         </CollapsibleContent>
+
+        <div className="px-4 pb-4">
+          <Button
+            variant="outline"
+            className="w-full"
+            aria-expanded={open}
+            aria-label={`${open ? "Свернуть" : "Развернуть"}: ${plan.title}`}
+            onClick={toggle}
+          >
+            {open ? <ChevronUp /> : <ChevronDown />}
+            {open ? "Свернуть" : "Развернуть"}
+          </Button>
+        </div>
       </section>
     </Collapsible>
   );
