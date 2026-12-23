@@ -13,7 +13,7 @@ export function daysAgo(n: number, from: Date = new Date()): string {
 }
 
 /** Начало дня по местному времени в ISO; shift=1 — следующий день («по дату включительно»). */
-export function dayStart(value: string, shift = 0): string {
+function dayStart(value: string, shift = 0): string {
   const [y, m, d] = value.split("-").map(Number);
   return new Date(y, m - 1, d + shift).toISOString();
 }

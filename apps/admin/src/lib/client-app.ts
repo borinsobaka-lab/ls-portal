@@ -91,7 +91,7 @@ export const PUSH_PERMISSION_LABEL: Record<PushPermission, string> = {
 };
 
 /** Раздел приложения (ключ — screenKey в apps/client, lib/device-info.ts). */
-export function screenLabel(key: string): string {
+function screenLabel(key: string): string {
   switch (key) {
     case "home":
       return "Главная";
@@ -149,7 +149,7 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
 }
 
 /** Дней между датами YYYY-MM-DD. */
-export function daysBetween(from: string, to: string): number {
+function daysBetween(from: string, to: string): number {
   const a = Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10));
   const b = Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10));
   return Math.round((b - a) / 86_400_000);
@@ -211,7 +211,7 @@ export function devicePush(d: AppDevice): string {
 export type AppInsight = { tone: "warning" | "info"; text: string };
 
 /** Не заходил дольше — подсказка «давно не открывал». */
-export const INACTIVE_DAYS = 14;
+const INACTIVE_DAYS = 14;
 
 /**
  * На что обратить внимание администратору: уведомления, давно не заходил,

@@ -75,7 +75,7 @@ export type DetailsSpec = {
 };
 
 /** Ключ человека в строке: карточка, учётная запись, иначе имя из журнала. */
-export function personKey(row: DetailRow) {
+function personKey(row: DetailRow) {
   if (row.clientId) return `c:${row.clientId}`;
   if (row.userId) return `u:${row.userId}`;
   return `n:${row.name ?? row.key}`;

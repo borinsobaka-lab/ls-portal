@@ -8,7 +8,7 @@ import { formatMsk } from "../core";
 import { PY_WS, pyStrip } from "../onec/xlsx-read";
 
 /** Их MAX_TEXT: поле заявки — не длиннее 300 знаков. */
-export const QUIZ_MAX_TEXT = 300;
+const QUIZ_MAX_TEXT = 300;
 /** Их Content-Length: заявка — до 20 000 байт. */
 export const QUIZ_MAX_BYTES = 20_000;
 export const QUIZ_SHEET_NAME = "Заявки квиза";
@@ -210,7 +210,7 @@ export const QUIZ_QUESTIONS: {
 ];
 
 /** Их labels: ответы в заявке и таблице — короткими фразами. */
-export const QUIZ_LABELS: Record<QuizAnswerKey, Record<string, string>> = {
+const QUIZ_LABELS: Record<QuizAnswerKey, Record<string, string>> = {
   pain: {
     body: "Не нравится тело, нет сил на диеты и зал",
     back: "Спина и шея зажаты после работы",
@@ -231,7 +231,7 @@ export const QUIZ_LABELS: Record<QuizAnswerKey, Record<string, string>> = {
 };
 
 /** Их recommendations: направление — по ответу на первый вопрос. */
-export const QUIZ_RECOMMENDATIONS: Record<string, string> = {
+const QUIZ_RECOMMENDATIONS: Record<string, string> = {
   body: "Стройное тело с акцентом на ягодицы и пресс",
   back: "Здоровая спина",
   energy: "Функциональные петли или СТЕП-аэробика",
@@ -239,7 +239,7 @@ export const QUIZ_RECOMMENDATIONS: Record<string, string> = {
 };
 
 /** Их argumentsByBarrier: довод — по ответу на третий вопрос. */
-export const QUIZ_ARGUMENTS: Record<string, string> = {
+const QUIZ_ARGUMENTS: Record<string, string> = {
   time: "Работаем с 9:00 до 21:00 без выходных — найдётся удобный слот.",
   alone: "В одном абонементе доступно 18+ направлений — можно менять формат и не скучать.",
   group: "У нас мини-группы до 8 человек: тренер видит и поправляет каждую.",

@@ -35,7 +35,7 @@ const VOLUME: Record<PortalSound, number> = {
 const ACTION_SOUNDS_STORAGE = "portal.actionSounds";
 const actionListeners = new Set<() => void>();
 
-export function actionSoundsEnabled(): boolean {
+function actionSoundsEnabled(): boolean {
   try {
     return window.localStorage.getItem(ACTION_SOUNDS_STORAGE) !== "off";
   } catch {

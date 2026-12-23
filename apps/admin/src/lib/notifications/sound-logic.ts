@@ -4,7 +4,7 @@
  */
 
 /** Одно уведомление из двух источников и пачка сообщений одного чата — один звук. */
-export const SAME_SOUND_MS = 6_000;
+const SAME_SOUND_MS = 6_000;
 
 export class SoundLedger {
   private seen = new Map<string, number>();

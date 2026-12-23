@@ -32,9 +32,6 @@ import {
 import { usePlaybook, useScriptAccess, useUnreadSuggestions } from "@/lib/scripts/data";
 import { kbBasesQuery } from "@/lib/kb/data";
 import { KbSidebarResize } from "@/components/kb/kb-sidebar-resize";
-import { ChatFoldersMenu } from "@/components/chats/chat-folders-menu";
-import { CalendarMenu } from "@/components/calendar/calendar-menu";
-import { TasksMenu } from "@/components/tasks/tasks-menu";
 import { useKbSidebarWidth } from "@/components/kb/use-kb-sidebar-width";
 import { sectionIcon } from "@/lib/scripts/icons";
 import { useAdminAccess } from "@/hooks/use-admin-access";
@@ -114,6 +111,18 @@ function visibleGroups(access: AdminAccess | null, studioId: string | null): Nav
 // разделам меню оно не нужно.
 const KbSidebarMenu = lazy(() =>
   import("@/components/kb/kb-sidebar-menu").then((m) => ({ default: m.KbSidebarMenu })),
+);
+
+// Меню «Чатов», «Задач» и «Календаря» — тоже отдельными чанками: разделы
+// открыты не всем, а с меню в общий каркас попадали их окна и библиотеки.
+const ChatFoldersMenu = lazy(() =>
+  import("@/components/chats/chat-folders-menu").then((m) => ({ default: m.ChatFoldersMenu })),
+);
+const TasksMenu = lazy(() =>
+  import("@/components/tasks/tasks-menu").then((m) => ({ default: m.TasksMenu })),
+);
+const CalendarMenu = lazy(() =>
+  import("@/components/calendar/calendar-menu").then((m) => ({ default: m.CalendarMenu })),
 );
 
 /**
@@ -393,9 +402,14 @@ export function AppSidebar() {
   // Открытый раздел — его полное меню (с счётчиками и деревом базы), прочие —
   // их пункты по правам.
   const renderMobileMenu = (key: RailSectionKey) => {
-    if (key === "chats") return <ChatFoldersMenu onNavigate={closeMobile} />;
-    if (key === "tasks") return <TasksMenu onNavigate={closeMobile} />;
-    if (key === "calendar") return <CalendarMenu onNavigate={closeMobile} />;
+    if (key === "chats" || key === "tasks" || key === "calendar")
+      return (
+        <Suspense fallback={<MenuSkeleton />}>
+          {key === "chats" && <ChatFoldersMenu onNavigate={closeMobile} />}
+          {key === "tasks" && <TasksMenu onNavigate={closeMobile} />}
+          {key === "calendar" && <CalendarMenu onNavigate={closeMobile} />}
+        </Suspense>
+      );
     if (key === "kb") {
       if (kbBaseId)
         return (
@@ -489,9 +503,11 @@ export function AppSidebar() {
                   <KbSidebarMenu key={kbBaseId} baseId={kbBaseId} onNavigate={closeMobile} />
                 </Suspense>
               )}
-              {railKey === "chats" && <ChatFoldersMenu onNavigate={closeMobile} />}
-              {railKey === "tasks" && <TasksMenu onNavigate={closeMobile} />}
-              {railKey === "calendar" && <CalendarMenu onNavigate={closeMobile} />}
+              <Suspense fallback={<MenuSkeleton />}>
+                {railKey === "chats" && <ChatFoldersMenu onNavigate={closeMobile} />}
+                {railKey === "tasks" && <TasksMenu onNavigate={closeMobile} />}
+                {railKey === "calendar" && <CalendarMenu onNavigate={closeMobile} />}
+              </Suspense>
               <SidebarContent
                 className={cn(
                   "sidebar-scroll gap-1",

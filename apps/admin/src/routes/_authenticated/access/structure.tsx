@@ -68,7 +68,7 @@ import type {
   OrgPosition,
   OrgUnit,
 } from "@/lib/access/types";
-import { STUDIO_FORMATS, STUDIO_FORMAT_LABEL, type StudioFormat } from "@/lib/studio-formats";
+import type { StudioFormat } from "@/lib/studio-formats";
 import { unwrap } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { useAccessNames } from "@/hooks/use-access-names";
@@ -1189,7 +1189,7 @@ function ClubForm({
   const [brandId, setBrandId] = useState(club?.brand_id ?? brands?.[0]?.id ?? NONE);
   const [ownership, setOwnership] = useState<NetworkStudio["ownership"]>(club?.ownership ?? "own");
   const [city, setCity] = useState(club?.city ?? "");
-  const [format, setFormat] = useState<StudioFormat>("packages");
+  const format: StudioFormat = "packages";
   const [ownerIds, setOwnerIds] = useState(owners);
   const [saving, setSaving] = useState(false);
   const people = useMemo(

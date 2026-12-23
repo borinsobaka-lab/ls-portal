@@ -50,9 +50,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   AtSign,
-  Download,
   Eraser,
-  ExternalLink,
   FileText,
   Hash,
   Columns2,
@@ -71,7 +69,6 @@ import {
   isKbFile,
   KB_MAX_FILE_BYTES,
   KbFileTooLarge,
-  resolveKbDownloadUrl,
   resolveKbFileUrl,
   kbArticleFolder,
   uploadKbFile,
@@ -93,8 +90,7 @@ import { EmbedBlock, KbVideoBlock } from "@/components/kb/media-blocks";
 import { EMBED_ICON } from "@/lib/kb/embed-icons";
 import { KbProtectContext } from "@/lib/kb/protect-context";
 import { StaffAvatar } from "@/components/employee-photo";
-import { PersonButton } from "@/components/people/person-card";
-import { usePersonShort, usePrimePeople, type PersonShort } from "@/lib/people";
+import { usePrimePeople, type PersonShort } from "@/lib/people";
 import { KB_EMBED_PROVIDERS, KB_EMBED_TITLE } from "@/lib/kb/embed";
 
 // --- Тексты ----------------------------------------------------------------------

@@ -38,7 +38,7 @@ import { db, must } from "./vk-ads.server";
 const origin = () =>
   process.env.ANALYTICS_AVITO_ORIGIN?.replace(/\/+$/, "") || "https://api.avito.ru";
 
-export const avitoKey = (id: number, name: "client_id" | "client_secret") => ({
+const avitoKey = (id: number, name: "client_id" | "client_secret") => ({
   kind: "avito",
   ref: String(id),
   name,
@@ -184,7 +184,7 @@ export async function syncAvitoStructure(id: number): Promise<Record<string, num
 }
 
 /** Их sync_campaign_statistics: структура, затем статистика каждой кампании за период. */
-export async function syncAvitoStats(id: number, from: string, to: string): Promise<number> {
+async function syncAvitoStats(id: number, from: string, to: string): Promise<number> {
   if (to < from) throw new Error(AVITO_TEXT.reversed);
   if (daysBetween(from, to) > AVITO_MAX_DAYS) throw new Error(AVITO_TEXT.tooLong);
   await syncAvitoStructure(id);

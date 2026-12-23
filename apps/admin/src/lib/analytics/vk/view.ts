@@ -41,7 +41,7 @@ export type VkAccountRow = {
 };
 
 /** Их data-search строки: название, ID, бренд, город, партнёр (без регистра). */
-export function vkAccountSearchText(a: VkAccountRow): string {
+function vkAccountSearchText(a: VkAccountRow): string {
   return [a.name, a.vk_account_id, a.brand, a.city, a.partner_name]
     .join(" ")
     .toLocaleLowerCase("ru");

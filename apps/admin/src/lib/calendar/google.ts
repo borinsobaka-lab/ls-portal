@@ -17,7 +17,7 @@ import { eventColorOf, normalizeMonthdays } from "./logic";
 import { localDay, localTime, zoned } from "@/lib/tasks/logic";
 
 /** Метка выгруженного порталом события в Google (extendedProperties.private). */
-export const EXPORT_MARK = "lfp_event";
+const EXPORT_MARK = "lfp_event";
 /** Наш id события в Google: «lfp» + uuid без дефисов (буквы base32hex). */
 export const googleEventId = (eventId: string) => `lfp${eventId.replace(/-/g, "").toLowerCase()}`;
 
@@ -222,7 +222,7 @@ const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Markdown описания → HTML для Google (сырой HTML из текста — экранируется). */
-export function descriptionHtml(md: string): string {
+function descriptionHtml(md: string): string {
   const html = marked.parse(md.trim(), {
     gfm: true,
     breaks: true,
@@ -241,8 +241,7 @@ function nextDay(day: string): string {
 }
 
 /** Строка для хэша: календарь Google и тело события (порядок ключей — постоянный). */
-export const exportSignature = (gcalId: string, body: GoogleEventBody) =>
-  JSON.stringify([gcalId, body]);
+const exportSignature = (gcalId: string, body: GoogleEventBody) => JSON.stringify([gcalId, body]);
 
 export type ExportOp =
   | { kind: "insert"; eventId: string; gcalId: string; body: GoogleEventBody; sign: string }

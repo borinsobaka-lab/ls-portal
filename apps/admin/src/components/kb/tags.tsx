@@ -62,7 +62,7 @@ const chipBase = cn(statusChipBase, statusChipSize.default);
  * Выбор цвета тега (решение владельца 2026-10-25): кружки готового набора
  * (KB_TAG_COLORS) — текст тега этим цветом, подложка светлее.
  */
-export function KbTagColorPicker({
+function KbTagColorPicker({
   value,
   onChange,
   disabled,

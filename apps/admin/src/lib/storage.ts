@@ -12,7 +12,7 @@ import { isHttpUrl } from "@/lib/format";
  * бакеты публичные и на живой базе (проверено 2026-12-16), клиентское
  * приложение берёт их публичными адресами. Закрытые бакеты (kb-media,
  * body-diagnostics, crm-media) — сюда не добавлять: их показывают
- * подписанными ссылками (lib/signed-url-cache.ts).
+ * подписанными ссылками (createUrlSigner в lib/resumable-upload.ts).
  */
 export const STORAGE_BUCKETS = {
   news: { id: "news-media" },
@@ -34,7 +34,7 @@ export const STORAGE_BUCKETS = {
 export type StorageBucket = keyof typeof STORAGE_BUCKETS;
 
 /** URL картинки по значению из таблицы (путь в бакете или полный URL). */
-export function storageUrl(bucket: StorageBucket, value: string | null | undefined) {
+function storageUrl(bucket: StorageBucket, value: string | null | undefined) {
   if (!value) return null;
   if (isHttpUrl(value)) return value;
   return (

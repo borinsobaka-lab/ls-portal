@@ -25,7 +25,7 @@ const SHRINK_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/bm
 /** Меньше этого не трогаем: схема или скриншот уже лёгкие. */
 export const SHRINK_FROM_BYTES = 300 * 1024;
 /** Длинная сторона сжатой картинки — с запасом на широкий экран. */
-export const SHRINK_MAX_SIDE = 2000;
+const SHRINK_MAX_SIDE = 2000;
 
 /** Картинки, которым делаем миниатюру (GIF в плитке играет сам, SVG лёгкий). */
 const THUMB_TYPES = new Set([
@@ -38,7 +38,7 @@ const THUMB_TYPES = new Set([
   "image/heif",
 ]);
 /** Длинная сторона миниатюры: плитка в ленте — до 384 px, с запасом на плотный экран. */
-export const THUMB_MAX_SIDE = 480;
+const THUMB_MAX_SIDE = 480;
 /** Файл легче этого сам годится в плитку — миниатюра не нужна. */
 export const THUMB_FROM_BYTES = 60 * 1024;
 /** Тяжелее этого не раскодируем: памяти телефона не хватит, а ждать долго. */

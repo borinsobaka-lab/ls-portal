@@ -52,7 +52,7 @@ export function startPortalEmailWorker() {
 }
 
 /** Один проход; уже идёт — ждём его. */
-export function runPortalEmailQueue(): Promise<void> {
+function runPortalEmailQueue(): Promise<void> {
   if (state.running) return state.running;
   state.running = (async () => {
     try {

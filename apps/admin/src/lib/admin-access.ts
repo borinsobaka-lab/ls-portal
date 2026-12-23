@@ -21,25 +21,17 @@ import type { AnMe } from "@/lib/analytics/access";
 import type { KbLevel } from "@/lib/kb/access";
 import type { AccessRight } from "@/lib/access/logic";
 
-export const RAIL_ACCESS_KEYS = ["club", "staff", "app", "scripts"] as const;
+const RAIL_ACCESS_KEYS = ["club", "staff", "app", "scripts"] as const;
 export type RailAccessKey = (typeof RAIL_ACCESS_KEYS)[number];
 
 /**
  * Всё, что хранится в admin_permissions.sections: разделы рейки и право
  * правки «Скриптов LS» (без него скрипты только читают и копируют).
  */
-export const ADMIN_SECTION_KEYS = [...RAIL_ACCESS_KEYS, "scripts-edit"] as const;
+const ADMIN_SECTION_KEYS = [...RAIL_ACCESS_KEYS, "scripts-edit"] as const;
 export type AdminSectionKey = (typeof ADMIN_SECTION_KEYS)[number];
 
-export const RAIL_ACCESS_LABEL: Record<AdminSectionKey, string> = {
-  club: "Клуб",
-  staff: "Сотрудники",
-  app: "Мобильное приложение",
-  scripts: "Скрипты LS",
-  "scripts-edit": "Скрипты LS: правка",
-};
-
-export const CLUB_SECTION_KEYS = [
+const CLUB_SECTION_KEYS = [
   "dashboard",
   "schedule",
   "clients",

@@ -177,7 +177,7 @@ function attr(tag: string, name: string): string | null {
 }
 
 /** Буквы столбца → номер с нуля (A → 0). */
-export function columnIndex(ref: string): number {
+function columnIndex(ref: string): number {
   let n = 0;
   for (let i = 0; i < ref.length; i++) {
     const c = ref.charCodeAt(i);
@@ -205,7 +205,7 @@ export function pyStrip(s: string): string {
 
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
-export function isDateFormat(code: string): boolean {
+function isDateFormat(code: string): boolean {
   const stripped = code
     .replace(/"[^"]*"/g, "")
     .replace(/\\./g, "")
@@ -232,7 +232,7 @@ function parseStyles(xml: string): boolean[] {
 }
 
 /** Серийный номер Excel → «YYYY-MM-DD HH:MM:SS» (как openpyxl.utils.datetime.from_excel). */
-export function excelSerialToDate(serial: number, date1904: boolean): XlsxDate {
+function excelSerialToDate(serial: number, date1904: boolean): XlsxDate {
   let days = Math.floor(serial);
   const frac = serial - days;
   if (date1904) days += 1462;

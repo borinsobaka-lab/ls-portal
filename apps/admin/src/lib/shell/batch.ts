@@ -39,7 +39,7 @@ export const LIVE_GUARD_MS = 5 * 60_000;
 /** Realtime нет: шаг опроса. Части спрашиваются с прежней частотой — `dueParts`. */
 export const POLL_TICK_MS = 15_000;
 /** Пачка событий Realtime — один запрос счётчиков. */
-export const EVENT_GLUE_MS = 400;
+const EVENT_GLUE_MS = 400;
 
 /** Раз в сколько шагов опроса спрашивать часть (без Realtime — как было до общего запроса). */
 const POLL_EVERY: Record<ShellPart, number> = {

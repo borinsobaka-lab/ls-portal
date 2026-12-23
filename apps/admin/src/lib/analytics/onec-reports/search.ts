@@ -1,5 +1,3 @@
-import { monthDays } from "./payload";
-
 /**
  * Параметры отчёта 1С в адресе: период и фильтры доски — их
  * /1c?report=…&start=&end=&city=&studio=&status= (фильтры переживают смену
@@ -27,9 +25,3 @@ export function parseOnecSearch(search: Record<string, unknown>): OnecSearch {
     status: text(search.status) || undefined,
   };
 }
-
-/** Последний день месяца «ГГГГ-ММ» (их onecChangeMonth). */
-export const lastDayOf = (period: string) => {
-  const [y, m] = period.split("-").map(Number);
-  return `${period}-${String(monthDays(y, m)).padStart(2, "0")}`;
-};

@@ -62,7 +62,7 @@ export const myCallQuery = (callId: string) =>
     queryFn: () => rpc<CallJson>("chat_call_ping", { p_call: callId }),
   });
 
-export const joinCall = (callId: string) =>
+const joinCall = (callId: string) =>
   rpc<{ call: CallJson; link: string }>("chat_call_join", { p_call: callId });
 export const declineCall = (callId: string) =>
   rpc<CallJson>("chat_call_decline", { p_call: callId });

@@ -64,7 +64,7 @@ export function avitoKeyValue(
 // --- Разбор ответа API --------------------------------------------------------------
 
 /** Их _first_text: первое непустое из полей. */
-export function avitoFirstText(item: Record<string, Json>, ...names: string[]): string {
+function avitoFirstText(item: Record<string, Json>, ...names: string[]): string {
   for (const name of names) {
     const value = item[name];
     if (value !== null && value !== undefined && value !== "") return pyStr(value);
@@ -125,7 +125,7 @@ export function avitoLandingUrl(item: Record<string, Json>): string {
 }
 
 /** UTM ссылки: их (utm.get(…) or [""])[0]. */
-export function avitoUtm(landing: string) {
+function avitoUtm(landing: string) {
   const qs = landing ? pyParseQs(urlQuery(landing)) : new Map<string, string[]>();
   const first = (k: string) => (qs.get(k) ?? [""])[0];
   return {

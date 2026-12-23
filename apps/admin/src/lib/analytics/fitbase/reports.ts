@@ -15,7 +15,6 @@ import {
   FB_REVENUE_TZ,
   FbError,
   daysIn,
-  fbAddDays,
   fbCanonicalCity,
   fbDaysBetween,
   fbDay,
@@ -811,7 +810,7 @@ export type FbMarketingRow = {
 };
 
 /** Их report(): лиды по городу, источнику и бюджетному типу; повторные заявки клиента — дубли. */
-export function fbMarketingRows(data: FbMarketingData, city: string): FbMarketingRow[] {
+function fbMarketingRows(data: FbMarketingData, city: string): FbMarketingRow[] {
   const canonical = fbCanonicalCity(data.brand, city);
   const connections = new Map(
     data.connections
@@ -932,7 +931,7 @@ function tupleCompare(a: string[], b: string[]): number {
 }
 
 /** Их бюджеты города по VK: лид-формы и сообщения (с НДС). */
-export function fbMarketingBudgets(
+function fbMarketingBudgets(
   data: Pick<FbMarketingData, "budgets">,
   city: string,
 ): Map<string, { community_messages: number; lead_forms: number }> {
@@ -966,9 +965,9 @@ export type FbMarketingCells = {
 };
 
 /** Их money маркетинга: «—» или f"{n:,.0f} ₽". */
-export const fbMarketingMoney = (n: number | null) => (n === null ? "—" : `${fbWhole(n)} ₽`);
+const fbMarketingMoney = (n: number | null) => (n === null ? "—" : `${fbWhole(n)} ₽`);
 /** Их display_rate: «—» при нулевой базе, иначе f"{a / b:.0%}". */
-export const fbMarketingRate = (a: number, b: number) => (!b ? "—" : fbPercent(a / b, 0));
+const fbMarketingRate = (a: number, b: number) => (!b ? "—" : fbPercent(a / b, 0));
 
 const SOURCE_LABEL: Record<string, string> = {
   community_messages: "Вконтакте Сообщения",
@@ -982,7 +981,7 @@ const DUPLICATE_LABEL: Record<string, string> = {
 type Counts = Pick<FbMarketingRow, "leads" | "booked" | "attended" | "paid">;
 
 /** Их report_cells: строка канала или итога города. */
-export function fbMarketingCells(
+function fbMarketingCells(
   source: string,
   budget: number | null,
   v: Counts,
@@ -1129,5 +1128,3 @@ export function fbPeriodOk(from: string, to: string): boolean {
   }
   return to >= from && fbDaysBetween(from, to) < 366;
 }
-
-export { fbAddDays };

@@ -81,7 +81,7 @@ export function sumTotals(items: Record<string, unknown>[]): PartnerTotals {
 }
 
 /** Месяц доски: их скрытый выбор периода — первый вариант из `periods`. */
-export const boardPeriod = (payload: PartnerPayload) => payload.periods[0] ?? "";
+const boardPeriod = (payload: PartnerPayload) => payload.periods[0] ?? "";
 
 /**
  * Город доски: из адреса (их select #city; server-controls.js переносил его

@@ -18,9 +18,6 @@ export const noteChipClass = "rounded-md bg-note-soft px-2 py-1";
 export const noteBoxClass =
   "rounded-md border border-note-border bg-note px-3 py-2.5 text-note-foreground";
 
-/** Заметка, которую ищут глазами (карточка клиента), — как поле заметки, с лёгкой тенью. */
-export const noteCardClass = `${noteBoxClass} shadow-[var(--note-shadow)]`;
-
 /**
  * Комментарий в ячейке таблицы: в строке — первые две строки текста, по
  * клику — весь комментарий во всплывающем окне (переносы строк сохраняются).

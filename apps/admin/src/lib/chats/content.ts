@@ -6,20 +6,6 @@
 import { callSystemText } from "./call-logic";
 import type { ChatDoc, ChatNode, ChatRow, ChatSource, ChatSystem } from "./types";
 
-/** Узлы и отметки, которые показывает чат (остальное из вставки — как текст). */
-export const BLOCK_NODES = new Set([
-  "doc",
-  "paragraph",
-  "bulletList",
-  "orderedList",
-  "listItem",
-  "blockquote",
-  "hardBreak",
-  "text",
-  "mention",
-]);
-export const MARKS = new Set(["bold", "italic", "underline", "strike", "code", "link"]);
-
 /** Чистый текст документа: абзацы и пункты — с новой строки, упоминания — «@Имя». */
 export function docText(doc: ChatNode | null | undefined): string {
   if (!doc) return "";
@@ -228,7 +214,7 @@ export function tasksWord(n: number): string {
 }
 
 /** «Анна поставил(а) задачу #12 «…»» / «… 3 задачи: #12, #13, #14». */
-export function taskCreatedText(system: ChatSystem, who: string): string {
+function taskCreatedText(system: ChatSystem, who: string): string {
   const nums = system.numbers ?? [];
   const count = system.count ?? nums.length;
   if (count <= 1) return `${who} поставил(а) задачу #${nums[0] ?? ""} «${system.title ?? ""}»`;
@@ -328,10 +314,6 @@ export function unreadLabel(n: number): string {
   return n > 99 ? "99+" : String(n);
 }
 
-/** Картинка или видео — в сетку медиа; остальное — карточкой файла. */
-export function isMedia(mime: string | undefined): boolean {
-  return /^(image|video)\//.test(mime ?? "");
-}
 export function isImage(mime: string | undefined): boolean {
   return /^image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)$/.test(mime ?? "");
 }

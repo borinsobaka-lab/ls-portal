@@ -60,7 +60,7 @@ export type FbCookie = {
 const domainMatch = (host: string, domain: string) =>
   host === domain.replace(/^\./, "") || (domain.startsWith(".") && host.endsWith(domain));
 
-export class FbCookieJar {
+class FbCookieJar {
   cookies: FbCookie[] = [];
 
   constructor(host: string, initial: FbCookie[]) {
@@ -140,7 +140,7 @@ export class FbCookieJar {
 /** Только стенд: адрес заглушки FitBase вместо https://<клуб>.fitbase.io. */
 const webBase = () => (process.env.ANALYTICS_FITBASE_WEB_ORIGIN || "").replace(/\/+$/, "");
 
-export class FbWebClient {
+class FbWebClient {
   readonly origin: string;
   readonly jar: FbCookieJar;
   private pause: (ms: number) => Promise<void>;
@@ -421,7 +421,7 @@ async function classifierFor(c: Conn): Promise<Classifier> {
  * сопоставлено с выбранными услугами; пустое не стирает прежнее, старое не
  * перезаписывает новое (решение — fbEvidenceDecide).
  */
-export async function fbApplyEvidence(
+async function fbApplyEvidence(
   c: Conn,
   rows: FbEvidence[],
   resolve: (label: string) => number,

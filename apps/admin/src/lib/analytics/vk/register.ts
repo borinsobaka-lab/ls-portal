@@ -209,7 +209,7 @@ export function remainingPlan(
 }
 
 /** План «с учётом простоя»: дневная норма × дни периода без дней простоя. */
-export function adjustedPlan(
+function adjustedPlan(
   start: string,
   end: string,
   plans: RegisterPlan[],
@@ -316,7 +316,7 @@ function groupInt(v: bigint): string {
 const fold = (s: string) => s.toLowerCase().replace(/ß/g, "ss");
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export const UNASSIGNED = "Не назначен";
+const UNASSIGNED = "Не назначен";
 
 // --- Строки реестра ----------------------------------------------------------------
 

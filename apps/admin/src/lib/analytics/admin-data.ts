@@ -75,7 +75,7 @@ export type AnApiOverview = {
 const rpc = <T>(name: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(name, args));
 
-export const AN_PARTNERS_KEY = [ANALYTICS_KEY, "partners"] as const;
+const AN_PARTNERS_KEY = [ANALYTICS_KEY, "partners"] as const;
 
 export const anPartnersQuery = {
   queryKey: [...AN_PARTNERS_KEY, "list"],

@@ -359,7 +359,7 @@ export type RenewedLine = {
 export type CallLists = { call: CallLine[]; lapsed: LapsedLine[]; renewed: RenewedLine[] };
 
 /** Дней от a до b (обе YYYY-MM-DD). */
-export function daysBetween(a: string, b: string): number {
+function daysBetween(a: string, b: string): number {
   const t = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
   return Math.round((t(b) - t(a)) / 86_400_000);
 }

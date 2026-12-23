@@ -83,7 +83,7 @@ export function formatPay(n: number) {
 }
 
 /** Деньги с копейками без плавающих хвостов (0.1 + 0.2). */
-export const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // --- Месяцы и периоды ---------------------------------------------------------
 
@@ -102,7 +102,7 @@ export function addMonths(month: MonthKey, delta: number): MonthKey {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
-export function daysInMonth(month: MonthKey): number {
+function daysInMonth(month: MonthKey): number {
   const [y, m] = month.split("-").map(Number);
   return new Date(y, m, 0).getDate();
 }
@@ -162,9 +162,9 @@ export const PAY_FORMATS: Record<PayFormat, { label: string; tip: string }> = {
  */
 export type PeriodKey = "advance" | "main" | "month";
 
-export const ADVANCE_LAST_DAY = 19;
+const ADVANCE_LAST_DAY = 19;
 /** Прогрессивная ставка: дни выплат; период заканчивается накануне. */
-export const PROGRESSIVE_PAY_DAYS = [11, 26] as const;
+const PROGRESSIVE_PAY_DAYS = [11, 26] as const;
 
 const [P_FIRST, P_SECOND] = PROGRESSIVE_PAY_DAYS;
 
@@ -397,7 +397,7 @@ export function plural(n: number, forms: [string, string, string]): string {
 }
 
 /** Короткое обозначение студии для строк тренировок: «Ваке» → «В», «Old Town» → «OT». */
-export function studioAbbr(name: string): string {
+function studioAbbr(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
   if (words.length === 1) return words[0].charAt(0).toUpperCase();

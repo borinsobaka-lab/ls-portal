@@ -20,13 +20,7 @@ import { unwrap } from "@/lib/query";
  */
 
 // Роли сотрудников — в lib/staff-roles.ts (без запросов к базе: их проверяют тесты).
-export {
-  TRAINER_ROLES,
-  hasRating,
-  isAdminRole,
-  roleGroup,
-  type TrainerRole,
-} from "@/lib/staff-roles";
+export { TRAINER_ROLES, hasRating, isAdminRole, type TrainerRole } from "@/lib/staff-roles";
 import { isAdminRole, type TrainerRole } from "@/lib/staff-roles";
 
 export type BankCode = "bog" | "tbc" | "credo";

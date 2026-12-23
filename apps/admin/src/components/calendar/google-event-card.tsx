@@ -3,7 +3,7 @@
  * «Интеграция»): только просмотр — когда, где, описание, ссылка на
  * видеовстречу Google и «Открыть в Google» (править — там).
  */
-import { ExternalLink, MapPin, Video } from "lucide-react";
+import { ExternalLink, Video } from "lucide-react";
 
 import { Linkified } from "@/components/linkified";
 import { Button } from "@/components/ui/button";

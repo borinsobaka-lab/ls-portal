@@ -195,7 +195,7 @@ export function fbParseHtml(html: string): FbNode {
   return root;
 }
 
-export function* fbWalk(n: FbNode): Generator<FbNode> {
+function* fbWalk(n: FbNode): Generator<FbNode> {
   yield n;
   for (const c of n.children) if (typeof c !== "string") yield* fbWalk(c);
 }

@@ -113,7 +113,7 @@ const DAY_FMT = new Intl.DateTimeFormat("ru-RU", {
 const SHORT_FMT = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" });
 
 /** «вторник, 10 ноября» для дня «2026-11-10». */
-export function dayTitle(day: string, withWeekday = true): string {
+function dayTitle(day: string, withWeekday = true): string {
   const [y, m, d] = day.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d, 12));
   return (withWeekday ? DAY_FMT : SHORT_FMT).format(date);
@@ -274,9 +274,9 @@ export type EventForm = {
 };
 
 /** Длительность по умолчанию и варианты «Срока»: шаг 15 минут, до 4 часов. */
-export const DEFAULT_DURATION = 60;
-export const DURATION_STEP = 15;
-export const MAX_PICK_DURATION = 240;
+const DEFAULT_DURATION = 60;
+const DURATION_STEP = 15;
+const MAX_PICK_DURATION = 240;
 export function durationOptions(current?: number): number[] {
   const list = Array.from(
     { length: MAX_PICK_DURATION / DURATION_STEP },
@@ -400,7 +400,7 @@ export function eventToForm(e: CalEvent, tz: string): EventForm {
 }
 
 /** Начало и конец формы как моменты (весь день — полночь в поясе и после последнего дня). */
-export function formTimes(f: EventForm, tz: string): { start: Date; end: Date } {
+function formTimes(f: EventForm, tz: string): { start: Date; end: Date } {
   if (f.allDay) {
     const to = f.dayTo < f.dayFrom ? f.dayFrom : f.dayTo;
     return { start: zoned(f.dayFrom, "00:00", tz), end: zoned(addDays(to, 1), "00:00", tz) };
@@ -409,7 +409,7 @@ export function formTimes(f: EventForm, tz: string): { start: Date; end: Date } 
   return { start, end: new Date(start.getTime() + Math.max(0, f.duration) * 60_000) };
 }
 
-export function formRRule(f: EventForm): RRule | null {
+function formRRule(f: EventForm): RRule | null {
   if (f.freq === "none") return null;
   const r: RRule = { freq: f.freq };
   if (f.freq !== "workdays" && f.interval > 1) r.interval = Math.min(99, Math.round(f.interval));

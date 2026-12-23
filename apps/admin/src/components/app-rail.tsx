@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ADMIN_SECTIONS, SECTIONS, isPreviewSection, type RailSection } from "@/lib/nav-sections";
 import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
 import { cn } from "@/lib/utils";

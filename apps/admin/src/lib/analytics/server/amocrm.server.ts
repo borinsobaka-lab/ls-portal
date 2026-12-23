@@ -40,7 +40,7 @@ export const amoToken = (id: number) => ({ kind: "amocrm", ref: String(id), name
 const origin = () => process.env.ANALYTICS_AMOCRM_ORIGIN?.replace(/\/+$/, "") || undefined;
 
 /** Их _api_get: [HTTP-код, JSON]; 204 — пусто; сеть и таймаут — ошибка. */
-export async function amoGet(
+async function amoGet(
   baseUrl: string,
   token: string,
   path: string,
@@ -309,7 +309,7 @@ async function finish(
   );
 }
 
-export async function syncAmo(id: number, mode: AmoSyncMode): Promise<AmoSyncResult> {
+async function syncAmo(id: number, mode: AmoSyncMode): Promise<AmoSyncResult> {
   return runAmoSync(id, mode, await beginAmoSync(id, mode));
 }
 

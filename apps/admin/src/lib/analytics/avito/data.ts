@@ -12,7 +12,7 @@ import { ANALYTICS_KEY } from "../data";
 import type { AvitoRegisterPayload } from "./register";
 import type { AvitoCheckSummary } from "./rules";
 
-export const AVITO_KEY = [ANALYTICS_KEY, "avito"] as const;
+const AVITO_KEY = [ANALYTICS_KEY, "avito"] as const;
 
 const rpc = <T>(name: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(name, args));

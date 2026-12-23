@@ -17,7 +17,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { getSupabaseAdmin, hasSupabaseAdmin } from "@/integrations/supabase/client.server";
+import { getSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { PORTAL_NAME } from "@/lib/brand";
 import { requestWorkerKick, runsBackgroundWork } from "@/lib/worker-kicks.server";
 
@@ -129,7 +129,7 @@ async function markRevoked(userId: string, e: unknown) {
   await update(userId, { status: "revoked", last_error: errorText(e) });
 }
 
-export async function syncAccount(
+async function syncAccount(
   userId: string,
   what: { import: boolean; export: boolean },
 ): Promise<void> {

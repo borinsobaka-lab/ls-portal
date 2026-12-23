@@ -28,7 +28,7 @@ export function contentRandomId(postId: number, communityId: number): string {
 /** Их ValueError: текст для человека. */
 export class ContentError extends Error {}
 
-export const contentTokenRef = (id: number) => ({
+const contentTokenRef = (id: number) => ({
   kind: "vk_content",
   ref: String(id),
   name: "token",

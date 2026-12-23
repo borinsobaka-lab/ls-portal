@@ -97,7 +97,7 @@ export function addDaysIso(day: string, days: number): string {
 }
 
 /** Дни между датами (их (b - a).days). */
-export function daysBetween(a: string, b: string): number {
+function daysBetween(a: string, b: string): number {
   const [y1, m1, d1] = parts(a);
   const [y2, m2, d2] = parts(b);
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
@@ -153,7 +153,7 @@ function mskFormat(isoTime: string, pattern: "%d.%m.%Y %H:%M" | "%Y-%m-%d %H:%M"
 }
 
 /** Сегодня и вчера по Москве (их default: min(покрытие, вчера МСК)). */
-export function mskToday(now = Date.now()): string {
+function mskToday(now = Date.now()): string {
   const t = new Date(now + 3 * 3_600_000);
   return iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
 }
@@ -212,7 +212,7 @@ export type BaseMeta = {
   periods: { key: string; label: string }[];
 };
 
-export class OnecReportError extends Error {}
+class OnecReportError extends Error {}
 
 /** Их base_meta: период по умолчанию — с 1-го по вчера (МСК), не позже данных. */
 export function baseMeta(meta: OnecReportMeta, params: OnecParams, now = Date.now()): BaseMeta {

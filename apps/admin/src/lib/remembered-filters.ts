@@ -160,7 +160,7 @@ type UrlFilterRule = {
   skip?: Readonly<Record<string, readonly unknown[]>>;
 };
 
-export const URL_FILTERS: UrlFilterRule[] = [
+const URL_FILTERS: UrlFilterRule[] = [
   // Задачи
   {
     path: /^\/tasks$/,

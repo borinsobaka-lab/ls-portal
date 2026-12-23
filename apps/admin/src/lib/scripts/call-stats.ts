@@ -6,7 +6,7 @@
 import type { CallNode, CallRunRow, CallStatsRaw } from "./types";
 
 /** Не завершённый звонок, который трогали меньше получаса назад, ещё идёт. */
-export const LIVE_WINDOW_MS = 30 * 60 * 1000;
+const LIVE_WINDOW_MS = 30 * 60 * 1000;
 
 type NodeLike = Pick<CallNode, "id" | "title" | "group"> & { answers?: CallNode["answers"] };
 
@@ -32,7 +32,7 @@ export type CallStats = {
  * Конец сценария — блок без ответов. У этапов, восстановленных по звонкам
  * удалённого сценария, ответов не знаем — концом не считаем.
  */
-export function scriptEnds(nodes: NodeLike[]): Set<string> {
+function scriptEnds(nodes: NodeLike[]): Set<string> {
   return new Set(nodes.filter((n) => n.answers && n.answers.length === 0).map((n) => n.id));
 }
 

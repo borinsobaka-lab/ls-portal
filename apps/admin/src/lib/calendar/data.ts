@@ -28,11 +28,11 @@ import type {
   Response,
 } from "./types";
 
-export async function calRpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
+async function calRpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return (await unwrap<T>(supabase.rpc(fn, args))) as T;
 }
 
-export const invalidateCalendar = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["cal"] });
+const invalidateCalendar = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["cal"] });
 
 // ---- Чтение ----------------------------------------------------------------------------
 

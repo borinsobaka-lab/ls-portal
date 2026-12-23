@@ -38,7 +38,7 @@ export function PreviewDot({ className }: { className?: string }) {
  * Полоса под шапкой раздела в разработке. Высота постоянная: её вычитают
  * страницы с высотой по экрану (`--preview-stripe-h` в styles.css).
  */
-export function PreviewStripe({ className }: { className?: string }) {
+function PreviewStripe({ className }: { className?: string }) {
   return (
     <div
       role="note"

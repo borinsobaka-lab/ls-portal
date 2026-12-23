@@ -18,7 +18,14 @@ import { isShellPart, partsForNotif } from "@/lib/shell/batch";
 import { refreshShell, refreshShellSoon } from "@/lib/shell/counts";
 import { invalidateTaskEvent, type TaskEventPayload } from "@/lib/tasks/data";
 import { invalidateCalls } from "./calls";
-import { applyReadEvent, loadNewer, messagesKey, refreshMessage, type ChatWindow } from "./data";
+import {
+  applyReadEvent,
+  isLocal,
+  loadNewer,
+  messagesKey,
+  refreshMessage,
+  type ChatWindow,
+} from "./data";
 import { emitChatEvent, setRealtimeConnected, type ChatEvent } from "./realtime-state";
 
 let listTimer: ReturnType<typeof setTimeout> | null = null;
@@ -73,13 +80,21 @@ function handleShellEvent(qc: QueryClient, payload: unknown) {
   if (Array.isArray(parts)) refreshShellSoon(qc, parts.filter(isShellPart));
 }
 
-export function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null = null) {
+/** Есть ли в открытом окне чата сообщение с этим номером (не «отправляется»). */
+function hasMessage(qc: QueryClient, chatId: string, seq: unknown): boolean {
+  if (seq == null) return false;
+  const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
+  return !!win?.messages.some((m) => m.seq === Number(seq) && !isLocal(m));
+}
+
+function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null = null) {
   if (!e?.chat_id) return;
   const open = !!qc.getQueryData<ChatWindow>(messagesKey(e.chat_id));
   switch (e.type) {
     case "message":
       invalidateList(qc);
-      if (open) void loadNewer(qc, e.chat_id);
+      // Своё сообщение уже в окне из ответа отправки — страницу не запрашиваем.
+      if (open && !hasMessage(qc, e.chat_id, e.seq)) void loadNewer(qc, e.chat_id);
       break;
     case "edit":
     case "react":

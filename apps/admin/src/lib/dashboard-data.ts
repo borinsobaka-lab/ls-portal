@@ -30,18 +30,18 @@ export function toISO(d: Date) {
 // Границы локальных суток как моменты времени для timestamptz-колонок.
 // Строку без смещения ("YYYY-MM-DDT00:00:00") сервер читает в своём поясе
 // (UTC), и окно периода съезжало на 4 часа относительно суток студии.
-export function dayStartISO(date: string) {
+function dayStartISO(date: string) {
   return new Date(`${date}T00:00:00`).toISOString();
 }
 
-export function nextDayStartISO(date: string) {
+function nextDayStartISO(date: string) {
   const d = new Date(`${date}T00:00:00`);
   d.setDate(d.getDate() + 1);
   return d.toISOString();
 }
 
 /** Локальная дата yyyy-MM-dd момента timestamptz. */
-export function localDate(ts: string) {
+function localDate(ts: string) {
   return toISO(new Date(ts));
 }
 
@@ -634,7 +634,7 @@ async function purchaseBadges(clientIds: string[]) {
 }
 
 /** Строка нового клиента: купил ли абонемент (не купил — первым в списке). */
-export const PURCHASE_BADGE = {
+const PURCHASE_BADGE = {
   bought: { text: "Купил абонемент", tone: "good" },
   trial: { text: "Только пробное", tone: "warn" },
   none: { text: "Без покупки", tone: "bad" },
@@ -649,7 +649,7 @@ const MONEY_ROWS = {
 } as const satisfies Partial<DetailsSpec>;
 
 /** Кто должен: неоплаченные платежи рассрочки, просроченные — первыми. */
-export const DEBT_DETAILS: DetailsSpec = {
+const DEBT_DETAILS: DetailsSpec = {
   title: "Кто должен — напомнить о платеже",
   unit: ["платёж", "платежа", "платежей"],
   format: "money",

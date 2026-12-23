@@ -39,7 +39,7 @@ export function googleCalendarConfigured(): boolean {
 /** state входа хранится в базе только хэшем. */
 export const googleStateHash = (state: string) => createHash("sha256").update(state).digest("hex");
 
-export function googleRedirectUri(): string {
+function googleRedirectUri(): string {
   const base = portalUrl();
   if (!base) throw new Error("На сервере не задан ADMIN_APP_URL.");
   return `${base}/api/calendar/google/callback`;

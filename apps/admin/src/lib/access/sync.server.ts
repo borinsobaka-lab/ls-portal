@@ -22,7 +22,7 @@ export function startAccessSync() {
   setInterval(() => void runAccessSync(), TICK_MS);
 }
 
-export async function runAccessSync(): Promise<void> {
+async function runAccessSync(): Promise<void> {
   const { error } = await getSupabaseAdmin().rpc("access_sync_due");
   if (error && error.message !== state.lastError) {
     console.error("[access] сроки доступа:", error.message);

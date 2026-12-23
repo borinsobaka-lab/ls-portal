@@ -269,7 +269,7 @@ export type ActivityKpi = {
   title?: string;
 };
 
-export const KPI_LABELS = [
+const KPI_LABELS = [
   "Занятий проведено",
   "Клиентов записано",
   "Клиентов посетило",
@@ -374,7 +374,7 @@ type ItemMetrics = { scheduled: number; attended: number; attendance: number };
 export type ActivityMetric = keyof ItemMetrics;
 
 /** Их itemMetrics: средние на занятие и доходимость (без занятий — null). */
-export function itemMetrics(item: Counts | undefined): ItemMetrics | null {
+function itemMetrics(item: Counts | undefined): ItemMetrics | null {
   return item && item.held
     ? {
         scheduled: item.scheduled / item.held,

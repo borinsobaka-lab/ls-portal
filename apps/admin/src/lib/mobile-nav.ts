@@ -11,7 +11,7 @@
 import type { RailSectionKey } from "@/lib/nav-sections";
 
 /** Порядок разделов в нижней панели: первые открытые встают на кнопки. */
-export const BOTTOM_NAV_PRIORITY: RailSectionKey[] = [
+const BOTTOM_NAV_PRIORITY: RailSectionKey[] = [
   "chats",
   "tasks",
   "calendar",
@@ -23,7 +23,7 @@ export const BOTTOM_NAV_PRIORITY: RailSectionKey[] = [
 ];
 
 /** Сколько разделов на кнопках (пятая — «Меню»). */
-export const BOTTOM_NAV_SLOTS = 4;
+const BOTTOM_NAV_SLOTS = 4;
 
 /**
  * Разделы на кнопках нижней панели — из открытых человеку (`visible`, в любом

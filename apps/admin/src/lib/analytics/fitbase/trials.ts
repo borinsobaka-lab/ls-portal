@@ -19,7 +19,7 @@ export function fbTrialOwner(c: { domain: string; club_id: string }): string {
 }
 
 /** Их service_id: услуга записи или активации (client_service / service). */
-export function fbServiceId(row: Json): string {
+function fbServiceId(row: Json): string {
   const linked = obj("client_service" in row ? row.client_service : row.service);
   const value = obj(obj(linked.service).available_service).id;
   if (value === null || value === undefined || typeof value === "boolean") return "";
@@ -160,7 +160,7 @@ export function fbApplyBasis(
 
 // --- Воронка (их calculate / aggregate) ------------------------------------------------------
 
-export const FB_TRIAL_COUNT_KEYS = [
+const FB_TRIAL_COUNT_KEYS = [
   "registered",
   "visited",
   "day",
@@ -402,7 +402,7 @@ function trialCount(
  * Их calculate: сопоставление покупок с пробными, затем счётчики периода по
  * дате пробного — по студиям.
  */
-export function fbTrialCalculate(
+function fbTrialCalculate(
   connections: FbTrialConnection[],
   records: FbTrialRecord[],
   sales: FbTrialSale[],
@@ -729,7 +729,7 @@ export function fbReviewRows(data: FbReviewData): FbReviewRow[] {
 const LSTRIP_RE = new RegExp(`^${PY_WS}+`);
 
 /** Их safe_cell: защита от формул в Excel. */
-export function fbSafeCell(value: string): string {
+function fbSafeCell(value: string): string {
   return /^[=+\-@]/.test(value.replace(LSTRIP_RE, "")) || /^[\t\r\n]/.test(value)
     ? `'${value}`
     : value;

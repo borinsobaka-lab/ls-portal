@@ -11,7 +11,7 @@ import { pyRound } from "../onec-reports/payload";
 import { casefold, strip } from "../onec/rules";
 import { wholeMoney } from "../vk/register";
 
-export const MKT_BRANDS = [
+const MKT_BRANDS = [
   { slug: "lady-stretch", brand: "Lady Stretch", need: "mkt.ls" },
   { slug: "lady-jump", brand: "Lady Jump", need: "mkt.lj" },
 ] as const satisfies readonly { slug: string; brand: string; need: AnNeed }[];
@@ -68,7 +68,7 @@ export type MktPayload = {
   qualification: Record<string, string[]>;
 };
 
-export const MKT_UNMATCHED = "Город не сопоставлен";
+const MKT_UNMATCHED = "Город не сопоставлен";
 
 /** Их тексты страницы. */
 export const MKT_TEXT = {

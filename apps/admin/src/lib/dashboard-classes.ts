@@ -52,7 +52,7 @@ export type ClassEntry = {
 };
 
 /** Групповое занятие, которое уже началось и не отменено, — его и считаем. */
-export function isHeld(e: ClassEntry, now: number) {
+function isHeld(e: ClassEntry, now: number) {
   return e.kind === "group" && !e.cancelled && e.startsAt <= now;
 }
 
@@ -77,7 +77,7 @@ export type ClassTally = {
   clients: Map<string, number>;
 };
 
-export function emptyTally(): ClassTally {
+function emptyTally(): ClassTally {
   return {
     classes: 0,
     visits: 0,
@@ -93,7 +93,7 @@ export function emptyTally(): ClassTally {
 }
 
 /** Одно занятие: сколько пришло, не пришло, отменило. */
-export function entryCounts(e: ClassEntry) {
+function entryCounts(e: ClassEntry) {
   let visits = 0;
   let noShows = 0;
   let unmarked = 0;
@@ -107,7 +107,7 @@ export function entryCounts(e: ClassEntry) {
   return { visits, noShows, unmarked, cancelled, held: visits + noShows + unmarked };
 }
 
-export function addEntry(t: ClassTally, e: ClassEntry) {
+function addEntry(t: ClassTally, e: ClassEntry) {
   const c = entryCounts(e);
   t.classes++;
   t.visits += c.visits;
@@ -147,7 +147,7 @@ export function tallyBy(
   return map;
 }
 
-export function tallyAll(entries: ClassEntry[], now: number) {
+function tallyAll(entries: ClassEntry[], now: number) {
   return tallyBy(entries, now, () => ["all"]).get("all") ?? emptyTally();
 }
 
@@ -160,7 +160,7 @@ export const fillRate = (t: ClassTally) => share(t.visitsCapped, t.capacity);
 export const showRate = (t: ClassTally) => share(t.visits, t.visits + t.noShows);
 
 /** Отмены записей, %: отменённые / все записи, кроме листа ожидания. */
-export const cancelRate = (t: ClassTally) => share(t.cancelled, t.cancelled + t.held);
+const cancelRate = (t: ClassTally) => share(t.cancelled, t.cancelled + t.held);
 
 /** Среднее посещений на занятии. */
 export const avgPerClass = (t: ClassTally) => (t.classes ? t.visits / t.classes : null);

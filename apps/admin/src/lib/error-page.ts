@@ -1,5 +1,5 @@
 /** Страница «не загрузилось» для серверных сбоев (SSR и API). */
-export function renderErrorPage(): string {
+function renderErrorPage(): string {
   return `<!doctype html>
 <html lang="ru">
   <head>

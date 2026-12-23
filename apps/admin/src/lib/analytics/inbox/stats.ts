@@ -39,7 +39,7 @@ export function extractClientPhones(text: string): Set<string> {
 // --- Время ---
 
 /** Дата по Москве (UTC+3) для секунд Unix. */
-export const mskDay = (sec: number) => {
+const mskDay = (sec: number) => {
   const d = new Date(Math.floor(sec * 1000) + 3 * 3_600_000);
   return d.toISOString().slice(0, 10);
 };
@@ -580,7 +580,7 @@ export type InboxStatsView = {
   empty: boolean;
 };
 
-export const MANAGER_HEADERS = [
+const MANAGER_HEADERS = [
   "Групп",
   "Менеджер",
   "Новые лиды",
@@ -595,7 +595,7 @@ export const MANAGER_HEADERS = [
   "Всего получено номеров",
   "Все номера / новые лиды",
 ];
-export const GROUP_HEADERS = [
+const GROUP_HEADERS = [
   "Группа",
   "Город",
   "Новые лиды",
@@ -605,7 +605,7 @@ export const GROUP_HEADERS = [
   "Телефоны от новых лидов",
   "Лид → телефон",
 ];
-export const ACTIVITY_HEADERS = [
+const ACTIVITY_HEADERS = [
   "Менеджер",
   "Диалоги с ответами",
   "Получено телефонов из этих диалогов",

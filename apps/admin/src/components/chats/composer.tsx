@@ -209,7 +209,7 @@ function LiveWave({ levels }: { levels: number[] }) {
   );
 }
 
-export const Composer = forwardRef<
+const Composer = forwardRef<
   ComposerHandle,
   {
     chatId: string;

@@ -13400,7 +13400,7 @@
     "roles": [
      "authenticated"
     ],
-    "definer": false
+    "definer": true
    }
   ],
   "portal_users_mark": [
@@ -20802,6 +20802,12 @@
     "user_id",
     "hour_start",
     "used"
+   ]
+  },
+  "portal_tz_names": {
+   "view": false,
+   "columns": [
+    "name"
    ]
   },
   "portal_user_settings": {

@@ -20,7 +20,7 @@ export const CLIENT_TIPS = {
  * «Добавлен» — clients.source (db/migrations/2026-10-18_zz_clients_source.sql):
  * сотрудником в админке, из 1С (перенос), позже — регистрацией в приложении.
  */
-export const CLIENT_SOURCE_LABEL: Record<string, string> = {
+const CLIENT_SOURCE_LABEL: Record<string, string> = {
   admin: "Сотрудником",
   import: "Из 1С",
   mobile: "Приложение",

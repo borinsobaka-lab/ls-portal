@@ -1,6 +1,6 @@
 export type DayType = "strength" | "cardio" | "hybrid" | "recovery";
 
-export const DAY_TYPES: { value: DayType; label: string }[] = [
+const DAY_TYPES: { value: DayType; label: string }[] = [
   { value: "strength", label: "Силовая" },
   { value: "cardio", label: "Кардио" },
   { value: "hybrid", label: "Гибрид" },
@@ -10,7 +10,7 @@ export const DAY_TYPES: { value: DayType; label: string }[] = [
 // Заливка карточки занятия — оттенок 700: белый текст на 500-х давал
 // 2,5–4,2:1 (зелёный хуже всех), на 700-х — от 5,5:1. Точка и hex (полоска,
 // графики) — прежние 500-е: это не фон под текстом.
-export const DAY_TYPE_COLORS: Record<
+const DAY_TYPE_COLORS: Record<
   DayType,
   { dot: string; bg: string; text: string; border: string; hex: string }
 > = {

@@ -75,7 +75,7 @@ function useFlash() {
  * остаётся незамеченной, а сомнение «скопировалось ли» гонит копировать
  * второй раз.
  */
-export function CopyButton({ text, onCopied }: { text: string; onCopied?: () => void }) {
+function CopyButton({ text, onCopied }: { text: string; onCopied?: () => void }) {
   const [state, flash] = useFlash();
   return (
     <Button

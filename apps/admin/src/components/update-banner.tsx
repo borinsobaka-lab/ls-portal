@@ -22,15 +22,25 @@ export function UpdateBanner() {
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     let cancelled = false;
+    let stop = false;
+    let lastAt = 0;
     const check = async () => {
-      if (document.visibilityState !== "visible") return;
+      if (stop || document.visibilityState !== "visible") return;
+      // Возврат во вкладку шлёт и visibilitychange, и focus — один запрос, не
+      // два; переключение окон — не чаще раза в минуту.
+      if (Date.now() - lastAt < 60_000) return;
+      lastAt = Date.now();
       // Квиз-лендинг видят будущие клиенты, а не сотрудники: плашки портала там нет.
       if (/^\/quiz(\/|$)/.test(window.location.pathname)) return;
       try {
         const res = await fetch("/api/version", { cache: "no-store" });
         if (!res.ok) return;
         const body = (await res.json()) as { version?: unknown };
-        if (!cancelled && isNewerVersion(runningVersion(), body.version)) setStale(true);
+        if (!cancelled && isNewerVersion(runningVersion(), body.version)) {
+          // Плашка показана — дальше спрашивать нечего.
+          stop = true;
+          setStale(true);
+        }
       } catch {
         // Нет сети — спросим в следующий раз.
       }

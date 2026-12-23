@@ -38,7 +38,7 @@ export type TaskComment = {
 
 type Page = { items: TaskComment[]; has_more: boolean };
 
-export const commentsKey = (taskId: string) => ["tasks", "comments", taskId] as const;
+const commentsKey = (taskId: string) => ["tasks", "comments", taskId] as const;
 
 /** Папка файлов своих комментариев к задаче. */
 export const commentFolder = (taskId: string, me: string) => `${taskId}/comments/${me}`;

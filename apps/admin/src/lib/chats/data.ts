@@ -17,8 +17,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 import { playSound } from "@/lib/sounds";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
-import { useShellPart, type ChatUnread } from "@/lib/shell/counts";
-import { useRealtimeConnected } from "./realtime-state";
+import { refreshShellSoon, useShellPart, type ChatUnread } from "@/lib/shell/counts";
+import { isRealtimeConnected, useRealtimeConnected } from "./realtime-state";
 import type {
   ChatDoc,
   ChatFolder,
@@ -30,7 +30,7 @@ import type {
   ChatSource,
 } from "./types";
 
-export const PAGE = 50;
+const PAGE = 50;
 
 const rpc = async <T>(fn: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(fn, args));
@@ -216,7 +216,7 @@ export async function refreshWindowTail(qc: QueryClient, chatId: string) {
   );
 }
 
-export function putMessage(qc: QueryClient, m: ChatMessage) {
+function putMessage(qc: QueryClient, m: ChatMessage) {
   qc.setQueryData<ChatWindow>(messagesKey(m.chat_id), (w) =>
     w ? { ...w, messages: dropSent(merge(w.messages, [m]), [m]) } : w,
   );
@@ -313,7 +313,9 @@ export async function sendMessage(
           }
         : w,
     );
-    void qc.invalidateQueries({ queryKey: ["chat_list"] });
+    // С Realtime список обновит событие этого же сообщения (пачкой за 400 мс) —
+    // второй запрос списка не нужен.
+    if (!isRealtimeConnected()) void qc.invalidateQueries({ queryKey: ["chat_list"] });
     return sent;
   } catch (e) {
     qc.setQueryData<ChatWindow>(key, (w) =>
@@ -424,14 +426,13 @@ export async function markRead(qc: QueryClient, chatId: string, seq: number) {
     ),
   );
   await rpc("chat_mark_read", { p_chat: chatId, p_seq: seq });
-  void qc.invalidateQueries({ queryKey: ["chat_unread"] });
   // База гасит уведомления чата, только когда он дочитан до конца. Тогда
-  // обновляем счётчик рейки; ленту уведомлений лишь помечаем устаревшей —
-  // перезапросится, когда её откроют.
-  if (!row || seq >= row.last_seq) {
-    void qc.invalidateQueries({ queryKey: ["notif_items", "unread"] });
-    void qc.invalidateQueries({ queryKey: ["notif_items", "feed"], refetchType: "none" });
-  }
+  // обновляем и счётчик уведомлений; ленту лишь помечаем устаревшей —
+  // перезапросится, когда её откроют. Счётчики — общей пачкой каркаса: с
+  // событием входящего сообщения это один запрос, а не два.
+  const done = !row || seq >= row.last_seq;
+  refreshShellSoon(qc, done ? ["chats", "notifications"] : ["chats"]);
+  if (done) void qc.invalidateQueries({ queryKey: ["notif_items", "feed"], refetchType: "none" });
 }
 
 /**
@@ -478,7 +479,6 @@ export async function markAllRead(qc: QueryClient, chatIds: string[]) {
 }
 
 export const openDirect = (userId: string) => rpc<string>("chat_open_direct", { p_user: userId });
-export const openSelf = () => rpc<string>("chat_open_self");
 export const createGroup = (title: string, members: string[], description?: string) =>
   rpc<string>("chat_create_group", {
     p_title: title,
@@ -489,7 +489,7 @@ export const createGroup = (title: string, members: string[], description?: stri
 // ---- Каналы и состав из оргструктуры (2026-11-08_zzzzz_chat_channels.sql) ----------
 
 /** Что человек может привязать: всю компанию (announce) и эти подразделения. */
-export const chatSourceOptionsQuery = queryOptions({
+const chatSourceOptionsQuery = queryOptions({
   queryKey: ["chat_source_options"],
   queryFn: () => rpc<{ announce: boolean; units: string[] }>("chat_source_options"),
   staleTime: 5 * 60_000,

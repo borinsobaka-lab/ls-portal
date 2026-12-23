@@ -56,7 +56,7 @@ export async function taskRpc<T = unknown>(fn: string, args?: Record<string, unk
 const REFS = "tasks-ref";
 const cardKey = (number: number) => ["tasks", "card", number] as const;
 const LIST_KEY = ["tasks", "list"] as const;
-export const PLAN_KEY = ["tasks", "plan"] as const;
+const PLAN_KEY = ["tasks", "plan"] as const;
 
 /** Задачи: списки, карточки, история, счётчики, план, счётчики проектов. */
 export const invalidateTasks = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -134,7 +134,7 @@ const normalize = <T extends TaskRow>(t: T): T => ({
 
 // ---- Чтение ----------------------------------------------------------------------
 
-export const PAGE_SIZE = 100;
+const PAGE_SIZE = 100;
 
 type ListData = { rows: TaskRow[]; hasMore: boolean };
 
@@ -164,6 +164,15 @@ export function useTaskList(filters: TaskFilters, pages = 1, enabled = true) {
           : Math.min(pages, Math.max(1, Math.ceil(prev.rows.length / PAGE_SIZE)));
       const ahead: (Awaited<ReturnType<typeof load>> | undefined)[] =
         known > 1 ? await Promise.all(Array.from({ length: known }, (_, i) => load(i))) : [];
+      // Первая загрузка доски: первая страница, остальные — разом, а не по очереди.
+      if (!prev && pages > 1) {
+        const first = await load(0);
+        ahead[0] = first;
+        if (first.has_more) {
+          const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => load(i + 1)));
+          rest.forEach((r, i) => (ahead[i + 1] = r));
+        }
+      }
       const rows: TaskRow[] = [];
       const seen = new Set<string>();
       let hasMore = true;

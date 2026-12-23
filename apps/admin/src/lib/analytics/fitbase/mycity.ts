@@ -202,7 +202,7 @@ export type FbMyCityBuild = {
 };
 
 /** Их build: выручка, продажи, посещаемость, воронка и строки студий выбранных студий. */
-export function fbMyCityBuild(data: FbMyCityData): FbMyCityBuild {
+function fbMyCityBuild(data: FbMyCityData): FbMyCityBuild {
   const rows = data.connections;
   const { start, end, now } = data;
   const sales = fbSalesReport(
@@ -399,7 +399,7 @@ export type FbMyCityTrialRow = {
   later_count: number;
 };
 
-export const FB_TRIAL_LABEL_MISSING = "Пробная услуга — название не загружено";
+const FB_TRIAL_LABEL_MISSING = "Пробная услуга — название не загружено";
 
 /**
  * Их trial_dimensions: атрибуция покупок по всем пробным, подсчёт — по

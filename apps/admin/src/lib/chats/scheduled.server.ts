@@ -21,7 +21,7 @@ export function startChatScheduledWorker() {
   setInterval(() => void runChatScheduled(), TICK_MS);
 }
 
-export async function runChatScheduled(): Promise<void> {
+async function runChatScheduled(): Promise<void> {
   if (state.running) return;
   state.running = true;
   try {

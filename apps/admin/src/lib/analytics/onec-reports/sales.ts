@@ -8,7 +8,7 @@
  */
 import type { SalesPayload, SalesRecord } from "./payload";
 
-export const SALES_METRIC_KEYS = [
+const SALES_METRIC_KEYS = [
   "sales",
   "newSales",
   "repeatSales",
@@ -66,7 +66,7 @@ export function salesPreviousPeriod(value: string): string {
  * Их inRange: месяц выбран (их onecInitPeriod отдаёт месяц начала периода) и
  * дата строки внутри периода — строки истории по месяцам сюда не входят.
  */
-export function salesInRange(p: SalesPayload, r: SalesRecord): boolean {
+function salesInRange(p: SalesPayload, r: SalesRecord): boolean {
   return (
     r.period === p.currentPeriod && (!p.start || r.date >= p.start) && (!p.end || r.date <= p.end)
   );
@@ -195,7 +195,7 @@ export function salesCardTexts(t: SalesTotals, decorated: boolean): string[] {
  * Их dailyTotals: суммы снимка сравнения (dailyMetrics — интервал целиком,
  * день = 31) города и студии.
  */
-export function salesDailyTotals(
+function salesDailyTotals(
   p: Pick<SalesPayload, "dailyMetrics">,
   period: string,
   limit: number,
@@ -342,7 +342,7 @@ export const SALES_COLUMNS: { label: string; sortKey: SalesSortKey | null }[] = 
 type SortableRow = SalesTotals & { city: string; studio: string };
 
 /** Их sortValue (вторая, действующая версия: по колонке таблицы). */
-export function salesSortValue(row: SortableRow, key: SalesSortKey): number {
+function salesSortValue(row: SortableRow, key: SalesSortKey): number {
   if (key === "avgNew") return row.newSales ? row.newPayments / row.newSales : 0;
   if (key === "avgRepeat") return row.repeatSales ? row.repeatPayments / row.repeatSales : 0;
   if (key === "avgAll") return row.sales ? (row.newPayments + row.repeatPayments) / row.sales : 0;
@@ -372,7 +372,7 @@ type StudioNode = SortableRow & { products: SalesRecord[] };
 type CityNode = SortableRow & { studioMap: Map<string, StudioNode> };
 
 /** Их свод строк: город (итог) → студия → номенклатуры, в порядке строк. */
-export function salesTree(rows: SalesRecord[]): CityNode[] {
+function salesTree(rows: SalesRecord[]): CityNode[] {
   const cities = new Map<string, CityNode>();
   for (const row of rows) {
     let city = cities.get(row.city);
@@ -395,7 +395,7 @@ export function salesTree(rows: SalesRecord[]): CityNode[] {
 }
 
 /** Ключ раскрытой студии — их `${город} ${студия}`. */
-export const salesStudioKey = (city: string, studio: string) => `${city} ${studio}`;
+const salesStudioKey = (city: string, studio: string) => `${city} ${studio}`;
 
 export type SalesTableRow = {
   level: "city" | "studio" | "product";

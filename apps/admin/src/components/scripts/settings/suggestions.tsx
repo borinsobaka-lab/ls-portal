@@ -24,7 +24,7 @@ import { LoadMore, ScriptTitle } from "./shared";
 import { afterCursor, PAGE_SIZE, usePaged, type Cursor, type PagedData } from "./use-paged";
 import { useOpenScript } from "./use-open-script";
 
-export const SUGGESTIONS_KEY = "scripts_suggestions";
+const SUGGESTIONS_KEY = "scripts_suggestions";
 
 const COLUMNS =
   "id, author_id, author_name, item_id, item_title, text, status, created_at, resolved_at, resolved_by";

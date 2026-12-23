@@ -24,7 +24,7 @@ import type { DetailRow } from "@/lib/dashboard-details";
 export type Granularity = "month" | "week" | "day";
 
 /** Сколько корзин показывает график каждой разбивки. */
-export const BUCKET_COUNT: Record<Granularity, number> = { month: 12, week: 12, day: 30 };
+const BUCKET_COUNT: Record<Granularity, number> = { month: 12, week: 12, day: 30 };
 
 export type Bucket = {
   key: string;
@@ -115,7 +115,7 @@ export function buildBuckets(granularity: Granularity, anchor: Date): Bucket[] {
 }
 
 /** Значение корзины: сумма, число штук или среднее (сумма / штуки; нет штук — null). */
-export function seriesValue(kind: SeriesKind, amount: number, n: number) {
+function seriesValue(kind: SeriesKind, amount: number, n: number) {
   if (kind === "sum") return amount;
   if (kind === "count") return n;
   return n ? amount / n : null;

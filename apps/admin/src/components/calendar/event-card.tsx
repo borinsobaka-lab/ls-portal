@@ -38,7 +38,6 @@ import {
 } from "@/lib/calendar/logic";
 import type { CalEvent, Response } from "@/lib/calendar/types";
 import { useTaskClock } from "@/lib/tasks/data";
-import { cn } from "@/lib/utils";
 
 const RESPONSE_ICON: Record<Response, ReactNode> = {
   accepted: <Check className="size-3.5 text-emerald-600" />,

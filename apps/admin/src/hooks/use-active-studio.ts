@@ -14,7 +14,7 @@ const STORAGE_KEY = "base40.activeStudioId";
 // у уже работающих админов не сбросился выбор студии. Убрать через пару месяцев.
 const LEGACY_STORAGE_KEY = "club40.activeStudioId";
 
-export function getActiveStudioId(): string | null {
+function getActiveStudioId(): string | null {
   if (typeof window === "undefined") return null;
   const current = window.localStorage.getItem(STORAGE_KEY);
   if (current) return current;

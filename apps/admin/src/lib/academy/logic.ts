@@ -16,7 +16,6 @@ import type {
   AcadSource,
   AcadStaffPerson,
   AcadStep,
-  AcadStepState,
 } from "./types";
 
 export const COURSE_STATUS_LABEL: Record<AcadCourseStatus, string> = {
@@ -54,14 +53,6 @@ export const ATTEMPT_TONE: Record<AcadAttemptStatus, StatusTone> = {
   failed: "negative",
 };
 
-export const STEP_STATE_LABEL: Record<AcadStepState, string> = {
-  todo: "Не пройден",
-  done: "Пройден",
-  passed: "Сдан",
-  review: "На проверке",
-  failed: "Не сдан",
-};
-
 export const QUESTION_KIND_LABEL: Record<AcadQuestionKind, string> = {
   single: "Один ответ",
   multiple: "Несколько ответов",
@@ -80,11 +71,6 @@ export const ROLE_LABEL: Record<"owner" | "admin" | "trainer", string> = {
   admin: "Администраторы",
   trainer: "Тренеры",
 };
-
-/** Шаг пройден для порядка курса (тест на проверке не держит следующий). */
-export function stepCleared(state: AcadStepState): boolean {
-  return state === "done" || state === "passed" || state === "review";
-}
 
 export function progressPercent(done: number, total: number): number {
   return total > 0 ? Math.round((done * 100) / total) : 0;
@@ -266,7 +252,7 @@ export function kbLinkCount(doc: unknown): number {
 }
 
 /** Совпадает ли сотрудник с правилом назначения (для подсчёта в конструкторе). */
-export function matchesAssignment(person: AcadStaffPerson, a: AcadAssignment): boolean {
+function matchesAssignment(person: AcadStaffPerson, a: AcadAssignment): boolean {
   if (a.subject_type === "user") return a.user_id === person.user_id;
   if (a.subject_type === "access_role")
     return !!a.access_role_id && (person.access_role_ids ?? []).includes(a.access_role_id);

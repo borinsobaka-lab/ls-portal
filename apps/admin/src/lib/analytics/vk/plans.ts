@@ -8,9 +8,9 @@ import { pyFloat } from "../onec/rules";
 import { openWorkbook, pyStrip as strip, type Inflate } from "../onec/xlsx-read";
 import { vkNumber } from "./view";
 
-export const PLAN_FILE_MAX = 2 * 1024 * 1024;
+const PLAN_FILE_MAX = 2 * 1024 * 1024;
 
-export const MONTH_NAMES = [
+const MONTH_NAMES = [
   "январь",
   "февраль",
   "март",

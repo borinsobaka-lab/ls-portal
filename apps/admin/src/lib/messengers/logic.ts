@@ -8,11 +8,10 @@
 import { notifSection } from "@/lib/notifications/present";
 
 export type Messenger = "telegram" | "max";
-export const MESSENGERS: Messenger[] = ["telegram", "max"];
 export const MESSENGER_LABEL: Record<Messenger, string> = { telegram: "Telegram", max: "MAX" };
 
 /** Предел текста сообщения бота. */
-export const TEXT_LIMIT: Record<Messenger, number> = { telegram: 4096, max: 4000 };
+const TEXT_LIMIT: Record<Messenger, number> = { telegram: 4096, max: 4000 };
 
 // ---------------------------------------------------------------- входящее
 

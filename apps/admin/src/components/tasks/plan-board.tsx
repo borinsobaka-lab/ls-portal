@@ -73,7 +73,7 @@ import { readFilters, writeFilters } from "@/lib/remembered-filters";
 const INBOX = "inbox";
 const REVIEW = "review";
 const DONE = "done";
-export const REVIEW_TITLE = "На проверке";
+const REVIEW_TITLE = "На проверке";
 const REVIEW_HINT = "Задача у постановщика на проверке — дождитесь его решения";
 const MAX_COLUMNS = 10;
 const FILTERS_KEY = "task-plan";

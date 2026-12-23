@@ -79,7 +79,7 @@ const loader = createShellLoader({
 });
 
 /** Часть счётчиков — общим запросом с соседями (или прежним отдельным). */
-export const loadShellPart = <P extends ShellPart>(part: P) =>
+const loadShellPart = <P extends ShellPart>(part: P) =>
   loader.load(part) as Promise<ShellValues[P]>;
 
 /** Сколько ответ считается свежим: с Realtime его обновляют события. */

@@ -20,7 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type PushPermission = "unsupported" | NotificationPermission;
 
-export function pushSupported(): boolean {
+function pushSupported(): boolean {
   return (
     typeof window !== "undefined" &&
     "serviceWorker" in navigator &&
@@ -39,7 +39,7 @@ export function readPushPermission(): PushPermission {
 const listeners = new Set<() => void>();
 let detach: (() => void) | null = null;
 
-export function notifyPushPermission() {
+function notifyPushPermission() {
   for (const l of listeners) l();
 }
 
@@ -125,7 +125,7 @@ function storageSet(key: string, value: string | null) {
 let keyPromise: Promise<string | null> | null = null;
 
 /** Открытый ключ VAPID (общий с клиентскими приложениями). */
-export function prefetchPushKey(): Promise<string | null> {
+function prefetchPushKey(): Promise<string | null> {
   keyPromise ??= (async () => {
     const { data, error } = await supabase.rpc("push_public_key");
     if (error) throw error;
@@ -199,7 +199,7 @@ export async function syncPushDevice(userId: string, force = false): Promise<boo
   return true;
 }
 
-export class PushError extends Error {
+class PushError extends Error {
   constructor(public code: PushSetupError) {
     super(code);
   }

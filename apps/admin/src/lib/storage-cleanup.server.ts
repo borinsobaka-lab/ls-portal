@@ -52,7 +52,7 @@ async function removeFiles(rows: FileRow[]): Promise<number> {
   return removed;
 }
 
-export async function runStorageCleanup(now = new Date()): Promise<void> {
+async function runStorageCleanup(now = new Date()): Promise<void> {
   if (state.running) return;
   state.running = true;
   try {

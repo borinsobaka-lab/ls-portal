@@ -50,7 +50,7 @@ export function parseServiceAccount(json: string): GoogleServiceAccount {
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 /** Заявка на токен: JWT RS256 (iss, scope, aud, iat, exp — на час). */
-export function serviceAccountAssertion(sa: GoogleServiceAccount, now = Date.now()): string {
+function serviceAccountAssertion(sa: GoogleServiceAccount, now = Date.now()): string {
   const iat = Math.floor(now / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(

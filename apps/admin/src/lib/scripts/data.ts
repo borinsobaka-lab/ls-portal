@@ -24,7 +24,7 @@ import type {
   ScriptVariable,
 } from "./types";
 
-export const SCRIPTS_KEY = "scripts_sections";
+const SCRIPTS_KEY = "scripts_sections";
 export const SETTINGS_KEY = "scripts_settings";
 export const UNREAD_KEY = "scripts_unread";
 
@@ -83,7 +83,7 @@ export function invalidateScripts(queryClient: QueryClient) {
 const EMPTY_LANG = { ru: "", en: "", ka: "" };
 
 /** Настройки из JSONB — к одному виду: старые/импортированные поля могут отсутствовать. */
-export function normalizeSettings(
+function normalizeSettings(
   row: { data: Record<string, unknown>; updated_at: string | null; updated_by: string } | null,
 ): ScriptSettings {
   const data = (row?.data ?? {}) as Partial<ScriptSettings>;

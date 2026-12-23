@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-export const BOARD_CHUNK = 30;
+const BOARD_CHUNK = 30;
 
 export function useChunkedList({
   total,

@@ -377,7 +377,7 @@ function TopicMenu({
 }
 
 /** Новая тема или её название и цвет. */
-export function TopicDialog({
+function TopicDialog({
   target,
   group,
   onClose,

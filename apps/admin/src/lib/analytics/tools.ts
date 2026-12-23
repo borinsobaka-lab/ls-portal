@@ -9,7 +9,7 @@ import { ANALYTICS_KEY } from "./data";
 import type { CleanerMessage, CleanerRequest } from "./excel-cleaner.worker";
 import type { Top10Data } from "./top10";
 
-export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /** Скачать файл .xlsx под именем `name`. */
 export function saveXlsx(data: Blob | Uint8Array, name: string): void {

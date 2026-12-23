@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import { CheckCheck, Loader2, Settings } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";

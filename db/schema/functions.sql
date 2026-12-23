@@ -4,34 +4,40 @@
 -- acad_access() — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.acad_access()
  RETURNS jsonb
- LANGUAGE sql
+ LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select jsonb_build_object(
-    'is_admin', public.acad_is_admin(auth.uid()),
-    'can_create', public.acad_can_create(auth.uid()),
-    'can_review', public.acad_can_review(auth.uid()),
-    'my_courses', cardinality(public.acad_user_course_ids(auth.uid())),
+declare
+  v_uid uuid := auth.uid();
+  v_ids uuid[] := public.acad_user_course_ids(v_uid);
+  v_review boolean := public.acad_can_review(v_uid);
+begin
+  return jsonb_build_object(
+    'is_admin', public.acad_is_admin(v_uid),
+    'can_create', public.acad_can_create(v_uid),
+    'can_review', v_review,
+    'my_courses', cardinality(v_ids),
     'my_open', (
-      select count(*) from unnest(public.acad_user_course_ids(auth.uid())) c(id)
+      select count(*) from unnest(v_ids) c(id)
        where not exists (select 1 from public.acad_enrollments e
-                          where e.course_id = c.id and e.user_id = auth.uid()
+                          where e.course_id = c.id and e.user_id = v_uid
                             and e.completed_at is not null)),
-    'to_review', case when public.acad_can_review(auth.uid())
+    'to_review', case when v_review
                       then (select count(*) from public.acad_attempts
-                             where status = 'review' and user_id <> auth.uid())
+                             where status = 'review' and user_id <> v_uid)
                       else 0 end,
-    'new_completions', case when public.acad_can_review(auth.uid())
+    'new_completions', case when v_review
                       then (select count(*) from public.acad_enrollments e
                              where e.completed_at > now() - interval '30 days'
-                               and e.user_id <> auth.uid()
+                               and e.user_id <> v_uid
                                and not exists (
                                  select 1 from public.acad_completion_seen v
-                                  where v.viewer_id = auth.uid() and v.course_id = e.course_id
+                                  where v.viewer_id = v_uid and v.course_id = e.course_id
                                     and v.user_id = e.user_id))
                       else 0 end
-  )
+  );
+end;
 $function$;
 
 -- acad_assignments_bi() — выдана: anon, authenticated, service_role
@@ -478,16 +484,23 @@ AS $function$
      where a.subject_type = 'role' and (p_user is null or r.user_id = p_user)
      group by a.id, a.course_id, r.user_id, a.created_at, a.due_date, a.due_days
     union all
-    -- Роль портала: кому она сейчас действует.
+    -- Роль портала: кому она сейчас действует (все люди).
     select a.course_id, u.user_id, greatest(a.created_at, min(x.created_at)), a.due_date, a.due_days
       from a
       join public.access_assignments x on x.role_id = a.access_role_id
       cross join lateral public.access_assignment_user_ids(
         x.subject_type, x.user_id, x.unit_id, x.position_id, x.unit_members, x.with_subunits) u(user_id)
-     where a.subject_type = 'access_role' and (p_user is null or u.user_id = p_user)
+     where a.subject_type = 'access_role' and p_user is null
        and (x.valid_from is null or x.valid_from <= now())
        and (x.valid_until is null or x.valid_until > now())
      group by a.id, a.course_id, u.user_id, a.created_at, a.due_date, a.due_days
+    union all
+    -- Роль портала: один человек — от его действующих назначений.
+    select a.course_id, p_user, greatest(a.created_at, min(x.created_at)), a.due_date, a.due_days
+      from a
+      join public.access_applicable(p_user) x on x.role_id = a.access_role_id
+     where a.subject_type = 'access_role' and p_user is not null
+     group by a.id, a.course_id, a.created_at, a.due_date, a.due_days
     union all
     select a.course_id, m.user_id, greatest(a.created_at, min(m.created_at)), a.due_date, a.due_days
       from a
@@ -506,7 +519,8 @@ AS $function$
                       case when raw.due_days is not null
                            then (raw.assigned_at at time zone 'Asia/Tbilisi')::date + raw.due_days end))
     from raw
-   where public.is_portal_user(raw.user_id)
+   where case when p_user is null then public.is_portal_user(raw.user_id)
+              else (select public.is_portal_user(p_user)) end
    group by raw.course_id, raw.user_id
 $function$;
 
@@ -12463,7 +12477,7 @@ AS $function$
     select unnest(public.auth_kb_grant_base_ids())
     union
     select a.base_id from public.kb_node_access a
-     where a.node_id = any (public.auth_kb_access_node_ids())
+     where a.node_id = any ((select public.auth_kb_access_node_ids())::uuid[])
   ), '{}')
 $function$;
 
@@ -13229,7 +13243,8 @@ begin
   return coalesce((
     select jsonb_agg(public.cal_calendar_json(c, v_uid) order by (c.kind = 'personal') desc, lower(c.name))
       from public.cal_calendars c
-     where public.cal_level(c.id, v_uid) is not null), '[]'::jsonb);
+     where (c.kind <> 'personal' or c.owner_id = v_uid)
+       and public.cal_level(c.id, v_uid) is not null), '[]'::jsonb);
 end;
 $function$;
 
@@ -13768,6 +13783,7 @@ CREATE OR REPLACE FUNCTION public.cal_events_range(p_from timestamp with time zo
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
+ SET jit TO 'off'
 AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
@@ -14545,6 +14561,7 @@ CREATE OR REPLACE FUNCTION public.cal_tick(p_now timestamp with time zone DEFAUL
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
+ SET jit TO 'off'
 AS $function$
 declare
   r record;
@@ -14553,17 +14570,25 @@ declare
 begin
   delete from public.cal_reminder_log where sent_at < p_now - interval '30 days';
   for r in
+    with near as materialized (
+      select s.id from public.cal_events s
+       where s.rrule is null
+         and s.ends_at >= p_now - interval '1 day'
+         and s.starts_at < p_now + interval '8 days'
+      union all
+      select s.id from public.cal_events s
+       where s.rrule is not null
+         and s.starts_at < p_now + interval '8 days'
+         and (nullif(s.rrule->>'until', '') is null
+              or (s.rrule->>'until')::date >= (p_now at time zone s.tz)::date - 2))
     select e.id, e.title, e.all_day, e.tz, e.location, e.video, o.occ, e.ends_at - e.starts_at as dur,
            a.user_id, m.minutes, e.series_id
-      from public.cal_events e
+      from near
+      join public.cal_events e on e.id = near.id
       cross join lateral public.cal_occurrences(e, p_now - interval '1 day', p_now + interval '8 days') o(occ)
       join public.cal_attendees a on a.event_id = e.id and a.response <> 'declined'
       cross join lateral unnest(coalesce(a.reminders, e.reminders)) m(minutes)
-     where e.starts_at < p_now + interval '8 days'
-       and (case when e.rrule is null then e.ends_at >= p_now - interval '1 day'
-                 else nullif(e.rrule->>'until', '') is null
-                      or (e.rrule->>'until')::date >= (p_now at time zone e.tz)::date - 2 end)
-       and o.occ - make_interval(mins => m.minutes) <= p_now
+     where o.occ - make_interval(mins => m.minutes) <= p_now
        and o.occ - make_interval(mins => m.minutes) > p_now - interval '10 minutes'
        and public.is_portal_user(a.user_id)
        and not exists (select 1 from public.cal_reminder_log l
@@ -27183,10 +27208,11 @@ $function$;
 CREATE OR REPLACE FUNCTION public.portal_tz_valid(p_tz text)
  RETURNS boolean
  LANGUAGE sql
- STABLE
+ STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select exists (select 1 from pg_timezone_names where name = p_tz)
+  select exists (select 1 from public.portal_tz_names where name = p_tz)
+      or exists (select 1 from pg_timezone_names where name = p_tz)
 $function$;
 
 -- portal_users_mark() — выдана: anon, authenticated, service_role
@@ -32240,7 +32266,12 @@ begin
     into v_cards
     from (
       select t as tr, t.completed_at, t.created_at, coalesce(i.added, false) as added
-        from public.tasks t
+        from (select m.task_id from public.task_members m
+               where m.user_id = v_uid and m.role in ('assignee', 'coassignee')
+              union
+              select pi.task_id from public.task_plan_items pi
+               where pi.user_id = v_uid and pi.added) c
+        join public.tasks t on t.id = c.task_id
         left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
        where t.status = 'done'
          and (exists (select 1 from public.task_members m
@@ -32281,6 +32312,13 @@ begin
       select jsonb_object_agg(f.stage, f.color)
         from public.task_plan_stage_colors f where f.user_id = v_uid), '{}'::jsonb),
     'cards', coalesce((
+      with cand as materialized (
+        -- Мои задачи и добавленные вручную — только они могут попасть на доску.
+        select m.task_id from public.task_members m
+         where m.user_id = v_uid and m.role in ('assignee', 'coassignee')
+        union
+        select pi.task_id from public.task_plan_items pi
+         where pi.user_id = v_uid and pi.added)
       select jsonb_agg(x.card order by x.ord)
         from (
           select row_number() over (order by coalesce(i.sort_order, 2147483647),
@@ -32290,7 +32328,8 @@ begin
                    'added', coalesce(i.added, false), 'task', public.task_json(t, v_uid),
                    'returned', case when ev.data->>'action' = 'return'
                                     then jsonb_build_object('comment', ev.reason, 'at', ev.created_at) end) as card
-            from public.tasks t
+            from cand c
+            join public.tasks t on t.id = c.task_id
             left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
             -- Последняя смена статуса: «вернули на доработку» — пометка на карточке.
             left join lateral (
@@ -32307,7 +32346,8 @@ begin
                                     'task', public.task_json(d.tr, v_uid))
             from (
               select t as tr, t.completed_at, t.created_at, coalesce(i.added, false) as added
-                from public.tasks t
+                from cand c
+                join public.tasks t on t.id = c.task_id
                 left join public.task_plan_items i on i.task_id = t.id and i.user_id = v_uid
                where t.status = 'done'
                  and (exists (select 1 from public.task_members m

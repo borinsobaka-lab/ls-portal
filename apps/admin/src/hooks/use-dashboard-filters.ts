@@ -15,7 +15,7 @@ export type DashboardFilters = {
   clubIds: string[] | null;
 };
 
-export function currentMonth(): DateRange {
+function currentMonth(): DateRange {
   const today = new Date();
   return { from: startOfMonth(today), to: endOfMonth(today) };
 }

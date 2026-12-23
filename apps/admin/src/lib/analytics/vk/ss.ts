@@ -125,8 +125,8 @@ export function ssDailyCounts(rows: string[][], dateIndex: number): Map<string, 
 /** Листы и колонки дат стандартных таблиц СС (их sync_community_message_source). */
 export const SS_LEADS_RANGE = "Сбор лидов!A:Z";
 export const SS_APPLICATIONS_RANGE = "Номера!A:Z";
-export const SS_LEADS_DATE_INDEX = 2;
-export const SS_APPLICATIONS_DATE_INDEX = 3;
+const SS_LEADS_DATE_INDEX = 2;
+const SS_APPLICATIONS_DATE_INDEX = 3;
 
 export type SsDay = { date: string; leads: number; applications: number };
 

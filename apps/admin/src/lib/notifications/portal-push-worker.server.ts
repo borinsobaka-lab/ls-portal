@@ -61,7 +61,7 @@ export function startPortalPushWorker() {
 }
 
 /** Один проход; уже идёт — повторится сразу после него. */
-export function runPortalPushQueue(): Promise<void> {
+function runPortalPushQueue(): Promise<void> {
   if (state.running) {
     state.rerun = true;
     return state.running;

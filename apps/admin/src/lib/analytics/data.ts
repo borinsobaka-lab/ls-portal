@@ -1,8 +1,7 @@
 /**
- * «Аналитика» — запросы (React Query + RPC an_*). Ключи — ["analytics", …];
- * после записи — invalidateAnalytics.
+ * «Аналитика» — запросы (React Query + RPC an_*). Ключи — ["analytics", …].
  */
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
@@ -17,7 +16,3 @@ export const anMeQuery = queryOptions({
   staleTime: 60_000,
   meta: { errorMessage: "Не удалось загрузить права в «Аналитике»" },
 });
-
-export function invalidateAnalytics(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: [ANALYTICS_KEY] });
-}

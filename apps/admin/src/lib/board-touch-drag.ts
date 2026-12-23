@@ -24,11 +24,11 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { tiltedCardCopy } from "@/lib/board-drag";
 
 /** Сколько держать палец, чтобы поднять карточку. */
-export const HOLD_MS = 350;
+const HOLD_MS = 350;
 /** Сдвиг до подъёма, после которого это прокрутка, а не перетаскивание. */
-export const SCROLL_SLOP_PX = 8;
+const SCROLL_SLOP_PX = 8;
 /** Сдвиг поднятой карточки, после которого отпускание — перенос, а не меню. */
-export const MOVE_SLOP_PX = 6;
+const MOVE_SLOP_PX = 6;
 /** Полоса у края, где доска прокручивается сама. */
 export const EDGE_PX = 56;
 /** Наибольшая скорость прокрутки у самого края, px за кадр. */

@@ -5,7 +5,7 @@
  * React: список, подписи, сравнение.
  */
 
-export const KB_ACCESS_SUBJECTS = ["user", "position", "unit", "role"] as const;
+const KB_ACCESS_SUBJECTS = ["user", "position", "unit", "role"] as const;
 export type KbAccessSubject = (typeof KB_ACCESS_SUBJECTS)[number];
 
 export type KbAccessRule = {

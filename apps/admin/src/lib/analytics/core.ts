@@ -5,7 +5,7 @@
  */
 
 /** Время старого портала — московское (их MOSCOW_TZ). */
-export const MSK = "Europe/Moscow";
+const MSK = "Europe/Moscow";
 
 const MSK_PARTS = new Intl.DateTimeFormat("ru-RU", {
   timeZone: MSK,
@@ -63,7 +63,7 @@ export function formatDuration(seconds: number): string {
  * подписи у них показываются как есть, так и здесь. Подписаны и события,
  * которых у них нет (убрать из партнёров, ключи API из портала).
  */
-export const AN_AUDIT_EVENTS: Record<string, string> = {
+const AN_AUDIT_EVENTS: Record<string, string> = {
   login: "вход",
   logout: "выход",
   dashboard_view: "открыл(а) дашборд",

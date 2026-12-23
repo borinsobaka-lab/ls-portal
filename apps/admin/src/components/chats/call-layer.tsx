@@ -22,6 +22,7 @@ import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { callEndedNotice, callErrorText } from "@/lib/chats/call-logic";
 import {
@@ -45,13 +46,17 @@ import {
 import { useChatCallsEnabled } from "@/lib/chats/calls-config";
 import { usePeople } from "@/lib/chats/people";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
+import { canOpenSection } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
 
 const PING_MS = 20_000;
 
 export function CallLayer() {
   const { data: profile } = useStaffProfile();
-  const enabled = useChatCallsEnabled();
+  // Звонки — часть «Чатов»: кому раздел закрыт, тому не позвонят — слой и
+  // его опрос входящих таким не нужны (а это большинство людей портала).
+  const chatsOpen = canOpenSection(useAdminAccess(), "chats");
+  const enabled = useChatCallsEnabled() && chatsOpen;
   const me = profile?.id ?? null;
 
   // Звук звонка браузер даёт только после нажатия на странице. Звонки на

@@ -79,7 +79,7 @@ export function useKbReport(baseId: string, enabled: boolean) {
   });
 }
 
-export const KB_READERS_KEY = "kb_article_readers";
+const KB_READERS_KEY = "kb_article_readers";
 
 /** Кто должен прочитать статью и что с чтением (RPC kb_article_readers; редакторам). */
 export function useKbReaders(nodeId: string, enabled = true) {
