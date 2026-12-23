@@ -46,9 +46,14 @@ export function CalendarTasksPanel({
         className="flex w-11 shrink-0 cursor-pointer flex-col items-center gap-3 rounded-lg border bg-background py-3 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <PanelRightOpen className="size-5" />
-        <span className="text-sm font-medium [writing-mode:vertical-rl]">Задачи</span>
-        {!none.loading && !none.empty && <Count value={none.count} />}
-        {!overdue.loading && !overdue.empty && <Count value={overdue.count} late />}
+        <span className="flex items-center gap-4 text-sm font-medium whitespace-nowrap [writing-mode:vertical-rl]">
+          {!none.loading && <span>Без срока: {none.count}</span>}
+          {!overdue.loading && (
+            <span className={cn(!overdue.empty && "text-destructive")}>
+              Просрочено: {overdue.count}
+            </span>
+          )}
+        </span>
       </button>
     );
   }

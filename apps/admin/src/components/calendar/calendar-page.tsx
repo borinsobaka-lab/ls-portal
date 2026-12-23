@@ -294,7 +294,7 @@ export function CalendarPage({
           телефоне кнопки — одной строкой над нижней панелью и полосой раздела
           (FLOATING_STACK_CLASS): шапка и отступ 4,25rem, строка кнопок с
           отступами 4,75rem. */}
-      <div className="flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-9rem-var(--mobile-tabbar-h,0px)-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
+      <div className="cal-page flex h-[calc(100dvh-8rem-var(--preview-stripe-h,0px))] min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-9rem-var(--mobile-tabbar-h,0px)-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
         {/* Период и вид — на белой плашке, как фильтры во всех разделах; на
             телефоне закреплена под шапкой. */}
         <TableToolbar sticky>
@@ -365,15 +365,19 @@ export function CalendarPage({
             />
           )}
         </div>
-        {/* Справа — запас под плавающие кнопки: ссылка «Сменить пояс» уходила под них. */}
-        <InfoNote variant="help" className="mr-56 max-md:hidden">
-          Выделите время на сетке — новое событие; перетащите своё событие — перенести.
-          {showTasks && " Задачу из списка справа перетащите на сетку — это станет её сроком."}{" "}
-          Время — по вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
-          <Link to="/notifications/settings" className="underline underline-offset-2">
-            Сменить пояс
-          </Link>
-        </InfoNote>
+        {/* Пояснение — слева от плавающих кнопок, строкой их высоты (две
+            кнопки, 6,25rem): сетка доходит до них. */}
+        <div className="mr-56 flex min-h-[6.25rem] items-center max-md:hidden">
+          <InfoNote variant="help">
+            Выделите время на сетке — новое событие; перетащите своё событие — перенести.
+            {showTasks &&
+              " Задачу из списка справа перетащите на сетку — это станет её сроком."}{" "}
+            Время — по вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
+            <Link to="/notifications/settings" className="underline underline-offset-2">
+              Сменить пояс
+            </Link>
+          </InfoNote>
+        </div>
       </div>
 
       <EventFormDialog
