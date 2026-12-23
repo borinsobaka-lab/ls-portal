@@ -43,7 +43,7 @@ export function CalendarTasksPanel({
         aria-label={`Показать задачи: без срока — ${none.count}, просрочены — ${overdue.count}`}
         title={`Показать задачи: без срока — ${none.count}, просрочены — ${overdue.count}`}
         onClick={() => setOpen(true)}
-        className="flex w-11 shrink-0 cursor-pointer flex-col items-center gap-3 rounded-lg border bg-background py-3 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-11 shrink-0 cursor-pointer flex-col items-center mb-(--fab-clear) gap-3 rounded-lg border bg-background py-3 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <PanelRightOpen className="size-5" />
         <span className="flex items-center gap-4 text-sm font-medium whitespace-nowrap [writing-mode:vertical-rl]">
@@ -61,9 +61,9 @@ export function CalendarTasksPanel({
   return (
     <aside
       aria-label="Мои задачи без срока и просроченные"
-      className="flex w-72 shrink-0 flex-col rounded-t-lg border border-b-0 bg-background xl:w-80"
+      className="flex w-72 shrink-0 flex-col xl:w-80"
     >
-      <div className="flex items-center justify-between py-2 pr-2 pl-4">
+      <div className="flex items-center justify-between rounded-t-lg border border-b-0 bg-background py-2 pr-2 pl-4">
         <h2 className="text-base font-semibold">Задачи</h2>
         <Button
           variant="ghost"
@@ -82,7 +82,7 @@ export function CalendarTasksPanel({
         onValueChange={setTab}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="border-b px-3 pb-3">
+        <div className="border-x border-b bg-background px-3 pb-3">
           <TabsList className="flex w-full">
             <TabsTrigger value="none" className="flex-1 gap-1.5 px-2">
               Без срока
@@ -94,11 +94,21 @@ export function CalendarTasksPanel({
             </TabsTrigger>
           </TabsList>
         </div>
-        <div ref={dragRef} className="min-h-0 flex-1 overflow-y-auto pb-(--fab-clear)">
-          <TabsContent value="none" className="mt-0 p-3">
+        {/* Список кончается своей рамкой, под кнопками — фон раздела. */}
+        <div
+          ref={dragRef}
+          className="min-h-0 flex-1 overflow-y-auto pb-(--fab-clear) [scrollbar-width:none]"
+        >
+          <TabsContent
+            value="none"
+            className="mt-0 rounded-b-lg border border-t-0 bg-background p-3"
+          >
             <TaskRows bucket={none} tz={tz} canDrop={canDrop} empty="Задач без срока нет" />
           </TabsContent>
-          <TabsContent value="overdue" className="mt-0 p-3">
+          <TabsContent
+            value="overdue"
+            className="mt-0 rounded-b-lg border border-t-0 bg-background p-3"
+          >
             <TaskRows bucket={overdue} tz={tz} canDrop={canDrop} empty="Просроченных задач нет" />
           </TabsContent>
         </div>

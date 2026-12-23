@@ -43,7 +43,12 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
-import { FREQS, ScheduleFields, useSchedule } from "@/components/tasks/schedule-fields";
+import {
+  FREQS,
+  ScheduleExample,
+  ScheduleFields,
+  useSchedule,
+} from "@/components/tasks/schedule-fields";
 import {
   AbsentNote,
   PeopleField,
@@ -108,7 +113,7 @@ import {
   type DraftList,
 } from "@/lib/tasks/logic";
 import { openTaskWindow } from "@/lib/tasks/task-window";
-import { deadlineOffset, offsetText, templateDeadline } from "@/lib/tasks/templates";
+import { deadlineOffset, templateDeadline } from "@/lib/tasks/templates";
 import type {
   RecurrenceRule,
   RecurrenceTask,
@@ -764,12 +769,17 @@ function TaskForm({
             {repeat && (
               <div className="space-y-3 rounded-lg border bg-muted/30 p-3 sm:p-4">
                 <ScheduleFields schedule={schedule} />
+                <ScheduleExample
+                  schedule={schedule}
+                  deadlineDays={offset.deadline_days ?? null}
+                  deadlineTime={offset.deadline_time ?? null}
+                  firstPosted
+                />
                 <p className="text-sm text-muted-foreground">
-                  Первая задача ставится сейчас, следующие — сами по расписанию
-                  {offset.deadline_days != null &&
-                    `, срок — ${offsetText(offset.deadline_days)}, ${offset.deadline_time}`}
-                  . Файлы и картинки останутся только в первой. Изменить или выключить повтор — в
-                  «Регулярных» или в карточке задачи.
+                  Первая задача появится сейчас, следующие — сами по расписанию; времени на
+                  выполнение у них будет столько же, сколько у первой. Файлы и картинки останутся
+                  только в первой. Изменить или выключить повтор — в «Регулярных» или в карточке
+                  задачи.
                 </p>
               </div>
             )}
