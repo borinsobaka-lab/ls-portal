@@ -966,6 +966,12 @@ html:has([data-app-shell]) body {
     margin-inline: -1.5rem;
   }
 }
+/* «Календарь»: сетка сама доходит до кнопок, запас снизу не нужен. */
+@media (min-width: 768px) {
+  .admin-main.admin-main:has(.cal-page) {
+    padding-bottom: 0;
+  }
+}
 /* Стрелки пагинации — левее плавающих кнопок: пока таблица не докручена до
    конца, кнопки лежали прямо на них. --fab-width ставит FloatingActions.
    На телефоне пагинация — одна узкая строка, а кнопки переносятся: там
@@ -1589,7 +1595,7 @@ body[data-sidebar-resizing] {
   --fc-neutral-text-color: var(--muted-foreground);
   --fc-list-event-hover-bg-color: var(--muted);
   --fc-today-bg-color: color-mix(in oklab, var(--brand) 7%, transparent);
-  --fc-now-indicator-color: var(--brand);
+  --fc-now-indicator-color: var(--destructive);
   --fc-highlight-color: color-mix(in oklab, var(--brand) 14%, transparent);
   --fc-non-business-color: transparent;
   --fc-small-font-size: 0.75rem;
@@ -1628,6 +1634,19 @@ body[data-sidebar-resizing] {
 .cal-grid .fc .fc-timegrid-slot {
   height: 2.25em;
 }
+/* Столбец сегодня не закрашен — день отмечен кружком в шапке (решение
+   владельца 2026-12-24); в «Месяце» — как было. */
+.cal-grid .fc .fc-timegrid {
+  --fc-today-bg-color: transparent;
+}
+.cal-grid .fc .fc-timegrid-now-indicator-line {
+  border-top-width: 2px;
+}
+.cal-grid .fc .fc-timegrid-now-indicator-arrow {
+  margin-top: -5px;
+  border-width: 6px 0 6px 8px;
+}
+.cal-grid .fc .cal-today-mark,
 .cal-grid .fc .fc-day-today .fc-daygrid-day-number {
   background: var(--brand);
   color: var(--brand-foreground);
@@ -1637,6 +1656,9 @@ body[data-sidebar-resizing] {
   text-align: center;
   margin: 2px;
   padding: 2px 6px;
+}
+.cal-grid .fc .cal-today-mark {
+  margin: 0;
 }
 .cal-grid .fc .fc-event {
   border-radius: 6px;

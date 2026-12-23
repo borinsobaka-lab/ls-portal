@@ -130,6 +130,9 @@ describe("права и действия", () => {
     const worker = taskPerms({ ...base, my_roles: ["assignee"] });
     expect(worker.actions.map((a) => a.label)).toEqual(["На проверку", "Отложить"]);
     expect(worker.deadline).toBe("reason");
+    const first = { ...base, my_roles: ["assignee" as const], deadline: null };
+    expect(taskPerms(first).deadline).toBe("free");
+    expect(taskPerms({ ...first, deadline_rule: "forbid" }).deadline).toBeNull();
     expect(worker.edit).toBe(false);
     const boss = taskPerms({ ...base, my_roles: ["creator"] });
     expect(boss.actions.map((a) => a.action)).toEqual(["complete", "defer", "cancel"]);

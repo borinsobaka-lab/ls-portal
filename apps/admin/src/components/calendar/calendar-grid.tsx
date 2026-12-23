@@ -19,6 +19,8 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import { wallClock } from "@/lib/calendar/logic";
 import type { CalView } from "@/lib/calendar/types";
 
+const WEEKDAY = new Intl.DateTimeFormat("ru-RU", { weekday: "short", timeZone: "UTC" });
+
 export type GridApi = { prev: () => void; next: () => void; today: () => void };
 
 export default function CalendarGrid({
@@ -106,6 +108,19 @@ export default function CalendarGrid({
         nowIndicator
         scrollTime="08:00:00"
         allDayText="Весь день"
+        // Сегодня в «3 днях» и «Неделе» — число в кружке, как в «Месяце»; в
+        // «Дне» день один, отмечать нечего (решение владельца 2026-12-24).
+        dayHeaderContent={(arg) => {
+          if (!arg.view.type.startsWith("timeGrid")) return arg.text;
+          const day = arg.date.getUTCDate();
+          const mark = arg.isToday && arg.view.type !== "timeGridDay";
+          return (
+            <span className="inline-flex items-center gap-1 max-md:flex-col max-md:gap-0">
+              {WEEKDAY.format(arg.date)}
+              <span className={mark ? "cal-today-mark" : undefined}>{day}</span>
+            </span>
+          );
+        }}
         dayMaxEvents
         slotEventOverlap={false}
         selectable

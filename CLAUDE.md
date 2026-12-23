@@ -2461,6 +2461,11 @@ DEPLOY.md.
   Актуальные определения `portal_settings_get` / `_save`, `task_comment_add` /
   `_edit`, `task_recurrences_list` — здесь. Тесты —
   `db/task-owner-fixes.test.ts`.
+  **Первый срок — без причины** (решение владельца 2026-12-24):
+  `db/migrations/2026-12-24_zz_task_first_deadline.sql` — `task_update`
+  (актуальное определение — здесь) просит у исполнителя причину только при
+  переносе; первый срок — сразу, постановщику — «Исполнитель поставил срок».
+  Тесты — `db/tasks.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`

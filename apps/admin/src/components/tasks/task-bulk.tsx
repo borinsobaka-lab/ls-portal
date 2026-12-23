@@ -329,7 +329,7 @@ function BulkDeadlineForm({
         <FormField
           label="Причина переноса"
           optional
-          hint="Нужна там, где вы исполнитель: постановщик увидит её в истории."
+          hint="Нужна, если вы исполнитель и срок уже стоял: постановщик увидит её в истории."
         >
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </FormField>

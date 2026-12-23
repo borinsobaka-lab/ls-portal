@@ -1,7 +1,7 @@
 /**
  * Задачи справа от сетки «Календаря» (`tasks-panel.tsx`): списки «Без срока» и
  * «Просрочены» и перенос на сетку. Правила срока — как в карточке задачи:
- * поставленную другим исполнитель переносит с причиной.
+ * первый срок — сразу, перенос поставленной другим — с причиной.
  */
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -106,11 +106,11 @@ export function useCalendarTasks(enabled: boolean, onPlaced: () => void) {
       return;
     }
     setAsk({
-      title: task.deadline ? "Перенести срок" : "Поставить срок",
+      title: "Перенести срок",
       description: `«${task.title}» — новый срок: ${formatDeadline(deadline.toISOString(), tz)}. Задачу поставил другой человек: он увидит причину в истории и в уведомлении.`,
       label: "Причина",
       required: true,
-      confirm: task.deadline ? "Перенести" : "Поставить",
+      confirm: "Перенести",
       run: (text) => place(task, deadline, text),
     });
   };
