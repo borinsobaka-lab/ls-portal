@@ -124,7 +124,10 @@ export function TemplatesPage() {
                   <div className="flex flex-wrap items-center gap-2 font-medium">
                     {t.name}
                     {t.project ? (
-                      <ProjectTag project={t.project} />
+                      <ProjectTag
+                        project={t.project}
+                        className="text-sm font-normal text-muted-foreground"
+                      />
                     ) : (
                       <span className="text-xs font-normal text-muted-foreground">
                         {templateScopeText(t)}
@@ -240,7 +243,7 @@ function TemplateForm({ initial, onClose }: { initial: TaskTemplate | null; onCl
       </DialogHeader>
       <DialogBody className="py-5">
         <div className="divide-y">
-          <section className={cn(TASK_SECTION, "grid gap-4 sm:grid-cols-2")}>
+          <section className={cn(TASK_SECTION, "grid grid-cols-1 gap-4 sm:grid-cols-2")}>
             <FormField label="Название шаблона" hint="Пусто — как у задачи">
               <Input
                 autoFocus

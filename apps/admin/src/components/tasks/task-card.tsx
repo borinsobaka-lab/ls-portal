@@ -388,37 +388,45 @@ function TaskCardBody({
   const commentsLabel = `Комментарии${task.comments_count ? ` · ${task.comments_count}` : ""}`;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="@container/card flex h-full min-h-0 flex-col">
+      {/* Комментарии справа — когда карточке хватает ширины (на странице рядом
+          ещё меню), иначе вкладкой: `@4xl/card`. */}
       {/* ---- Шапка: статус списком, кнопки действий, проект, «Поделиться» ---- */}
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
         <StatusSelect task={task} perms={perms} onAction={status} disabled={statusLock} />
         <TaskActionButtons task={task} perms={perms} onAction={status} disabled={statusLock} />
         {task.urgent && <UrgentMark />}
         {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
-        {task.project && (
-          <Link
-            to="/tasks/projects/$projectId"
-            params={{ projectId: task.project.id }}
-            className="min-w-0 text-sm text-muted-foreground hover:underline max-sm:min-w-20 max-sm:flex-1 max-sm:basis-0"
+        {/* Проект и «Поделиться» переносятся вместе; длинное название — с троеточием. */}
+        <div className="flex min-w-0 flex-1 basis-40 items-center gap-3 sm:basis-64">
+          {task.project && (
+            <div className="flex min-w-0 flex-1 text-sm text-muted-foreground">
+              <Link
+                to="/tasks/projects/$projectId"
+                params={{ projectId: task.project.id }}
+                title={task.project.title}
+                className="flex min-w-0 hover:underline"
+              >
+                <ProjectTag project={task.project} />
+              </Link>
+            </div>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            title="Ссылка на задачу — отправить коллеге"
+            aria-label="Поделиться"
+            onClick={() => void shareTask(task)}
           >
-            <ProjectTag project={task.project} />
-          </Link>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          title="Ссылка на задачу — отправить коллеге"
-          aria-label="Поделиться"
-          onClick={() => void shareTask(task)}
-        >
-          <Share className="size-4" />
-          <span className="max-sm:hidden">Поделиться</span>
-        </Button>
+            <Share className="size-4" />
+            <span className="max-sm:hidden">Поделиться</span>
+          </Button>
+        </div>
       </header>
 
       {/* Телефон: задача и комментарии — по очереди, во весь экран. */}
-      <div className="shrink-0 border-b px-4 py-2 lg:hidden">
+      <div className="shrink-0 border-b px-4 py-2 @4xl/card:hidden">
         <SegmentedControl
           value={pane}
           onChange={setPane}
@@ -431,13 +439,13 @@ function TaskCardBody({
         />
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] @4xl/card:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         {/* ---- Слева: содержимое задачи, своя прокрутка ---- */}
         <div
           ref={scrollRef}
           className={cn(
             "min-h-0 overflow-y-auto px-4 py-5 sm:px-6",
-            pane !== "task" && "max-lg:hidden",
+            pane !== "task" && "@max-4xl/card:hidden",
           )}
         >
           {/* Название прокрутилось вверх — компактная закреплённая строка с
@@ -503,8 +511,8 @@ function TaskCardBody({
 
             {/* Свойства — строками «значок, подпись — значение» в две колонки
                 (решение владельца 2026-12-18, компактно, по образцу ClickUp). */}
-            <section className={cn(TASK_SECTION, "space-y-2")}>
-              <div className="grid gap-x-8 sm:grid-cols-2">
+            <section className={cn(TASK_SECTION, "@container space-y-2")}>
+              <div className="grid gap-x-8 @xl:grid-cols-2">
                 <div className="min-w-0">
                   <PropRow icon={UserPen} label="Постановщик">
                     <PersonLine id={creator} />
@@ -729,9 +737,9 @@ function TaskCardBody({
             <TaskFiles task={task} canWork={perms.work} canRemoveAll={perms.boss} me={me} />
             <TaskSubtasks task={task} tz={tz} />
 
-            <section className={cn(TASK_SECTION, "space-y-4")}>
+            <section className={cn(TASK_SECTION, "@container space-y-4")}>
               <TaskBlockTitle>Настройки</TaskBlockTitle>
-              <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              <div className="grid gap-x-8 gap-y-5 @xl:grid-cols-2">
                 <div className="min-w-0 space-y-3">
                   {perms.edit && (
                     <div className="space-y-3">
@@ -809,8 +817,8 @@ function TaskCardBody({
         {/* ---- Справа: комментарии и события — всегда на экране ---- */}
         <aside
           className={cn(
-            "flex min-h-0 flex-col bg-muted/40 lg:border-l",
-            pane !== "comments" && "max-lg:hidden",
+            "flex min-h-0 flex-col bg-muted/40 @4xl/card:border-l",
+            pane !== "comments" && "@max-4xl/card:hidden",
           )}
         >
           <TaskComments task={task} me={me} tz={tz} focusId={focusComment} />

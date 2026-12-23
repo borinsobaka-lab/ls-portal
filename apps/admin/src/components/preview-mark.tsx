@@ -50,7 +50,7 @@ function PreviewStripe({ className }: { className?: string }) {
       <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white">
         <Wrench className="size-3" strokeWidth={2.5} />
       </span>
-      <span className="min-w-0">
+      <span className="min-w-0 truncate">
         <span className="font-semibold">Раздел в разработке</span>
         <span className="max-sm:hidden">
           {" "}
