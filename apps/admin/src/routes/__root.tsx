@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { UpdateBanner } from "@/components/update-banner";
 import { isStaleChunkError } from "@/lib/update-check";
 import { authChange, pauseQueriesSignedOut, resetQueriesForUser, setSignedIn } from "@/lib/query";
+import { AUTH_GATE_BOOT } from "@/lib/auth-gate";
 import { KB_THEME_BOOT } from "@/lib/kb/theme";
 import { supabase } from "@/integrations/supabase/client";
 import { StandBadge } from "@/components/stand-badge";
@@ -163,6 +164,8 @@ function RootShell({ children }: { children: ReactNode }) {
     // Класс темы базы знаний ставит скрипт до гидратации (KB_THEME_BOOT).
     <html lang="ru" suppressHydrationWarning>
       <head>
+        {/* Не вошёл — сразу окно входа, без мелькнувшего каркаса портала. */}
+        <script dangerouslySetInnerHTML={{ __html: AUTH_GATE_BOOT }} />
         <script dangerouslySetInnerHTML={{ __html: KB_THEME_BOOT }} />
         <HeadContent />
       </head>

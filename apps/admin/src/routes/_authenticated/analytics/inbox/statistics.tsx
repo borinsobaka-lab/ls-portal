@@ -7,6 +7,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { DataPagination, usePagination } from "@/components/data-pagination";
 import { DateRangeFilter, type DateRange } from "@/components/date-range-filter";
 import { AnalyticsInboxStatsPageSkeleton } from "@/components/page-skeletons";
+import { PeopleField } from "@/components/tasks/task-bits";
 import { SearchableCombobox } from "@/components/searchable-combobox";
 import { TableToolbar } from "@/components/table-toolbar";
 import { Badge } from "@/components/ui/badge";
@@ -173,7 +174,6 @@ function Filters({
   });
   const [managers, setManagers] = useState(selected.managers);
   const [groups, setGroups] = useState(selected.groups);
-  const managerName = new Map(view.managers.map((m) => [m.id, m.name]));
   const groupName = new Map(view.groups.map((g) => [String(g.id), g.name]));
   const today = mskToday();
   return (
@@ -200,14 +200,14 @@ function Filters({
             onChange={setRange}
           />
         </FormField>
-        <MultiPick
-          label="Менеджеры"
-          all="Все менеджеры"
-          options={view.managers.map((m) => ({ value: m.id, label: m.name }))}
-          value={managers}
-          names={managerName}
-          onChange={setManagers}
-        />
+        <FormField label="Менеджеры" htmlFor={null}>
+          <PeopleField
+            value={managers}
+            onChange={setManagers}
+            people={view.managers.map((m) => ({ user_id: m.id, full_name: m.name }))}
+            addLabel={managers.length ? "Добавить ещё" : "Все менеджеры"}
+          />
+        </FormField>
         <MultiPick
           label="Группа VK"
           all="Все группы"

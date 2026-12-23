@@ -5,7 +5,7 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { AlertTriangle, CalendarOff, MessageSquare, Plus, X } from "lucide-react";
 
-import { PeoplePicker } from "@/components/chats/dialogs";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,6 +15,7 @@ import { absenceOn, absenceText, localISO } from "@/lib/people-calendar";
 import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
 import { formatDeadline, isOverdue, plural, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
 import type { TaskRow, TaskStatus } from "@/lib/tasks/types";
+import type { PickPerson } from "@/lib/people-pick";
 import { cn } from "@/lib/utils";
 
 /**
@@ -141,10 +142,10 @@ export function ProjectTag({
   className?: string;
 }) {
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", className)}>
       <span
         aria-hidden
-        className="size-2 shrink-0 rounded-full"
+        className="size-2.5 shrink-0 rounded-full"
         style={{ background: project.color ?? "var(--muted-foreground)" }}
       />
       <span className="truncate">{project.title}</span>
@@ -169,12 +170,16 @@ export function PersonLine({
   id,
   size = "sm",
   className,
+  fallback,
 }: {
   id: string | null | undefined;
+  /** Имя того, кого нет в справочнике «Компании» (ещё без доступа). */
+  fallback?: string;
   size?: "xs" | "sm";
   className?: string;
 }) {
-  const { name, person } = usePeople();
+  const { name: nameOf, person } = usePeople();
+  const name = (uid: string) => (fallback && !person(uid) ? fallback : nameOf(uid));
   if (!id) return <span className="text-muted-foreground">—</span>;
   return (
     <span className={cn("inline-flex max-w-full min-w-0 items-center gap-2", className)}>
@@ -199,9 +204,14 @@ export function PeopleField({
   addLabel = "Добавить",
   disabled = false,
   id,
+  people,
+  loading,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
+  /** Свой список людей вместо справочника «Компании» (доступы, аналитика). */
+  people?: PickPerson[];
+  loading?: boolean;
   single?: boolean;
   exclude?: string[];
   addLabel?: string;
@@ -217,7 +227,11 @@ export function PeopleField({
           key={uid}
           className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-0.5 text-sm"
         >
-          <PersonLine id={uid} size="xs" />
+          <PersonLine
+            id={uid}
+            size="xs"
+            fallback={people?.find((p) => p.user_id === uid)?.full_name}
+          />
           {!disabled && (
             <button
               type="button"
@@ -244,6 +258,8 @@ export function PeopleField({
             <PeoplePicker
               selected={value}
               exclude={exclude}
+              people={people}
+              loading={loading}
               single={single}
               onAddMany={(ids) => onChange([...value, ...ids.filter((x) => !value.includes(x))])}
               onToggle={(uid) => {

@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ListChecks, Plus, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/chats/dialogs";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PersonLine, TASK_SECTION } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";

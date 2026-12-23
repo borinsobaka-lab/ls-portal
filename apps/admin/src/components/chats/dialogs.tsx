@@ -3,13 +3,14 @@
  * подразделения и канал,
  * папка (название и чаты), выбор людей с поиском.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { ChatPhotoDraft } from "@/components/chats/chat-photo";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { StaffAvatar } from "@/components/employee-photo";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -39,131 +40,7 @@ import {
 import { usePeople } from "@/lib/chats/people";
 import { applyChatPhoto } from "@/lib/chats/photo";
 import type { ChatMessage, ChatRow, ChatSource } from "@/lib/chats/types";
-import { matchPerson } from "@/lib/company";
 import { cn } from "@/lib/utils";
-
-// ---- Выбор людей ----------------------------------------------------------------
-
-/**
- * Подпись человека в списке: должность, город, подразделение. Город — только у
- * тех, у кого он один-два (собственник, сотрудник клуба): у сотрудника УК с
- * ролью во всех клубах первый попавшийся город сбивал с толку.
- */
-function personSubtitle(p: {
-  position_name: string | null;
-  units: { name: string }[];
-  cities: string[];
-}): string {
-  const city = p.cities.length > 0 && p.cities.length <= 2 ? p.cities.join(", ") : null;
-  return [p.position_name, city, p.units[0]?.name].filter(Boolean).join(" · ");
-}
-
-export function PeoplePicker({
-  selected,
-  onToggle,
-  exclude = [],
-  single = false,
-  autoFocus = true,
-  busyId = null,
-  onAddMany,
-}: {
-  selected: string[];
-  onToggle: (id: string) => void;
-  exclude?: string[];
-  single?: boolean;
-  /** Курсор в поиск. В форме с названием — нет: курсор стоит в названии. */
-  autoFocus?: boolean;
-  /** Кого открываем (личный чат): у строки — индикатор, остальные ждут. */
-  busyId?: string | null;
-  /**
-   * Добавить сразу всех найденных («Собственники», город, отдел) — кнопка под
-   * поиском. Без него выбирают по одному.
-   */
-  onAddMany?: (ids: string[]) => void;
-}) {
-  const { people, loading } = usePeople();
-  const [q, setQ] = useState("");
-  const list = useMemo(
-    () => people.filter((p) => !exclude.includes(p.user_id) && matchPerson(p, q)).slice(0, 200),
-    [people, q, exclude],
-  );
-  const rest = useMemo(
-    () => list.filter((p) => !selected.includes(p.user_id)).map((p) => p.user_id),
-    [list, selected],
-  );
-  const canAddMany = !!onAddMany && !single && q.trim().length > 1 && rest.length > 1;
-  return (
-    <div className="space-y-2">
-      <SearchInput
-        value={q}
-        onChange={setQ}
-        placeholder="Имя, должность, отдел, город"
-        autoFocus={autoFocus}
-      />
-      {canAddMany && (
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 rounded-md border border-dashed px-3 py-2 text-left text-sm font-medium hover:bg-muted"
-          onClick={() => onAddMany?.(rest)}
-        >
-          <Users className="size-4 shrink-0 text-muted-foreground" />
-          Выбрать всех найденных ({rest.length})
-        </button>
-      )}
-      <div className="max-h-80 overflow-y-auto rounded-md border">
-        {loading ? (
-          <div className="flex h-24 items-center justify-center">
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
-          </div>
-        ) : list.length === 0 ? (
-          <p className="p-4 text-center text-sm text-muted-foreground">Никого не нашли</p>
-        ) : (
-          list.map((p) => {
-            const on = selected.includes(p.user_id);
-            return (
-              <button
-                key={p.user_id}
-                type="button"
-                onClick={() => {
-                  onToggle(p.user_id);
-                  // Нашли одного и выбрали — поиск очищается: следующего набирают сразу.
-                  if (!single && !on && list.length === 1) setQ("");
-                }}
-                disabled={!!busyId}
-                className={cn(
-                  "flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted",
-                  on && "bg-muted",
-                  busyId && busyId !== p.user_id && "opacity-50",
-                )}
-              >
-                <StaffAvatar value={p.avatar_url} name={p.full_name} className="size-8 text-xs" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{p.full_name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {personSubtitle(p)}
-                  </span>
-                </span>
-                {busyId === p.user_id && (
-                  <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-                )}
-                {!single && (
-                  <span
-                    className={cn(
-                      "flex size-5 shrink-0 items-center justify-center rounded-full border",
-                      on && "border-selected bg-selected text-selected-foreground",
-                    )}
-                  >
-                    {on && <Check className="size-3.5" />}
-                  </span>
-                )}
-              </button>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ---- Новый чат ------------------------------------------------------------------
 

@@ -6,6 +6,7 @@
 import { formatDateTime } from "@/lib/format";
 import { plural } from "@/lib/academy/logic";
 import { isHiddenPermission } from "@/lib/launch";
+import type { PickPerson } from "@/lib/people-pick";
 import type {
   Assignment,
   Effective,
@@ -395,6 +396,22 @@ export function isPlaceholderEmail(email: string | null | undefined): boolean {
 /** Почта для показа: служебный адрес — null. */
 export function realEmail(email: string | null | undefined): string | null {
   return email && !isPlaceholderEmail(email) ? email : null;
+}
+
+/** Пользователи портала — людьми для выбора (PersonSelect, PeopleField). */
+export function pickUsers(
+  users: Pick<PortalUserRow, "user_id" | "full_name" | "email" | "phone" | "avatar_url">[] = [],
+): PickPerson[] {
+  return users.map((u) => {
+    const email = realEmail(u.email);
+    return {
+      user_id: u.user_id,
+      full_name: u.full_name || email || "Без имени",
+      avatar_url: u.avatar_url,
+      subtitle: u.full_name && email ? email : undefined,
+      search: `${email ?? ""} ${u.phone ?? ""}`,
+    };
+  });
 }
 
 // --- Поиск и дубли ----------------------------------------------------------------

@@ -22,6 +22,7 @@ import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import {
   PeopleField,
   PersonLine,
+  ProjectTag,
   PropRow,
   SeveralModeHint,
   TASK_SECTION,
@@ -176,7 +177,7 @@ export function TaskDraftMain({
                     <SelectItem value={NONE}>Без проекта</SelectItem>
                     {projects.map((pr) => (
                       <SelectItem key={pr.id} value={pr.id}>
-                        {pr.title}
+                        <ProjectTag project={pr} />
                       </SelectItem>
                     ))}
                     {project !== NONE && !projects.some((pr) => pr.id === project) && (

@@ -5,13 +5,13 @@
  * самой доске (`board-kit.tsx`: «⋯» этапа, «Добавить этап»): первый —
  * «Входящие», последний — «Готово» (перенос туда завершает задачу,
  * завершённые копятся там). «Участники» (роли, из подразделения, добавить,
- * выйти), «Настройки» (владелец и модераторы: проект, архив, удаление). Чат
+ * выйти), «Настройки» — окном (владелец и модераторы: проект, архив, удаление). Чат
  * проекта — в «Чатах» → «Проекты».
  */
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
+import { MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -34,7 +34,7 @@ import {
   stageActions,
 } from "@/lib/tasks/board";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
-import { ProjectSettingsForm } from "@/components/tasks/project-form";
+import { ProjectSettingsDialog } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { BulkBar } from "@/components/tasks/task-bulk";
@@ -81,13 +81,14 @@ import { useTaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";
+import { FieldHint } from "@/components/ui/field-hint";
 import { InfoNote } from "@/components/ui/form-field";
 
 export type ProjectTab = "tasks" | "members" | "settings";
 
 export function ProjectPage({
   projectId,
-  tab,
+  tab: asked,
   view,
   task,
   onSearch,
@@ -101,6 +102,9 @@ export function ProjectPage({
   const qc = useQueryClient();
   const { data: project, isPending, error } = useQuery(projectQuery(projectId));
   const [creating, setCreating] = useState(false);
+  // «Настройки» — окном над задачами; прежний адрес `?tab=settings` открывает его.
+  const [settings, setSettings] = useState(asked === "settings");
+  const tab = asked === "settings" ? "tasks" : asked;
   // Фильтры задач проекта помнятся между заходами (в адресе — вкладка и вид).
   const [filters, setFilters] = useState<TaskFilters>(() =>
     parseTaskFilters(readFilters(`task-project:${projectId}`) ?? {}),
@@ -201,23 +205,8 @@ export function ProjectPage({
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {project.can_manage && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={tab === "settings"}
-                  onClick={() =>
-                    onSearch({ tab: tab === "settings" ? "tasks" : "settings", view, task })
-                  }
-                >
-                  {tab === "settings" ? (
-                    <>
-                      <ArrowLeft className="size-4" /> К задачам
-                    </>
-                  ) : (
-                    <>
-                      <Settings className="size-4" /> Настройки
-                    </>
-                  )}
+                <Button variant="outline" size="sm" onClick={() => setSettings(true)}>
+                  <Settings className="size-4" /> Настройки
                 </Button>
               )}
               {project.chat_id && project.my_role && (
@@ -301,14 +290,19 @@ export function ProjectPage({
           <TabsContent value="members" className="mt-3">
             <ProjectMembers project={project} />
           </TabsContent>
-          {project.can_manage && (
-            <TabsContent value="settings" className="mt-3 space-y-6">
-              <ProjectSettingsForm key={project.id} project={project} />
-              <DangerZone project={project} />
-            </TabsContent>
-          )}
         </Tabs>
       </div>
+      {project.can_manage && (
+        <ProjectSettingsDialog
+          project={project}
+          open={settings}
+          onClose={() => {
+            setSettings(false);
+            if (asked === "settings") onSearch({ tab: "tasks", view, task });
+          }}
+          danger={<DangerZone project={project} />}
+        />
+      )}
       <NewTaskDialog
         open={creating}
         onClose={() => setCreating(false)}
@@ -661,6 +655,28 @@ const StageColumn = memo(function StageColumn({
   );
 });
 
+/** Что может каждая роль — за «?» у колонки «Роль в проекте». */
+const ROLE_HELP: Record<ProjectRole, string> = {
+  owner:
+    "Всё, что модератор, и ещё: удаляет проект, назначает и снимает владельцев. Последнего владельца убрать нельзя.",
+  moderator:
+    "Ведёт проект: настройки, состав, этапы доски и шаблоны; правит любую задачу проекта, как её постановщик.",
+  member:
+    "Видит все задачи проекта и ставит свои. Чужие задачи не правит — только те, где он постановщик или исполнитель.",
+};
+
+function RolesHelp() {
+  return (
+    <span className="block space-y-1.5">
+      {(Object.keys(PROJECT_ROLE_LABEL) as ProjectRole[]).map((r) => (
+        <span key={r} className="block">
+          <b>{PROJECT_ROLE_LABEL[r]}.</b> {ROLE_HELP[r]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function ProjectMembers({ project }: { project: ProjectFull }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -677,7 +693,10 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
     <div className="max-w-3xl space-y-3">
       {project.can_manage && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3">
-          <span className="text-sm font-medium">Добавить участников</span>
+          <span className="flex items-center gap-1 text-sm font-medium">
+            Добавить участников
+            <FieldHint>Новые люди — с ролью «Участник». Роль меняется в строке человека.</FieldHint>
+          </span>
           <PeopleField
             value={[]}
             exclude={project.members.map((m) => m.user_id)}
@@ -693,6 +712,15 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
         </div>
       )}
       <div className="divide-y rounded-lg border bg-background">
+        <div className="flex items-center justify-between gap-3 px-3 py-2 text-sm text-muted-foreground">
+          <span>Участник</span>
+          <span className="flex items-center gap-1">
+            Роль в проекте
+            <FieldHint>
+              <RolesHelp />
+            </FieldHint>
+          </span>
+        </div>
         {project.members.map((m) => (
           <div key={m.user_id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
             <PersonLine id={m.user_id} className="min-w-0 flex-1" />
@@ -708,7 +736,7 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
                   })
                 }
               >
-                <SelectTrigger className="w-36" aria-label="Роль">
+                <SelectTrigger className="w-36" aria-label="Роль" title={ROLE_HELP[m.role]}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -761,7 +789,7 @@ function DangerZone({ project }: { project: ProjectFull }) {
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirm();
   return (
-    <section className="flex max-w-xl flex-wrap gap-2">
+    <section className="flex flex-wrap gap-2">
       <Button
         variant="outline"
         onClick={() =>

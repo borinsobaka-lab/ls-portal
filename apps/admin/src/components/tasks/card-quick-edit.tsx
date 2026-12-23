@@ -30,9 +30,7 @@ import { PeopleField } from "@/components/tasks/task-bits";
 import { AskTextDialog, type Ask } from "@/components/tasks/task-card-parts";
 import { TagPicker, TaskTagsLine } from "@/components/tasks/task-tags";
 import { Button } from "@/components/ui/button";
-import { useStaffProfile } from "@/hooks/use-staff-profile";
 import {
-  createTask,
   deleteTask,
   setTaskTags,
   tagsQuery,
@@ -44,8 +42,9 @@ import {
   useWorkCalendar,
 } from "@/lib/tasks/data";
 import type { ColumnAction } from "@/lib/tasks/board";
-import { assigneeOf, formatMoment, memberIds, taskCopyDraft, taskPerms } from "@/lib/tasks/logic";
+import { assigneeOf, formatMoment, memberIds, taskPerms } from "@/lib/tasks/logic";
 import type { TaskRow } from "@/lib/tasks/types";
+import { openTaskCopy } from "@/lib/tasks/task-window";
 import { cn } from "@/lib/utils";
 
 /** Что доска добавляет в меню карточки. */
@@ -76,7 +75,6 @@ export function CardQuickEdit({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const { data: profile } = useStaffProfile();
   // Полная карточка: правило срока, описание и чек-листы для копии.
   const { data: full } = useQuery({ ...taskCardQuery(row.number), staleTime: 30_000 });
   const t = full ?? row;
@@ -137,12 +135,8 @@ export function CardQuickEdit({
     setBusy(true);
     try {
       const card = full ?? (await qc.fetchQuery(taskCardQuery(row.number)));
-      const r = await createTask(qc, taskCopyDraft(card, profile?.id ?? ""));
-      const n = r.tasks[0]?.number;
-      toast.success("Копия задачи создана", {
-        action: n ? { label: "Открыть", onClick: () => onOpen(n) } : undefined,
-      });
       onClose();
+      openTaskCopy(card);
     } catch (e) {
       fail(e);
     } finally {
@@ -247,7 +241,7 @@ export function CardQuickEdit({
           </Pill>
         ))}
         <Pill icon={Copy} disabled={busy} onClick={() => void copy()}>
-          Копировать карточку
+          Копировать задачу
         </Pill>
         {perms.boss && (
           <Pill icon={Trash2} danger onClick={() => void remove()}>

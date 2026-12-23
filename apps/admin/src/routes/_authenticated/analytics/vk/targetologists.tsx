@@ -8,6 +8,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { AnalyticsVkTargetologistsPageSkeleton } from "@/components/page-skeletons";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar, ToolbarSearch } from "@/components/table-toolbar";
+import { PersonSelect } from "@/components/people/people-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -266,18 +267,12 @@ function TargetologistForm({
               </>
             )}
             <FormField label="Таргетолог" required>
-              <Select value={name} onValueChange={setName}>
-                <SelectTrigger aria-label="Таргетолог">
-                  <SelectValue placeholder="Выберите сотрудника" />
-                </SelectTrigger>
-                <SelectContent>
-                  {people.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {p}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Ключ таргетолога — ФИО профиля, поэтому id в списке — само ФИО. */}
+              <PersonSelect
+                value={name}
+                onChange={setName}
+                people={people.map((p) => ({ user_id: p, full_name: p }))}
+              />
             </FormField>
           </div>
         </DialogBody>

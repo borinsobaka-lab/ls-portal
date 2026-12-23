@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { MarkdownDescription } from "@/components/markdown-description";
-import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
+import { PeopleField, PersonLine, ProjectTag } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -415,7 +415,7 @@ function AccessEditor({
           <SelectContent>
             {(opts?.projects ?? []).map((p) => (
               <SelectItem key={p.id} value={p.id} disabled={usedProjects.has(p.id)}>
-                {p.title}
+                <ProjectTag project={p} />
               </SelectItem>
             ))}
           </SelectContent>

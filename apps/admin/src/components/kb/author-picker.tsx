@@ -5,20 +5,13 @@
  * `kb_nodes.author_id` и не меняется при следующих публикациях; «Автор —
  * кто опубликовал» возвращает прежнее правило.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Pencil, RotateCcw } from "lucide-react";
+import { Pencil, RotateCcw } from "lucide-react";
 
-import { StaffAvatar } from "@/components/employee-photo";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { useKbActions } from "@/components/kb/use-kb-actions";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { ListItemButton } from "@/components/ui/list-item-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import type { PersonShort } from "@/lib/people";
@@ -69,24 +62,18 @@ export function KbAuthorPicker({
     }
   };
 
-  const withAccess = (people ?? []).filter((p) => p.has_access);
-  const withoutAccess = (people ?? []).filter((p) => !p.has_access);
-  const item = (p: Candidate) => (
-    <CommandItem
-      key={p.user_id}
-      value={`${p.full_name ?? ""} ${p.position_name ?? ""} ${p.user_id}`}
-      onSelect={() => void save(p.user_id)}
-      disabled={saving}
-    >
-      <StaffAvatar value={p.avatar_url} name={p.full_name ?? ""} className="size-6 text-xs" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{p.full_name}</span>
-        {p.position_name && (
-          <span className="block truncate text-xs text-muted-foreground">{p.position_name}</span>
-        )}
-      </span>
-      {p.user_id === authorId && <Check className="size-4" />}
-    </CommandItem>
+  const candidates = useMemo(
+    () =>
+      [...(people ?? [])]
+        .sort((a, b) => Number(b.has_access) - Number(a.has_access))
+        .map((p) => ({
+          user_id: p.user_id,
+          full_name: p.full_name || "Без имени",
+          avatar_url: p.avatar_url,
+          subtitle: p.position_name,
+          group: p.has_access ? "С доступом к базе" : "Без доступа к этой базе",
+        })),
+    [people],
   );
 
   return (
@@ -101,35 +88,21 @@ export function KbAuthorPicker({
           <Pencil className="size-3.5" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Найти сотрудника" />
-          <CommandList>
-            <CommandEmpty>
-              {isLoading ? "Загружаем сотрудников…" : "Никого не нашлось"}
-            </CommandEmpty>
-            {authorId && (
-              <CommandGroup>
-                <CommandItem
-                  value="__published_by"
-                  onSelect={() => void save(null)}
-                  disabled={saving}
-                >
-                  <RotateCcw />
-                  Автор — кто опубликовал
-                </CommandItem>
-              </CommandGroup>
-            )}
-            {withAccess.length > 0 && (
-              <CommandGroup heading="С доступом к базе">{withAccess.map(item)}</CommandGroup>
-            )}
-            {withoutAccess.length > 0 && (
-              <CommandGroup heading="Без доступа к этой базе">
-                {withoutAccess.map(item)}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
+      <PopoverContent className="w-[min(24rem,calc(100vw-2rem))] p-3" align="start">
+        <PeoplePicker
+          single
+          people={candidates}
+          loading={isLoading}
+          selected={authorId ? [authorId] : []}
+          onToggle={(id) => !saving && void save(id)}
+          before={
+            authorId && (
+              <ListItemButton disabled={saving} onClick={() => void save(null)}>
+                <RotateCcw /> Автор — кто опубликовал
+              </ListItemButton>
+            )
+          }
+        />
       </PopoverContent>
     </Popover>
   );

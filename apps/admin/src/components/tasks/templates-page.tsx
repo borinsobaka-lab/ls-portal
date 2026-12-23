@@ -273,7 +273,7 @@ function TemplateForm({ initial, onClose }: { initial: TaskTemplate | null; onCl
                   <SelectContent>
                     {managed.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
-                        {p.title}
+                        <ProjectTag project={p} />
                       </SelectItem>
                     ))}
                   </SelectContent>

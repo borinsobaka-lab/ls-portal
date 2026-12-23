@@ -10,7 +10,7 @@
  * `kbfile:…`; в окне постановки задачи ещё нет — картинки ждут здесь и
  * уходят в папку задачи сразу после её создания (`uploadPendingImages`).
  */
-import { uploadKbFile } from "@/lib/kb/files";
+import { isKbFile, resolveKbFileUrl, uploadKbFile } from "@/lib/kb/files";
 
 export const PENDING_IMAGE_PREFIX = "pending:";
 
@@ -80,6 +80,11 @@ export function hasPendingImages(blocks: unknown[] | null | undefined): boolean 
   return found;
 }
 
+/** Есть ли в описании картинки и вложения из хранилища (`kbfile:`). */
+export function descriptionHasFiles(blocks: unknown[]): boolean {
+  return JSON.stringify(blocks).includes('"kbfile:');
+}
+
 /** Описание без ждущих картинок — то, что можно записать до их загрузки. */
 export function withoutPendingImages(blocks: unknown[]): unknown[] {
   return mapBlocks(blocks, (b) => (b.type === "image" && pendingId(b.props?.url) ? null : b));
@@ -93,6 +98,46 @@ export function withoutDescriptionFiles(blocks: unknown[]): unknown[] {
   return mapBlocks(withoutPendingImages(blocks), (b) =>
     JSON.stringify(b.props ?? {}).includes('"kbfile:') ? null : b,
   );
+}
+
+/**
+ * Описание для копии задачи: картинки скачиваются и ждут новой задачи, как
+ * только что вставленные (файлы лежат в папке исходной и её участникам).
+ * Прочие вложения прежнего редактора и недоступные картинки выпадают — их
+ * число в `lost`.
+ */
+export async function copyDescriptionImages(
+  blocks: unknown[],
+): Promise<{ blocks: unknown[]; lost: number }> {
+  const urls = new Set<string>();
+  mapBlocks(blocks, (b) => {
+    if (b.type === "image" && isKbFile(String(b.props?.url ?? ""))) urls.add(String(b.props!.url));
+    return b;
+  });
+  const copies = new Map<string, string>();
+  await Promise.all(
+    [...urls].map(async (url) => {
+      try {
+        const res = await fetch(await resolveKbFileUrl(url));
+        if (!res.ok) return;
+        const blob = await res.blob();
+        const name = decodeURIComponent(url.split("/").pop() ?? "image");
+        const file = new File([blob], name, { type: blob.type });
+        copies.set(url, addPendingImage(crypto.randomUUID(), file, true));
+      } catch {
+        // ниже — выпадет из описания
+      }
+    }),
+  );
+  let lost = 0;
+  const out = mapBlocks(blocks, (b) => {
+    if (!JSON.stringify(b.props ?? {}).includes('"kbfile:')) return b;
+    const copy = b.type === "image" ? copies.get(String(b.props?.url)) : undefined;
+    if (copy) return { ...b, props: { ...b.props, url: copy } };
+    lost++;
+    return null;
+  });
+  return { blocks: out, lost };
 }
 
 /**

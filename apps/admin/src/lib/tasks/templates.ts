@@ -29,13 +29,7 @@ export function whoText(
   else parts.push(`Общая задача: ${list(a)}`);
   if (co.length) parts.push(`соисполнители: ${list(co)}`);
   const d = t.deadline_days;
-  parts.push(
-    d == null
-      ? "без срока"
-      : d === 0
-        ? "срок — в день постановки"
-        : `срок — через ${d} ${plural(d, "рабочий день", "рабочих дня", "рабочих дней")}`,
-  );
+  parts.push(d == null ? "без срока" : `срок — ${offsetText(d)}`);
   return parts.join(" · ");
 }
 
@@ -51,6 +45,42 @@ export function templateDeadline(
   let day = localDay(now, tz);
   for (let i = 0; i < t.deadline_days; i++) day = nextWorkingDay(addDays(day, 1), cal);
   return zoned(day, hhmm(t.deadline_time || workdayEnd), tz).toISOString();
+}
+
+/**
+ * Обратно: срок задачи → «через N рабочих дней» и время — для следующих задач
+ * повтора. Выходной срок — ближайший рабочий день после него.
+ */
+export function deadlineOffset(
+  deadline: string | null,
+  now: Date,
+  tz: string,
+  cal: WorkCalendar,
+): Pick<RecurrenceTask, "deadline_days" | "deadline_time"> {
+  if (!deadline) return { deadline_days: null, deadline_time: null };
+  const due = new Date(deadline);
+  const last = localDay(due, tz);
+  let day = localDay(now, tz);
+  let n = 0;
+  while (day < last && n < 365) {
+    day = nextWorkingDay(addDays(day, 1), cal);
+    n++;
+  }
+  return {
+    deadline_days: n,
+    deadline_time: due.toLocaleTimeString("ru-RU", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  };
+}
+
+/** «через 2 рабочих дня» — срок следующих задач. */
+export function offsetText(days: number): string {
+  return days === 0
+    ? "в день постановки"
+    : `через ${days} ${plural(days, "рабочий день", "рабочих дня", "рабочих дней")}`;
 }
 
 /**

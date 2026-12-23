@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import type { TaskFull } from "./types";
+
 /**
  * Задача окном поверх любой страницы (решение владельца 2026-12-18: задачи
  * открываются везде одинаково — как в «Задачах», окном, а не отдельной
@@ -10,6 +12,8 @@ import { useSyncExternalStore } from "react";
 export type TaskWindow = { number: number; comment?: string };
 
 let current: TaskWindow | null = null;
+/** Задача, которую копируют: окно «Копия задачи» (решение владельца 2026-12-24). */
+let copying: TaskFull | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -28,11 +32,31 @@ export function closeTaskWindow() {
 
 export function useTaskWindow(): TaskWindow | null {
   return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
+    subscribe,
     () => current,
+    () => null,
+  );
+}
+
+export function openTaskCopy(task: TaskFull) {
+  copying = task;
+  emit();
+}
+
+export function closeTaskCopy() {
+  copying = null;
+  emit();
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function useTaskCopy(): TaskFull | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => copying,
     () => null,
   );
 }

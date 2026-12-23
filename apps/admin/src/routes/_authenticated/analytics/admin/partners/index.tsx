@@ -9,7 +9,7 @@ import { CityPicker } from "@/components/analytics/admin/city-picker";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DataPagination, usePagination } from "@/components/data-pagination";
 import { AnalyticsPartnersPageSkeleton } from "@/components/page-skeletons";
-import { SearchableCombobox } from "@/components/searchable-combobox";
+import { PersonSelect } from "@/components/people/people-picker";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -241,18 +241,16 @@ function AddPartnerForm({ onClose }: { onClose: () => void }) {
               required
               tip="Человек из «Пользователей и ролей». Нет в списке — сначала заведите его там."
             >
-              <SearchableCombobox
+              <PersonSelect
                 value={user}
                 onChange={setUser}
-                options={people.map((p) => ({
-                  value: p.user_id,
-                  label: p.full_name,
-                  hint: p.position ?? undefined,
-                  searchText: `${p.full_name} ${p.email ?? ""} ${p.position ?? ""}`,
+                people={people.map((p) => ({
+                  user_id: p.user_id,
+                  full_name: p.full_name,
+                  subtitle: p.position,
+                  search: p.email ?? "",
                 }))}
                 placeholder="Выберите пользователя"
-                searchPlaceholder="Имя или почта"
-                emptyText="Никого не нашлось"
               />
             </FormField>
             <FormField label="Разрешённые города" required htmlFor={null}>

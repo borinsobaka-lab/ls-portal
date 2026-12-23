@@ -2,9 +2,9 @@
  * Проект (TASKS_CHATS_PLAN.md, 4.10): название, вид, цвет, закрытый или
  * открытый, правило срока и «Требует проверки» для новых задач, состав из
  * подразделения оргструктуры. Новый проект — окном (`NewProjectDialog`),
- * настройки — во вкладке проекта (`ProjectSettingsForm`).
+ * настройки — тоже окном (`ProjectSettingsDialog`).
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
@@ -37,7 +37,6 @@ import { companyStructureQuery, unitChildren } from "@/lib/company";
 import { invalidateTaskRefs, invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
 import { DEADLINE_RULE_LABEL, PROJECT_COLORS, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
 import type { DeadlineRule, Project, ProjectKind } from "@/lib/tasks/types";
-import { cn } from "@/lib/utils";
 
 const NONE = "none";
 
@@ -314,17 +313,46 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function ProjectSettingsForm({ project }: { project: Project }) {
+/**
+ * Настройки проекта окном (решение владельца 2026-12-24; раньше — вкладкой
+ * страницы). `danger` — архив и удаление, под полями.
+ */
+export function ProjectSettingsDialog({
+  project,
+  open,
+  onClose,
+  danger,
+}: {
+  project: Project;
+  open: boolean;
+  onClose: () => void;
+  danger: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-xl">
+        {open && <ProjectSettingsForm project={project} onClose={onClose} danger={danger} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProjectSettingsForm({
+  project,
+  onClose,
+  danger,
+}: {
+  project: Project;
+  onClose: () => void;
+  danger: ReactNode;
+}) {
   const qc = useQueryClient();
   const [v, setV] = useState<Values>(() => fromProject(project));
   const [titleError, setTitleError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   return (
-    <form
-      noValidate
-      className={cn("max-w-xl space-y-4 rounded-lg border bg-background p-4 sm:p-6")}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <DialogForm
+      onSubmit={async () => {
         if (!v.title.trim()) {
           setTitleError("Назовите проект");
           return;
@@ -336,6 +364,7 @@ export function ProjectSettingsForm({ project }: { project: Project }) {
           void invalidateTasks(qc);
           void invalidateTaskRefs(qc);
           toast.success("Сохранено");
+          onClose();
         } catch (err) {
           toast.error(taskErrorText(err));
         } finally {
@@ -343,19 +372,31 @@ export function ProjectSettingsForm({ project }: { project: Project }) {
         }
       }}
     >
-      <ProjectFields
-        v={v}
-        set={(p) => {
-          setV((x) => ({ ...x, ...p }));
-          if (p.title !== undefined) setTitleError(null);
-        }}
-        isNew={false}
-        titleError={titleError}
-      />
-      <Button type="submit" disabled={saving}>
-        {saving && <Loader2 className="size-4 animate-spin" />}
-        Сохранить
-      </Button>
-    </form>
+      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogTitle>Настройки проекта</DialogTitle>
+        <DialogDescription>{project.title}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <ProjectFields
+          v={v}
+          set={(p) => {
+            setV((x) => ({ ...x, ...p }));
+            if (p.title !== undefined) setTitleError(null);
+          }}
+          isNew={false}
+          titleError={titleError}
+        />
+        <div className="mt-5 border-t pt-4">{danger}</div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Отмена
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving && <Loader2 className="size-4 animate-spin" />}
+          Сохранить
+        </Button>
+      </DialogFooter>
+    </DialogForm>
   );
 }
