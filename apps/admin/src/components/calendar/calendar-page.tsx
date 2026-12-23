@@ -290,11 +290,18 @@ export function CalendarPage({
         </Button>
       }
     >
-      {/* Высота — до кнопок в правом нижнем углу: они не закрывают сетку. На
-          телефоне кнопки — одной строкой над нижней панелью и полосой раздела
-          (FLOATING_STACK_CLASS): шапка и отступ 4,25rem, строка кнопок с
-          отступами 4,75rem. */}
-      <div className="cal-page flex h-[calc(100dvh-8rem-var(--preview-stripe-h,0px))] min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-9rem-var(--mobile-tabbar-h,0px)-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
+      {/* Высота — до края экрана: сетка уходит под кнопки в правом нижнем
+          углу и нижнюю панель телефона, запас под них — в конце её прокрутки
+          (--fab-clear, styles.css). На телефоне 4,25rem — шапка и отступ. */}
+      <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
+        <InfoNote variant="help" className="max-md:hidden">
+          Выделите время на сетке — новое событие; перетащите своё событие — перенести.
+          {showTasks && " Задачу из списка справа перетащите на сетку — это станет её сроком."}{" "}
+          Время — по вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
+          <Link to="/notifications/settings" className="underline underline-offset-2">
+            Сменить пояс
+          </Link>
+        </InfoNote>
         {/* Период и вид — на белой плашке, как фильтры во всех разделах; на
             телефоне закреплена под шапкой. */}
         <TableToolbar sticky>
@@ -334,7 +341,7 @@ export function CalendarPage({
           />
         </TableToolbar>
         <div className="flex min-h-0 flex-1 gap-3">
-          <div className="cal-grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border bg-background">
+          <div className="cal-grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-t-lg border border-b-0 bg-background">
             {/* Сетку не держим до списка календарей: её код и период нужны
               раньше — события запрашиваются, как только пришёл список. */}
             {mounted ? (
@@ -364,19 +371,6 @@ export function CalendarPage({
               dragRef={setDragSource}
             />
           )}
-        </div>
-        {/* Пояснение — слева от плавающих кнопок, строкой их высоты (две
-            кнопки, 6,25rem): сетка доходит до них. */}
-        <div className="mr-56 flex min-h-[6.25rem] items-center max-md:hidden">
-          <InfoNote variant="help">
-            Выделите время на сетке — новое событие; перетащите своё событие — перенести.
-            {showTasks &&
-              " Задачу из списка справа перетащите на сетку — это станет её сроком."}{" "}
-            Время — по вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
-            <Link to="/notifications/settings" className="underline underline-offset-2">
-              Сменить пояс
-            </Link>
-          </InfoNote>
         </div>
       </div>
 

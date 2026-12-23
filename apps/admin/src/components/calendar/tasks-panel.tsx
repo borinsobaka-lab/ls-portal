@@ -61,7 +61,7 @@ export function CalendarTasksPanel({
   return (
     <aside
       aria-label="Мои задачи без срока и просроченные"
-      className="flex w-72 shrink-0 flex-col rounded-lg border bg-background xl:w-80"
+      className="flex w-72 shrink-0 flex-col rounded-t-lg border border-b-0 bg-background xl:w-80"
     >
       <div className="flex items-center justify-between py-2 pr-2 pl-4">
         <h2 className="text-base font-semibold">Задачи</h2>
@@ -94,7 +94,7 @@ export function CalendarTasksPanel({
             </TabsTrigger>
           </TabsList>
         </div>
-        <div ref={dragRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={dragRef} className="min-h-0 flex-1 overflow-y-auto pb-(--fab-clear)">
           <TabsContent value="none" className="mt-0 p-3">
             <TaskRows bucket={none} tz={tz} canDrop={canDrop} empty="Задач без срока нет" />
           </TabsContent>

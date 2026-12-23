@@ -631,7 +631,7 @@ export function EntryCardSkeleton() {
 function ScheduleGridSkeleton({ days }: { days: number }) {
   const single = days === 1;
   return (
-    <div className="overflow-auto rounded-lg border bg-background md:max-h-[calc(100dvh-220px)]">
+    <div className="overflow-auto rounded-lg border bg-background md:min-h-0 md:flex-1 md:rounded-b-none md:border-b-0 md:pb-(--fab-clear)">
       <div
         className={cn("grid", !single && "min-w-[1200px]")}
         style={{ gridTemplateColumns: `${single ? 52 : 60}px repeat(${days}, minmax(0, 1fr))` }}
@@ -683,7 +683,7 @@ export function SchedulePageSkeleton() {
       title="Расписание"
       actions={[{ label: "Дублировать неделю" }, { label: "Добавить занятие" }]}
     >
-      <div className="space-y-3">
+      <div className="page-to-edge space-y-3 md:flex md:h-full md:min-h-[28rem] md:flex-col">
         <div className="table-toolbar flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 sm:px-3">
           <PeriodStepperSkeleton />
           <div className="toolbar-full flex flex-wrap items-center gap-2 sm:ml-auto">
@@ -704,7 +704,7 @@ export function SchedulePageSkeleton() {
         <div className="md:hidden">
           <ScheduleGridSkeleton days={1} />
         </div>
-        <div className="max-md:hidden">
+        <div className="max-md:hidden md:flex md:min-h-0 md:flex-1 md:flex-col">
           <ScheduleGridSkeleton days={7} />
         </div>
       </div>
@@ -4267,7 +4267,7 @@ function BoardColumnsSkeleton({ columns = 5 }: { columns?: number }) {
 export function CalendarPageSkeleton() {
   return (
     <ShellSkeleton title="Календарь" actions={["w-44"]}>
-      <div className="flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col gap-3 max-md:h-[calc(100dvh-14rem)]">
+      <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
         <ToolbarSkeleton sticky search={false}>
           <div className="toolbar-full flex flex-1 items-center gap-2">
             <Skeleton className="h-9 w-24 rounded-full" />

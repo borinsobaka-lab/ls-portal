@@ -92,13 +92,30 @@ function FloatingActionsBox({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Высота плавающего угла — в --fab-stack-h у рабочей области: по ней
+ * считается запас снизу (--fab-clear в styles.css), даже когда кнопки
+ * перенеслись на вторую строку.
+ */
+function measureFloatingStack(el: HTMLDivElement | null) {
+  const main = el?.closest<HTMLElement>(".admin-main");
+  if (!el || !main) return;
+  const observer = new ResizeObserver(() =>
+    main.style.setProperty("--fab-stack-h", `${el.offsetHeight}px`),
+  );
+  observer.observe(el);
+  return () => {
+    observer.disconnect();
+    main.style.removeProperty("--fab-stack-h");
+  };
+}
+
 export function AdminShell({
   title,
   actions,
   children,
   fill = false,
   hideHeaderOnMobile = false,
-  dock = false,
 }: {
   title: string;
   actions?: ReactNode;
@@ -113,15 +130,6 @@ export function AdminShell({
   fill?: boolean;
   /** На телефоне без шапки портала (у открытого чата — своя с «Назад»). */
   hideHeaderOnMobile?: boolean;
-  /**
-   * С md плавающие кнопки не лежат на содержимом (решение владельца
-   * 2026-12-18, список задач: кнопки закрывали последние строки, пока не
-   * прокрутишь): они стоят на полосе фона внизу рабочей области, список
-   * уходит под полосу. Кнопки — колонкой, как во всех разделах: действие над
-   * «Сообщить об ошибке» (решение владельца 2026-12-18). Для страниц-списков;
-   * на телефоне — как везде.
-   */
-  dock?: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -387,7 +395,6 @@ export function AdminShell({
         <main
           className={cn(
             "admin-main flex-1 overflow-auto p-3 sm:p-4 lg:p-6",
-            dock && "admin-main-dock",
             // Телефон: серая шапка закреплена, лист с содержимым наезжает на
             // неё (styles.css, .admin-main-sheet / .admin-sheet).
             !hideHeaderOnMobile && "admin-main-sheet",
@@ -410,11 +417,9 @@ export function AdminShell({
           >
             <FabSlotContext.Provider value={fabSlot}>{children}</FabSlotContext.Provider>
           </div>
-          {/* Полоса фона под плавающими кнопками (dock): прилипает к низу. */}
-          {dock && <div aria-hidden className="admin-dock-strip" />}
           {/* Правый нижний угол: действия страницы, под ними — «Сообщить об
               ошибке» (во всех разделах, решение владельца 2026-11-01). */}
-          <div className={FLOATING_STACK_CLASS}>
+          <div ref={measureFloatingStack} className={FLOATING_STACK_CLASS}>
             {actions && <FloatingActionsBox>{actions}</FloatingActionsBox>}
             {/* Сюда порталом встают FloatingActions из самой страницы. */}
             <div ref={setFabSlot} className="contents" />

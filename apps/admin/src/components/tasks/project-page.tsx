@@ -157,7 +157,6 @@ export function ProjectPage({
 
   return (
     <AdminShell
-      dock
       title={project.title}
       actions={
         project.my_role && !project.archived_at ? (
