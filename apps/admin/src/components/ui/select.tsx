@@ -28,14 +28,14 @@ const SelectTrigger = React.forwardRef<
       data-field=""
       className={cn(
         fieldTriggerClass,
-        "data-[placeholder]:text-muted-foreground [&>span]:line-clamp-1",
+        "data-[placeholder]:text-muted-foreground [&>span]:min-w-0 [&>span]:truncate",
         className,
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDown className="h-4 w-4 opacity-50" />
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

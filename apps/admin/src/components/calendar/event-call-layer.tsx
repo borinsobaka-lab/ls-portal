@@ -81,7 +81,11 @@ export function EventCallLayer() {
           onClick={() => setEventCall(null)}
         >
           <PhoneOff />
-          {!min && "Выйти из звонка"}
+          {!min && (
+            <>
+              Выйти<span className="max-sm:hidden"> из звонка</span>
+            </>
+          )}
         </Button>
       </div>
       <div className="relative min-h-0 flex-1 bg-black">

@@ -189,7 +189,7 @@ export function RecurringPage() {
         ) : (
           <div className="divide-y rounded-lg border bg-background">
             {rows.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div key={r.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
                 {r.mine && (
                   <Switch
                     checked={r.active}
@@ -197,10 +197,15 @@ export function RecurringPage() {
                     onCheckedChange={(v) => void save(r, { active: v })}
                   />
                 )}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-60">
                   <div className="flex flex-wrap items-center gap-2 font-medium">
                     {r.title}
-                    {r.project && <ProjectTag project={r.project} />}
+                    {r.project && (
+                      <ProjectTag
+                        project={r.project}
+                        className="text-sm font-normal text-muted-foreground"
+                      />
+                    )}
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {recurrenceText(r.rule, r.at_time)}
@@ -242,7 +247,7 @@ export function RecurringPage() {
                   )}
                 </div>
                 {r.mine && (
-                  <>
+                  <div className="ml-auto flex items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon"
@@ -270,7 +275,7 @@ export function RecurringPage() {
                     >
                       <Trash2 className="size-4" />
                     </Button>
-                  </>
+                  </div>
                 )}
               </div>
             ))}

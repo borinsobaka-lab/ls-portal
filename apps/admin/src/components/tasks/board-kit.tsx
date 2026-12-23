@@ -142,7 +142,8 @@ export function BoardColumn({
         over && "border-chat-accent bg-chat-accent-soft",
       )}
     >
-      {stripe && <div aria-hidden className="h-1.5 shrink-0" style={{ background: stripe }} />}
+      {/* Место под полоску — и без цвета: названия этапов стоят на одной линии. */}
+      <div aria-hidden className="h-1.5 shrink-0" style={{ background: stripe ?? undefined }} />
       <header className="flex min-h-11 items-center gap-2 py-1.5 pr-1.5 pl-3">
         {renaming && onRename ? (
           <RenameInput value={title} onSave={onRename} onCancel={() => onCancelRename?.()} />
@@ -589,7 +590,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
           {note}
         </p>
       )}
-      <div className="mt-2.5 flex min-h-6 items-center gap-2.5 text-xs text-muted-foreground">
+      <div className="mt-2.5 flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {t.deadline && (
           <span
             className={cn(
@@ -608,7 +609,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
           </span>
         )}
         {fresh > 0 ? (
-          <NewCommentsBadge count={fresh} />
+          <NewCommentsBadge short count={fresh} />
         ) : (
           comments > 0 && (
             <span className="inline-flex items-center gap-0.5" title={`Комментариев: ${comments}`}>
