@@ -11,6 +11,7 @@ import {
   FileText,
   ListChecks,
   ListTodo,
+  MessageSquare,
   Repeat,
 } from "lucide-react";
 
@@ -18,6 +19,7 @@ import { TableSkeletonRows } from "@/components/skeletons";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
 import {
   DeadlineText,
+  NewCommentsBadge,
   PersonLine,
   ProjectTag,
   TaskStatusChip,
@@ -33,7 +35,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { usePeople } from "@/lib/chats/people";
-import { assigneeOf, batchText, creatorOf, groupTasks, isOverdue } from "@/lib/tasks/logic";
+import {
+  assigneeOf,
+  batchText,
+  creatorOf,
+  freshComments,
+  groupTasks,
+  isOverdue,
+} from "@/lib/tasks/logic";
 import type { TaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useStableCallback } from "@/lib/tasks/stable";
 import type { TaskGroupBy, TaskRow } from "@/lib/tasks/types";
@@ -328,6 +337,7 @@ const TaskLine = memo(function TaskLine({
   onToggle: (ids: string[], on: boolean) => void;
 }) {
   const late = isOverdue(task);
+  const fresh = freshComments(task);
   return (
     <TableRow
       className={cn(
@@ -370,13 +380,14 @@ const TaskLine = memo(function TaskLine({
         </div>
         {(task.check_total > 0 ||
           task.files_count > 0 ||
+          (task.comments_count ?? 0) > 0 ||
           task.subtasks_total > 0 ||
           task.parent_number != null ||
           task.recurrence_id != null ||
           (showProject && task.project)) && (
           <div
             className={cn(
-              "mt-0.5 flex flex-wrap gap-3 text-xs text-muted-foreground",
+              "mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
               nested && "pl-4",
             )}
           >
@@ -416,6 +427,16 @@ const TaskLine = memo(function TaskLine({
                 <FileText className="size-3.5" />
                 {task.files_count}
               </span>
+            )}
+            {fresh > 0 ? (
+              <NewCommentsBadge count={fresh} />
+            ) : (
+              (task.comments_count ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1" title="Комментарии">
+                  <MessageSquare className="size-3.5" />
+                  {task.comments_count}
+                </span>
+              )
             )}
           </div>
         )}
@@ -496,6 +517,10 @@ function BatchLines({
                 {first.batch ? batchText(first.batch) : `${tasks.length} задач`} · отдельно каждому
                 {showAssignee ? "" : ` · ${tasks.length} исполнителей`}
               </div>
+              <NewCommentsBadge
+                className="mt-1"
+                count={tasks.reduce((n, t) => n + freshComments(t), 0)}
+              />
             </div>
           </div>
         </TableCell>

@@ -3,9 +3,11 @@
  * (или свёрнутая в угол), «Открыть в новой вкладке», «Выйти из звонка».
  * Комната — одна на событие (lib/calendar/call.functions.ts).
  */
-import { ExternalLink, Maximize, Minimize, PhoneOff } from "lucide-react";
+import { Copy, ExternalLink, Maximize, Minimize, PhoneOff } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { copyText } from "@/lib/copy-text";
 import { patchEventCall, setEventCall, useEventCall } from "@/lib/calendar/event-call";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +31,22 @@ export function EventCallLayer() {
           <span className="block truncate text-sm font-semibold">{call.title}</span>
           <span className="block truncate text-xs text-white/60">Звонок встречи</span>
         </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-white hover:bg-white/10 hover:text-white max-sm:size-9"
+          aria-label="Скопировать ссылку на звонок"
+          title="Скопировать ссылку на звонок"
+          onClick={() =>
+            void copyText(call.link).then((ok) =>
+              ok
+                ? toast.success("Ссылка на звонок скопирована")
+                : toast.error("Браузер не дал скопировать ссылку"),
+            )
+          }
+        >
+          <Copy className="size-4" />
+        </Button>
         {!call.external && (
           <Button
             variant="ghost"

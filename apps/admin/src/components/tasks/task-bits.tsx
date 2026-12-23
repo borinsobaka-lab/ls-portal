@@ -3,7 +3,7 @@
  * строкой, поле выбора людей (исполнитель, соисполнители, наблюдатели).
  */
 import { useState, type ComponentType, type ReactNode } from "react";
-import { AlertTriangle, CalendarOff, Plus, X } from "lucide-react";
+import { AlertTriangle, CalendarOff, MessageSquare, Plus, X } from "lucide-react";
 
 import { PeoplePicker } from "@/components/chats/dialogs";
 import { StaffAvatar } from "@/components/employee-photo";
@@ -13,7 +13,7 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText, localISO } from "@/lib/people-calendar";
 import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
-import { formatDeadline, isOverdue, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
+import { formatDeadline, isOverdue, plural, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
 import type { TaskRow, TaskStatus } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +38,25 @@ export const TASK_SECTION = "py-5 first:pt-0 last:pb-0";
  */
 export const TASK_FIELD =
   "block w-full rounded-lg border border-input bg-field px-3 py-2 text-left text-sm transition-colors hover:border-foreground/30 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none";
+
+/**
+ * «2 новых комментария» — в списках и на карточках досок, пока человек не
+ * открыл задачу (решение владельца 2026-12-23). Число — `freshComments`.
+ */
+export function NewCommentsBadge({ count, className }: { count: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex w-fit items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive",
+        className,
+      )}
+    >
+      <MessageSquare className="size-3.5 shrink-0" />
+      {count} {plural(count, "новый комментарий", "новых комментария", "новых комментариев")}
+    </span>
+  );
+}
 
 /** Подпись группы полей сбоку карточки («Сроки», «Люди», «Настройки»). */
 export function TaskBlockTitle({ children }: { children: ReactNode }) {
@@ -241,7 +260,7 @@ export function SeveralModeHint({ mode, count }: { mode: "shared" | "separate"; 
   return (
     <p className="text-xs text-muted-foreground">
       {mode === "shared"
-        ? "Одна задача на всех: первый в списке — исполнитель, остальные — соисполнители. Завершит один — задача закрыта для всех."
+        ? "Одна задача на всех — например, для сотрудников одного отдела: первый в списке — исполнитель, остальные — соисполнители. Завершит один — задача закрыта для всех."
         : `Задач будет ${count} — у каждого своя: свой статус, срок и результат. Кто сделал, а кто нет, видно в «Моих поручениях» одной карточкой «сдали N из ${count}».`}
     </p>
   );

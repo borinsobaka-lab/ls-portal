@@ -7,14 +7,18 @@
  * исполнителей — «Одна общая задача» (первый — исполнитель, остальные —
  * соисполнители с пунктом чек-листа на каждого) или «Отдельная задача
  * каждому».
+ * «Из шаблона» в шапке заполняет поля, «Сохранить как шаблон» внизу — кладёт
+ * заполненное в личные шаблоны (решение владельца 2026-12-23); `template` —
+ * окно открыто сразу по шаблону (templates-page.tsx).
  * Подзадача (`parent`) и задача из сообщения чата (`fromMessage`: название,
  * описание со ссылкой на сообщение, файлы сообщения) — этап 2.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarClock,
+  ClipboardList,
   Eye,
   FolderOpen,
   ListChecks,
@@ -30,6 +34,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
@@ -44,6 +49,7 @@ import {
   TaskBlockTitle,
 } from "@/components/tasks/task-bits";
 import { TaskTagsField } from "@/components/tasks/task-tags";
+import { TemplatePicker } from "@/components/tasks/template-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -76,6 +82,9 @@ import {
 import {
   TASK_BUCKET,
   createTask,
+  projectsQuery,
+  saveAsTemplate,
+  workCalendarQuery,
   taskErrorText,
   updateTask,
   useMyProjects,
@@ -89,12 +98,14 @@ import {
   titleFromMessage,
   type DraftList,
 } from "@/lib/tasks/logic";
-import type { TaskBrief } from "@/lib/tasks/types";
+import { templateDeadline } from "@/lib/tasks/templates";
+import type { TaskBrief, TaskTemplate } from "@/lib/tasks/types";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
   hasPendingImages,
   uploadPendingImages,
+  withoutDescriptionFiles,
   withoutPendingImages,
 } from "@/lib/rich-text/pending-images";
 import { cn } from "@/lib/utils";
@@ -190,6 +201,7 @@ export function NewTaskDialog({
   parent,
   fromMessage,
   onCreated,
+  template,
 }: {
   open: boolean;
   onClose: () => void;
@@ -202,6 +214,8 @@ export function NewTaskDialog({
   fromMessage?: TaskFromMessage;
   /** Своё действие после постановки (иначе — карточка в «Задачах»). */
   onCreated?: (numbers: number[]) => void;
+  /** Поля — сразу из шаблона. */
+  template?: TaskTemplate;
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -214,6 +228,7 @@ export function NewTaskDialog({
             parent={parent}
             fromMessage={fromMessage}
             onCreated={onCreated}
+            template={template}
           />
         )}
       </DialogContent>
@@ -228,6 +243,7 @@ function TaskForm({
   parent,
   fromMessage,
   onCreated,
+  template,
 }: {
   onClose: () => void;
   initialAssignee?: string;
@@ -235,6 +251,7 @@ function TaskForm({
   parent?: Pick<TaskBrief, "id" | "number" | "title">;
   fromMessage?: TaskFromMessage;
   onCreated?: (numbers: number[]) => void;
+  template?: TaskTemplate;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -244,7 +261,7 @@ function TaskForm({
   const calendar = useWorkCalendar(tz);
   const [title, setTitle] = useState(() => (fromMessage ? titleFromMessage(fromMessage.text) : ""));
   const [assignees, setAssignees] = useState<string[]>(initialAssignee ? [initialAssignee] : []);
-  const [mode, setMode] = useState<"shared" | "separate">("shared");
+  const [mode, setMode] = useState<"shared" | "separate">("separate");
   const [deadline, setDeadline] = useState<string | null>(null);
   const [coassignees, setCoassignees] = useState<string[]>([]);
   const [watchers, setWatchers] = useState<string[]>([]);
@@ -312,6 +329,105 @@ function TaskForm({
       addFiles(files);
     })();
   }, [fromMessage, me, addFiles]);
+
+  // ---- Шаблоны ----
+  const { confirm, confirmDialog } = useConfirm();
+  // Редактор описания держит свой документ: шаблон подставляем новым полем.
+  const [descRound, setDescRound] = useState(0);
+  const fromTemplate = useRef<string | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  /** Поля из шаблона; чего в нём нет (люди, проект, срок) — остаётся как было. */
+  const fillFrom = (tpl: TaskTemplate) => {
+    const t = tpl.task;
+    const doc = t.description?.length ? t.description : null;
+    fromTemplate.current = t.title;
+    setTitle(t.title);
+    setTitleError(null);
+    if (t.assignees?.length) {
+      setAssignees(t.assignees);
+      setMode(t.mode ?? "separate");
+    }
+    if (t.coassignees?.length) setCoassignees(t.coassignees);
+    if (t.watchers?.length) setWatchers(t.watchers);
+    if (doc) {
+      setDescDoc(doc);
+      setDescEditor(descriptionDraft(doc));
+      setDescRound((n) => n + 1);
+    }
+    if (t.checklists?.length) setLists(t.checklists);
+    // Проект, в котором открыли окно, и проект, где человека уже нет, не трогаем.
+    if (t.project_id && !initialProject && projects.some((p) => p.id === t.project_id))
+      setProject(t.project_id);
+    setUrgent(!!t.urgent);
+    setReview(!!t.requires_review);
+    setResultRequired(!!t.result_required);
+    if (t.tags?.length) setTags(t.tags);
+    const due = templateDeadline(t, new Date(), tz, workdayEnd, calendar);
+    if (due) setDeadline(due);
+    setReminder(due && t.reminder ? String(t.reminder.before_minutes) : "none");
+  };
+
+  const pickTemplate = async (tpl: TaskTemplate) => {
+    if (title.trim() && title !== fromTemplate.current) {
+      const ok = await confirm({
+        title: `Заполнить по шаблону «${tpl.name}»?`,
+        description: "Название и поля, которые есть в шаблоне, заменятся.",
+        confirmLabel: "Заполнить",
+        destructive: false,
+      });
+      if (!ok) return;
+    }
+    fillFrom(tpl);
+  };
+
+  // Окно открыто по шаблону: ждём проекты и производственный календарь — от
+  // них зависят проект и срок.
+  const { isPending: projectsPending } = useQuery(projectsQuery);
+  const { isPending: calendarPending } = useQuery(workCalendarQuery(tz));
+  const waiting = projectsPending || calendarPending;
+  const filled = useRef(false);
+  useEffect(() => {
+    if (!template || waiting || filled.current) return;
+    filled.current = true;
+    fillFrom(template);
+  });
+
+  const saveTemplate = async () => {
+    if (!title.trim()) {
+      setTitleError("Напишите, что сделать");
+      return;
+    }
+    const doc = descDoc ?? pmToBlocks(descEditor);
+    const clean = doc ? withoutDescriptionFiles(doc) : null;
+    setSavingTemplate(true);
+    try {
+      await saveAsTemplate(qc, {
+        title: title.trim(),
+        description: clean,
+        project_id: project === NONE ? null : project,
+        assignees,
+        mode,
+        coassignees,
+        watchers,
+        checklists: cleanLists(lists),
+        urgent,
+        requires_review: review,
+        result_required: resultRequired,
+        tags,
+        deadline_days: null,
+        deadline_time: null,
+      });
+      toast.success("Шаблон сохранён — он в «Задачи» → «Шаблоны»", {
+        description:
+          "Срок, файлы и картинки в шаблон не входят. Срок «через N дней» задайте в нём.",
+      });
+    } catch (e) {
+      toast.error(taskErrorText(e));
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
 
   const removeUpload = (key: string) => {
     handles.current.get(key)?.cancel();
@@ -398,7 +514,7 @@ function TaskForm({
 
   return (
     <DialogForm onSubmit={() => void submit()}>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader className="relative border-b px-4 py-4 sm:px-6 sm:pr-48">
         <DialogTitle>{parent ? "Новая подзадача" : "Новая задача"}</DialogTitle>
         <DialogDescription>
           {parent
@@ -407,6 +523,9 @@ function TaskForm({
               ? "Из сообщения: текст и файлы уже подставлены, в чате появится ссылка на задачу."
               : "Постановщик — вы: примете работу и увидите задачу в «Поручил»."}
         </DialogDescription>
+        <div className="mt-2 sm:absolute sm:top-1/2 sm:right-14 sm:mt-0 sm:-translate-y-1/2">
+          <TemplatePicker onPick={(t) => void pickTemplate(t)} />
+        </div>
       </DialogHeader>
       <DialogBody className="py-5">
         <div className="divide-y">
@@ -499,8 +618,8 @@ function TaskForm({
                 value={mode}
                 onChange={setMode}
                 options={[
-                  { value: "shared", label: "Одна общая задача" },
                   { value: "separate", label: `Отдельная каждому (${assignees.length})` },
+                  { value: "shared", label: "Одна общая задача" },
                 ]}
               />
             )}
@@ -511,6 +630,7 @@ function TaskForm({
           <section className={cn(TASK_SECTION, "space-y-3")}>
             <h3 className="font-semibold">Описание</h3>
             <DescriptionField
+              key={descRound}
               id="task-description"
               initialDoc={descEditor}
               images="deferred"
@@ -659,6 +779,19 @@ function TaskForm({
         </div>
       </DialogBody>
       <DialogFooter className="items-center">
+        <Button
+          variant="ghost"
+          className="sm:mr-auto"
+          disabled={savingTemplate}
+          onClick={() => void saveTemplate()}
+        >
+          {savingTemplate ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <ClipboardList className="size-4" />
+          )}
+          Сохранить как шаблон
+        </Button>
         <Button variant="outline" onClick={onClose}>
           Отмена
         </Button>
@@ -669,6 +802,7 @@ function TaskForm({
             : "Поставить задачу"}
         </Button>
       </DialogFooter>
+      {confirmDialog}
     </DialogForm>
   );
 }

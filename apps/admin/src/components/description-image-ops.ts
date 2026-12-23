@@ -87,7 +87,7 @@ export async function insertImages(
             backgroundColor: "default",
             textAlignment: "left",
             name: file.name,
-            url: addPendingImage(id, file),
+            url: addPendingImage(id, file, target === "deferred"),
             caption: "",
             showPreview: true,
             previewWidth: width,

@@ -20,6 +20,8 @@
  *   названии вкладки — «(3) Чаты · LadyFitPro» (решение владельца
  *   2026-12-17): новые сообщения чатов со звуком + непрочитанные
  *   уведомления;
+ * - часовой пояс по устройству — в настройки человека (решение владельца
+ *   2026-12-23);
  * - звук уведомлений: разрешение по первому нажатию на странице, одна
  *   звучащая вкладка (lib/notifications/sound.ts);
  * - «в сети» коллег (company_presence раз в минуту → в справочник людей);
@@ -31,7 +33,13 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
-import { useMarkNotifRead, useNotifUnread } from "@/lib/notifications/data";
+import {
+  useMarkNotifRead,
+  useNotifUnread,
+  usePortalSettings,
+  useSavePortalSettings,
+} from "@/lib/notifications/data";
+import { deviceTimezone } from "@/lib/notifications/settings-logic";
 import { useChatUnread } from "@/lib/chats/data";
 import { installSoundUnlock, titleWithCount } from "@/lib/notifications/sound";
 import { useChatRealtime } from "@/lib/chats/realtime";
@@ -162,6 +170,26 @@ export function PortalBackground() {
       { updatedAt: state.dataUpdatedAt },
     );
   }, [presence, queryClient]);
+
+  // Часовой пояс «автоматически»: устройство в другом поясе — записываем его в
+  // базу (по нему сервер считает напоминания, «просрочено», тихие часы).
+  const { data: settings } = usePortalSettings();
+  const saveSettings = useSavePortalSettings();
+  const savedTz = settings?.timezone_auto ? settings.timezone : null;
+  useEffect(() => {
+    if (!userId || !savedTz) return;
+    let sent: string | null = null;
+    const sync = () => {
+      const device = deviceTimezone();
+      if (!device || device === savedTz || device === sent || !isActive()) return;
+      sent = device;
+      // Пояс, которого база не знает, не сохранится — останется прежний.
+      void saveSettings({ timezone: device, timezone_auto: true }).catch(() => {});
+    };
+    sync();
+    window.addEventListener("focus", sync);
+    return () => window.removeEventListener("focus", sync);
+  }, [userId, savedTz, saveSettings]);
 
   // Подписка этого браузера — у вошедшего, если пуши уже разрешены.
   useEffect(() => {

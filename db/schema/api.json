@@ -15076,6 +15076,54 @@
     "definer": true
    }
   ],
+  "task_comment_mentions": [
+   {
+    "args": [
+     {
+      "name": "p_body",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "task_comment_notify_mentions": [
+   {
+    "args": [
+     {
+      "name": "c",
+      "required": true
+     },
+     {
+      "name": "p_actor",
+      "required": true
+     },
+     {
+      "name": "p_worker",
+      "required": true
+     },
+     {
+      "name": "p_users",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "task_comment_preview": [
+   {
+    "args": [
+     {
+      "name": "p_body",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
   "task_comments": [
    {
     "args": [
@@ -16512,6 +16560,63 @@
       "required": false
      }
     ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_template_delete": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_template_editable": [
+   {
+    "args": [
+     {
+      "name": "tp",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "task_template_save": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_templates_list": [
+   {
+    "args": [],
     "roles": [
      "authenticated"
     ],
@@ -20863,7 +20968,8 @@
     "quiet_from",
     "quiet_to",
     "quiet_weekends",
-    "updated_at"
+    "updated_at",
+    "timezone_auto"
    ]
   },
   "portal_users": {
@@ -21663,6 +21769,19 @@
     "color",
     "created_by",
     "created_at"
+   ]
+  },
+  "task_templates": {
+   "view": false,
+   "columns": [
+    "id",
+    "owner_id",
+    "scope",
+    "project_id",
+    "name",
+    "task",
+    "created_at",
+    "updated_at"
    ]
   },
   "task_user_state": {

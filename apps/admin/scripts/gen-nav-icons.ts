@@ -68,6 +68,7 @@ const ICONS: Record<string, string> = {
   MapPoint: "map",
   MoneyBag: "money",
   Notebook: "notes",
+  NotesMinimalistic: "notes",
   PhoneCallingRounded: "call",
   PieChart2: "business",
   Ranking: "sports",

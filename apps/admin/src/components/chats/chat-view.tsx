@@ -42,7 +42,8 @@ import { PollDialog, ScheduledBar } from "@/components/chats/chat-extras";
 import { AckDialog } from "@/components/chats/chat-sources";
 import { ForwardDialog, ReceiptsDialog } from "@/components/chats/dialogs";
 import { MessageItem, type MessageActions } from "@/components/chats/message-item";
-import type { ComposerHandle, ComposerSend, MentionCandidate } from "@/components/chats/composer";
+import type { ComposerHandle, ComposerSend } from "@/components/chats/composer";
+import type { MentionCandidate } from "@/hooks/use-mention-suggest";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -197,8 +198,19 @@ export function ChatView({
   const floatTimer = useRef(0);
   const pendingScroll = useRef<"bottom" | number | null>(focusSeq ?? "bottom");
 
-  const messages = useMemo(() => win.data?.messages ?? [], [win.data]);
-  const lastSeq = messages.filter((m) => !isLocal(m)).at(-1)?.seq ?? 0;
+  const loaded = useMemo(() => win.data?.messages ?? [], [win.data]);
+  // «Избранное» — чат с самим собой: удалённое исчезает без следа.
+  const messages = useMemo(
+    () =>
+      chat.kind === "self"
+        ? // И ответ на удалённое — без цитаты «Сообщение удалено».
+          loaded
+            .filter((m) => !m.deleted)
+            .map((m) => (m.reply?.deleted ? { ...m, reply: null } : m))
+        : loaded,
+    [loaded, chat.kind],
+  );
+  const lastSeq = loaded.filter((m) => !isLocal(m)).at(-1)?.seq ?? 0;
   const myRole = chat.my_role;
   const isAdmin = myRole !== "member";
   const canPin = chat.kind !== "group" || isAdmin || chat.settings?.pin === "all";

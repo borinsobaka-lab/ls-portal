@@ -9,6 +9,7 @@
  * `components/description-images.tsx`). Отдельный чанк: грузить через `lazy`.
  */
 import { useRef } from "react";
+import Mention from "@tiptap/extension-mention";
 import {
   EditorContent,
   useEditor,
@@ -21,6 +22,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Markdown } from "@tiptap/markdown";
 import { Placeholder } from "@tiptap/extensions";
 import {
+  AtSign,
   Bold,
   Eraser,
   Heading2,
@@ -40,6 +42,9 @@ import {
   type ImageTarget,
 } from "@/components/description-image-ops";
 import { ImageButton } from "@/components/description-images";
+import { MentionList } from "@/components/mention-suggest";
+import { useMentionSuggest, type MentionCandidate } from "@/hooks/use-mention-suggest";
+import { mentionMarkdown, readMention } from "@/lib/rich-text/mention-md";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -58,6 +63,11 @@ type Props = {
       initialDoc?: never;
       onDocChange?: never;
       images?: never;
+      /**
+       * Кого можно упомянуть через «@» (комментарий задачи); в Markdown —
+       * `[@Имя](mention:<id>)`, lib/rich-text/mention-md.ts.
+       */
+      mentions?: MentionCandidate[];
     }
   | {
       initialDoc: JSONContent | null;
@@ -70,8 +80,29 @@ type Props = {
       images?: ImageTarget;
       value?: never;
       onChange?: never;
+      mentions?: never;
     }
 );
+
+const NO_MENTIONS: MentionCandidate[] = [];
+
+/** Упоминание, которое хранится в Markdown ссылкой `mention:<id>`. */
+const MarkdownMention = Mention.extend({
+  markdownTokenName: "personMention",
+  markdownTokenizer: {
+    name: "personMention",
+    level: "inline" as const,
+    start: (src: string) => src.indexOf("[@"),
+    tokenize: (src: string) => {
+      const m = readMention(src);
+      return m ? { type: "personMention", raw: m.raw, id: m.id, label: m.label } : undefined;
+    },
+  },
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode("mention", { id: token.id, label: token.label }),
+  renderMarkdown: (node) =>
+    mentionMarkdown(String(node.attrs?.id ?? ""), String(node.attrs?.label ?? "")),
+});
 
 export default function DescriptionEditor(props: Props) {
   const {
@@ -82,6 +113,9 @@ export default function DescriptionEditor(props: Props) {
     autoFocus = false,
   } = props;
   const docMode = props.onDocChange !== undefined;
+  const withMentions = props.mentions !== undefined;
+  const { suggest, suggestion } = useMentionSuggest(props.mentions ?? NO_MENTIONS);
+  const box = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(props);
   onChangeRef.current = props;
   const editor = useEditor({
@@ -103,6 +137,14 @@ export default function DescriptionEditor(props: Props) {
       // Описание задачи — документ BlockNote: его картинки, файлы, упоминания,
       // цвета и id блоков сохраняются как есть.
       ...(docMode ? [...BLOCKNOTE_EXTENSIONS, TrailingParagraph] : []),
+      ...(withMentions
+        ? [
+            MarkdownMention.configure({
+              HTMLAttributes: { class: "md-mention" },
+              suggestions: [suggestion("@")],
+            }),
+          ]
+        : []),
     ],
     ...(docMode
       ? { content: props.initialDoc ?? "" }
@@ -130,14 +172,33 @@ export default function DescriptionEditor(props: Props) {
   editorRef.current = editor;
 
   return (
-    <div className="overflow-hidden rounded-md border border-input bg-field transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50">
-      <Toolbar editor={editor} images={props.images} />
-      <EditorContent editor={editor} />
+    <div ref={box} className="relative">
+      <div className="overflow-hidden rounded-md border border-input bg-field transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50">
+        <Toolbar editor={editor} images={props.images} mentions={withMentions} />
+        <EditorContent editor={editor} />
+      </div>
+      {suggest && suggest.items.length > 0 && suggest.rect && (
+        // Под строкой с курсором и внутри поля: у окна карточки свой сдвиг,
+        // `fixed` в нём считался бы не от экрана.
+        <MentionList
+          suggest={suggest}
+          className="absolute inset-x-0 max-h-64"
+          style={{ top: suggest.rect.bottom - (box.current?.getBoundingClientRect().top ?? 0) + 6 }}
+        />
+      )}
     </div>
   );
 }
 
-function Toolbar({ editor, images }: { editor: Editor | null; images?: ImageTarget }) {
+function Toolbar({
+  editor,
+  images,
+  mentions,
+}: {
+  editor: Editor | null;
+  images?: ImageTarget;
+  mentions?: boolean;
+}) {
   const state = useEditorState({
     editor,
     selector: ({ editor: ed }) =>
@@ -221,6 +282,23 @@ function Toolbar({ editor, images }: { editor: Editor | null; images?: ImageTarg
     },
     { sep: true },
     { icon: Link2, label: "Ссылка", on: state?.link, run: setLink },
+    ...(mentions
+      ? [
+          {
+            icon: AtSign,
+            label: "Упомянуть коллегу (@)",
+            on: false,
+            run: () => {
+              // «@» посреди слова список не откроет — ставим его после пробела.
+              const { from } = editor.state.selection;
+              const before = editor.state.doc.textBetween(Math.max(0, from - 1), from, " ", " ");
+              chain()
+                .insertContent(before.trim() ? " @" : "@")
+                .run();
+            },
+          },
+        ]
+      : []),
     {
       icon: Eraser,
       label: "Убрать форматирование",

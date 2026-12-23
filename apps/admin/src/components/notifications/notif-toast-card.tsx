@@ -19,7 +19,7 @@ export function NotifToast({
   const body = notifBodyWithActor(event);
   const count = event.count ?? 1;
   return (
-    <div className="pointer-events-auto relative w-[min(22.5rem,calc(100vw-2rem))] rounded-xl border bg-background text-foreground shadow-lg">
+    <div className="pointer-events-auto relative w-[min(22.5rem,calc(100vw-2rem))] overflow-hidden rounded-xl border bg-background text-foreground shadow-lg">
       <button
         type="button"
         onClick={onOpen}

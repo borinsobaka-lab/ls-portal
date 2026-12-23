@@ -1546,6 +1546,7 @@ body[data-sidebar-resizing] {
   pointer-events: none;
   color: var(--muted-foreground);
 }
+.md-content .md-mention,
 .chat-composer .chat-mention {
   border-radius: 0.25rem;
   padding: 0 0.125rem;

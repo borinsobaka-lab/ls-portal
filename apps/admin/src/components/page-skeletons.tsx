@@ -4364,20 +4364,46 @@ export function TasksTeamPageSkeleton() {
   );
 }
 
-/** «Задачи» → «Регулярные»: список расписаний. */
+/** «Задачи» → «Шаблоны»: пояснение, поиск и список. */
+export function TaskTemplatesPageSkeleton() {
+  return (
+    <ShellSkeleton title="Шаблоны задач" actions={["w-40"]}>
+      <div className="space-y-4">
+        <Skeleton className="h-14 w-full rounded-lg" />
+        <ToolbarSkeleton controls={["w-72"]} />
+        <div className="divide-y rounded-lg border bg-background">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3">
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-48" />
+                <Skeleton className="h-3.5 w-80 max-w-full" />
+              </div>
+              <Skeleton className="h-9 w-40 rounded-full max-sm:hidden" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </ShellSkeleton>
+  );
+}
+
+/** «Задачи» → «Регулярные»: фильтр и список расписаний. */
 export function TaskRecurringPageSkeleton() {
   return (
     <ShellSkeleton title="Регулярные задачи" actions={["w-40"]}>
-      <div className="divide-y rounded-lg border bg-background">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 px-4 py-3">
-            <Skeleton className="h-5 w-9 rounded-full" />
-            <div className="flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-48" />
-              <Skeleton className="h-3.5 w-80" />
+      <div className="space-y-4">
+        <ToolbarSkeleton controls={["w-80"]} />
+        <div className="divide-y rounded-lg border bg-background">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="h-5 w-9 rounded-full" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-48" />
+                <Skeleton className="h-3.5 w-80" />
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </ShellSkeleton>
   );

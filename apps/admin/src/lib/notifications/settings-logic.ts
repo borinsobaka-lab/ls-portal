@@ -20,6 +20,24 @@ export const RU_TIMEZONES: { value: string; label: string }[] = [
   { value: "Asia/Tbilisi", label: "Тбилиси" },
 ];
 
+/** Пояс этого устройства; на сервере и в старых браузерах — null. */
+export function deviceTimezone(): string | null {
+  if (typeof window === "undefined") return null;
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+}
+
+/**
+ * Пояс человека: «автоматически» — пояс устройства (сразу, не дожидаясь базы),
+ * выбранный вручную — он и есть. Нет ни того, ни другого — Москва.
+ */
+export function effectiveTimezone(
+  s: { timezone: string; timezone_auto?: boolean } | undefined,
+  device: string | null = deviceTimezone(),
+): string {
+  if (s && s.timezone_auto !== true) return s.timezone;
+  return device ?? s?.timezone ?? "Europe/Moscow";
+}
+
 export function timezoneLabel(tz: string): string {
   return RU_TIMEZONES.find((t) => t.value === tz)?.label ?? tz;
 }

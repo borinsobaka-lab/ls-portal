@@ -5,7 +5,20 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Columns3, Bell, Eye, EyeOff, Loader2, Trash2, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Bell,
+  Check,
+  Columns3,
+  Eye,
+  EyeOff,
+  Loader2,
+  Play,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { PeoplePicker } from "@/components/chats/dialogs";
@@ -36,6 +49,7 @@ import { projectQuery, taskAction, taskErrorText } from "@/lib/tasks/data";
 import {
   assigneeOf,
   formatMoment,
+  mainActions,
   REMINDER_OPTIONS,
   STATUS_LABEL,
   STATUS_TONE,
@@ -96,7 +110,7 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
 /**
  * Статус в шапке карточки — выпадающий список (решение владельца
  * 2026-12-18): текущий статус и те, куда можно перевести задачу сейчас
- * (`statusOptions`). Кнопок «Начать», «Завершить», «Отложить» нет.
+ * (`statusOptions`). Главные действия — ещё и кнопками (`TaskActionButtons`).
  */
 export function StatusSelect({
   task,
@@ -145,6 +159,53 @@ export function StatusSelect({
         </SelectContent>
       </Select>
     </span>
+  );
+}
+
+const ACTION_ICON: Partial<Record<StatusAction, typeof Check>> = {
+  start: Play,
+  complete: Check,
+  accept: Check,
+  return: Undo2,
+  reopen: RotateCcw,
+};
+
+/**
+ * «Начать», «Завершить» / «На проверку», «Принять», «Вернуть» — кнопками в
+ * шапке карточки, на виду (решение владельца 2026-12-23: в списке статусов их
+ * не находили). На телефоне — строкой во всю ширину.
+ */
+export function TaskActionButtons({
+  task,
+  perms,
+  onAction,
+  disabled,
+}: {
+  task: TaskFull;
+  perms: ReturnType<typeof taskPerms>;
+  onAction: (a: StatusAction) => void;
+  disabled?: boolean;
+}) {
+  const actions = mainActions(perms);
+  if (actions.length === 0) return null;
+  return (
+    <div className="flex items-center gap-2 max-sm:order-last max-sm:w-full">
+      {actions.map((a) => {
+        const Icon = ACTION_ICON[a.action];
+        return (
+          <Button
+            key={a.action}
+            variant={a.primary && task.status !== "done" ? "default" : "outline"}
+            disabled={disabled}
+            className="max-sm:flex-1"
+            onClick={() => onAction(a.action)}
+          >
+            {Icon && <Icon className="size-4" />}
+            {a.label}
+          </Button>
+        );
+      })}
+    </div>
   );
 }
 

@@ -23,13 +23,14 @@ import {
   BoardTaskCard,
   type CardMenu,
 } from "@/components/tasks/board-kit";
-import { PersonLine, TaskStatusChip } from "@/components/tasks/task-bits";
+import { NewCommentsBadge, PersonLine, TaskStatusChip } from "@/components/tasks/task-bits";
 import { AskTextDialog, type Ask } from "@/components/tasks/task-card-parts";
 import { TaskModal } from "@/components/tasks/task-card";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { BoardLimitNote } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
+import { FieldHint } from "@/components/ui/field-hint";
 import { InfoNote } from "@/components/ui/form-field";
 import {
   Dialog,
@@ -39,7 +40,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CountBadge } from "@/components/ui/status-chip";
-import { DONE_TITLE, sortBoardTasks } from "@/lib/tasks/board";
+import { DONE_COLOR, DONE_TITLE, INBOX_COLOR, sortBoardTasks } from "@/lib/tasks/board";
 import {
   BOARD_PAGES,
   setTaskStatus,
@@ -53,6 +54,7 @@ import {
   assigneeOf,
   cleanFilters,
   formatDeadline,
+  freshComments,
   groupTasks,
   hasExtraFilters,
   isOverdue,
@@ -66,12 +68,41 @@ import { cn } from "@/lib/utils";
 
 const FILTERS_KEY = "task-assigned";
 type Col = "new" | "in_progress" | "review" | "done" | "deferred";
-const COLUMNS: { key: Col; title: string; empty: string }[] = [
-  { key: "new", title: "Новые", empty: "Исполнитель ещё не взялся" },
-  { key: "in_progress", title: "В работе", empty: "Сюда — вернуть на доработку" },
-  { key: "review", title: "На проверке", empty: "Ждут вашего решения" },
-  { key: "done", title: DONE_TITLE, empty: "Завершённые задачи" },
+type ColumnDef = { key: Col; title: string; empty: string; tip: string; color?: string };
+const COLUMNS: ColumnDef[] = [
+  {
+    key: "new",
+    title: "Новые",
+    empty: "Исполнитель ещё не взялся",
+    color: INBOX_COLOR,
+    tip: "Вы поставили задачу, но исполнитель её ещё не начал. Начнёт — задача сама перейдёт «В работе».",
+  },
+  {
+    key: "in_progress",
+    title: "В работе",
+    empty: "Сюда — вернуть на доработку",
+    tip: "Исполнитель начал задачу. Перенесите сюда карточку из «На проверке», чтобы вернуть её на доработку с комментарием.",
+  },
+  {
+    key: "review",
+    title: "На проверке",
+    empty: "Ждут вашего решения",
+    tip: "Исполнитель сдал задачу и ждёт вас. Перенесите её в «Готово», чтобы принять, или в «В работе», чтобы вернуть. Сюда попадают только задачи с «Требует проверки».",
+  },
+  {
+    key: "done",
+    title: DONE_TITLE,
+    empty: "Завершённые задачи",
+    color: DONE_COLOR,
+    tip: "Завершённые задачи. Без проверки задача попадает сюда, как только исполнитель её завершил, с проверкой — когда вы её приняли.",
+  },
 ];
+const DEFERRED: ColumnDef = {
+  key: "deferred",
+  title: "Отложены",
+  empty: "Отложенных нет",
+  tip: "Задачи, которые отложили: сейчас ими никто не занимается. Исполнитель начнёт задачу — она вернётся «В работе».",
+};
 const REVIEW_HINT = "Двигать можно задачи «На проверке»: остальное меняет исполнитель";
 
 /** Карточка доски: задача или задача «отдельно каждому» целиком. */
@@ -337,7 +368,7 @@ function Lane({
         ))}
         {deferredOpen ? (
           <StatusColumn
-            col={{ key: "deferred", title: "Отложены", empty: "Отложенных нет" }}
+            col={DEFERRED}
             items={cols.deferred}
             compact={compact}
             isPending={isPending}
@@ -350,16 +381,19 @@ function Lane({
             onCollapse={() => setDeferredOpen(false)}
           />
         ) : (
-          <button
-            type="button"
-            onClick={() => setDeferredOpen(true)}
-            className="flex w-11 shrink-0 flex-col items-center gap-2 self-start rounded-xl border bg-muted py-3 text-sm text-muted-foreground hover:text-foreground"
-            title="Показать отложенные"
-          >
-            <ChevronRight className="size-4" />
-            <span className="[writing-mode:vertical-rl]">Отложены</span>
-            <CountBadge count={cols.deferred.length} tone="quiet" />
-          </button>
+          <div className="flex w-11 shrink-0 flex-col items-center gap-2 self-start rounded-xl border bg-muted pb-3 text-sm text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => setDeferredOpen(true)}
+              className="flex w-full flex-col items-center gap-2 pt-3 hover:text-foreground"
+              title="Показать отложенные"
+            >
+              <ChevronRight className="size-4" />
+              <span className="[writing-mode:vertical-rl]">{DEFERRED.title}</span>
+              <CountBadge count={cols.deferred.length} tone="quiet" />
+            </button>
+            <FieldHint>{DEFERRED.tip}</FieldHint>
+          </div>
         )}
       </BoardScroller>
       <BatchDialog
@@ -394,7 +428,7 @@ const StatusColumn = memo(function StatusColumn({
   onCollapse,
   more,
 }: {
-  col: { key: Col; title: string; empty: string };
+  col: ColumnDef;
   more?: { hasMore: boolean; onLoadMore: () => void };
   items: Item[];
   compact?: boolean;
@@ -419,6 +453,8 @@ const StatusColumn = memo(function StatusColumn({
   return (
     <BoardColumn
       title={col.title}
+      tip={col.tip}
+      color={col.color}
       count={items.length}
       over={over}
       compact={compact}
@@ -485,6 +521,7 @@ function BatchCard({ tasks, tz, onOpen }: { tasks: TaskRow[]; tz: string; onOpen
         Отдельно каждому · сдали {done} из {total}
         {review > 0 && `, на проверке ${review}`}
       </p>
+      <NewCommentsBadge count={tasks.reduce((n, t) => n + freshComments(t), 0)} />
       {first.deadline && (
         <p className={cn("text-xs", overdue ? "text-destructive" : "text-muted-foreground")}>
           {formatDeadline(first.deadline, tz)}

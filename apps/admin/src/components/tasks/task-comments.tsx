@@ -2,8 +2,8 @@
  * Комментарии и события задачи (решения владельца 2026-12-17, 2026-12-18 —
  * как в его таск-трекере): справа в карточке, всегда на экране. Сверху —
  * поле «Напишите комментарий…»: нажатие открывает редактор с
- * форматированием (тот же TipTap, что у описания; хранится Markdown, можно
- * вставить готовый Markdown), Ctrl/Cmd+Enter — отправить. Ниже — одна лента,
+ * форматированием (тот же TipTap, что у описания; хранится Markdown, «@» —
+ * упомянуть коллегу, ему придёт уведомление), Ctrl/Cmd+Enter — отправить. Ниже — одна лента,
  * новые сверху: комментарии на белых плашках (аватарка, автор, «5 минут
  * назад») и события задачи — кто поставил, сменил статус, срок, исполнителя
  * (`task_history`); «Скрыть события» — только комментарии (помнится на
@@ -35,6 +35,7 @@ import { DescriptionField } from "@/components/description-field";
 import { StaffAvatar } from "@/components/employee-photo";
 import { KbImageLightbox, type LightboxImage } from "@/components/kb/image-lightbox";
 import { MarkdownDescription } from "@/components/markdown-description";
+import type { MentionCandidate } from "@/hooks/use-mention-suggest";
 import { Button } from "@/components/ui/button";
 import { usePeople } from "@/lib/chats/people";
 import { formatDateTime } from "@/lib/format";
@@ -180,7 +181,7 @@ export function TaskComments({
           {events ? "Скрыть события" : "Показать события"}
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4 sm:px-5">
         <div ref={top} className="scroll-mt-4">
           <Composer
             task={task}
@@ -204,6 +205,7 @@ export function TaskComments({
               it.type === "comment" ? (
                 <CommentItem
                   key={it.comment.id}
+                  task={task}
                   comment={it.comment}
                   me={me}
                   tz={tz}
@@ -288,7 +290,25 @@ function EventItem({ event: e, tz, now }: { event: TaskEvent; tz: string; now: n
   );
 }
 
+/** Кого упомянуть: сначала участники задачи, дальше — все люди портала. */
+function useMentionPeople(task: TaskFull, me: string): MentionCandidate[] {
+  const { people } = usePeople();
+  return useMemo(() => {
+    const inTask = new Set(task.members.map((m) => m.user_id));
+    const list = people
+      .filter((p) => p.user_id !== me)
+      .map((p) => ({
+        id: p.user_id,
+        name: p.full_name,
+        avatar: p.avatar_url,
+        hint: inTask.has(p.user_id) ? "В этой задаче" : (p.position_name ?? undefined),
+      }));
+    return [...list.filter((c) => inTask.has(c.id)), ...list.filter((c) => !inTask.has(c.id))];
+  }, [people, task.members, me]);
+}
+
 function CommentItem({
+  task,
   comment: c,
   me,
   tz,
@@ -297,6 +317,7 @@ function CommentItem({
   onReply,
   onOpenImage,
 }: {
+  task: TaskFull;
   comment: TaskComment;
   me: string;
   tz: string;
@@ -307,6 +328,7 @@ function CommentItem({
 }) {
   const qc = useQueryClient();
   const { name } = usePeople();
+  const mentions = useMentionPeople(task, me);
   const { confirm, confirmDialog } = useConfirm();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(c.body);
@@ -374,6 +396,7 @@ function CommentItem({
               size="compact"
               label="Комментарий"
               placeholder="Комментарий"
+              mentions={mentions}
             />
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
@@ -514,6 +537,7 @@ function Composer({
 }) {
   const qc = useQueryClient();
   const { name } = usePeople();
+  const mentions = useMentionPeople(task, me);
   const fileInput = useRef<HTMLInputElement>(null);
   const handles = useRef(new Map<string, ResumableUpload>());
   const clientId = useRef(crypto.randomUUID());
@@ -665,7 +689,8 @@ function Composer({
         autoFocus
         size="compact"
         label="Комментарий"
-        placeholder="Напишите комментарий… Можно вставить Markdown"
+        placeholder="Напишите комментарий… @ — упомянуть коллегу"
+        mentions={mentions}
       />
       {uploads.length > 0 && (
         <div className="flex flex-wrap gap-2">

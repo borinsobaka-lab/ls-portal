@@ -24,6 +24,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { playSound } from "@/lib/sounds";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { usePortalSettings } from "@/lib/notifications/data";
+import { effectiveTimezone } from "@/lib/notifications/settings-logic";
 import { unwrap } from "@/lib/query";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { refreshShellSoon, useShellPart } from "@/lib/shell/counts";
@@ -34,6 +35,7 @@ import type {
   Project,
   ProjectFull,
   Recurrence,
+  RecurrenceTask,
   SavedFilter,
   TaskCounters,
   TaskEvent,
@@ -43,6 +45,7 @@ import type {
   TaskPlan,
   TaskRow,
   TaskTagInfo,
+  TaskTemplate,
 } from "./types";
 import type { DayKind } from "./work-calendar";
 
@@ -301,26 +304,30 @@ export const taskFiltersQuery = queryOptions({
   staleTime: 5 * 60_000,
 });
 
-/** Пояс и конец рабочего дня человека (по умолчанию Москва, 18:00). */
+/** Пояс (по устройству или выбранный в настройках) и конец рабочего дня человека. */
 export function useTaskClock() {
   const { data } = usePortalSettings();
   return {
-    tz: data?.timezone ?? "Europe/Moscow",
+    tz: effectiveTimezone(data),
     workdayEnd: data?.workday_end ?? "18:00",
   };
 }
 
 /** Производственный календарь на полгода от сегодня (и месяц назад). */
-export function useWorkCalendar(tz: string): WorkCalendar {
+export const workCalendarQuery = (tz: string) => {
   const today = localDay(new Date(), tz);
   const from = addDays(today, -31);
   const to = addDays(today, 200);
-  const { data } = useQuery({
+  return queryOptions({
     queryKey: ["tasks-calendar", from.slice(0, 7)],
     queryFn: () =>
       taskRpc<{ day: string; kind: DayKind }[]>("work_calendar_range", { p_from: from, p_to: to }),
     staleTime: 6 * 60 * 60_000,
   });
+};
+
+export function useWorkCalendar(tz: string): WorkCalendar {
+  const { data } = useQuery(workCalendarQuery(tz));
   return useMemo(() => new Map((data ?? []).map((d) => [d.day, d.kind])), [data]);
 }
 
@@ -390,6 +397,21 @@ export const recurrencesQuery = queryOptions({
   queryFn: async () => (await taskRpc<Recurrence[] | null>("task_recurrences_list")) ?? [],
   meta: { errorMessage: "Не удалось загрузить регулярные задачи" },
 });
+
+/** Шаблоны задач: мои, моих проектов и общие. */
+export const templatesQuery = queryOptions({
+  queryKey: [REFS, "templates"],
+  queryFn: async () => (await taskRpc<TaskTemplate[] | null>("task_templates_list")) ?? [],
+  staleTime: 5 * 60_000,
+  meta: { errorMessage: "Не удалось загрузить шаблоны задач" },
+});
+
+/** «Сохранить как шаблон» — личный, под названием задачи. */
+export const saveAsTemplate = (qc: QueryClient, task: RecurrenceTask) =>
+  taskAction(qc, "task_template_save", {
+    p_id: null,
+    p: { name: task.title.trim().slice(0, 120), scope: "personal", task },
+  });
 
 // ---- Теги (2026-11-08_zzzzzzzzz_task_tags.sql) --------------------------------------
 
@@ -570,6 +592,9 @@ export function taskErrorText(e: unknown): string {
     recurrence_invalid: "Проверьте расписание",
     recurrence_forbidden: "Это не ваша регулярная задача",
     too_many_recurrences: "Не больше 100 регулярных задач",
+    template_name_invalid: "Название шаблона — от 1 до 120 символов",
+    template_forbidden: "Этот шаблон может менять только тот, кто его ведёт",
+    too_many_templates: "Не больше 200 шаблонов",
   };
   for (const [k, v] of Object.entries(map)) if (msg.includes(k)) return v;
   return msg;
@@ -684,9 +709,9 @@ export const setTaskResult = (qc: QueryClient, t: Pick<TaskFull, "id" | "number"
   );
 
 /** Записи справочников раздела: проект, его участники и стадии, регулярные, фильтры. */
-const REF_ACTION = /^task_(project|stages?|recurrence|filter)_/;
+const REF_ACTION = /^task_(project|stages?|recurrence|template|filter)_/;
 /** Из них задач не касаются (списки и карточки перезапрашивать незачем). */
-const REF_ONLY_ACTION = /^task_(recurrence|filter)_/;
+const REF_ONLY_ACTION = /^task_(recurrence|template|filter)_/;
 
 export const taskAction = async (qc: QueryClient, fn: string, args: Record<string, unknown>) => {
   const r = await taskRpc(fn, args);

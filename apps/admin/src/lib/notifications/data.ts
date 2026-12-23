@@ -35,6 +35,8 @@ export type NotifItem = {
 
 export type PortalSettings = {
   timezone: string;
+  /** Пояс — по устройству; false — человек выбрал его сам. */
+  timezone_auto?: boolean;
   workday_end: string;
   prefs: NotifPrefs;
   dnd_until: string | null;

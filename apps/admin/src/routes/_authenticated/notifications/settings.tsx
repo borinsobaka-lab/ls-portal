@@ -55,7 +55,12 @@ import {
   syncPushDevice,
   usePushPermission,
 } from "@/lib/notifications/push-client";
-import { deviceLabel, RU_TIMEZONES, timezoneLabel } from "@/lib/notifications/settings-logic";
+import {
+  deviceLabel,
+  deviceTimezone,
+  RU_TIMEZONES,
+  timezoneLabel,
+} from "@/lib/notifications/settings-logic";
 
 /**
  * Настройки уведомлений (TASKS_CHATS_PLAN.md, «Уведомления», боли № 8, 15,
@@ -534,9 +539,11 @@ function EmailNote({ settings }: { settings: PortalSettings }) {
 
 // ---- Часовой пояс ---------------------------------------------------------------
 
+const AUTO_TZ = "auto";
+
 function TimezoneCard({ settings, update }: { settings: PortalSettings; update: Update }) {
-  const browserTz =
-    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : null;
+  const browserTz = deviceTimezone();
+  const auto = settings.timezone_auto === true;
   const options = [...RU_TIMEZONES];
   for (const tz of [settings.timezone, browserTz]) {
     if (tz && !options.some((o) => o.value === tz)) options.push({ value: tz, label: tz });
@@ -544,15 +551,27 @@ function TimezoneCard({ settings, update }: { settings: PortalSettings; update: 
   return (
     <Section
       title="Часовой пояс"
-      description="По нему считаются тихие часы, а дальше — сроки задач и «до конца дня»."
+      description="По нему — «сегодня», сроки задач, напоминания, время в календаре и тихие часы. «Автоматически» — как на устройстве, с которого вы открыли портал."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Пояс">
-          <Select value={settings.timezone} onValueChange={(v) => void update({ timezone: v })}>
+          <Select
+            value={auto ? AUTO_TZ : settings.timezone}
+            onValueChange={(v) =>
+              void update(
+                v === AUTO_TZ
+                  ? { timezone: browserTz ?? settings.timezone, timezone_auto: true }
+                  : { timezone: v, timezone_auto: false },
+              )
+            }
+          >
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={AUTO_TZ}>
+                Автоматически — {timezoneLabel(browserTz ?? settings.timezone)}
+              </SelectItem>
               {options.map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
@@ -573,15 +592,15 @@ function TimezoneCard({ settings, update }: { settings: PortalSettings; update: 
           />
         </FormField>
       </div>
-      {browserTz && browserTz !== settings.timezone && (
+      {!auto && browserTz && browserTz !== settings.timezone && (
         <InfoNote>
           На этом устройстве пояс — {timezoneLabel(browserTz)}.{" "}
           <button
             type="button"
             className="font-medium underline underline-offset-2"
-            onClick={() => void update({ timezone: browserTz })}
+            onClick={() => void update({ timezone: browserTz, timezone_auto: true })}
           >
-            Поставить его
+            Определять автоматически
           </button>
         </InfoNote>
       )}

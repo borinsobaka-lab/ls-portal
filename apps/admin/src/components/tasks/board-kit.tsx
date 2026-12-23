@@ -43,10 +43,12 @@ import {
 import { StaffAvatar } from "@/components/employee-photo";
 import { useChunkedList } from "@/hooks/use-chunked-list";
 import { useDragScroll } from "@/hooks/use-drag-scroll";
+import { FieldHint } from "@/components/ui/field-hint";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CardQuickEdit, type CardMenu } from "@/components/tasks/card-quick-edit";
+import { NewCommentsBadge } from "@/components/tasks/task-bits";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
 import { BOARD_DRAG_SOURCE_CLASS, endBoardDrag, startBoardDrag } from "@/lib/board-drag";
 import {
@@ -56,7 +58,7 @@ import {
   useCoarsePointer,
 } from "@/lib/board-touch-drag";
 import { usePeople } from "@/lib/chats/people";
-import { assigneeOf, creatorOf, formatDeadline, isOverdue } from "@/lib/tasks/logic";
+import { assigneeOf, creatorOf, formatDeadline, freshComments, isOverdue } from "@/lib/tasks/logic";
 import { STAGE_COLORS, stageColorHex, type ColumnAction } from "@/lib/tasks/board";
 import type { TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
@@ -65,6 +67,7 @@ import { cn } from "@/lib/utils";
 
 export function BoardColumn({
   title,
+  tip,
   color,
   onColor,
   count,
@@ -86,6 +89,8 @@ export function BoardColumn({
   children,
 }: {
   title: string;
+  /** Как работает этап с заложенной логикой — «?» после названия. */
+  tip?: ReactNode;
   /** Цвет этапа (ключ `STAGE_COLORS`) — полоска сверху колонки. */
   color?: string | null;
   /** Можно выбрать цвет — блок «Изменить цвет этапа» в «⋯». */
@@ -146,6 +151,7 @@ export function BoardColumn({
             {title}
           </h3>
         )}
+        {!renaming && tip && <FieldHint>{tip}</FieldHint>}
         {!renaming && (
           <span
             className="shrink-0 text-sm text-muted-foreground tabular-nums"
@@ -469,7 +475,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   const done = t.status === "done";
   const late = !done && isOverdue(t);
   const comments = t.comments_count ?? 0;
-  const fresh = t.comments_new ?? 0;
+  const fresh = freshComments(t);
   const coarse = useCoarsePointer();
   // Окно быстрой правки: где стоит карточка и что доска добавляет в меню.
   const [quick, setQuick] = useState<{ rect: DOMRect; menu: CardMenu } | null>(null);
@@ -601,17 +607,15 @@ export const BoardTaskCard = memo(function BoardTaskCard({
             <AlignLeft className="size-3.5" />
           </span>
         )}
-        {comments > 0 && (
-          <span
-            className={cn(
-              "inline-flex items-center gap-0.5",
-              fresh > 0 && "font-semibold text-destructive",
-            )}
-            title={fresh > 0 ? `Новых комментариев: ${fresh}` : `Комментариев: ${comments}`}
-          >
-            <MessageSquare className="size-3.5" />
-            {comments}
-          </span>
+        {fresh > 0 ? (
+          <NewCommentsBadge count={fresh} />
+        ) : (
+          comments > 0 && (
+            <span className="inline-flex items-center gap-0.5" title={`Комментариев: ${comments}`}>
+              <MessageSquare className="size-3.5" />
+              {comments}
+            </span>
+          )
         )}
         {t.check_total > 0 && (
           <span

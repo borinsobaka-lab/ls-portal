@@ -11,7 +11,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, Plus, UserMinus, UserPlus } from "lucide-react";
+import { ArrowLeft, MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -25,7 +25,14 @@ import {
   BoardTaskCard,
   type CardMenu,
 } from "@/components/tasks/board-kit";
-import { DONE_TITLE, INBOX_TITLE, sortBoardTasks, stageActions } from "@/lib/tasks/board";
+import {
+  DONE_COLOR,
+  DONE_TITLE,
+  INBOX_COLOR,
+  INBOX_TITLE,
+  sortBoardTasks,
+  stageActions,
+} from "@/lib/tasks/board";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { ProjectSettingsForm } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
@@ -192,13 +199,35 @@ export function ProjectPage({
             <span className="text-muted-foreground">
               {DEADLINE_RULE_LABEL[project.deadline_rule]}
             </span>
-            {project.chat_id && project.my_role && (
-              <Button variant="outline" size="sm" asChild className="ml-auto">
-                <Link to="/chats/$chatId" params={{ chatId: project.chat_id }}>
-                  <MessageSquare className="size-4" /> Чат проекта
-                </Link>
-              </Button>
-            )}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {project.can_manage && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={tab === "settings"}
+                  onClick={() =>
+                    onSearch({ tab: tab === "settings" ? "tasks" : "settings", view, task })
+                  }
+                >
+                  {tab === "settings" ? (
+                    <>
+                      <ArrowLeft className="size-4" /> К задачам
+                    </>
+                  ) : (
+                    <>
+                      <Settings className="size-4" /> Настройки
+                    </>
+                  )}
+                </Button>
+              )}
+              {project.chat_id && project.my_role && (
+                <Button size="sm" asChild>
+                  <Link to="/chats/$chatId" params={{ chatId: project.chat_id }}>
+                    <MessageSquare className="size-4" /> Чат проекта
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
           {project.description && (
             <MarkdownDescription
@@ -220,7 +249,6 @@ export function ProjectPage({
               <TabsList>
                 <TabsTrigger value="tasks">Задачи</TabsTrigger>
                 <TabsTrigger value="members">Участники · {project.member_count}</TabsTrigger>
-                {project.can_manage && <TabsTrigger value="settings">Настройки</TabsTrigger>}
               </TabsList>
             }
           >
@@ -458,6 +486,7 @@ function Board({
           key={s.id}
           stage={s}
           first={first}
+          last={last}
           rows={laneRows}
           compact={lanes}
           isPending={isPending}
@@ -516,6 +545,13 @@ function Board({
   );
 }
 
+/** «?» у первого и последнего этапа: у них своя логика, у остальных — нет. */
+const TIPS = {
+  inbox:
+    "Сюда попадают новые задачи проекта и те, что вернули на доработку. Перенесите задачу в другой этап — она станет «В работе».",
+  done: "Перенесите сюда задачу — она завершится. Если постановщик попросил проверку, она уйдёт ему «На проверку» и завершится, когда он её примет.",
+};
+
 type Stage = ProjectFull["stages"][number];
 /** Карточка, которую сейчас тащат: в ref — перетаскивание не перерисовывает доску. */
 type DragRef = RefObject<TaskRow | null>;
@@ -524,6 +560,7 @@ type DragRef = RefObject<TaskRow | null>;
 const StageColumn = memo(function StageColumn({
   stage,
   first,
+  last,
   rows,
   compact,
   isPending,
@@ -543,6 +580,8 @@ const StageColumn = memo(function StageColumn({
   more?: { hasMore: boolean; onLoadMore: () => void };
   /** Первый этап: задача без этапа — в нём. */
   first: string | undefined;
+  /** Последний этап — «Готово». */
+  last: string | undefined;
   rows: TaskRow[];
   compact: boolean;
   isPending: boolean;
@@ -576,6 +615,8 @@ const StageColumn = memo(function StageColumn({
   return (
     <BoardColumn
       title={stage.title}
+      tip={stage.id === first ? TIPS.inbox : stage.id === last ? TIPS.done : undefined}
+      color={stage.id === first ? INBOX_COLOR : stage.id === last ? DONE_COLOR : null}
       count={list.length}
       over={over}
       actions={actions}
