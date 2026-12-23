@@ -29,8 +29,18 @@ import type {
   ChatSearchHit,
   ChatSource,
 } from "./types";
+import {
+  CHAT_PAGE,
+  isLocal,
+  lastSeqOf,
+  merge,
+  withMessages,
+  withNewerPage,
+  type ChatWindow,
+  type LocalMessage,
+} from "./window";
 
-const PAGE = 50;
+const PAGE = CHAT_PAGE;
 
 const rpc = async <T>(fn: string, args?: Record<string, unknown>) =>
   unwrap<T>(supabase.rpc(fn, args));
@@ -95,13 +105,7 @@ export function chatPinnedQuery(chatId: string) {
 
 // ---- Переписка ---------------------------------------------------------------
 
-export type ChatWindow = {
-  messages: ChatMessage[];
-  /** Есть сообщения старше первого загруженного. */
-  hasOlder: boolean;
-  /** Есть сообщения новее последнего загруженного (окно открыто «вокруг»). */
-  hasNewer: boolean;
-};
+export { isLocal, type ChatWindow, type LocalMessage };
 
 const normalize = (m: ChatMessage): ChatMessage => ({
   ...m,
@@ -151,12 +155,6 @@ export function chatWindowQuery(chatId: string, around: number | null) {
   });
 }
 
-function merge(list: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
-  const bySeq = new Map(list.map((m) => [m.seq, m]));
-  for (const m of incoming) bySeq.set(m.seq, m);
-  return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-}
-
 /** Старше первого загруженного. Возвращает, сколько пришло. */
 export async function loadOlder(qc: QueryClient, chatId: string): Promise<number> {
   const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
@@ -175,26 +173,49 @@ export async function loadOlder(qc: QueryClient, chatId: string): Promise<number
   return older.length;
 }
 
-/** Новее последнего загруженного (событие или опрос). */
-export async function loadNewer(qc: QueryClient, chatId: string): Promise<number> {
-  const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
-  if (!win) return 0;
-  const lastSeq = win.messages.filter((m) => !m.id.startsWith("local:")).at(-1)?.seq ?? 0;
-  let total = 0;
-  let after = lastSeq;
-  // Несколько страниц подряд, пока окно открыто «вокруг» старого сообщения.
-  for (let i = 0; i < 20; i++) {
-    const newer = await fetchPage(chatId, { after });
-    if (newer.length === 0) break;
-    total += newer.length;
-    after = newer.at(-1)!.seq;
-    qc.setQueryData<ChatWindow>(messagesKey(chatId), (w) =>
-      w ? { ...w, messages: dropSent(merge(w.messages, newer), newer) } : w,
-    );
-    if (newer.length < PAGE) break;
+/** Сколько страниц подряд догонять после обрыва связи. */
+const CATCH_UP_PAGES = 20;
+
+/**
+ * Новее последнего загруженного (событие, опрос, восстановленная связь).
+ * Окно открыто «вокруг» старого сообщения — не трогаем: туда страницы
+ * добавляет прокрутка (`loadNextPage`), а к последним ведёт «вниз»
+ * (`openLatest`). Раньше каждое новое сообщение скачивало всю переписку
+ * между ними.
+ */
+export async function loadNewer(qc: QueryClient, chatId: string): Promise<void> {
+  for (let i = 0; i < CATCH_UP_PAGES; i++) {
+    const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
+    if (!win || (i === 0 && win.hasNewer)) return;
+    await loadNextPage(qc, chatId);
+    if (!qc.getQueryData<ChatWindow>(messagesKey(chatId))?.hasNewer) return;
   }
-  qc.setQueryData<ChatWindow>(messagesKey(chatId), (w) => (w ? { ...w, hasNewer: false } : w));
-  return total;
+}
+
+/** Одна страница новее последнего загруженного — долистали окно «вокруг» до низа. */
+export async function loadNextPage(qc: QueryClient, chatId: string): Promise<void> {
+  const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
+  if (!win) return;
+  const after = lastSeqOf(win);
+  const page = await fetchPage(chatId, { after });
+  qc.setQueryData<ChatWindow>(messagesKey(chatId), (w) => {
+    if (!w) return w;
+    // Пока шёл запрос, окно сменилось или ушло дальше — «есть ли ещё» решает
+    // не этот ответ.
+    return lastSeqOf(w) === after ? withNewerPage(w, page) : withMessages(w, page);
+  });
+}
+
+/** Окно последних сообщений вместо открытого «вокруг» старого. */
+export function openLatest(qc: QueryClient, chatId: string) {
+  return qc.fetchQuery({ ...chatWindowQuery(chatId, null), staleTime: 0 });
+}
+
+/** Своё новое сообщение — к последним: из старого места чата его не видно. */
+async function leaveOldPlace(qc: QueryClient, chatId: string) {
+  if (!qc.getQueryData<ChatWindow>(messagesKey(chatId))?.hasNewer) return;
+  // Сбой сети — сообщение всё равно отправляем; окно останется прежним.
+  await openLatest(qc, chatId).catch(() => {});
 }
 
 /** Обновить одно сообщение (правка, реакция, удаление, закреп). */
@@ -211,30 +232,14 @@ export async function refreshWindowTail(qc: QueryClient, chatId: string) {
   const win = qc.getQueryData<ChatWindow>(messagesKey(chatId));
   if (!win || win.messages.length === 0) return;
   const tail = await fetchPage(chatId, {});
-  qc.setQueryData<ChatWindow>(messagesKey(chatId), (w) =>
-    w ? { ...w, messages: dropSent(merge(w.messages, tail), tail) } : w,
-  );
+  qc.setQueryData<ChatWindow>(messagesKey(chatId), (w) => (w ? withMessages(w, tail) : w));
 }
 
 function putMessage(qc: QueryClient, m: ChatMessage) {
-  qc.setQueryData<ChatWindow>(messagesKey(m.chat_id), (w) =>
-    w ? { ...w, messages: dropSent(merge(w.messages, [m]), [m]) } : w,
-  );
+  qc.setQueryData<ChatWindow>(messagesKey(m.chat_id), (w) => (w ? withMessages(w, [m]) : w));
 }
 
 // ---- Отправка с черновым сообщением -------------------------------------------
-
-/** Сообщение, ещё не принятое базой: id «local:<client_id>». */
-export type LocalMessage = ChatMessage & { local: "sending" | "failed"; clientId: string };
-
-export const isLocal = (m: ChatMessage): m is LocalMessage => m.id.startsWith("local:");
-
-/** Принятые сообщения вытесняют свои черновики (по client_id). */
-function dropSent(list: ChatMessage[], sent: ChatMessage[]): ChatMessage[] {
-  const ids = new Set(sent.map((m) => m.client_id).filter(Boolean));
-  if (ids.size === 0) return list;
-  return list.filter((m) => !(isLocal(m) && ids.has(m.clientId)));
-}
 
 export type SendInput = {
   chatId: string;
@@ -256,6 +261,7 @@ export async function sendMessage(
 ) {
   // Звук отправки — сразу, вместе с сообщением на экране.
   void playSound("send");
+  await leaveOldPlace(qc, input.chatId);
   const key = messagesKey(input.chatId);
   const local: LocalMessage = {
     id: `local:${clientId}`,
@@ -303,15 +309,7 @@ export async function sendMessage(
       }),
     );
     qc.setQueryData<ChatWindow>(key, (w) =>
-      w
-        ? {
-            ...w,
-            messages: merge(
-              w.messages.filter((m) => m.id !== local.id),
-              [sent],
-            ),
-          }
-        : w,
+      w ? withMessages({ ...w, messages: w.messages.filter((m) => m.id !== local.id) }, [sent]) : w,
     );
     // С Realtime список обновит событие этого же сообщения (пачкой за 400 мс) —
     // второй запрос списка не нужен.
@@ -363,6 +361,8 @@ export async function editMessage(qc: QueryClient, id: string, content: ChatDoc,
       await rpc<ChatMessage>("chat_edit", { p_message: id, p_content: content, p_text: text }),
     ),
   );
+  // Превью в списке чатов: с Realtime его обновит событие этой же правки.
+  if (!isRealtimeConnected()) void qc.invalidateQueries({ queryKey: ["chat_list"] });
 }
 
 export async function deleteMessage(qc: QueryClient, m: ChatMessage) {
@@ -602,6 +602,7 @@ export async function sendScheduledNow(qc: QueryClient, s: ChatScheduled) {
   } finally {
     await invalidateScheduled(qc, s.chat_id);
   }
+  await leaveOldPlace(qc, s.chat_id);
   await loadNewer(qc, s.chat_id);
 }
 
@@ -618,6 +619,7 @@ export async function createPoll(
     p_anonymous: p.anonymous,
     p_client_id: crypto.randomUUID(),
   });
+  await leaveOldPlace(qc, chatId);
   putMessage(qc, normalize(m));
   void qc.invalidateQueries({ queryKey: ["chat_list"] });
 }
