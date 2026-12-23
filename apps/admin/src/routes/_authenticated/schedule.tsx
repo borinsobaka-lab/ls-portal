@@ -863,7 +863,9 @@ function SchedulePage() {
         </div>
       }
     >
-      <div className="space-y-3">
+      {/* С md — высотой по экрану: сетка доходит до края под кнопками, запас
+          под них — в конце её прокрутки (page-to-edge, styles.css). */}
+      <div className="page-to-edge space-y-3 md:flex md:h-full md:min-h-[28rem] md:flex-col">
         <RequireStudio studioId={studioId}>
           <TableToolbar>
             <PeriodStepper
@@ -970,6 +972,13 @@ function SchedulePage() {
             </InfoNote>
           )}
 
+          {!fullscreen && !workoutsPending && workouts.length === 0 && (
+            <InfoNote variant="empty">
+              Чтобы добавлять групповые занятия, сначала создайте тренировки в разделе «Тренировки».
+              Персональные занятия и прочие активности тренировок не требуют.
+            </InfoNote>
+          )}
+
           {/*
             Телефон: переключатель дня вместо шапки сетки. Точка под днём —
             в этот день есть занятия (с учётом фильтров); сегодня — розовым,
@@ -979,7 +988,7 @@ function SchedulePage() {
             className={cn(
               fullscreen
                 ? "fixed inset-0 z-50 flex flex-col gap-2 bg-background p-3 sm:p-4"
-                : "space-y-3",
+                : "space-y-3 md:flex md:min-h-0 md:flex-1 md:flex-col",
             )}
           >
             {fullscreen && (
@@ -1051,7 +1060,9 @@ function SchedulePage() {
               ref={fitBoxRef}
               className={cn(
                 "overflow-auto rounded-lg border bg-background",
-                fullscreen ? "min-h-0 flex-1" : "md:max-h-[calc(100dvh-220px)]",
+                fullscreen
+                  ? "min-h-0 flex-1"
+                  : "md:min-h-0 md:flex-1 md:rounded-b-none md:border-b-0 md:pb-(--fab-clear)",
               )}
             >
               <div
@@ -1213,13 +1224,6 @@ function SchedulePage() {
               </div>
             </div>
           </div>
-
-          {!fullscreen && !workoutsPending && workouts.length === 0 && (
-            <InfoNote variant="empty">
-              Чтобы добавлять групповые занятия, сначала создайте тренировки в разделе «Тренировки».
-              Персональные занятия и прочие активности тренировок не требуют.
-            </InfoNote>
-          )}
         </RequireStudio>
       </div>
 
