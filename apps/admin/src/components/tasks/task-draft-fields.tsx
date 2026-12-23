@@ -152,15 +152,18 @@ export function TaskDraftMain({
                   className="h-8 w-16"
                   onChange={(e) => setDays(e.target.value)}
                 />
-                <span className="text-muted-foreground">раб. дн. к</span>
-                <Input
-                  type="time"
-                  value={deadlineTime}
-                  aria-label="Срок: ко времени"
-                  className="h-8 w-28"
-                  disabled={days.trim() === ""}
-                  onChange={(e) => setDeadlineTime(e.target.value)}
-                />
+                <span className="text-muted-foreground">раб. дн.</span>
+                <span className="inline-flex items-center gap-2">
+                  <span className="text-muted-foreground">к</span>
+                  <Input
+                    type="time"
+                    value={deadlineTime}
+                    aria-label="Срок: ко времени"
+                    className="h-8 w-36 md:w-28"
+                    disabled={days.trim() === ""}
+                    onChange={(e) => setDeadlineTime(e.target.value)}
+                  />
+                </span>
               </div>
             </PropRow>
             {projects.length > 0 && !lockedProject && (

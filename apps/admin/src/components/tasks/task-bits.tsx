@@ -43,17 +43,28 @@ export const TASK_FIELD =
  * «2 новых комментария» — в списках и на карточках досок, пока человек не
  * открыл задачу (решение владельца 2026-12-23). Число — `freshComments`.
  */
-export function NewCommentsBadge({ count, className }: { count: number; className?: string }) {
+export function NewCommentsBadge({
+  count,
+  short,
+  className,
+}: {
+  count: number;
+  /** На узкой карточке доски: «2 новых» — целиком в строку со сроком не входит. */
+  short?: boolean;
+  className?: string;
+}) {
   if (count <= 0) return null;
+  const full = `${count} ${plural(count, "новый комментарий", "новых комментария", "новых комментариев")}`;
   return (
     <span
+      title={full}
       className={cn(
-        "inline-flex w-fit items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive",
+        "inline-flex w-fit shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-destructive",
         className,
       )}
     >
       <MessageSquare className="size-3.5 shrink-0" />
-      {count} {plural(count, "новый комментарий", "новых комментария", "новых комментариев")}
+      {short ? `${count} ${plural(count, "новый", "новых", "новых")}` : full}
     </span>
   );
 }

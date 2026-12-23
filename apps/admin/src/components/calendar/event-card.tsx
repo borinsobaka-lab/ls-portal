@@ -225,39 +225,43 @@ function EventCardView({
       </DialogHeader>
       <DialogBody className="space-y-4">
         {e.video && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 p-3">
-            <Video className="size-5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 text-sm">В событии есть звонок</span>
-            <Button
-              disabled={busy === "call"}
-              onClick={() =>
-                void run("call", async () => {
-                  const { link, title } = await joinEventCall({ data: { eventId: e.id } });
-                  setEventCall({ eventId: e.id, title, link, minimized: false, external: false });
-                  onClose();
-                })
-              }
-            >
-              {busy === "call" ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Video className="size-4" />
-              )}
-              Подключиться
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy === "link"}
-              title="Ссылку можно отправить и тому, кого нет в портале"
-              onClick={() => void run("link", copyCallLink)}
-            >
-              {busy === "link" ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Copy className="size-4" />
-              )}
-              Скопировать ссылку
-            </Button>
+          <div className="space-y-3 rounded-md border bg-muted/30 p-3">
+            <p className="flex items-center gap-2 text-sm">
+              <Video className="size-5 shrink-0 text-muted-foreground" />В событии есть звонок
+            </p>
+            {/* Кнопки — своей строкой: рядом с подписью они в окно не помещались. */}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                disabled={busy === "call"}
+                onClick={() =>
+                  void run("call", async () => {
+                    const { link, title } = await joinEventCall({ data: { eventId: e.id } });
+                    setEventCall({ eventId: e.id, title, link, minimized: false, external: false });
+                    onClose();
+                  })
+                }
+              >
+                {busy === "call" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Video className="size-4" />
+                )}
+                Подключиться
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy === "link"}
+                title="Ссылку можно отправить и тому, кого нет в портале"
+                onClick={() => void run("link", copyCallLink)}
+              >
+                {busy === "link" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Copy className="size-4" />
+                )}
+                Скопировать ссылку
+              </Button>
+            </div>
             {callLink && (
               <Input
                 readOnly
