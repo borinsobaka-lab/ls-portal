@@ -2461,6 +2461,30 @@ DEPLOY.md.
   Актуальные определения `portal_settings_get` / `_save`, `task_comment_add` /
   `_edit`, `task_recurrences_list` — здесь. Тесты —
   `db/task-owner-fixes.test.ts`.
+  **Повтор и копия в форме задачи, единый выбор людей, «Мой аккаунт»**
+  (решения владельца 2026-12-24):
+  `db/migrations/2026-12-24_zz_task_repeat_avatars.sql` —
+  `task_recurrence_save` с `p.first_tasks` (уже поставленные задачи становятся
+  первыми в регулярной: только свои — постановщик, не регулярные и не
+  подзадачи, иначе `recurrence_forbidden`; следующая — не раньше завтра),
+  свою аватарку ставит и человек портала без клуба (политика `avatars staff
+  folder insert`). «Повтор» — в форме новой задачи и строкой в карточке
+  (`components/tasks/schedule-fields.tsx`, `recurrence-dialog.tsx`,
+  `repeat-row.tsx`); файлы и картинки остаются только в первой задаче. «Копировать
+  задачу» (карточка и меню карточки доски) открывает форму «Копия задачи»
+  (`openTaskCopy`, `lib/tasks/task-window.ts`) — задача появляется только по
+  «Поставить»; файлы и картинки описания копируются, комментарии — нет.
+  **Выбор человека портала — только `PeoplePicker` / `PersonSelect`**
+  (`components/people/people-picker.tsx`: поиск и «Фильтры» — дерево
+  подразделений; логика — `lib/people-pick.ts` + тест); тренеры и
+  администраторы клуба — другой справочник (`trainers`), там прежние списки.
+  Проект в выпадающем списке — с цветным кружком (`ProjectTag`). Настройки
+  проекта — окном (`ProjectSettingsDialog`), «?» у ролей — `RolesHelp`.
+  Аватарка в рейке открывает «Мой аккаунт» (`components/account-dialog.tsx`:
+  фото, данные, выход). Ссылка на портал без входа — сразу экран входа:
+  скрипт `AUTH_GATE_BOOT` (`lib/auth-gate.ts` + тест) в `<head>` до отрисовки.
+  Чек-лист — `2026-12-24_zzz_dev_test_tasks_repeat_copy.sql`. Тесты —
+  `db/task-repeat.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`

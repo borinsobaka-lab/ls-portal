@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/chats/dialogs";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { PropRow, TaskStatusChip } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {

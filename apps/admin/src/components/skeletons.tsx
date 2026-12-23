@@ -206,7 +206,7 @@ export function ShellSkeleton({
             {!network && (
               <>
                 <Skeleton className="h-10 w-10 shrink-0 rounded-full sm:w-20" />
-                {/* Выбор клуба; «Выход» — в рейке (RailAccount), не в шапке. */}
+                {/* Выбор клуба; выход — в окне аккаунта (RailAccount), не в шапке. */}
                 <div className="hidden items-center gap-2 lg:flex">
                   <Skeleton className="h-10 w-60 xl:w-44" />
                 </div>
@@ -493,9 +493,8 @@ export function AppShellSkeleton() {
           </div>
           <div className="flex w-full flex-col gap-1 border-t border-white/10 pt-2">
             {/* Аватарка сотрудника (RailAccount), «Доступы», «Клубы». */}
-            <div className="flex w-full flex-col items-center gap-1 py-2">
-              <Skeleton className="size-8 rounded-full bg-white/10" />
-              <Skeleton className="h-2.5 w-10 bg-white/10" />
+            <div className="flex w-full justify-center py-2">
+              <Skeleton className="size-9 rounded-full bg-white/10" />
             </div>
             <RailSkeleton items={2} />
             <div className="flex justify-center">

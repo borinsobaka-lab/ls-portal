@@ -18,6 +18,7 @@ import {
   ArrowUp,
   CalendarClock,
   ClipboardList,
+  Copy,
   Eye,
   FolderOpen,
   Loader2,
@@ -59,6 +60,7 @@ import {
   type Ask,
 } from "@/components/tasks/task-card-parts";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { RepeatRow } from "@/components/tasks/repeat-row";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
@@ -98,6 +100,7 @@ import {
 } from "@/lib/tasks/logic";
 import { templateFromTask } from "@/lib/tasks/templates";
 import type { TaskFull } from "@/lib/tasks/types";
+import { openTaskCopy } from "@/lib/tasks/task-window";
 import { cn } from "@/lib/utils";
 
 const NONE = "none";
@@ -596,11 +599,13 @@ function TaskCardBody({
                         <SelectContent>
                           <SelectItem value={NONE}>Без проекта</SelectItem>
                           {task.project && !projects.some((p) => p.id === task.project_id) && (
-                            <SelectItem value={task.project.id}>{task.project.title}</SelectItem>
+                            <SelectItem value={task.project.id}>
+                              <ProjectTag project={task.project} />
+                            </SelectItem>
                           )}
                           {projects.map((p) => (
                             <SelectItem key={p.id} value={p.id}>
-                              {p.title}
+                              <ProjectTag project={p} />
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -625,6 +630,7 @@ function TaskCardBody({
                       onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
                     />
                   </PropRow>
+                  <RepeatRow task={task} me={me} />
                 </div>
               </div>
               {task.status !== "done" && task.status !== "cancelled" && (
@@ -805,6 +811,14 @@ function TaskCardBody({
               }
             >
               <ClipboardList className="size-4" /> Сохранить как шаблон
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              title="Новая задача с теми же полями и файлами, без комментариев — проверите и поставите"
+              onClick={() => openTaskCopy(task)}
+            >
+              <Copy className="size-4" /> Копировать задачу
             </Button>
           </div>
           <p className="pt-3 text-xs text-muted-foreground">

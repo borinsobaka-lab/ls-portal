@@ -21,8 +21,8 @@ import { useClubPickItems, type PickItem } from "@/hooks/use-club-pick-items";
 import { accessRpc, invalidateAccess, studioOwnersQuery } from "@/lib/access/data";
 
 /**
- * Выбор нескольких из списка с поиском: собственники клуба (пользователи
- * портала) и клубы собственника. Выбранные — сверху.
+ * Выбор нескольких клубов с поиском (клубы собственника). Выбранные —
+ * сверху. Людей выбирают общим списком — `PeopleField`.
  */
 export function MultiPick({
   items,

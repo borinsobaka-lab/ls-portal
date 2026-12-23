@@ -35,7 +35,7 @@ import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
 import { PortalBackground } from "@/components/notifications/portal-background";
 import { PushPrompt } from "@/components/notifications/push-prompt";
 import { useEventCall } from "@/lib/calendar/event-call";
-import { useTaskWindow } from "@/lib/tasks/task-window";
+import { useTaskCopy, useTaskWindow } from "@/lib/tasks/task-window";
 
 // Видеозвонки чатов — окно входящего и конференции (отдельный чанк).
 const CallLayer = lazy(() =>
@@ -299,7 +299,8 @@ function AuthenticatedLayout() {
   // Раз открытое окно задачи держим смонтированным — закрытие с анимацией.
   const [taskWindowUsed, setTaskWindowUsed] = useState(false);
   const taskWindow = useTaskWindow();
-  if (taskWindow && !taskWindowUsed) setTaskWindowUsed(true);
+  const taskCopy = useTaskCopy();
+  if ((taskWindow || taskCopy) && !taskWindowUsed) setTaskWindowUsed(true);
   return (
     // Меню всегда развёрнуто: кнопку сворачивания убрали, а сохранённое в
     // cookie «свёрнуто» иначе оставило бы меню свёрнутым без пути назад.

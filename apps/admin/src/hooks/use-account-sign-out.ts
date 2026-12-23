@@ -5,20 +5,19 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/confirm-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
-import { useStorageUrl } from "@/lib/storage";
 import { unregisterPushDevice } from "@/lib/notifications/push-client";
 import { setSignedIn } from "@/lib/query";
 
 /**
- * Кто вошёл и выход с подтверждением — у рейки и в шторке «Меню» телефона
- * (components/mobile-nav.tsx). `confirmDialog` — отрисовать рядом с кнопкой.
+ * Выход: с подтверждением — «Выйти из аккаунта» в меню телефона
+ * (components/mobile-sections-menu.tsx), без — в окне «Мой аккаунт»
+ * (components/account-dialog.tsx). `confirmDialog` — отрисовать рядом с кнопкой.
  */
 export function useAccountSignOut() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   const { data: profile } = useStaffProfile();
-  const src = useStorageUrl("avatars", profile?.avatarUrl);
   const name = profile?.displayName ?? "";
 
   const handleSignOut = async () => {
@@ -28,7 +27,11 @@ export function useAccountSignOut() {
       confirmLabel: "Выйти",
       destructive: false,
     });
-    if (!ok) return;
+    if (ok) await signOut();
+  };
+
+  /** Выйти без вопроса (кнопка окна «Мой аккаунт»); false — не вышло. */
+  const signOut = async (): Promise<boolean> => {
     // Этот браузер больше не получает пуши ушедшего (не дольше 3 с).
     await unregisterPushDevice();
     // scope local: учётная запись у сотрудника-клиента общая с клиентским
@@ -40,13 +43,14 @@ export function useAccountSignOut() {
     if (error) {
       setSignedIn(true);
       toast.error(error.message);
-      return;
+      return false;
     }
     // Кэш запросов — данные прошлого сотрудника; следующему он не нужен.
     queryClient.clear();
     toast.success("Вы вышли из аккаунта");
-    navigate({ to: "/auth" });
+    void navigate({ to: "/auth" });
+    return true;
   };
 
-  return { name, src, handleSignOut, confirmDialog };
+  return { handleSignOut, signOut, confirmDialog };
 }

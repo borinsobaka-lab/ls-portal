@@ -33331,6 +33331,7 @@ declare
   v_tz text;
   v_next timestamptz;
   v_active boolean := coalesce((p->>'active')::boolean, true);
+  v_first uuid[] := public.task_uuid_array(p->'first_tasks');
 begin
   if v_task is null and v_id is not null then
     select r.task into v_task from public.task_recurrences r where r.id = v_id and r.owner_id = v_uid;
@@ -33370,6 +33371,23 @@ begin
     from public.portal_user_settings where user_id = v_uid;
   v_next := case when coalesce((p->>'start_now')::boolean, false) then now()
                  else public.task_recurrence_first_run(v_rule, v_time, v_tz, now()) end;
+  if cardinality(v_first) > 0 then
+    if v_id is not null or cardinality(v_first) > 200 or exists (
+         select 1 from unnest(v_first) f(id)
+          where not exists (
+                select 1 from public.tasks t
+                  join public.task_members m on m.task_id = t.id and m.user_id = v_uid and m.role = 'creator'
+                 where t.id = f.id and t.recurrence_id is null and t.parent_id is null)) then
+      raise exception 'recurrence_forbidden' using errcode = '42501';
+    end if;
+    v_next := case when v_rule->>'freq' = 'after_close' then null
+                   else (public.task_rec_next(v_rule, (now() at time zone v_tz)::date) + v_time)
+                        at time zone v_tz end;
+  elsif v_id is not null and v_rule->>'freq' = 'after_close' and exists (
+          select 1 from public.task_recurrences r join public.tasks t on t.id = r.last_task_id
+           where r.id = v_id and t.status not in ('done', 'cancelled')) then
+    v_next := null;
+  end if;
   if v_id is null then
     if (select count(*) from public.task_recurrences where owner_id = v_uid) >= 100 then
       raise exception 'too_many_recurrences' using errcode = '22023';
@@ -33377,6 +33395,10 @@ begin
     insert into public.task_recurrences (task, owner_id, rule, at_time, tz, mode, active, next_run_at)
     values (v_task, v_uid, v_rule, v_time, v_tz, coalesce(nullif(p->>'mode', ''), 'wait'), v_active, v_next)
     returning id into v_id;
+    if cardinality(v_first) > 0 then
+      update public.tasks set recurrence_id = v_id where id = any (v_first);
+      update public.task_recurrences set last_task_id = v_first[1], last_run_at = now() where id = v_id;
+    end if;
   else
     update public.task_recurrences
        set task = v_task, rule = v_rule, at_time = v_time, tz = v_tz,

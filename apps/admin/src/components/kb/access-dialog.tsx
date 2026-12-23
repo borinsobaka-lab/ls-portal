@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { PersonSelect } from "@/components/people/people-picker";
 import { SearchableCombobox } from "@/components/searchable-combobox";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,15 +155,6 @@ function AccessEditor({
     const taken = new Set(rules.map(ruleKey));
     const free = <T extends { value: string }>(list: T[]) =>
       list.filter((o) => type === "unit" || !taken.has(`${type}:${o.value}`));
-    if (type === "user")
-      return free(
-        (people ?? []).map((p) => ({
-          value: p.user_id,
-          label: p.full_name,
-          hint: p.position_name ?? undefined,
-          searchText: `${p.full_name} ${p.position_name ?? ""}`,
-        })),
-      );
     if (type === "position")
       return free(
         (positions ?? []).map((p) => ({ value: p.id, label: p.name, searchText: p.name })),
@@ -174,7 +166,19 @@ function AccessEditor({
         searchText: unit.name,
       }));
     return free((roles ?? []).map((r) => ({ value: r.id, label: r.name, searchText: r.name })));
-  }, [type, people, positions, units, roles, rules]);
+  }, [type, positions, units, roles, rules]);
+
+  const add = (id: string) => {
+    if (!id) return;
+    setRules((list) =>
+      addRule(list, {
+        subject_type: type,
+        subject_id: id,
+        unit_members: heads ? "heads" : "all",
+        with_subunits: subunits,
+      }),
+    );
+  };
 
   const changed = custom !== access.custom || (custom && !rulesEqual(rules, access.rules));
 
@@ -313,33 +317,34 @@ function AccessEditor({
                       <p className="text-xs text-muted-foreground">{TIPS.unit}</p>
                     </div>
                   )}
-                  <SearchableCombobox
-                    key={`${type}:${rules.length}`}
-                    value=""
-                    onChange={(id) => {
-                      if (!id) return;
-                      setRules((list) =>
-                        addRule(list, {
-                          subject_type: type,
-                          subject_id: id,
-                          unit_members: heads ? "heads" : "all",
-                          with_subunits: subunits,
-                        }),
-                      );
-                    }}
-                    placeholder={
-                      type === "user"
-                        ? "Выберите сотрудника"
-                        : type === "position"
+                  {type === "user" ? (
+                    <PersonSelect
+                      key={rules.length}
+                      value=""
+                      onChange={add}
+                      people={people}
+                      loading={!people}
+                      exclude={rules
+                        .filter((r) => r.subject_type === "user")
+                        .map((r) => r.subject_id)}
+                    />
+                  ) : (
+                    <SearchableCombobox
+                      key={`${type}:${rules.length}`}
+                      value=""
+                      onChange={add}
+                      placeholder={
+                        type === "position"
                           ? "Выберите должность"
                           : type === "unit"
                             ? "Выберите подразделение"
                             : "Выберите роль"
-                    }
-                    searchPlaceholder="Поиск"
-                    emptyText="Ничего не нашлось"
-                    options={options}
-                  />
+                      }
+                      searchPlaceholder="Поиск"
+                      emptyText="Ничего не нашлось"
+                      options={options}
+                    />
+                  )}
                 </div>
               </FormField>
             </>

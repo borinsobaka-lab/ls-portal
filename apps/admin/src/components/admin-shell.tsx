@@ -354,7 +354,7 @@ export function AdminShell({
                   <span className="max-sm:hidden">Kate</span>
                 </button>
               )}
-              {/* «Выход» — в рейке слева, под аватаркой сотрудника (RailAccount). */}
+              {/* Выход — в окне «Мой аккаунт», по аватарке в рейке слева (RailAccount). */}
               {!network && (
                 <div className="hidden items-center gap-2 lg:flex">
                   <StudioSwitcher triggerClassName={MAIN_HEADER_STUDIO} />

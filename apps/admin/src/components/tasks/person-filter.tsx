@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 
-import { PeoplePicker } from "@/components/chats/dialogs";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePeople } from "@/lib/chats/people";

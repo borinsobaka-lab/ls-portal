@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { RoleChip } from "@/components/access/parts";
+import { PersonSelect } from "@/components/people/people-picker";
 import { SearchableCombobox } from "@/components/searchable-combobox";
 import { ScopePicker, type Scope } from "@/components/access/scope-picker";
 import { Button } from "@/components/ui/button";
@@ -42,7 +43,7 @@ import {
 import {
   assignmentReach,
   hasStudioPerms,
-  realEmail,
+  pickUsers,
   isoToLocalInput,
   localInputToIso,
   roleSummary,
@@ -311,31 +312,25 @@ function AssignForm({
                           ]),
                     ]}
                   />
-                  {/* С поиском: людей в портале — сотни. */}
-                  <SearchableCombobox
-                    key={subjectType}
-                    value={subjectId}
-                    onChange={setSubjectId}
-                    placeholder="Выберите"
-                    searchPlaceholder={
-                      subjectType === "user"
-                        ? "Фамилия, имя или почта"
-                        : subjectType === "unit"
-                          ? "Название подразделения"
-                          : "Название должности"
-                    }
-                    emptyText="Ничего не нашлось"
-                    options={
-                      subjectType === "user"
-                        ? (users ?? [])
-                            .filter((u) => u.can_manage)
-                            .map((u) => ({
-                              value: u.user_id,
-                              label: u.full_name || realEmail(u.email) || "Без имени",
-                              hint: realEmail(u.email) ?? undefined,
-                              searchText: `${u.full_name ?? ""} ${realEmail(u.email) ?? ""} ${u.phone ?? ""}`,
-                            }))
-                        : subjectType === "unit"
+                  {subjectType === "user" ? (
+                    <PersonSelect
+                      value={subjectId}
+                      onChange={setSubjectId}
+                      people={pickUsers(users?.filter((u) => u.can_manage))}
+                      loading={!users}
+                    />
+                  ) : (
+                    <SearchableCombobox
+                      key={subjectType}
+                      value={subjectId}
+                      onChange={setSubjectId}
+                      placeholder="Выберите"
+                      searchPlaceholder={
+                        subjectType === "unit" ? "Название подразделения" : "Название должности"
+                      }
+                      emptyText="Ничего не нашлось"
+                      options={
+                        subjectType === "unit"
                           ? unitTree(units ?? []).map(({ unit, depth }) => ({
                               value: unit.id,
                               label: `${"\u00A0\u00A0".repeat(depth)}${unit.name}`,
@@ -346,8 +341,9 @@ function AssignForm({
                               label: p.name,
                               searchText: p.name,
                             }))
-                    }
-                  />
+                      }
+                    />
+                  )}
                 </div>
               </FormField>
             )}

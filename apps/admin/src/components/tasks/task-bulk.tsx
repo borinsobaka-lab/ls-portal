@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/chats/dialogs";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import { ProjectTag } from "@/components/tasks/task-bits";

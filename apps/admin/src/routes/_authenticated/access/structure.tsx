@@ -6,9 +6,9 @@ import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { AssignDialog, type AssignSubject } from "@/components/access/assign-dialog";
-import { MultiPick } from "@/components/access/club-owners";
+import { PersonSelect } from "@/components/people/people-picker";
+import { PeopleField } from "@/components/tasks/task-bits";
 import { AccessSection, PageIntro, PersonLine, RoleChip } from "@/components/access/parts";
-import { SearchableCombobox } from "@/components/searchable-combobox";
 import { useConfirm } from "@/components/confirm-dialog";
 import { AccessStructurePageSkeleton } from "@/components/page-skeletons";
 import { DeleteStudioForm } from "@/components/studio-delete-form";
@@ -59,7 +59,14 @@ import {
   orgUnitsQuery,
   studioOwnersQuery,
 } from "@/lib/access/data";
-import { MEMBER_ROLE_LABEL, realEmail, scopeText, unitSubtree, unitTree } from "@/lib/access/logic";
+import {
+  MEMBER_ROLE_LABEL,
+  pickUsers,
+  realEmail,
+  scopeText,
+  unitSubtree,
+  unitTree,
+} from "@/lib/access/logic";
 import type {
   Assignment,
   MemberRole,
@@ -434,22 +441,14 @@ function UnitPanel({
         )}
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-            {/* С поиском: людей в портале — сотни. */}
             <div className="min-w-48 flex-1">
-              <SearchableCombobox
+              <PersonSelect
                 value={adding.user}
                 onChange={(user) => setAdding((s) => ({ ...s, user }))}
                 placeholder="Добавить сотрудника"
-                searchPlaceholder="Фамилия, имя или почта"
-                emptyText="Никого не нашлось"
-                options={(users ?? [])
-                  .filter((u) => !own.some((m) => m.user_id === u.user_id))
-                  .map((u) => ({
-                    value: u.user_id,
-                    label: u.full_name || realEmail(u.email) || "Без имени",
-                    hint: realEmail(u.email) ?? undefined,
-                    searchText: `${u.full_name ?? ""} ${realEmail(u.email) ?? ""} ${u.phone ?? ""}`,
-                  }))}
+                people={pickUsers(users)}
+                loading={!users}
+                exclude={own.map((m) => m.user_id)}
               />
             </div>
             <Select
@@ -1192,15 +1191,7 @@ function ClubForm({
   const format: StudioFormat = "packages";
   const [ownerIds, setOwnerIds] = useState(owners);
   const [saving, setSaving] = useState(false);
-  const people = useMemo(
-    () =>
-      (users ?? []).map((u) => ({
-        id: u.user_id,
-        label: u.full_name || realEmail(u.email) || "—",
-        sub: u.full_name ? realEmail(u.email) : null,
-      })),
-    [users],
-  );
+  const people = useMemo(() => pickUsers(users), [users]);
   const save = async () => {
     if (!name.trim()) {
       toast.error("Укажите название клуба");
@@ -1270,12 +1261,12 @@ function ClubForm({
               />
             </FormField>
             <FormField label="Собственники" htmlFor={null} optional tip={TIPS.owners}>
-              <MultiPick
-                items={people}
+              <PeopleField
                 value={ownerIds}
                 onChange={setOwnerIds}
-                empty="Пользователей портала нет — добавьте их в «Пользователях»."
-                searchPlaceholder="Найти пользователя"
+                people={people}
+                loading={!users}
+                addLabel="Выбрать"
               />
             </FormField>
           </div>
@@ -1362,7 +1353,7 @@ function BrandForm({
             <FormField label="Название" required>
               <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
             </FormField>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="Сокращение" optional>
                 <Input value={short} maxLength={12} onChange={(e) => setShort(e.target.value)} />
               </FormField>

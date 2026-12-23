@@ -10,6 +10,10 @@
  * «Из шаблона» в шапке заполняет поля, «Сохранить как шаблон» внизу — кладёт
  * заполненное в личные шаблоны (решение владельца 2026-12-23); `template` —
  * окно открыто сразу по шаблону (templates-page.tsx).
+ * «Повтор» (решение владельца 2026-12-24): задача ставится сейчас, а
+ * следующие — по расписанию (`task_recurrence_save` с `first_tasks`).
+ * Копия (`copyOf`, openTaskCopy): поля, файлы и картинки исходной задачи,
+ * без комментариев; пока не нажали «Поставить», ничего не создано.
  * Подзадача (`parent`) и задача из сообщения чата (`fromMessage`: название,
  * описание со ссылкой на сообщение, файлы сообщения) — этап 2.
  */
@@ -24,6 +28,7 @@ import {
   ListChecks,
   Loader2,
   Paperclip,
+  Repeat,
   RotateCw,
   Tag,
   UserPen,
@@ -38,10 +43,12 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
+import { FREQS, ScheduleFields, useSchedule } from "@/components/tasks/schedule-fields";
 import {
   AbsentNote,
   PeopleField,
   PersonLine,
+  ProjectTag,
   PropRow,
   SeveralModeHint,
   TASK_FIELD,
@@ -84,6 +91,7 @@ import {
   createTask,
   projectsQuery,
   saveAsTemplate,
+  taskAction,
   workCalendarQuery,
   taskErrorText,
   updateTask,
@@ -95,14 +103,24 @@ import {
   cleanLists,
   plural,
   REMINDER_OPTIONS,
+  taskCopyDraft,
   titleFromMessage,
   type DraftList,
 } from "@/lib/tasks/logic";
-import { templateDeadline } from "@/lib/tasks/templates";
-import type { TaskBrief, TaskTemplate } from "@/lib/tasks/types";
+import { openTaskWindow } from "@/lib/tasks/task-window";
+import { deadlineOffset, offsetText, templateDeadline } from "@/lib/tasks/templates";
+import type {
+  RecurrenceRule,
+  RecurrenceTask,
+  TaskBrief,
+  TaskFull,
+  TaskTemplate,
+} from "@/lib/tasks/types";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
+  copyDescriptionImages,
+  descriptionHasFiles,
   hasPendingImages,
   uploadPendingImages,
   withoutDescriptionFiles,
@@ -202,6 +220,7 @@ export function NewTaskDialog({
   fromMessage,
   onCreated,
   template,
+  copyOf,
 }: {
   open: boolean;
   onClose: () => void;
@@ -216,6 +235,8 @@ export function NewTaskDialog({
   onCreated?: (numbers: number[]) => void;
   /** Поля — сразу из шаблона. */
   template?: TaskTemplate;
+  /** Копия этой задачи. */
+  copyOf?: TaskFull;
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -229,6 +250,7 @@ export function NewTaskDialog({
             fromMessage={fromMessage}
             onCreated={onCreated}
             template={template}
+            copyOf={copyOf}
           />
         )}
       </DialogContent>
@@ -240,10 +262,11 @@ function TaskForm({
   onClose,
   initialAssignee,
   initialProject,
-  parent,
+  parent: parentOf,
   fromMessage,
   onCreated,
   template,
+  copyOf,
 }: {
   onClose: () => void;
   initialAssignee?: string;
@@ -252,6 +275,7 @@ function TaskForm({
   fromMessage?: TaskFromMessage;
   onCreated?: (numbers: number[]) => void;
   template?: TaskTemplate;
+  copyOf?: TaskFull;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -259,28 +283,44 @@ function TaskForm({
   const me = profile?.id ?? "";
   const { tz, workdayEnd } = useTaskClock();
   const calendar = useWorkCalendar(tz);
-  const [title, setTitle] = useState(() => (fromMessage ? titleFromMessage(fromMessage.text) : ""));
-  const [assignees, setAssignees] = useState<string[]>(initialAssignee ? [initialAssignee] : []);
+  // Копия: поля исходной задачи; прошедший срок не берём. Подзадача копируется подзадачей.
+  const [source] = useState(() => (copyOf ? taskCopyDraft(copyOf, me) : null));
+  const parent =
+    parentOf ?? (copyOf?.parent && !("hidden" in copyOf.parent) ? copyOf.parent : undefined);
+  const [title, setTitle] = useState(() =>
+    fromMessage ? titleFromMessage(fromMessage.text) : (source?.title ?? ""),
+  );
+  const [assignees, setAssignees] = useState<string[]>(
+    initialAssignee ? [initialAssignee] : (source?.assignees ?? []),
+  );
   const [mode, setMode] = useState<"shared" | "separate">("separate");
-  const [deadline, setDeadline] = useState<string | null>(null);
-  const [coassignees, setCoassignees] = useState<string[]>([]);
-  const [watchers, setWatchers] = useState<string[]>([]);
-  const [lists, setLists] = useState<DraftList[]>([]);
-  const [project, setProject] = useState(initialProject ?? NONE);
+  const [deadline, setDeadline] = useState<string | null>(() =>
+    source?.deadline && new Date(source.deadline) > new Date() ? source.deadline : null,
+  );
+  const [coassignees, setCoassignees] = useState<string[]>(source?.coassignees ?? []);
+  const [watchers, setWatchers] = useState<string[]>(source?.watchers ?? []);
+  const [lists, setLists] = useState<DraftList[]>(source?.checklists ?? []);
+  const [project, setProject] = useState(initialProject ?? source?.project_id ?? NONE);
   // Описание из сообщения — документ; пока текст не трогали, уходит он (с оформлением).
   const [descDoc, setDescDoc] = useState<unknown[] | null>(() =>
-    fromMessage ? messageDoc(fromMessage) : null,
+    fromMessage
+      ? messageDoc(fromMessage)
+      : source?.description
+        ? withoutDescriptionFiles(source.description)
+        : null,
   );
   // Поле описания — редактор TipTap; его документ после правки.
   const [descEditor, setDescEditor] = useState(() => descriptionDraft(descDoc));
   const projects = useMyProjects();
-  const [urgent, setUrgent] = useState(false);
-  const [review, setReview] = useState(false);
-  const [resultRequired, setResultRequired] = useState(false);
-  const [tags, setTags] = useState<string[]>([]);
+  const [urgent, setUrgent] = useState(!!source?.urgent);
+  const [review, setReview] = useState(!!source?.requires_review);
+  const [resultRequired, setResultRequired] = useState(!!source?.result_required);
+  const [tags, setTags] = useState<string[]>(source?.tags ?? []);
   const [reminder, setReminder] = useState("none");
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [saving, setSaving] = useState(false);
+  const schedule = useSchedule();
+  const [repeat, setRepeat] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const handles = useRef(new Map<string, ResumableUpload>());
   const fileInput = useRef<HTMLInputElement>(null);
@@ -310,25 +350,33 @@ function TaskForm({
     [me],
   );
 
-  // Файлы сообщения — копией в задачу (скачать и загрузить заново).
+  // Файлы сообщения или исходной задачи — копией (скачать и загрузить заново).
   const copied = useRef(false);
+  const [filesPending, setFilesPending] = useState(false);
   useEffect(() => {
-    if (!fromMessage || !me || copied.current || fromMessage.attachments.length === 0) return;
+    const from = fromMessage
+      ? { bucket: fromMessage.bucket, files: fromMessage.attachments, where: "из сообщения" }
+      : copyOf
+        ? { bucket: TASK_BUCKET, files: copyOf.files, where: "из исходной задачи" }
+        : null;
+    if (!from?.files.length || !me || copied.current) return;
     copied.current = true;
+    setFilesPending(true);
     void (async () => {
       const files: File[] = [];
-      for (const a of fromMessage.attachments) {
+      for (const a of from.files) {
         try {
-          const res = await fetch(await signedFileUrl(fromMessage.bucket, a.path));
+          const res = await fetch(await signedFileUrl(from.bucket, a.path));
           if (!res.ok) throw new Error(String(res.status));
           files.push(new File([await res.blob()], a.name, { type: a.mime }));
         } catch {
-          toast.error(`Не удалось взять файл «${a.name}» из сообщения`);
+          toast.error(`Не удалось взять файл «${a.name}» ${from.where}`);
         }
       }
       addFiles(files);
+      setFilesPending(false);
     })();
-  }, [fromMessage, me, addFiles]);
+  }, [fromMessage, copyOf, me, addFiles]);
 
   // ---- Шаблоны ----
   const { confirm, confirmDialog } = useConfirm();
@@ -336,6 +384,23 @@ function TaskForm({
   const [descRound, setDescRound] = useState(0);
   const fromTemplate = useRef<string | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
+
+  // Картинки описания копии: скачиваются и ждут новой задачи, как вставленные.
+  const [imagesPending, setImagesPending] = useState(
+    () => !!source?.description && descriptionHasFiles(source.description),
+  );
+  const imagesCopied = useRef(false);
+  useEffect(() => {
+    if (!imagesPending || imagesCopied.current || !source?.description) return;
+    imagesCopied.current = true;
+    void copyDescriptionImages(source.description).then(({ blocks, lost }) => {
+      setDescDoc(blocks);
+      setDescEditor(descriptionDraft(blocks));
+      setDescRound((n) => n + 1);
+      setImagesPending(false);
+      if (lost) toast.warning("Не все картинки и файлы описания удалось скопировать");
+    });
+  }, [imagesPending, source]);
 
   /** Поля из шаблона; чего в нём нет (люди, проект, срок) — остаётся как было. */
   const fillFrom = (tpl: TaskTemplate) => {
@@ -392,6 +457,15 @@ function TaskForm({
     filled.current = true;
     fillFrom(template);
   });
+  // Проект исходной задачи, где меня нет: поставить туда нельзя.
+  if (
+    source &&
+    !projectsPending &&
+    project !== NONE &&
+    project === source.project_id &&
+    !projects.some((p) => p.id === project)
+  )
+    setProject(NONE);
 
   const saveTemplate = async () => {
     if (!title.trim()) {
@@ -435,12 +509,45 @@ function TaskForm({
     setUploads((u) => u.filter((x) => x.key !== key));
   };
 
+  /** Следующие задачи — с теми же полями; срок — через столько же рабочих дней. */
+  const saveRepeat = (
+    tasks: { id: string }[],
+    rule: RecurrenceRule,
+    description: unknown[] | null,
+  ) =>
+    taskAction(qc, "task_recurrence_save", {
+      p_id: null,
+      p: {
+        rule,
+        at_time: schedule.time,
+        mode: schedule.mode,
+        active: true,
+        first_tasks: tasks.map((t) => t.id),
+        task: {
+          title: title.trim(),
+          description: description ? withoutDescriptionFiles(description) : null,
+          project_id: project === NONE ? null : project,
+          assignees,
+          mode,
+          coassignees,
+          watchers,
+          checklists: cleanLists(lists),
+          urgent,
+          requires_review: review,
+          result_required: resultRequired,
+          tags,
+          reminder: reminder === "none" || !deadline ? null : { before_minutes: Number(reminder) },
+          ...offset,
+        } satisfies RecurrenceTask,
+      },
+    });
+
   const submit = async () => {
     if (!title.trim()) {
       setTitleError("Напишите, что сделать");
       return;
     }
-    if (uploads.some((u) => !u.done)) {
+    if (filesPending || imagesPending || uploads.some((u) => !u.done)) {
       toast.info("Дождитесь загрузки файлов или уберите их");
       return;
     }
@@ -448,6 +555,8 @@ function TaskForm({
       toast.info("Напоминание «за … до срока» — сначала поставьте срок");
       return;
     }
+    const rule = repeat ? schedule.build() : null;
+    if (repeat && !rule) return;
     setSaving(true);
     // Картинки описания ещё не в хранилище (папки задачи нет): задача
     // ставится без них, они грузятся в её папку следом (pending-images.ts).
@@ -482,9 +591,27 @@ function TaskForm({
       handles.current.clear();
       onClose();
       if (withImages) void attachDescriptionImages(qc, r.tasks, withImages);
+      if (rule)
+        await saveRepeat(r.tasks, rule, description).catch((e) =>
+          toast.warning("Задача поставлена, но повтор не сохранился", {
+            description: `${taskErrorText(e)}. Задайте его в карточке задачи.`,
+          }),
+        );
       if (r.tagsFailed)
         toast.warning("Задача поставлена, но теги не сохранились — добавьте их в карточке задачи");
-      if (onCreated) {
+      if (copyOf) {
+        // Остаёмся там, где копировали: копию открывают из уведомления.
+        const n = r.tasks[0]?.number;
+        toast.success(
+          r.tasks.length === 1 ? "Копия задачи поставлена" : `Поставлено копий: ${r.tasks.length}`,
+          {
+            action:
+              n && r.tasks.length === 1
+                ? { label: "Открыть", onClick: () => openTaskWindow({ number: n }) }
+                : undefined,
+          },
+        );
+      } else if (onCreated) {
         toast.success(
           r.tasks.length === 1
             ? `Задача «${title.trim()}» поставлена`
@@ -510,18 +637,23 @@ function TaskForm({
     }
   };
 
+  const offset = deadlineOffset(deadline, new Date(), tz, calendar);
   const lateDeadline = !!deadline && new Date(deadline) < new Date();
 
   return (
     <DialogForm onSubmit={() => void submit()}>
       <DialogHeader className="relative border-b px-4 py-4 sm:px-6 sm:pr-48">
-        <DialogTitle>{parent ? "Новая подзадача" : "Новая задача"}</DialogTitle>
+        <DialogTitle>
+          {copyOf ? "Копия задачи" : parent ? "Новая подзадача" : "Новая задача"}
+        </DialogTitle>
         <DialogDescription>
-          {parent
-            ? `К задаче «${parent.title}». Постановщик — вы.`
-            : fromMessage
-              ? "Из сообщения: текст и файлы уже подставлены, в чате появится ссылка на задачу."
-              : "Постановщик — вы: примете работу и увидите задачу в «Поручил»."}
+          {copyOf
+            ? "Проверьте и поправьте поля. Задача появится, только когда вы нажмёте «Поставить»; комментарии не копируются."
+            : parent
+              ? `К задаче «${parent.title}». Постановщик — вы.`
+              : fromMessage
+                ? "Из сообщения: текст и файлы уже подставлены, в чате появится ссылка на задачу."
+                : "Постановщик — вы: примете работу и увидите задачу в «Поручил»."}
         </DialogDescription>
         <div className="mt-2 sm:absolute sm:top-1/2 sm:right-14 sm:mt-0 sm:-translate-y-1/2">
           <TemplatePicker onPick={(t) => void pickTemplate(t)} />
@@ -594,7 +726,7 @@ function TaskForm({
                         <SelectItem value={NONE}>Без проекта</SelectItem>
                         {projects.map((pr) => (
                           <SelectItem key={pr.id} value={pr.id}>
-                            {pr.title}
+                            <ProjectTag project={pr} />
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -604,8 +736,43 @@ function TaskForm({
                 <PropRow icon={Tag} label="Теги">
                   <TaskTagsField value={tags} onChange={setTags} />
                 </PropRow>
+                {!parent && (
+                  <PropRow icon={Repeat} label="Повтор">
+                    <Select
+                      value={repeat ? schedule.freq : NONE}
+                      onValueChange={(v) => {
+                        setRepeat(v !== NONE);
+                        if (v !== NONE) schedule.setFreq(v as RecurrenceRule["freq"]);
+                      }}
+                    >
+                      <SelectTrigger aria-label="Повтор" className="h-8">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Не повторять</SelectItem>
+                        {FREQS.map((f) => (
+                          <SelectItem key={f.value} value={f.value}>
+                            {f.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </PropRow>
+                )}
               </div>
             </div>
+            {repeat && (
+              <div className="space-y-3 rounded-lg border bg-muted/30 p-3 sm:p-4">
+                <ScheduleFields schedule={schedule} />
+                <p className="text-sm text-muted-foreground">
+                  Первая задача ставится сейчас, следующие — сами по расписанию
+                  {offset.deadline_days != null &&
+                    `, срок — ${offsetText(offset.deadline_days)}, ${offset.deadline_time}`}
+                  . Файлы и картинки останутся только в первой. Изменить или выключить повтор — в
+                  «Регулярных» или в карточке задачи.
+                </p>
+              </div>
+            )}
             {lateDeadline && (
               <p className="text-sm font-medium text-destructive">
                 Срок уже прошёл — задача сразу будет просроченной.
@@ -629,6 +796,11 @@ function TaskForm({
 
           <section className={cn(TASK_SECTION, "space-y-3")}>
             <h3 className="font-semibold">Описание</h3>
+            {imagesPending && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Копируем картинки описания…
+              </p>
+            )}
             <DescriptionField
               key={descRound}
               id="task-description"
@@ -675,6 +847,11 @@ function TaskForm({
                 e.target.value = "";
               }}
             />
+            {filesPending && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" /> Копируем файлы…
+              </p>
+            )}
             {uploads.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {uploads.map((u) => (

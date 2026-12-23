@@ -3,9 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PersonCell } from "@/components/academy/parts";
+import { PeoplePicker } from "@/components/people/people-picker";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DialogBody,
   DialogDescription,
@@ -16,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { CheckboxOption, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { supabase } from "@/integrations/supabase/client";
 import { acadStaffQuery, invalidateAcademy } from "@/lib/academy/data";
@@ -88,7 +86,6 @@ export function AcadAssignmentForm({
   const clubs = useClubsOpen();
   const [mode, setMode] = useState<Mode>("user");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [q, setQ] = useState("");
   const [role, setRole] = useState<Role>("admin");
   const [groupId, setGroupId] = useState("");
   const [withSubunits, setWithSubunits] = useState(true);
@@ -118,11 +115,17 @@ export function AcadAssignmentForm({
     () => new Set(existing.filter((a) => a.subject_type === "user").map((a) => a.user_id)),
     [existing],
   );
-  const term = q.trim().toLowerCase();
-  const people = (staff ?? []).filter(
-    (p) =>
-      !assigned.has(p.user_id) &&
-      (!term || `${p.full_name ?? ""} ${p.email ?? ""}`.toLowerCase().includes(term)),
+  const people = useMemo(
+    () =>
+      (staff ?? [])
+        .filter((p) => !assigned.has(p.user_id))
+        .map((p) => ({
+          user_id: p.user_id,
+          full_name: p.full_name || p.email || "Без имени",
+          avatar_url: p.avatar_url,
+          search: p.email ?? "",
+        })),
+    [staff, assigned],
   );
   const toggle = (set: Set<string>, id: string, on: boolean) => {
     const next = new Set(set);
@@ -241,39 +244,20 @@ export function AcadAssignmentForm({
               </Select>
             </FormField>
             {mode === "user" ? (
-              <div className="space-y-2">
-                <SearchInput value={q} onChange={setQ} placeholder="Имя или почта" />
-                <div className="max-h-72 space-y-0.5 overflow-y-auto rounded-md border p-1">
-                  {people.length === 0 ? (
-                    <p className="px-3 py-2 text-sm text-muted-foreground">
-                      {staff ? "Ничего не нашлось" : "Загружаем сотрудников…"}
-                    </p>
-                  ) : (
-                    people.map((p) => (
-                      <label
-                        key={p.user_id}
-                        className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/60"
-                      >
-                        <Checkbox
-                          checked={picked.has(p.user_id)}
-                          onCheckedChange={(v) =>
-                            setPicked((s) => toggle(s, p.user_id, v === true))
-                          }
-                        />
-                        <PersonCell name={p.full_name} avatar={p.avatar_url} />
-                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                          {[...new Set(p.roles.map((r) => ROLE_LABEL[r.role].toLowerCase()))].join(
-                            ", ",
-                          )}
-                        </span>
-                      </label>
-                    ))
-                  )}
-                </div>
-                {picked.size > 0 && (
-                  <p className="text-xs text-muted-foreground">Отмечено: {picked.size}</p>
-                )}
-              </div>
+              <FormField
+                label={`Сотрудники${picked.size ? ` · ${picked.size}` : ""}`}
+                required
+                htmlFor={null}
+              >
+                <PeoplePicker
+                  autoFocus={false}
+                  people={people}
+                  loading={!staff}
+                  selected={[...picked]}
+                  onToggle={(id) => setPicked((s) => toggle(s, id, !s.has(id)))}
+                  onAddMany={(ids) => setPicked((s) => new Set([...s, ...ids]))}
+                />
+              </FormField>
             ) : mode !== "role" ? (
               <FormField
                 label={

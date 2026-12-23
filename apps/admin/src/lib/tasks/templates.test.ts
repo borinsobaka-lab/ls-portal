@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { templateDeadline, templateFromTask, matchTemplate, whoText } from "./templates";
+import {
+  deadlineOffset,
+  templateDeadline,
+  templateFromTask,
+  matchTemplate,
+  whoText,
+} from "./templates";
 import type { TaskFull, TaskTemplate } from "./types";
 
 const TZ = "Europe/Moscow";
@@ -66,4 +72,19 @@ describe("шаблоны задач", () => {
     expect(matchTemplate(tpl, "тренер")).toBe(true);
     expect(matchTemplate(tpl, "")).toBe(true);
   });
+});
+
+test("срок → «через N рабочих дней»: обратно к templateDeadline, выходной — к рабочему дню", () => {
+  const tz = "Europe/Moscow";
+  const now = new Date("2026-12-04T09:00:00Z"); // пятница
+  const back = (iso: string | null) => deadlineOffset(iso, now, tz, cal);
+  expect(back(null)).toEqual({ deadline_days: null, deadline_time: null });
+  expect(back("2026-12-04T15:00:00Z")).toEqual({ deadline_days: 0, deadline_time: "18:00" });
+  // Суббота и понедельник — следующий рабочий день.
+  expect(back("2026-12-05T15:00:00Z").deadline_days).toBe(1);
+  expect(back("2026-12-07T15:00:00Z").deadline_days).toBe(1);
+  expect(back("2026-12-09T07:30:00Z")).toEqual({ deadline_days: 3, deadline_time: "10:30" });
+  expect(templateDeadline(back("2026-12-09T07:30:00Z"), now, tz, "18:00", cal)).toBe(
+    "2026-12-09T07:30:00.000Z",
+  );
 });

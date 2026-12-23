@@ -12,12 +12,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, LogOut } from "lucide-react";
 
 import { PreviewDot } from "@/components/preview-mark";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CountBadge } from "@/components/ui/status-chip";
+import { AccountAvatar, useAccountDialog } from "@/components/rail-account";
 import { useAccountSignOut } from "@/hooks/use-account-sign-out";
 import { railBadgeLabel, useRailEntries } from "@/hooks/use-rail-entries";
-import { avatarStyle } from "@/lib/avatar-color";
-import { initials } from "@/lib/format";
 import { isPreviewSection, type RailSectionKey } from "@/lib/nav-sections";
 import { runningVersion } from "@/lib/running-version";
 import { MenuSkeleton } from "@/components/skeletons";
@@ -31,7 +29,8 @@ export function MobileSectionsMenu({
   renderMenu: (key: RailSectionKey) => ReactNode;
 }) {
   const { main, admin } = useRailEntries();
-  const { name, src, handleSignOut, confirmDialog } = useAccountSignOut();
+  const { handleSignOut, confirmDialog } = useAccountSignOut();
+  const { name, src, open: openAccount, dialog } = useAccountDialog();
   const [expanded, setExpanded] = useState<Set<RailSectionKey>>(() => new Set([currentKey]));
   // Перешли в другой раздел — раскрыт он, остальные свёрнуты.
   useEffect(() => setExpanded(new Set([currentKey])), [currentKey]);
@@ -48,19 +47,22 @@ export function MobileSectionsMenu({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Кто вошёл — как в шапке бокового меню образца. */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 pt-1 pb-3 pr-12">
-        <Avatar className="size-11">
-          {src && <AvatarImage src={src} alt={name} className="object-cover" />}
-          <AvatarFallback className="text-sm font-semibold" style={avatarStyle(name)}>
-            {initials(name, "?")}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-white">{name || "Сотрудник"}</div>
-          <div className="text-xs text-white/55">Версия портала {runningVersion()}</div>
-        </div>
+      {/* Кто вошёл — как в шапке бокового меню образца; нажатие — «Мой аккаунт». */}
+      <div className="shrink-0 border-b border-white/10 pr-12 pb-2 pl-2">
+        <button
+          type="button"
+          onClick={openAccount}
+          aria-label={name ? `Мой аккаунт: ${name}` : "Мой аккаунт"}
+          className="flex w-full items-center gap-3 rounded-xl px-2 py-1 text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-white/40 active:bg-white/10 [-webkit-tap-highlight-color:transparent]"
+        >
+          <AccountAvatar name={name} src={src} className="size-11" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold text-white">{name || "Сотрудник"}</span>
+            <span className="block text-xs text-white/55">Версия портала {runningVersion()}</span>
+          </span>
+        </button>
       </div>
+      {dialog}
 
       <nav aria-label="Разделы" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {!entries && <MenuSkeleton />}
