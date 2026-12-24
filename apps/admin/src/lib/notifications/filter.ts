@@ -14,12 +14,19 @@ export type NotifSectionFilter = {
 
 const sectionOf = (kind: string) => kind.split(".")[0];
 
+/**
+ * Разделы без своего пункта фильтра: редкие служебные уведомления портала
+ * («К вашему аккаунту подключён ИИ-агент») видны во «Всех».
+ */
+const UNFILTERED_SECTIONS: ReadonlySet<string> = new Set(["portal"]);
+
 /** Разделы для фильтра — в порядке настроек, без служебных. */
 export function notifSectionFilters(): NotifSectionFilter[] {
   const sections = new Map<string, NotifSectionFilter>();
   for (const kind of NOTIF_KINDS) {
     const value = sectionOf(kind.key);
-    if (!kind.hidden && !sections.has(value)) sections.set(value, { value, label: kind.group });
+    if (kind.hidden || UNFILTERED_SECTIONS.has(value)) continue;
+    if (!sections.has(value)) sections.set(value, { value, label: kind.group });
   }
   return [...sections.values()];
 }
