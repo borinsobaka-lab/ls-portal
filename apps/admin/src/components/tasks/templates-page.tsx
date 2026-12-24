@@ -1,35 +1,26 @@
 /**
- * «Шаблоны» задач (решение владельца 2026-12-23): типовая задача, которую
- * ставят в два нажатия, — отсюда или кнопкой «Из шаблона» в любом окне
+ * «Шаблоны» задач (решения владельца 2026-12-23, 2026-12-24): типовая задача,
+ * которую ставят в два нажатия, — отсюда или кнопкой «Из шаблона» в любом окне
  * «Новая задача». Личный видит только автор, шаблон проекта — его участники
- * (правят владелец и модераторы), общий — все (правит «Администратор
- * задач»). Поля — те же, что у регулярной (task-draft-fields.tsx).
+ * (правят владелец и модераторы), «для выбранных» — отделы, роли и люди,
+ * «для всех» — все; последние два ведут люди с правом «Шаблоны задач для
+ * всех». Карточками или списком, фильтры запоминаются. Форма —
+ * template-form.tsx.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { LayoutGrid, List, Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { useTargetName } from "@/components/access/reach-labels";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
-import { TableToolbar, ToolbarSearch } from "@/components/table-toolbar";
-import { ProjectTag, TASK_SECTION } from "@/components/tasks/task-bits";
-import { TaskDraftDetails, TaskDraftMain } from "@/components/tasks/task-draft-fields";
-import { useTaskDraft } from "@/components/tasks/use-task-draft";
+import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
+import { ProjectTag } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
+import { TemplateCard, TemplateRow } from "@/components/tasks/template-card";
+import { TemplateDialog } from "@/components/tasks/template-form";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogForm,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -39,40 +30,122 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ReachPeopleContext } from "@/hooks/use-reach-result";
 import { useRememberedState } from "@/hooks/use-remembered-state";
-import { useAdminAccess } from "@/hooks/use-admin-access";
-import { useStaffProfile } from "@/hooks/use-staff-profile";
-import { hasRight } from "@/lib/admin-access";
 import { usePeople } from "@/lib/chats/people";
-import { projectsQuery, taskAction, taskErrorText, templatesQuery } from "@/lib/tasks/data";
-import { matchTemplate, templateScopeText, whoText } from "@/lib/tasks/templates";
-import type { TaskTemplate } from "@/lib/tasks/types";
-import { cn } from "@/lib/utils";
+import { targetKey, type ReachTarget } from "@/lib/people-reach";
+import { tagsQuery, taskAction, taskErrorText, templatesQuery } from "@/lib/tasks/data";
+import {
+  filterTemplates,
+  NO_TEMPLATE_FILTERS,
+  templateProject,
+  templateScopeText,
+  type TemplateFilters,
+} from "@/lib/tasks/templates";
+import type { ProjectBrief, TaskTemplate } from "@/lib/tasks/types";
 
-type ScopeFilter = "all" | TaskTemplate["scope"];
-
-const SCOPES: { value: ScopeFilter; label: string }[] = [
+const SCOPES: { value: TemplateFilters["scope"]; label: string; title?: string }[] = [
   { value: "all", label: "Все" },
-  { value: "personal", label: "Личные" },
-  { value: "project", label: "Проектов" },
-  { value: "shared", label: "Общие" },
+  { value: "personal", label: "Личные", title: "Видите только вы" },
+  { value: "project", label: "Проектов", title: "Для участников проекта" },
+  { value: "custom", label: "Отделов и ролей", title: "Для выбранных отделов, ролей и людей" },
+  { value: "shared", label: "Для всех" },
 ];
+const ANY = "any";
+/** Подписи целей берут имена людей из справочника — «Пользователи» не нужны. */
+const NO_USERS = { users: undefined };
 
 export function TemplatesPage() {
+  return (
+    <ReachPeopleContext.Provider value={NO_USERS}>
+      <Page />
+    </ReachPeopleContext.Provider>
+  );
+}
+
+function Page() {
   const qc = useQueryClient();
-  const { name } = usePeople();
   const { data = [], isPending } = useQuery(templatesQuery);
+  const { data: allTags = [] } = useQuery(tagsQuery);
+  const { name } = usePeople();
+  const targetName = useTargetName();
   const { confirm, confirmDialog } = useConfirm();
-  const [scope, setScope] = useRememberedState<ScopeFilter>("task-templates", "scope", "all");
+  const [filters, setFilters] = useRememberedState<TemplateFilters>(
+    "task-templates",
+    "filters",
+    NO_TEMPLATE_FILTERS,
+  );
+  const [view, setView] = useRememberedState<"cards" | "list">("task-templates", "view", "cards");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<TaskTemplate | "new" | null>(null);
   const [using, setUsing] = useState<TaskTemplate | null>(null);
-  const rows = data.filter((t) => (scope === "all" || t.scope === scope) && matchTemplate(t, q));
+  const set = (p: Partial<TemplateFilters>) => setFilters((f) => ({ ...f, ...p }));
+
+  // Варианты фильтров — из самих шаблонов: пустых нет, а выбранный остаётся,
+  // даже если его шаблонов уже нет (иначе список пуст непонятно почему).
+  const projects = new Map<string, ProjectBrief>();
+  const targets = new Map<string, ReachTarget>();
+  const authors = new Set<string>();
+  const usedTags = new Set<string>();
+  for (const t of data) {
+    const p = templateProject(t);
+    if (p) projects.set(p.id, p);
+    for (const x of t.targets) if (x.type !== "user") targets.set(targetKey(x), x);
+    if (t.created_by) authors.add(t.created_by);
+    for (const g of t.task.tags ?? []) usedTags.add(g);
+  }
+  const selects: {
+    key: "project" | "target" | "tag" | "author";
+    label: string;
+    any: string;
+    options: { value: string; text: string; node?: React.ReactNode }[];
+  }[] = [
+    {
+      key: "project",
+      label: "Проект",
+      any: "Все проекты",
+      options: [...projects.values()].map((p) => ({
+        value: p.id,
+        text: p.title,
+        node: <ProjectTag project={p} />,
+      })),
+    },
+    {
+      key: "target",
+      label: "Отдел или роль",
+      any: "Все отделы и роли",
+      options: [...targets].map(([value, x]) => ({ value, text: targetName(x) })),
+    },
+    {
+      key: "tag",
+      label: "Тег",
+      any: "Все теги",
+      options: allTags
+        .filter((g) => usedTags.has(g.id))
+        .map((g) => ({ value: g.id, text: g.name })),
+    },
+    {
+      key: "author",
+      label: "Автор",
+      any: "Все авторы",
+      options: authors.size > 1 ? [...authors].map((id) => ({ value: id, text: name(id) })) : [],
+    },
+  ];
+  const scopes = SCOPES.filter(
+    (s) => s.value === "all" || s.value === filters.scope || data.some((t) => t.scope === s.value),
+  );
+  const rows = filterTemplates(data, filters, q);
+  const filtered =
+    !!q.trim() ||
+    Object.entries(filters).some(([k, v]) => v !== NO_TEMPLATE_FILTERS[k as keyof TemplateFilters]);
 
   const remove = async (t: TaskTemplate) => {
     const ok = await confirm({
       title: `Удалить шаблон «${t.name}»?`,
-      description: "Задачи, поставленные по нему, останутся.",
+      description:
+        t.scope === "personal"
+          ? "Задачи, поставленные по нему, останутся."
+          : "Он пропадёт у всех, кому открыт. Задачи, поставленные по нему, останутся.",
       confirmLabel: "Удалить",
     });
     if (!ok) return;
@@ -84,6 +157,7 @@ export function TemplatesPage() {
     }
   };
 
+  const Item = view === "cards" ? TemplateCard : TemplateRow;
   return (
     <AdminShell
       title="Шаблоны задач"
@@ -94,13 +168,61 @@ export function TemplatesPage() {
       }
     >
       <div className="space-y-4">
-        <TableToolbar>
-          <ToolbarSearch value={q} onChange={setQ} placeholder="Название шаблона или задачи" />
-          <SegmentedControl
-            aria-label="Чьи шаблоны"
-            value={scope}
-            onChange={setScope}
-            options={SCOPES}
+        <TableToolbar
+          tabs={
+            <div className="flex items-center justify-between gap-3">
+              <SegmentedControl
+                aria-label="Чьи шаблоны"
+                value={filters.scope}
+                onChange={(scope) => set({ scope })}
+                options={scopes}
+              />
+              <SegmentedControl
+                aria-label="Вид"
+                iconOnly
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "cards", label: "Карточками", icon: LayoutGrid },
+                  { value: "list", label: "Списком", icon: List },
+                ]}
+              />
+            </div>
+          }
+        >
+          <ToolbarSearch value={q} onChange={setQ} placeholder="Название, описание, задача" />
+          {selects
+            .filter((s) => s.options.length > 0 || filters[s.key])
+            .map((s) => (
+              <Select
+                key={s.key}
+                value={filters[s.key] || ANY}
+                onValueChange={(v) => set({ [s.key]: v === ANY ? "" : v })}
+              >
+                <SelectTrigger className="w-48" aria-label={s.label}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>{s.any}</SelectItem>
+                  {[...s.options]
+                    .sort((a, b) => a.text.localeCompare(b.text, "ru"))
+                    .map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.node ?? o.text}
+                      </SelectItem>
+                    ))}
+                  {filters[s.key] && !s.options.some((o) => o.value === filters[s.key]) && (
+                    <SelectItem value={filters[s.key]}>Больше не используется</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            ))}
+          <ToolbarReset
+            active={filtered}
+            onReset={() => {
+              setQ("");
+              setFilters(NO_TEMPLATE_FILTERS);
+            }}
           />
         </TableToolbar>
         {isPending ? (
@@ -112,188 +234,34 @@ export function TemplatesPage() {
               : "По этим фильтрам шаблонов нет"}
           </p>
         ) : (
-          <div className="divide-y rounded-lg border bg-background">
+          <div
+            className={
+              view === "cards"
+                ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                : "divide-y rounded-lg border bg-background"
+            }
+          >
             {rows.map((t) => (
-              <div key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1 basis-60">
-                  <div className="flex flex-wrap items-center gap-2 font-medium">
-                    {t.name}
-                    {t.project ? (
-                      <ProjectTag
-                        project={t.project}
-                        className="text-sm font-normal text-muted-foreground"
-                      />
-                    ) : (
-                      <span className="text-xs font-normal text-muted-foreground">
-                        {templateScopeText(t)}
-                      </span>
-                    )}
-                  </div>
-                  {t.task.title !== t.name && <div className="text-sm">{t.task.title}</div>}
-                  <div className="text-sm text-muted-foreground">
-                    {whoText(t.task, name, "Исполнитель не выбран")}
-                  </div>
-                </div>
-                <div className="ml-auto flex items-center gap-1">
-                  <Button variant="outline" onClick={() => setUsing(t)}>
-                    <ClipboardList className="size-4" /> Поставить задачу
-                  </Button>
-                  {t.can_edit && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Изменить шаблон"
-                        onClick={() => setEditing(t)}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Удалить шаблон"
-                        onClick={() => void remove(t)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
+              <Item
+                key={t.id}
+                t={t}
+                audience={
+                  t.scope === "custom"
+                    ? `Для: ${t.targets.map(targetName).join(", ") || "никого — отдел или роль удалены"}`
+                    : templateScopeText(t)
+                }
+                tags={allTags.filter((g) => t.task.tags?.includes(g.id))}
+                onUse={() => setUsing(t)}
+                onEdit={() => setEditing(t)}
+                onDelete={() => void remove(t)}
+              />
             ))}
           </div>
         )}
       </div>
       <NewTaskDialog open={!!using} template={using ?? undefined} onClose={() => setUsing(null)} />
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-4xl">
-          {editing && (
-            <TemplateForm
-              key={editing === "new" ? "new" : editing.id}
-              initial={editing === "new" ? null : editing}
-              onClose={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <TemplateDialog editing={editing} onClose={() => setEditing(null)} />
       {confirmDialog}
     </AdminShell>
-  );
-}
-
-function TemplateForm({ initial, onClose }: { initial: TaskTemplate | null; onClose: () => void }) {
-  const qc = useQueryClient();
-  const { data: profile } = useStaffProfile();
-  const access = useAdminAccess();
-  const { data: projects = [] } = useQuery(projectsQuery);
-  const draft = useTaskDraft(initial?.task ?? { title: "" });
-  const [name, setName] = useState(initial?.name ?? "");
-  const [scope, setScope] = useState<TaskTemplate["scope"]>(initial?.scope ?? "personal");
-  const [projectId, setProjectId] = useState(initial?.project_id ?? "");
-  const [saving, setSaving] = useState(false);
-  const admin = hasRight(access, "tasks.admin");
-  // Шаблон проекта ведут его владелец и модераторы.
-  const managed = projects.filter(
-    (p) =>
-      !p.archived_at &&
-      (admin || p.my_role === "owner" || p.my_role === "moderator" || p.id === initial?.project_id),
-  );
-  const scopes = [
-    { value: "personal" as const, label: "Только мне" },
-    ...(managed.length > 0 ? [{ value: "project" as const, label: "Проекту" }] : []),
-    ...(admin ? [{ value: "shared" as const, label: "Всем" }] : []),
-  ];
-
-  const submit = async () => {
-    const task = draft.build();
-    if (!task) return;
-    if (scope === "project" && !projectId) return void toast.info("Выберите проект шаблона");
-    setSaving(true);
-    try {
-      await taskAction(qc, "task_template_save", {
-        p_id: initial?.id ?? null,
-        p: {
-          name: (name.trim() || task.title).slice(0, 120),
-          scope,
-          project_id: scope === "project" ? projectId : null,
-          task,
-        },
-      });
-      toast.success("Шаблон сохранён");
-      onClose();
-    } catch (e) {
-      toast.error(taskErrorText(e));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <DialogForm onSubmit={() => void submit()}>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
-        <DialogTitle>{initial ? "Шаблон задачи" : "Новый шаблон"}</DialogTitle>
-        <DialogDescription>
-          Заполните то, что в задаче всегда одинаково. При постановке всё можно поменять.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody className="py-5">
-        <div className="divide-y">
-          <section className={cn(TASK_SECTION, "grid grid-cols-1 gap-4 sm:grid-cols-2")}>
-            <FormField label="Название шаблона" hint="Пусто — как у задачи">
-              <Input
-                autoFocus
-                value={name}
-                maxLength={120}
-                placeholder="Например: открытие клуба"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </FormField>
-            {scopes.length > 1 && (
-              <FormField label="Кому доступен">
-                <SegmentedControl
-                  aria-label="Кому доступен"
-                  fullWidth
-                  value={scope}
-                  onChange={setScope}
-                  options={scopes}
-                />
-              </FormField>
-            )}
-            {scope === "project" && (
-              <FormField label="Проект" required hint="Задачи шаблона ставятся в этот проект">
-                <Select value={projectId} onValueChange={setProjectId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Выберите проект" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {managed.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        <ProjectTag project={p} />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
-          </section>
-          <TaskDraftMain
-            draft={draft}
-            me={profile?.id ?? ""}
-            autoFocus={false}
-            lockedProject={scope === "project"}
-          />
-          <TaskDraftDetails draft={draft} id="template-description" />
-        </div>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Отмена
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {saving && <Loader2 className="size-4 animate-spin" />}
-          Сохранить
-        </Button>
-      </DialogFooter>
-    </DialogForm>
   );
 }

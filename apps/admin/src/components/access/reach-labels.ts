@@ -2,6 +2,8 @@
 import { CalendarDays, Eye, ListTodo, MessageCircle } from "lucide-react";
 
 import { useAccessNames } from "@/hooks/use-access-names";
+import { useReachUsers } from "@/hooks/use-reach-result";
+import { usePeople } from "@/lib/chats/people";
 import type { ReachKind, ReachTarget } from "@/lib/people-reach";
 
 export const REACH_LABEL: Record<
@@ -36,11 +38,13 @@ export const REACH_LABEL: Record<
 
 /** Подпись цели: «Отдел продаж», «Роль: Партнёр», «Анна Петрова». */
 export function useTargetName(): (t: ReachTarget) => string {
-  const names = useAccessNames();
+  const names = useAccessNames(false);
+  const users = useReachUsers();
+  const { name } = usePeople();
   return (t) =>
     t.type === "unit"
       ? (names.unit.get(t.id) ?? "Подразделение удалено")
       : t.type === "role"
         ? `Роль: ${names.role.get(t.id)?.name ?? "удалена"}`
-        : (names.user.get(t.id) ?? "Сотрудник");
+        : (users?.find((u) => u.user_id === t.id)?.full_name ?? name(t.id));
 }

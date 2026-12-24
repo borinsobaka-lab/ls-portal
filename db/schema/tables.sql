@@ -7664,12 +7664,13 @@ create table task_members (
   added_by uuid,
   constraint task_members_added_by_fkey FOREIGN KEY (added_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint task_members_pkey PRIMARY KEY (task_id, user_id, role),
-  constraint task_members_role_check CHECK (role = ANY (ARRAY['creator'::text, 'assignee'::text, 'coassignee'::text, 'watcher'::text])),
+  constraint task_members_role_check CHECK (role = ANY (ARRAY['creator'::text, 'head'::text, 'assignee'::text, 'coassignee'::text, 'watcher'::text])),
   constraint task_members_task_id_fkey FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
   constraint task_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX task_members_assignee_uidx ON public.task_members USING btree (task_id) WHERE (role = 'assignee'::text);
 CREATE UNIQUE INDEX task_members_creator_uidx ON public.task_members USING btree (task_id) WHERE (role = 'creator'::text);
+CREATE UNIQUE INDEX task_members_head_uidx ON public.task_members USING btree (task_id) WHERE (role = 'head'::text);
 CREATE INDEX task_members_user_idx ON public.task_members USING btree (user_id, role);
 -- RLS: включена
 -- права anon: нет
@@ -7905,6 +7906,29 @@ CREATE UNIQUE INDEX task_tags_name_uidx ON public.task_tags USING btree (lower(n
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица task_template_targets
+create table task_template_targets (
+  id uuid default gen_random_uuid() not null,
+  template_id uuid not null,
+  target_role_id uuid,
+  target_unit_id uuid,
+  target_user_id uuid,
+  constraint task_template_targets_one_check CHECK (num_nonnulls(target_role_id, target_unit_id, target_user_id) = 1),
+  constraint task_template_targets_pkey PRIMARY KEY (id),
+  constraint task_template_targets_target_role_id_fkey FOREIGN KEY (target_role_id) REFERENCES access_roles(id) ON DELETE CASCADE,
+  constraint task_template_targets_target_unit_id_fkey FOREIGN KEY (target_unit_id) REFERENCES org_units(id) ON DELETE CASCADE,
+  constraint task_template_targets_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES auth.users(id) ON DELETE CASCADE,
+  constraint task_template_targets_template_id_fkey FOREIGN KEY (template_id) REFERENCES task_templates(id) ON DELETE CASCADE
+);
+CREATE INDEX task_template_targets_role_idx ON public.task_template_targets USING btree (target_role_id) WHERE (target_role_id IS NOT NULL);
+CREATE UNIQUE INDEX task_template_targets_uidx ON public.task_template_targets USING btree (template_id, COALESCE(target_role_id, target_unit_id, target_user_id));
+CREATE INDEX task_template_targets_unit_idx ON public.task_template_targets USING btree (target_unit_id) WHERE (target_unit_id IS NOT NULL);
+CREATE INDEX task_template_targets_user_idx ON public.task_template_targets USING btree (target_user_id) WHERE (target_user_id IS NOT NULL);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица task_templates
 create table task_templates (
   id uuid default gen_random_uuid() not null,
@@ -7915,18 +7939,26 @@ create table task_templates (
   task jsonb default '{}'::jsonb not null,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  description text,
+  required text[] default '{}'::text[] not null,
+  created_by uuid,
+  constraint task_templates_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint task_templates_description_check CHECK (description IS NULL OR char_length(description) <= 5000),
   constraint task_templates_name_check CHECK (char_length(btrim(name)) >= 1 AND char_length(btrim(name)) <= 120),
   constraint task_templates_owner_check CHECK ((scope = 'personal'::text) = (owner_id IS NOT NULL)),
   constraint task_templates_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE,
   constraint task_templates_pkey PRIMARY KEY (id),
   constraint task_templates_project_check CHECK ((scope = 'project'::text) = (project_id IS NOT NULL)),
   constraint task_templates_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
-  constraint task_templates_scope_check CHECK (scope = ANY (ARRAY['personal'::text, 'project'::text, 'shared'::text])),
+  constraint task_templates_required_check CHECK (required <@ ARRAY['assignee'::text, 'head'::text, 'coassignees'::text, 'watchers'::text, 'deadline'::text, 'project'::text, 'tags'::text, 'description'::text, 'checklists'::text, 'files'::text]),
+  constraint task_templates_scope_check CHECK (scope = ANY (ARRAY['personal'::text, 'project'::text, 'shared'::text, 'custom'::text])),
   constraint task_templates_task_check CHECK (jsonb_typeof(task) = 'object'::text)
 );
+CREATE INDEX task_templates_files_idx ON public.task_templates USING gin (((task -> 'files'::text)) jsonb_path_ops);
 CREATE INDEX task_templates_owner_idx ON public.task_templates USING btree (owner_id);
 CREATE INDEX task_templates_project_idx ON public.task_templates USING btree (project_id) WHERE (project_id IS NOT NULL);
 -- RLS: включена
+CREATE TRIGGER task_templates_files_aud AFTER DELETE OR UPDATE OF task ON task_templates FOR EACH ROW EXECUTE FUNCTION task_templates_files_aud();
 -- права anon: нет
 -- права authenticated: нет
 

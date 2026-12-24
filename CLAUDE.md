@@ -2580,6 +2580,40 @@ DEPLOY.md.
   `PersonSelect`, `PersonFilter`), с `reach` — для чего выбирают
   (`lib/people-reach.ts`): окно покажет только тех, кому это можно. Чек-лист —
   `…_zzzzzzzzz_dev_test_people_reach.sql`. Тесты — `db/people-reach.test.ts`.
+  **«Руководитель задачи»** (решение владельца 2026-12-24):
+  `db/migrations/2026-12-24_zzzzzzzzzz_task_head.sql` — роль `head` в
+  `task_members` (не больше одного, необязателен): права как у постановщика
+  (`task_is_manager`), проверить работу может любой из двоих; ставит и снимает
+  `task_set_head(p_task, p_user)` (null — снять), при постановке — `p.head`.
+  Уведомления — ему, исполнителю и всем прежним; при нём и о каждой смене
+  статуса (новый вид `task.status`: начали, отложили, отменили, возобновили).
+  Вкладка «Руковожу» — `task_list` с `role = 'lead'`; `task_counters.review` —
+  на проверке у меня всего, `review_own` / `review_lead` — по вкладкам;
+  передача задач (`task_transfer_*`) — и роль `head`. Тесты —
+  `db/task-head.test.ts`.
+  **Шаблоны задач для отделов и ролей** (решение владельца 2026-12-24):
+  `db/migrations/2026-12-24_zzzzzzzzzzz_task_templates_audience.sql` — область
+  `custom` («Выбранным»: отделы с нижними, роли, люди — `task_template_targets`)
+  рядом с `personal` / `project` / `shared`; `custom` и `shared` ведут люди с
+  правом роли `tasks.templates` «Шаблоны задач для всех» (роли с `tasks.admin`
+  получили его один раз при выкатке). У шаблона — `description` (Markdown,
+  видно при постановке), `required` (ключи полей; проверяет и база:
+  `template_required`, поля — в `detail`), файлы `task.files` (до 20, бакет
+  `task-files`, у задач — ссылка на тот же файл без копии: держит
+  `storage_file_referenced`, уносит `task_templates_files_aud`). `task_create`
+  с `template_id`: люди и проект шаблона «для всех» / «для выбранных»
+  доступны и тем, кому «Кому можно» их не разрешает (`task_template_pass`);
+  теги — `p.tags` там же. Итоговый список людей в форме —
+  `task_template_people()`: `access_users` держателю права не открыт.
+  Актуальные определения `task_create`, `task_create_as`, `task_update`,
+  `task_set_members`, `task_set_status`, `task_set_result`, `task_roles`,
+  `task_is_manager`, `task_list`, `task_counters`, `task_tick`,
+  `task_put_files`, `task_file_allowed`, `task_check_item_save`, `task_watch`,
+  `task_transfer_*`, `task_recurrence_save`, `task_recurrences_list`,
+  `task_templates_list`, `task_template_save`, `storage_file_referenced` — в
+  этих двух файлах.
+  Чек-лист — `…_zzzzzzzzzzzz_dev_test_task_templates.sql`. Тесты —
+  `db/task-templates.test.ts`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
   2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
   `chat_folders.color` (ключ палитры портала, null — без цвета;

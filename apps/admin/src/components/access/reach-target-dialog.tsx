@@ -22,8 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { useReachResult } from "@/hooks/use-reach-result";
-import { accessRoleNamesQuery, accessUsersQuery, orgUnitsQuery } from "@/lib/access/data";
+import { useReachResult, useReachUsers } from "@/hooks/use-reach-result";
+import { accessRoleNamesQuery, orgUnitsQuery } from "@/lib/access/data";
 import { pickUsers, unitTree } from "@/lib/access/logic";
 import { usePeople } from "@/lib/chats/people";
 import { pickRows } from "@/lib/people-pick";
@@ -76,7 +76,7 @@ function TargetBody({
   const result = useReachResult(picked, excludeUser);
   const total = result ? `${result.length} чел.` : "…";
   const { people: company, person } = usePeople();
-  const { data: users } = useQuery(accessUsersQuery);
+  const users = useReachUsers();
   const { data: units } = useQuery(orgUnitsQuery);
   const { data: roles } = useQuery(accessRoleNamesQuery);
   const keys = useMemo(() => new Set(picked.map(targetKey)), [picked]);

@@ -163,7 +163,7 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           icon={ClipboardCheck}
           title="Мои поручения"
           active={location.pathname.startsWith("/tasks/assigned")}
-          count={counters.review}
+          count={counters.review_own ?? counters.review}
           countTitle="Ждут вашей проверки"
           urgent
           onNavigate={onNavigate}

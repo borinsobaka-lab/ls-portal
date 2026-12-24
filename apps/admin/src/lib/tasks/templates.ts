@@ -1,13 +1,15 @@
 /**
  * Шаблоны задач (решение владельца 2026-12-23) и общее с регулярными:
  * подпись «кому и к какому сроку», срок «через N рабочих дней» → момент,
- * задача → шаблон. Хранится `RecurrenceTask` (без файлов и дат). Схема —
- * db/migrations/2026-12-24_task_chat_owner_fixes.sql. Тест — templates.test.ts.
+ * задача → шаблон, обязательные поля и что видно в форме по шаблону (решение
+ * владельца 2026-12-24). Хранится `RecurrenceTask` (без дат). Схема —
+ * db/migrations/2026-12-24_zzzzzzzzzzz_task_templates_audience.sql. Тест —
+ * templates.test.ts.
  */
 import { withoutDescriptionFiles } from "@/lib/rich-text/pending-images";
 
 import { addDays, hhmm, localDay, nextWorkingDay, plural, zoned, type WorkCalendar } from "./logic";
-import type { RecurrenceTask, TaskFull, TaskTemplate } from "./types";
+import type { RecurrenceTask, TaskFull, TaskTemplate, TemplateField } from "./types";
 
 /** «Исполнитель: Игорь · соисполнители: Ирина · срок — через 2 рабочих дня». */
 export function whoText(
@@ -23,10 +25,12 @@ export function whoText(
   const a = t.assignees ?? [];
   const co = t.coassignees ?? [];
   const parts: string[] = [];
+  const lead = t.head ? `руководитель: ${name(t.head)}` : "";
   if (a.length === 0) parts.push(nobody);
   else if (a.length === 1) parts.push(`Исполнитель: ${name(a[0])}`);
   else if (t.mode === "separate") parts.push(`Отдельная каждому (${a.length}): ${list(a)}`);
   else parts.push(`Общая задача: ${list(a)}`);
+  if (lead) parts.push(lead);
   if (co.length) parts.push(`соисполнители: ${list(co)}`);
   const d = t.deadline_days;
   parts.push(d == null ? "без срока" : `срок — ${offsetText(d)}`);
@@ -85,9 +89,9 @@ export function offsetText(days: number): string {
 
 /**
  * Шаблон из поставленной задачи: люди, проект, теги, чек-листы, описание,
- * настройки. Срока нет (в шаблоне он «через N дней» — задают в нём самом),
- * файлов и картинок описания тоже: они лежат в папке этой задачи и видны
- * только её участникам.
+ * файлы (те же, без копий), настройки. Срока нет (в шаблоне он «через N
+ * дней» — задают в нём самом), картинок описания тоже: они лежат в папке этой
+ * задачи и видны только её участникам.
  */
 export function templateFromTask(t: TaskFull): RecurrenceTask {
   const of = (role: string) => t.members.filter((m) => m.role === role).map((m) => m.user_id);
@@ -96,6 +100,7 @@ export function templateFromTask(t: TaskFull): RecurrenceTask {
     description: t.description?.length ? withoutDescriptionFiles(t.description) : null,
     project_id: t.project_id,
     assignees: of("assignee"),
+    head: of("head")[0] ?? null,
     mode: "separate",
     coassignees: of("coassignee"),
     watchers: of("watcher"),
@@ -112,18 +117,159 @@ export function templateFromTask(t: TaskFull): RecurrenceTask {
   };
 }
 
+/** Файлы задачи — в шаблон (до 20): читать их смогут все, кому он открыт. */
+export function templateFiles(t: Pick<TaskFull, "files">): RecurrenceTask["files"] {
+  return t.files.slice(0, 20).map((f) => ({
+    path: f.path,
+    name: f.name,
+    mime: f.mime,
+    size: f.size,
+    ...(f.width && f.height ? { width: f.width, height: f.height } : {}),
+    ...(f.thumb ? { thumb: f.thumb } : {}),
+  }));
+}
+
+// ---- Обязательные поля и «Показать больше» -------------------------------------------
+
+/** Поля в порядке формы; `prop` — строка первого блока, прочие — разделы ниже. */
+export const TEMPLATE_FIELDS: { key: TemplateField; label: string; prop: boolean }[] = [
+  { key: "assignee", label: "Исполнитель", prop: true },
+  { key: "head", label: "Руководитель задачи", prop: true },
+  { key: "coassignees", label: "Соисполнители", prop: true },
+  { key: "watchers", label: "Наблюдатели", prop: true },
+  { key: "deadline", label: "Срок", prop: true },
+  { key: "project", label: "Проект", prop: true },
+  { key: "tags", label: "Теги", prop: true },
+  { key: "description", label: "Описание", prop: false },
+  { key: "checklists", label: "Чек-лист", prop: false },
+  { key: "files", label: "Файлы", prop: false },
+];
+
+export const fieldLabel = (key: string) => TEMPLATE_FIELDS.find((f) => f.key === key)?.label ?? key;
+
+/** Чем заполнено поле задачи: по этому и «заполнено», и «обязательное пустое». */
+export type FieldValues = {
+  assignees?: string[];
+  head?: string | null;
+  coassignees?: string[];
+  watchers?: string[];
+  /** Срок задачи или «через N дней» шаблона. */
+  deadline?: string | number | null;
+  project_id?: string | null;
+  tags?: string[];
+  /** Есть ли текст или картинка в описании. */
+  description?: boolean;
+  checklists?: RecurrenceTask["checklists"];
+  files?: number;
+};
+
+/** Какие поля заполнены — так же, как считает база (task_template_missing). */
+export function filledFields(v: FieldValues): Set<TemplateField> {
+  const on: [TemplateField, boolean][] = [
+    ["assignee", !!v.assignees?.length],
+    ["head", !!v.head],
+    ["coassignees", !!v.coassignees?.length],
+    ["watchers", !!v.watchers?.length],
+    ["deadline", v.deadline !== null && v.deadline !== undefined && v.deadline !== ""],
+    ["project", !!v.project_id],
+    ["tags", !!v.tags?.length],
+    ["description", !!v.description],
+    ["checklists", !!v.checklists?.some((l) => l.items.some((i) => i.text.trim()))],
+    ["files", !!v.files],
+  ];
+  return new Set(on.filter(([, x]) => x).map(([k]) => k));
+}
+
+/** Заполненное в самом шаблоне. */
+export function templateFilled(t: RecurrenceTask): Set<TemplateField> {
+  return filledFields({
+    ...t,
+    deadline: t.deadline_days,
+    description: !!t.description?.length,
+    files: t.files?.length,
+  });
+}
+
+/** Обязательные, но пустые — в порядке формы. */
+export function missingFields(
+  required: readonly TemplateField[],
+  filled: ReadonlySet<TemplateField>,
+): TemplateField[] {
+  return TEMPLATE_FIELDS.map((f) => f.key).filter((k) => required.includes(k) && !filled.has(k));
+}
+
+/**
+ * Строки первого блока, видные сразу при постановке по шаблону: заполненные
+ * в шаблоне, обязательные и те, где уже что-то стоит (проект страницы).
+ * Прочие — за «Показать больше». Поле шаблона, которое очистили, остаётся.
+ */
+export function visibleFields(
+  t: Pick<TaskTemplate, "task" | "required">,
+  filled: ReadonlySet<TemplateField>,
+): Set<TemplateField> {
+  return new Set([...templateFilled(t.task), ...t.required, ...filled]);
+}
+
+// ---- Список шаблонов ----------------------------------------------------------------
+
 /** Чей шаблон — подписью в списке. */
 export function templateScopeText(t: Pick<TaskTemplate, "scope" | "project">): string {
-  if (t.scope === "shared") return "Общий";
+  if (t.scope === "shared") return "Для всех";
+  if (t.scope === "custom") return "Для выбранных";
   return t.scope === "project" ? `Проект «${t.project?.title ?? ""}»` : "Личный";
 }
 
-/** Поиск по названию шаблона и задачи: все слова запроса. */
+/** Описание шаблона одной строкой, без разметки Markdown. */
+export const plainText = (md: string) =>
+  md
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Поиск по названию и описанию шаблона и названию задачи: все слова запроса. */
 export function matchTemplate(t: TaskTemplate, query: string): boolean {
-  const hay = `${t.name} ${t.task.title}`.toLowerCase().replace(/ё/g, "е");
+  const hay = `${t.name} ${t.task.title} ${t.description ?? ""}`.toLowerCase().replace(/ё/g, "е");
   return query
     .toLowerCase()
     .replace(/ё/g, "е")
     .split(/\s+/)
     .every((w) => hay.includes(w));
+}
+
+export type TemplateFilters = {
+  scope: "all" | TaskTemplate["scope"];
+  /** Проект задачи; «» — любой. */
+  project: string;
+  tag: string;
+  /** Отдел или роль, которым открыт (`unit:…`, `role:…`). */
+  target: string;
+  /** Кто завёл. */
+  author: string;
+};
+
+export const NO_TEMPLATE_FILTERS: TemplateFilters = {
+  scope: "all",
+  project: "",
+  tag: "",
+  target: "",
+  author: "",
+};
+
+export const templateProject = (t: TaskTemplate) => t.project ?? t.task_project ?? null;
+
+export function filterTemplates(
+  list: TaskTemplate[],
+  f: TemplateFilters,
+  query: string,
+): TaskTemplate[] {
+  return list.filter(
+    (t) =>
+      (f.scope === "all" || t.scope === f.scope) &&
+      (!f.project || templateProject(t)?.id === f.project) &&
+      (!f.tag || !!t.task.tags?.includes(f.tag)) &&
+      (!f.target || t.targets.some((x) => `${x.type}:${x.id}` === f.target)) &&
+      (!f.author || t.created_by === f.author) &&
+      matchTemplate(t, query),
+  );
 }

@@ -1,6 +1,6 @@
 /**
  * «Из шаблона» в окне «Новая задача» (решение владельца 2026-12-23): список
- * шаблонов — личных, проектов и общих — с поиском; выбранный заполняет поля
+ * шаблонов — личных, проектов, отделов, ролей и для всех — с поиском; выбранный заполняет поля
  * окна. Шаблоны ведут в «Задачи» → «Шаблоны» (templates-page.tsx).
  */
 import { useState } from "react";
@@ -14,13 +14,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { templatesQuery } from "@/lib/tasks/data";
-import { matchTemplate, templateScopeText } from "@/lib/tasks/templates";
+import { matchTemplate, plainText, templateScopeText } from "@/lib/tasks/templates";
 import type { TaskTemplate } from "@/lib/tasks/types";
 
 export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const { data = [], isPending } = useQuery({ ...templatesQuery, enabled: open });
+  const { data: all = [], isPending } = useQuery({ ...templatesQuery, enabled: open });
+  // Чужие «для выбранных» видит и тот, кто ведёт шаблоны, — ставить по ним не ему.
+  const data = all.filter((t) => t.available);
   const found = data.filter((t) => matchTemplate(t, q));
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -71,6 +73,7 @@ export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }
                     <span className="block truncate font-medium">{t.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {templateScopeText(t)}
+                      {t.description && ` · ${plainText(t.description)}`}
                     </span>
                   </span>
                 </ListItemButton>

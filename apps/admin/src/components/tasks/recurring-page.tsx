@@ -35,6 +35,7 @@ import { TaskLink } from "@/components/tasks/task-link";
 type Whose = "all" | "mine" | "others";
 
 const ROLE_TEXT = {
+  head: "вы руководитель задачи",
   assignee: "вы исполнитель",
   coassignee: "вы соисполнитель",
   watcher: "вы наблюдатель",

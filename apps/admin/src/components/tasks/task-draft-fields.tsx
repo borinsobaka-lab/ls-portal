@@ -6,33 +6,16 @@
  * `TaskDraftMain` — название и свойства, `TaskDraftDetails` — описание,
  * чек-листы и настройки (между ними у регулярной стоит расписание).
  */
-import {
-  CalendarClock,
-  Eye,
-  FolderOpen,
-  ListChecks,
-  Tag,
-  UserPen,
-  UserRound,
-  Users,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import { ListChecks } from "lucide-react";
 
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DraftDeadline } from "@/components/tasks/draft-deadline";
-import {
-  PeopleField,
-  PersonLine,
-  ProjectTag,
-  PropRow,
-  SeveralModeHint,
-  TASK_SECTION,
-  TaskBlockTitle,
-} from "@/components/tasks/task-bits";
-import { TaskTagsField } from "@/components/tasks/task-tags";
+import { RequiredMark, TASK_SECTION, TaskBlockTitle } from "@/components/tasks/task-bits";
+import { SeveralMode, TaskProps } from "@/components/tasks/task-props";
 import { FormField, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -41,11 +24,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { TaskDraft } from "@/components/tasks/use-task-draft";
-import { useMyProjects } from "@/lib/tasks/data";
 import { REMINDER_OPTIONS } from "@/lib/tasks/logic";
+import type { ProjectBrief, TemplateField } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
-
-const NONE = "none";
 
 const TIPS = {
   review: "Исполнитель не завершит задачу сам — отправит на проверку, вы примете или вернёте.",
@@ -59,6 +40,10 @@ export function TaskDraftMain({
   autoFocus = true,
   lockedProject,
   deadline = true,
+  extraProject,
+  nobody,
+  required,
+  heading,
 }: {
   draft: TaskDraft;
   me: string;
@@ -67,29 +52,19 @@ export function TaskDraftMain({
   lockedProject?: boolean;
   /** У регулярной срок стоит рядом с расписанием (recurrence-dialog.tsx). */
   deadline?: boolean;
+  /** Проект шаблона, где меня нет. */
+  extraProject?: ProjectBrief | null;
+  nobody?: string;
+  /** Обязательные поля шаблона — со звёздочкой, как их увидят при постановке. */
+  required?: readonly TemplateField[];
+  /** Где кончается шаблон и начинается задача. */
+  heading?: string;
 }) {
-  const projects = useMyProjects();
-  const {
-    title,
-    setTitle,
-    titleError,
-    setTitleError,
-    project,
-    setProject,
-    assignees,
-    setAssignees,
-    taskMode,
-    setTaskMode,
-    coassignees,
-    setCoassignees,
-    watchers,
-    setWatchers,
-    tags,
-    setTags,
-  } = draft;
+  const { title, setTitle, titleError, setTitleError, assignees, taskMode, setTaskMode } = draft;
   return (
     <>
       <section className={cn(TASK_SECTION, "space-y-1.5")}>
+        {heading && <h3 className="font-semibold">{heading}</h3>}
         <Input
           autoFocus={autoFocus}
           value={title}
@@ -108,99 +83,38 @@ export function TaskDraftMain({
 
       {/* Свойства — строками в две колонки, как в «Новой задаче». */}
       <section className={cn(TASK_SECTION, "space-y-2")}>
-        <div className="grid gap-x-8 sm:grid-cols-2">
-          <div className="min-w-0">
-            <PropRow icon={UserPen} label="Постановщик">
-              <PersonLine id={me} />
-            </PropRow>
-            <PropRow icon={UserRound} label="Исполнитель">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <PeopleField
-                  reach="task"
-                  title="Исполнители"
-                  value={assignees}
-                  onChange={setAssignees}
-                  addLabel="Выбрать"
-                />
-                {assignees.length === 0 && (
-                  <span className="text-xs text-muted-foreground">не выбран — вам</span>
-                )}
-              </div>
-            </PropRow>
-            <PropRow icon={Users} label="Соисполнители">
-              <PeopleField
-                reach="task"
-                title="Соисполнители"
-                value={coassignees}
-                onChange={setCoassignees}
-                exclude={assignees}
-              />
-            </PropRow>
-            <PropRow icon={Eye} label="Наблюдатели">
-              <PeopleField
-                reach="watch"
-                title="Наблюдатели"
-                value={watchers}
-                onChange={setWatchers}
-                exclude={[...assignees, ...coassignees]}
-              />
-            </PropRow>
-          </div>
-          <div className="min-w-0">
-            {deadline && (
-              <PropRow icon={CalendarClock} label="Срок">
-                <DraftDeadline draft={draft} className="h-8" />
-              </PropRow>
-            )}
-            {projects.length > 0 && !lockedProject && (
-              <PropRow icon={FolderOpen} label="Проект">
-                <Select value={project} onValueChange={setProject}>
-                  <SelectTrigger aria-label="Проект" fieldSize="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Без проекта</SelectItem>
-                    {projects.map((pr) => (
-                      <SelectItem key={pr.id} value={pr.id}>
-                        <ProjectTag project={pr} />
-                      </SelectItem>
-                    ))}
-                    {project !== NONE && !projects.some((pr) => pr.id === project) && (
-                      <SelectItem value={project}>Проект недоступен</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              </PropRow>
-            )}
-            <PropRow icon={Tag} label="Теги">
-              <TaskTagsField value={tags} onChange={setTags} />
-            </PropRow>
-          </div>
-        </div>
+        <TaskProps
+          state={draft}
+          me={me}
+          deadline={deadline ? <DraftDeadline draft={draft} className="h-8" /> : undefined}
+          lockedProject={lockedProject}
+          extraProject={extraProject}
+          nobody={nobody}
+          required={required}
+        />
         {deadline && draft.days !== "" && (
           <p className="text-xs text-muted-foreground">
             Срок считается от дня, когда поставят задачу. Выходные и праздники не считаются.
           </p>
         )}
-        {assignees.length > 1 && (
-          <SegmentedControl
-            aria-label="Как поставить нескольким"
-            fullWidth
-            value={taskMode}
-            onChange={setTaskMode}
-            options={[
-              { value: "separate", label: `Отдельная каждому (${assignees.length})` },
-              { value: "shared", label: "Одна общая задача" },
-            ]}
-          />
-        )}
-        {assignees.length > 1 && <SeveralModeHint mode={taskMode} count={assignees.length} />}
+        <SeveralMode count={assignees.length} mode={taskMode} onChange={setTaskMode} />
       </section>
     </>
   );
 }
 
-export function TaskDraftDetails({ draft, id }: { draft: TaskDraft; id: string }) {
+export function TaskDraftDetails({
+  draft,
+  id,
+  required = [],
+  files,
+}: {
+  draft: TaskDraft;
+  id: string;
+  required?: readonly TemplateField[];
+  /** Раздел «Файлы» — у шаблона. */
+  files?: ReactNode;
+}) {
   const {
     descEditor,
     setDescEditor,
@@ -219,7 +133,10 @@ export function TaskDraftDetails({ draft, id }: { draft: TaskDraft; id: string }
   return (
     <>
       <section className={cn(TASK_SECTION, "space-y-3")}>
-        <h3 className="font-semibold">Описание</h3>
+        <h3 className="font-semibold">
+          Описание{files !== undefined && " задачи"}
+          {required.includes("description") && <RequiredMark />}
+        </h3>
         <DescriptionField
           id={id}
           initialDoc={descEditor}
@@ -233,10 +150,16 @@ export function TaskDraftDetails({ draft, id }: { draft: TaskDraft; id: string }
 
       <section className={cn(TASK_SECTION, "space-y-3")}>
         <h3 className="flex items-center gap-2 font-semibold">
-          <ListChecks className="size-4 text-muted-foreground" /> Чек-листы
+          <ListChecks className="size-4 text-muted-foreground" />
+          <span>
+            Чек-листы
+            {required.includes("checklists") && <RequiredMark />}
+          </span>
         </h3>
         <ChecklistsEditor lists={lists} onChange={setLists} />
       </section>
+
+      {files}
 
       <section className={cn(TASK_SECTION, "space-y-4")}>
         <TaskBlockTitle>Настройки</TaskBlockTitle>

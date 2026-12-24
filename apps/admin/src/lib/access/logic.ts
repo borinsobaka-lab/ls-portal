@@ -35,6 +35,7 @@ export const ACCESS_RIGHTS = [
   "staff.directory",
   "app.content",
   "tasks.admin",
+  "tasks.templates",
   "chats.announce",
   "calendar.company",
   // Тестовые разделы — фокус-группам (2026-12-16, lib/nav-sections.ts).
@@ -439,7 +440,8 @@ export function realEmail(email: string | null | undefined): string | null {
 
 /** Пользователи портала — людьми для выбора (PersonSelect, PeopleField). */
 export function pickUsers(
-  users: Pick<PortalUserRow, "user_id" | "full_name" | "email" | "phone" | "avatar_url">[] = [],
+  users: (Pick<PortalUserRow, "user_id" | "full_name" | "avatar_url"> &
+    Partial<Pick<PortalUserRow, "email" | "phone">>)[] = [],
 ): PickPerson[] {
   return users.map((u) => {
     const email = realEmail(u.email);
