@@ -588,7 +588,7 @@ function slashItems(
       subtext: "Документ с просмотром прямо в статье",
       aliases: ["pdf", "пдф", "документ"],
       group: media,
-      icon: <FileText className="size-[18px]" />,
+      icon: <FileText className="size-4.5" />,
       onItemClick: () => {
         // Сразу окно выбора файла — как у картинки, видео и аудио.
         const id = insertBlock({ type: "pdf" });
@@ -600,7 +600,7 @@ function slashItems(
       subtext: "Текст, картинки и списки рядом — в две колонки",
       aliases: ["колонки", "столбцы", "columns", "две"],
       group: basic,
-      icon: <Columns2 className="size-[18px]" />,
+      icon: <Columns2 className="size-4.5" />,
       onItemClick: () => focusFirstColumn(editor, insertBlock(columnsBlock(2))),
     },
     {
@@ -608,7 +608,7 @@ function slashItems(
       subtext: "Три колонки рядом",
       aliases: ["колонки", "столбцы", "columns", "три"],
       group: basic,
-      icon: <Columns3 className="size-[18px]" />,
+      icon: <Columns3 className="size-4.5" />,
       onItemClick: () => focusFirstColumn(editor, insertBlock(columnsBlock(3))),
     },
     {
@@ -616,7 +616,7 @@ function slashItems(
       subtext: "Две-четыре картинки рядом",
       aliases: ["галерея", "ряд", "картинки", "фото"],
       group: media,
-      icon: <Images className="size-[18px]" />,
+      icon: <Images className="size-4.5" />,
       onItemClick: () => insertBlock({ type: "gallery" }),
     },
   ];
@@ -633,7 +633,7 @@ function slashItems(
         subtext: EMBED_SUBTEXT[provider],
         aliases: EMBED_ALIASES[provider],
         group: media,
-        icon: <Icon className="size-[18px]" />,
+        icon: <Icon className="size-4.5" />,
         onItemClick: () => insertBlock({ type: "embed", props: { provider } }),
       };
     }),
@@ -644,7 +644,7 @@ function slashItems(
       subtext: "Другая статья этой базы знаний",
       aliases: ["ссылка", "статья", "link"],
       group: basic,
-      icon: <Link2 className="size-[18px]" />,
+      icon: <Link2 className="size-4.5" />,
       onItemClick: async () => {
         const link = await onPickArticle();
         if (!link) return;
@@ -658,7 +658,7 @@ function slashItems(
       subtext: "Аватарка и имя в тексте — по нажатию откроется карточка",
       aliases: ["упомянуть", "упоминание", "сотрудник", "тег", "mention", "@"],
       group: basic,
-      icon: <AtSign className="size-[18px]" />,
+      icon: <AtSign className="size-4.5" />,
       onItemClick: onMention,
     });
   }
@@ -668,7 +668,7 @@ function slashItems(
       subtext: "Раздел этой статьи — по ссылке читатель перейдёт к нему",
       aliases: ["заголовок", "раздел", "якорь", "anchor"],
       group: basic,
-      icon: <Hash className="size-[18px]" />,
+      icon: <Hash className="size-4.5" />,
       onItemClick: async () => {
         const headings = documentHeadings(editor.document as unknown[]);
         if (headings.length === 0) {

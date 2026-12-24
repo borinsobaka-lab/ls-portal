@@ -283,11 +283,12 @@ const LAST_HOUR = 22;
 // Высота часа с занятиями — по самой высокой карточке (две строки названия +
 // строка тренеров или «тренер + клиент» в две строки). Меняешь вёрстку
 // EntryCard — перемерь и поправь здесь и в SLOT_FULL (page-skeletons.tsx).
-const SLOT_PX_FULL = 72;
-const SLOT_PX_EMPTY = 28;
+// В rem: на телефоне интерфейс крупнее (styles.css), строка растёт с текстом.
+const SLOT_FULL = "4.5rem";
+const SLOT_EMPTY = "1.75rem";
 // Полноэкранный просмотр: высота строки с занятиями — по карточкам, пустой
 // час между занятиями — узкая полоска.
-const SLOT_PX_FULLSCREEN_EMPTY = 16;
+const SLOT_FULLSCREEN_EMPTY = "1rem";
 const ALL_FILTER_VALUE = "all";
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -1140,10 +1141,10 @@ function SchedulePage() {
                   const rowHeight = fullscreen
                     ? busy
                       ? undefined
-                      : SLOT_PX_FULLSCREEN_EMPTY
+                      : SLOT_FULLSCREEN_EMPTY
                     : busy
-                      ? SLOT_PX_FULL
-                      : SLOT_PX_EMPTY;
+                      ? SLOT_FULL
+                      : SLOT_EMPTY;
                   return (
                     <div key={`row-${hour}`} className="contents">
                       <div

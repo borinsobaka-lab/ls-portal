@@ -647,8 +647,8 @@ export function DashboardMarketingPageSkeleton() {
 // Расписание
 
 const HOURS = Array.from({ length: 14 }, (_, i) => i + 9); // 9..22, как в schedule.tsx
-const SLOT_FULL = 72;
-const SLOT_EMPTY = 28;
+const SLOT_FULL = "4.5rem";
+const SLOT_EMPTY = "1.75rem";
 const DAY_NAMES = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 /** Болванка карточки занятия в слоте сетки. */

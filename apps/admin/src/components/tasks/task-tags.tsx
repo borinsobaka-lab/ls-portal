@@ -206,7 +206,7 @@ export function TagPicker({
                 disabled={blocked}
                 onClick={() => toggle(t.id)}
                 className={cn(
-                  "inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] border-2 disabled:opacity-40",
+                  "inline-flex size-4.5 shrink-0 items-center justify-center rounded-[4px] border-2 disabled:opacity-40",
                   on
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-muted-foreground/40",

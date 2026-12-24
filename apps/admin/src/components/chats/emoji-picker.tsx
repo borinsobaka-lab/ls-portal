@@ -106,7 +106,7 @@ export default function EmojiPicker({
       aria-label={title ?? emoji}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => pick(emoji)}
-      className="flex aspect-square items-center justify-center rounded-md text-[22px] leading-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+      className="flex aspect-square items-center justify-center rounded-md text-[1.375rem] leading-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
     >
       {emoji}
     </button>

@@ -26,7 +26,7 @@ export function LegalLayout({ title, children }: { title: string; children: Reac
         </header>
         <main className="rounded-xl border bg-background px-5 py-6 sm:px-10 sm:py-10">
           <h1 className="text-2xl font-semibold sm:text-3xl">{title}</h1>
-          <div className="legal-text mt-6 space-y-4 text-[15px] leading-relaxed">{children}</div>
+          <div className="legal-text mt-6 space-y-4 text-[0.9375rem] leading-relaxed">{children}</div>
         </main>
         <footer className="mt-4 text-center text-xs text-muted-foreground">
           © {OPERATOR.short}, ИНН {OPERATOR.inn}

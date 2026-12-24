@@ -104,7 +104,7 @@ export function NotifRow({
     <StaffAvatar
       value={item.actor_avatar}
       name={item.actor_name}
-      className="mr-1 inline-flex size-5 align-middle text-[8px]"
+      className="mr-1 inline-flex size-5 align-middle text-[0.5rem]"
     />
   );
 
