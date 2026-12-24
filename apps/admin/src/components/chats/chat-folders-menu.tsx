@@ -5,7 +5,7 @@
  * кнопкой — «Прочитать всё» (Д.3), у своей папки — «Изменить» и «Удалить».
  * Блоки не сворачиваются. Выбранное — в адресе `?f=`.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -104,22 +104,14 @@ export function ChatFolderChips({ className }: { className?: string }) {
   const { current, chatPath, kinds, own, unreadOf } = useChatFolderItems();
   const items = [...kinds, ...own];
   const rowRef = useRef<HTMLElement>(null);
-  // Выбранная папка — в видимой части строки (листаем только саму строку).
-  useEffect(() => {
-    const row = rowRef.current;
-    const el = row?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!row || !el) return;
-    if (
-      el.offsetLeft < row.scrollLeft ||
-      el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth
-    )
-      row.scrollLeft = el.offsetLeft - 8;
-  }, [current, items.length]);
+  // Активную папку ищем по своему data-active, не по aria-current: его Link
+  // ставит и сам, и «Все» (ссылка без параметров) активна для роутера всегда —
+  // плашка оставалась бы под ней.
   const indicator = useActiveIndicator(
     rowRef,
     "a",
-    '[aria-current="page"]',
-    "aria-current",
+    '[data-active="true"]',
+    "data-active",
     "chat-folders",
   );
   if (items.length < 2) return null;
@@ -139,6 +131,8 @@ export function ChatFolderChips({ className }: { className?: string }) {
               key={it.key}
               to={chatPath}
               search={it.key === "all" ? {} : { f: it.key }}
+              activeOptions={{ exact: true }}
+              data-active={active}
               aria-current={active ? "page" : undefined}
               className={cn(
                 tabsTriggerClass,

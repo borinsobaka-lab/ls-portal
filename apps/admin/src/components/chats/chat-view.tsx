@@ -86,7 +86,6 @@ import { attachmentsLabel } from "@/lib/chats/voice";
 import { lastSeenLabel } from "@/lib/company";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { cn } from "@/lib/utils";
-import { CHAT_BACKDROP } from "@/lib/backdrop";
 
 const Composer = lazy(() => import("@/components/chats/composer"));
 const NewTaskDialog = lazy(() =>
@@ -792,8 +791,8 @@ export function ChatView({
         </button>
       )}
 
-      {/* Под лентой — мягкий градиент сверху (с md, как у разделов). */}
-      <div className={cn("relative flex min-h-0 flex-1 flex-col", CHAT_BACKDROP)}>
+      {/* Фон ленты ровный: градиент мешал читать (решение владельца 2026-12-24). */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scroller}
           onScroll={() => void onScroll()}
