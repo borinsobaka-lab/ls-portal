@@ -4230,7 +4230,7 @@ export function TasksPageSkeleton() {
           }
         />
         <TableCardSkeleton
-          headers={["№", "Задача", "Срок", "Исполнитель", "Постановщик", "Статус"]}
+          headers={["", "Задача", "Срок", "Исполнитель", "Постановщик", "Статус"]}
         />
       </div>
     </ShellSkeleton>
@@ -4396,19 +4396,23 @@ export function TaskTemplatesPageSkeleton() {
 export function TaskRecurringPageSkeleton() {
   return (
     <ShellSkeleton title="Регулярные задачи" actions={["w-40"]}>
-      <div className="space-y-4">
-        <ToolbarSkeleton controls={["w-80"]} />
-        <div className="divide-y rounded-lg border bg-background">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="flex items-center gap-3 px-4 py-3">
-              <Skeleton className="h-5 w-9 rounded-full" />
-              <div className="flex-1 space-y-1.5">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-3.5 w-80" />
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="space-y-3">
+        <ToolbarSkeleton
+          controls={["w-56", "w-44", "w-36", "w-36"]}
+          tabs={<TabsSkeleton labels={["Все", "Мои", "Поставили мне"]} active={0} />}
+        />
+        <TableCardSkeleton
+          rows={5}
+          headers={[
+            "Задача",
+            "Периодичность",
+            "Исполнитель",
+            "Постановщик",
+            "Следующая",
+            "Последняя",
+            "Включена",
+          ]}
+        />
       </div>
     </ShellSkeleton>
   );

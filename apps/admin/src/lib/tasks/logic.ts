@@ -5,9 +5,10 @@
  * быстрые сроки по рабочим дням, колонки «Сроков», подписи истории.
  */
 import type { StatusTone } from "@/components/ui/status-chip-styles";
+import { nextSort, type TableSort } from "@/lib/table-sort";
 
 import type { NewTask } from "./data";
-import { STATUS_ORDER } from "./search";
+import { SORT_OPTIONS, STATUS_ORDER } from "./search";
 import { dayKind, type DayKind } from "./work-calendar";
 import type {
   DeadlineRule,
@@ -21,6 +22,7 @@ import type {
   TaskGroupBy,
   TaskRole,
   TaskRow,
+  TaskSort,
   TaskStatus,
 } from "./types";
 
@@ -716,6 +718,7 @@ export function filtersToParams(f: TaskFilters, offset = 0, limit = 100): Record
     scope: f.team ? "team" : f.all ? "all" : null,
     project: f.project ?? null,
     sort: f.sort ?? "deadline",
+    dir: f.dir ?? "asc",
     tag: f.tag ?? null,
     done_days: f.doneDays ?? null,
     completed_from: f.zfrom ?? null,
@@ -725,11 +728,36 @@ export function filtersToParams(f: TaskFilters, offset = 0, limit = 100): Record
   };
 }
 
+/**
+ * По какому столбцу отсортирован список: без выбора — по сроку; «Срочные» и
+ * «Новые — первыми» — не столбцы, стрелки в шапке нет.
+ */
+export function taskColumnSort(f: Pick<TaskFilters, "sort" | "dir">): TableSort {
+  const key = f.sort ?? "deadline";
+  if (!SORT_OPTIONS.find((o) => o.key === key)?.column) return null;
+  return { key, dir: f.dir ?? "asc" };
+}
+
+/**
+ * Нажали на заголовок столбца: по возрастанию → по убыванию → порядок по
+ * умолчанию (по сроку) — как во всех таблицах портала (`nextSort`).
+ */
+export function toggleTaskSort(
+  f: Pick<TaskFilters, "sort" | "dir">,
+  key: string,
+): Pick<TaskFilters, "sort" | "dir"> {
+  const next = nextSort(taskColumnSort(f), key);
+  return {
+    sort: next && next.key !== "deadline" ? (next.key as TaskSort) : undefined,
+    dir: next?.dir === "desc" ? "desc" : undefined,
+  };
+}
+
+const VIEW_KEYS = new Set(["role", "sort", "dir", "group"]);
+
 /** Есть ли фильтры, кроме вкладки роли, порядка и группировки. */
 export function hasExtraFilters(f: TaskFilters): boolean {
-  return Object.entries(f).some(
-    ([k, v]) => k !== "role" && k !== "sort" && k !== "group" && v !== undefined && v !== false,
-  );
+  return Object.entries(f).some(([k, v]) => !VIEW_KEYS.has(k) && v !== undefined && v !== false);
 }
 
 /**

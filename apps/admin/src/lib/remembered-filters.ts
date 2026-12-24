@@ -177,6 +177,7 @@ const URL_FILTERS: UrlFilterRule[] = [
       "all",
       "team",
       "sort",
+      "dir",
       "group",
     ],
     skip: { deadline: ["range"] },
