@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { longMoment, recurrenceExample } from "./recurrence";
-import type { RecurrenceRule } from "./types";
+import { sortRows } from "@/lib/table-sort";
+import {
+  longMoment,
+  matchRecurrence,
+  recurrenceExample,
+  recurrenceSort,
+  type RecurrenceFilters,
+} from "./recurrence";
+import type { Recurrence, RecurrenceRule } from "./types";
 
 const tz = "Europe/Moscow";
 // Среда 23.12.2026, 12:00 МСК.
@@ -48,5 +55,76 @@ describe("пример регулярной задачи", () => {
   test("после выполнения прошлой — даты заранее нет; дата словами", () => {
     expect(run({ freq: "after_close", after_days: 1 }, "09:00")).toBeNull();
     expect(longMoment(new Date("2026-12-28T06:00:00Z"), tz)).toBe("понедельник, 28 декабря, 09:00");
+  });
+});
+
+describe("таблица регулярных", () => {
+  const rec = (title: string, rule: RecurrenceRule, extra: Partial<Recurrence> = {}) =>
+    ({
+      title,
+      rule,
+      owner_id: "я",
+      mine: true,
+      task: { title },
+      project: null,
+      at_time: "09:00",
+      active: true,
+      next_run_at: null,
+      last_task: null,
+      ...extra,
+    }) as Recurrence;
+  const rows = [
+    rec("Отчёт", { freq: "monthly", monthdays: [15, 1] }),
+    rec("Планёрка", { freq: "weekly", weekdays: [3, 1] }, { at_time: "10:00" }),
+    rec("Сверка", { freq: "weekly", weekdays: [1] }, { next_run_at: "2026-12-28T06:00:00Z" }),
+    rec("Звонок", { freq: "after_close", after_days: 2 }, { active: false }),
+    rec(
+      "Касса",
+      { freq: "daily" },
+      {
+        mine: false,
+        owner_id: "анна",
+        task: { title: "Касса", assignees: ["борис", "я"] },
+        project: { id: "p1", title: "Казань", color: null },
+        next_run_at: "2026-12-25T06:00:00Z",
+      },
+    ),
+  ];
+  const by = (key: string, dir: "asc" | "desc" = "asc") =>
+    sortRows(
+      rows,
+      { key, dir },
+      recurrenceSort((id) => id),
+    ).map((r) => r.title);
+  const none: RecurrenceFilters = {
+    whose: "all",
+    freq: "all",
+    state: "all",
+    project: "all",
+    assignee: "",
+    creator: "",
+  };
+  const pick = (f: Partial<RecurrenceFilters>, q = "") =>
+    rows.filter((r) => matchRecurrence(r, { ...none, ...f }, q)).map((r) => r.title);
+
+  test("сортировка: периодичность — от частых к редким, без даты — в конце", () => {
+    expect(by("rule")).toEqual(["Касса", "Сверка", "Планёрка", "Отчёт", "Звонок"]);
+    expect(by("next").slice(0, 2)).toEqual(["Касса", "Сверка"]);
+    expect(by("next", "desc").slice(0, 2)).toEqual(["Сверка", "Касса"]);
+    expect(by("creator")[0]).toBe("Касса");
+    expect(by("active").at(-1)).toBe("Звонок");
+  });
+
+  test("фильтры: периодичность, состояние, проект, люди, поиск", () => {
+    expect(pick({})).toHaveLength(5);
+    expect(pick({ freq: "weekly" })).toEqual(["Планёрка", "Сверка"]);
+    expect(pick({ state: "off" })).toEqual(["Звонок"]);
+    expect(pick({ project: "p1" })).toEqual(["Касса"]);
+    expect(pick({ project: "none" })).toHaveLength(4);
+    // Исполнитель не выбран — задачи ставятся владельцу.
+    expect(pick({ assignee: "я" })).toHaveLength(5);
+    expect(pick({ assignee: "борис" })).toEqual(["Касса"]);
+    expect(pick({ creator: "анна", whose: "others" })).toEqual(["Касса"]);
+    expect(pick({ whose: "mine" }, "ПЛАНЕРКА")).toEqual(["Планёрка"]);
   });
 });
