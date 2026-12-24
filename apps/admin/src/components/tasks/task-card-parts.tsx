@@ -89,7 +89,7 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
             )
           }
         >
-          <SelectTrigger aria-label="Стадия проекта" className="h-9 font-medium">
+          <SelectTrigger aria-label="Стадия проекта" fieldSize="sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -127,7 +127,8 @@ export function StatusSelect({
   // Крупная пилюля цвета статуса (решение владельца 2026-12-18: маленький
   // чип со стрелкой был незаметен).
   const tone = cn("inline-flex rounded-full", STATUS_TONE_CLASS[STATUS_TONE[task.status]]);
-  const pill = "h-9 items-center gap-1.5 px-4 text-sm font-semibold whitespace-nowrap";
+  const pill =
+    "h-9 items-center gap-1.5 px-4 text-sm max-md:h-8 max-md:px-3 font-semibold whitespace-nowrap";
   if (options.length < 2)
     return <span className={cn(tone, pill)}>{STATUS_LABEL[task.status]}</span>;
   return (
@@ -145,7 +146,7 @@ export function StatusSelect({
           title="Изменить статус"
           className={cn(
             pill,
-            "w-auto rounded-full border-0 bg-transparent text-inherit shadow-none focus-visible:bg-transparent focus-visible:ring-2 md:text-sm [&>svg]:size-4 [&>svg]:opacity-80",
+            "w-auto rounded-full border-0 bg-transparent text-inherit shadow-none focus-visible:bg-transparent focus-visible:ring-2 [&>svg]:size-4 [&>svg]:opacity-80",
           )}
         >
           <SelectValue>{STATUS_LABEL[task.status]}</SelectValue>
@@ -173,23 +174,26 @@ const ACTION_ICON: Partial<Record<StatusAction, typeof Check>> = {
 /**
  * «Начать», «Завершить» / «На проверку», «Принять», «Вернуть» — кнопками в
  * шапке карточки, на виду (решение владельца 2026-12-23: в списке статусов их
- * не находили). На телефоне — строкой во всю ширину.
+ * не находили). На телефоне — строкой во всю ширину под названием задачи:
+ * в шапке они отнимали экран (решение владельца 2026-12-24).
  */
 export function TaskActionButtons({
   task,
   perms,
   onAction,
   disabled,
+  className,
 }: {
   task: TaskFull;
   perms: ReturnType<typeof taskPerms>;
   onAction: (a: StatusAction) => void;
   disabled?: boolean;
+  className?: string;
 }) {
   const actions = mainActions(perms);
   if (actions.length === 0) return null;
   return (
-    <div className="flex items-center gap-2 max-sm:order-last max-sm:w-full">
+    <div className={cn("flex items-center gap-2", className)}>
       {actions.map((a) => {
         const Icon = ACTION_ICON[a.action];
         return (
@@ -197,7 +201,7 @@ export function TaskActionButtons({
             key={a.action}
             variant={a.primary && task.status !== "done" ? "default" : "outline"}
             disabled={disabled}
-            className="max-sm:flex-1"
+            className="max-md:flex-1"
             onClick={() => onAction(a.action)}
           >
             {Icon && <Icon className="size-4" />}
@@ -215,7 +219,7 @@ export function DelegateButton({ task }: { task: TaskFull }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8">
+        <Button variant="outline" size="sm">
           <ArrowLeftRight className="size-4" /> Передать
         </Button>
       </PopoverTrigger>

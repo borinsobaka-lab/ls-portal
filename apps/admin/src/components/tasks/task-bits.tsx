@@ -3,7 +3,7 @@
  * строкой, поле выбора людей (исполнитель, соисполнители, наблюдатели).
  */
 import { useState, type ComponentType, type ReactNode } from "react";
-import { AlertTriangle, CalendarOff, MessageSquare, Plus, X } from "lucide-react";
+import { AlertTriangle, CalendarOff, MessageSquare, Pencil, Plus, X } from "lucide-react";
 
 import { PeoplePicker } from "@/components/people/people-picker";
 import { StaffAvatar } from "@/components/employee-photo";
@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 export const TASK_PAGE_FRAME =
   "flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col overflow-hidden rounded-xl border bg-card shadow-xs";
 /** Раздел внутри плашки основной колонки: отступы до и после линии. */
-export const TASK_SECTION = "py-5 first:pt-0 last:pb-0";
+export const TASK_SECTION = "py-5 first:pt-0 last:pb-0 max-md:py-4";
 /**
  * Поле карточки задачи (решение владельца 2026-12-17: вместо кнопок
  * «Изменить», «Написать», «+ Чек-лист» — поля с обводкой, нажатие сразу
@@ -93,8 +93,8 @@ export function PropRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-10 items-start gap-3 py-1">
-      <div className="flex w-36 shrink-0 items-center gap-2 pt-2 text-sm text-muted-foreground sm:w-32">
+    <div className="flex min-h-10 items-start gap-3 py-1 text-sm max-md:gap-2">
+      <div className="flex h-8 w-32 shrink-0 items-center gap-2 text-muted-foreground max-md:w-[8.25rem] max-md:gap-1.5">
         <Icon className="size-4 shrink-0" />
         <span className="truncate">{label}</span>
       </div>
@@ -221,11 +221,17 @@ export function PeopleField({
   const [open, setOpen] = useState(false);
   const { name } = usePeople();
   return (
-    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
+    <div
+      className={cn(
+        "flex max-w-full min-w-0 items-center gap-1.5",
+        // Один человек и карандаш «Сменить» — всегда одной строкой: имя с троеточием.
+        !(single && value.length) && "flex-wrap",
+      )}
+    >
       {value.map((uid) => (
         <span
           key={uid}
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-0.5 text-sm"
+          className="inline-flex h-8 max-w-full min-w-0 items-center gap-1 rounded-full border bg-background pr-1.5 pl-1 text-sm"
         >
           <PersonLine
             id={uid}
@@ -249,10 +255,23 @@ export function PeopleField({
       {!disabled && (
         <Popover open={open} onOpenChange={setOpen} modal>
           <PopoverTrigger asChild>
-            <Button id={id} variant="outline" size="sm" className="h-8">
-              <Plus className="size-4" />
-              {single && value.length ? "Сменить" : addLabel}
-            </Button>
+            {single && value.length ? (
+              <Button
+                id={id}
+                variant="outline"
+                size="icon-sm"
+                title="Сменить"
+                aria-label="Сменить"
+                className="shrink-0"
+              >
+                <Pencil />
+              </Button>
+            ) : (
+              <Button id={id} variant="outline" size="sm">
+                <Plus />
+                {addLabel}
+              </Button>
+            )}
           </PopoverTrigger>
           <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-3">
             <PeoplePicker

@@ -544,7 +544,9 @@ export function ReminderPicker({
         <Select value="" onValueChange={(v) => onChange([...value, Number(v)])}>
           <SelectTrigger
             aria-label="Добавить напоминание"
-            className="h-8 w-auto gap-1 rounded-full px-3 text-sm"
+            fieldSize="sm"
+            // Вид — как у «+ Добавить» людей и тегов (Button outline sm).
+            className="w-auto gap-1.5 rounded-full bg-background px-3 font-medium hover:bg-accent"
           >
             <Plus className="size-4" />
             <span>Добавить</span>

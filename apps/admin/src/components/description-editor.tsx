@@ -308,13 +308,13 @@ function Toolbar({
   ] as const;
   return (
     <div
-      className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-1 py-1"
+      className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-1 py-1 max-md:flex-nowrap max-md:justify-between max-md:gap-0"
       role="toolbar"
       aria-label="Форматирование"
     >
       {tools.map((t, i) =>
         "sep" in t ? (
-          <span key={i} className="mx-0.5 h-5 w-px bg-border" />
+          <span key={i} className="mx-0.5 h-5 w-px shrink-0 bg-border max-md:hidden" />
         ) : (
           <button
             key={i}
@@ -326,7 +326,7 @@ function Toolbar({
             onMouseDown={(e) => e.preventDefault()}
             onClick={t.run}
             className={cn(
-              "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground",
+              "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground max-md:w-auto max-md:min-w-0 max-md:flex-1 transition-colors hover:bg-background hover:text-foreground",
               t.on && "bg-background text-foreground shadow-xs",
             )}
           >
@@ -336,7 +336,7 @@ function Toolbar({
       )}
       {images && (
         <>
-          <span className="mx-0.5 h-5 w-px bg-border" />
+          <span className="mx-0.5 h-5 w-px shrink-0 bg-border max-md:hidden" />
           <ImageButton editor={editor} target={images} />
         </>
       )}

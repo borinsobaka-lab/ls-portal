@@ -159,8 +159,8 @@ function UnitNode({
           {kids.length > 0 ? (
             <Button
               variant="ghost"
-              size="icon"
-              className="-ml-1 size-7 shrink-0"
+              size="icon-sm"
+              className="-ml-1  shrink-0"
               aria-label={open ? "Свернуть" : "Раскрыть"}
               aria-expanded={open}
               onClick={() => toggle(unit.id)}

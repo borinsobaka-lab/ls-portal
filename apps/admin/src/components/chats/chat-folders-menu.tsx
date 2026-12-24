@@ -50,6 +50,9 @@ import {
 } from "@/lib/chats/folders";
 import { mergeTopics } from "@/lib/chats/topics";
 import type { ChatFolder } from "@/lib/chats/types";
+import { ActiveIndicator } from "@/components/ui/active-indicator";
+import { tabsListClass, tabsTriggerClass } from "@/components/ui/tabs-styles";
+import { useActiveIndicator } from "@/hooks/use-active-indicator";
 import { cn } from "@/lib/utils";
 
 // Иконки — Solar, как во всех меню второго уровня (`sidebar-nav.tsx`).
@@ -93,7 +96,7 @@ function useChatFolderItems() {
 /**
  * Папки строкой над списком чатов на телефоне (решение владельца 2026-12-17:
  * переключать папки — не открывая меню раздела, как вкладки в мессенджерах).
- * Строка листается вбок, выбранная папка — тёмная; у папки — число чатов с
+ * Вид — как у табов во всех разделах (`ui/tabs-styles.ts`), строка листается вбок; у папки — число чатов с
  * новым. Создать и править папки — в меню раздела (повторное нажатие на
  * «Чаты» внизу).
  */
@@ -112,45 +115,53 @@ export function ChatFolderChips({ className }: { className?: string }) {
     )
       row.scrollLeft = el.offsetLeft - 8;
   }, [current, items.length]);
+  const indicator = useActiveIndicator(
+    rowRef,
+    "a",
+    '[aria-current="page"]',
+    "aria-current",
+    "chat-folders",
+  );
   if (items.length < 2) return null;
   return (
-    <nav
-      ref={rowRef}
-      aria-label="Папки чатов"
-      className={cn(
-        "flex shrink-0 gap-1.5 overflow-x-auto border-b px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        className,
-      )}
-    >
-      {items.map((it) => {
-        const active = current === it.key;
-        const unread = unreadOf(it.key);
-        return (
-          <Link
-            key={it.key}
-            to={chatPath}
-            search={it.key === "all" ? {} : { f: it.key }}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground/80",
-            )}
-          >
-            {it.title}
-            {unread > 0 && (
-              <span
-                className={cn(
-                  "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
-                  active ? "bg-white/20" : "bg-foreground/10",
-                )}
-              >
-                {unread}
-              </span>
-            )}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className={cn("shrink-0 border-b p-2", className)}>
+      <nav
+        ref={rowRef}
+        aria-label="Папки чатов"
+        className={cn(tabsListClass, "flex justify-start")}
+      >
+        <ActiveIndicator indicator={indicator} />
+        {items.map((it) => {
+          const active = current === it.key;
+          const unread = unreadOf(it.key);
+          return (
+            <Link
+              key={it.key}
+              to={chatPath}
+              search={it.key === "all" ? {} : { f: it.key }}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                tabsTriggerClass,
+                "h-full shrink-0 gap-1.5",
+                active && "text-selected-foreground",
+              )}
+            >
+              {it.title}
+              {unread > 0 && (
+                <span
+                  className={cn(
+                    "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
+                    active ? "bg-white/20" : "bg-foreground/10",
+                  )}
+                >
+                  {unread}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }
 

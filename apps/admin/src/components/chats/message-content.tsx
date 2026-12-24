@@ -161,12 +161,7 @@ export function MessageContent({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "space-y-1 text-[15px] leading-snug max-md:text-base max-md:leading-snug",
-        className,
-      )}
-    >
+    <div className={cn("space-y-1 text-[15px] leading-snug", className)}>
       {doc && doc.type === "doc" ? (
         render(doc, "d", mine)
       ) : (

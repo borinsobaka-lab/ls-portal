@@ -39,11 +39,9 @@
  * 2. Register it in @theme inline as --color-<name>: var(--<name>)
  */
 
-@theme inline {
-  /* Шрифт: Roboto везде, системные — только фолбэк на время загрузки. */
-  --font-sans:
-    Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-
+/* Без inline: телефон меняет эти ступени сам (@media ниже), а inline вшил бы
+   числа прямо в классы. */
+@theme {
   /* Типографическая шкала: база 14px (плотный рабочий инструмент),
      коэффициент ~1.25 → 14 · 18 · 22 · 28 · 34 · 44.
      xs/sm/base (12/14/16) не трогаем: на них держатся таблицы и чипы, а 11px
@@ -65,6 +63,12 @@
   --text-4xl: 2.75rem; /* 44 (было 36) */
   --text-4xl--line-height: 1.15;
   --text-4xl--letter-spacing: -0.025em;
+}
+
+@theme inline {
+  /* Шрифт: Roboto везде, системные — только фолбэк на время загрузки. */
+  --font-sans:
+    Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -513,29 +517,34 @@ input[type="number"]::-webkit-outer-spin-button {
 
 /* ── Размер текста на телефоне (до md) ────────────────────────────────────
 
-   Шкала 12/14 рассчитана на монитор; с телефона она мелкая (решение владельца
-   2026-12-17). До md ступени text-xs…text-lg крупнее — как в мобильных
-   приложениях: подписи 14, основной текст 16, ввод и заголовки больше.
-   Меняются сами токены Tailwind, на страницах ничего добавлять не нужно; свой
-   text-[11px] на месте шкала не видит — ему нужен вариант max-md:. */
+   Одна компактная шкала (решение владельца 2026-12-24: крупный текст
+   2026-12-17 — 14/16/17/19 — занимал экран, а кнопки, поля и табы были
+   каждый своего размера): подписи 12,5, всё основное и все контролы
+   (кнопки, поля, табы, сегменты) — 14, чтение (сообщения, статьи) — 15,
+   заголовки — 16 / 18 / 21. Меняются сами токены Tailwind: на страницах
+   размер текста для телефона не задаём (max-md:text-… — не нужен). */
 @media (width < 48rem) {
   :root {
-    --text-xs: 0.875rem;
+    --text-xs: 0.78125rem;
     --text-xs--line-height: 1.35;
-    --text-sm: 1rem;
+    --text-sm: 0.875rem;
     --text-sm--line-height: 1.4;
-    --text-base: 1.0625rem;
+    --text-base: 0.9375rem;
     --text-base--line-height: 1.45;
-    --text-lg: 1.1875rem;
+    --text-lg: 1rem;
     --text-lg--line-height: 1.4;
+    --text-xl: 1.125rem;
+    --text-2xl: 1.3125rem;
+    --text-3xl: 1.5rem;
+    --text-4xl: 2rem;
   }
 }
 
 /* Широкие сводки «Аналитики» (Table mobileCards={false}) на телефоне
-   прокручиваются вбок: с текстом 16 в экран попадала бы пара колонок. */
+   прокручиваются вбок: с основным текстом в экран попадала бы пара колонок. */
 @media (width < 48rem) {
   table[data-mobile-scroll] {
-    font-size: 0.875rem;
+    font-size: var(--text-xs);
   }
 }
 
@@ -583,7 +592,7 @@ input[type="number"]::-webkit-outer-spin-button {
   }
   /* Пункты-кнопки меню «⋯» — высотой под палец, как у контекстного меню. */
   [data-mobile-sheet] > button {
-    min-height: 3rem;
+    min-height: 2.75rem;
     padding-inline: 1rem;
     gap: 0.75rem;
   }
@@ -635,8 +644,8 @@ input[type="number"]::-webkit-outer-spin-button {
     position: relative;
     width: auto;
     max-width: none;
-    min-height: 1.75rem;
-    padding: 0.25rem 0 0.25rem 8.75rem;
+    min-height: 1.5rem;
+    padding: 0.125rem 0 0.125rem 7.5rem;
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -645,13 +654,13 @@ input[type="number"]::-webkit-outer-spin-button {
     content: attr(data-label);
     position: absolute;
     left: 0;
-    top: 0.25rem;
-    width: 8.25rem;
+    top: 0.125rem;
+    width: 7rem;
     overflow: hidden;
     color: var(--muted-foreground);
-    font-size: 0.875rem;
+    font-size: var(--text-xs);
     font-weight: 400;
-    line-height: 1.375rem;
+    line-height: 1.25rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -670,12 +679,28 @@ input[type="number"]::-webkit-outer-spin-button {
   }
   table[data-mobile-cards] > tbody > tr > td:first-child:not([data-full]) {
     padding-right: 2rem;
-    padding-bottom: 0.375rem;
-    font-size: 1.0625rem;
+    padding-bottom: 0.25rem;
+    font-size: var(--text-base);
   }
   table[data-mobile-cards] > tbody > tr > td[data-full] {
     padding: 1.5rem 0;
     text-align: center;
+  }
+
+  /* Первая колонка — флажок выбора: он в углу карточки, а заголовок —
+     следующая ячейка, без подписи. */
+  table[data-mobile-cards] > tbody > tr > td:first-child:has(> [role="checkbox"]):not([data-full]) {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    min-height: 0;
+    padding: 0.125rem 0;
+  }
+  table[data-mobile-cards] > tbody > tr > td:first-child:has(> [role="checkbox"]) + td {
+    padding: 0 2rem 0.25rem 1.75rem;
+  }
+  table[data-mobile-cards] > tbody > tr > td:first-child:has(> [role="checkbox"]) + td::before {
+    display: none;
   }
 
   /* Строка с действиями: на телефоне правого клика нет — меню открывается
@@ -715,11 +740,11 @@ input[type="number"]::-webkit-outer-spin-button {
      «Фильтры» — одной строкой, остальное — по нажатию. Табы (toolbar-full)
      видны всегда. */
   .table-toolbar[data-collapsible] > .toolbar-search {
-    flex-basis: calc(100% - 3rem);
+    flex-basis: calc(100% - 2.75rem);
   }
   .table-toolbar[data-collapsible] > .toolbar-filters-toggle {
-    flex: 0 0 2.5rem;
-    width: 2.5rem;
+    flex: 0 0 2.25rem;
+    width: 2.25rem;
   }
   .table-toolbar[data-collapsible]:not([data-open])
     > :not(.toolbar-search, .toolbar-filters-toggle, .toolbar-full) {
@@ -764,6 +789,20 @@ input[type="number"]::-webkit-outer-spin-button {
 .fab-actions button.size-10 {
   width: 3rem;
   padding-inline: 0;
+}
+/* На телефоне — компактнее: кнопки лежат поверх содержимого. */
+@media (width < 40rem) {
+  .fab-actions div {
+    gap: 0.5rem;
+  }
+  .fab-actions button {
+    height: 2.75rem;
+    padding-inline: 1.125rem;
+    font-size: var(--text-sm);
+  }
+  .fab-actions button.size-10 {
+    width: 2.75rem;
+  }
 }
 /* Полупрозрачная неактивная кнопка просвечивала бы таблицей под собой —
    неактивную красим глухим приглушённым цветом. */

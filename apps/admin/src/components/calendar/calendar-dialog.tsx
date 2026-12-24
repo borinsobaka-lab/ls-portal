@@ -329,7 +329,7 @@ function AccessEditor({
               {r.subject === "user" && <PersonLine id={r.user_id} size="xs" />}
             </span>
             <Select value={r.level} onValueChange={(v) => set(i, { level: v as CalLevel })}>
-              <SelectTrigger aria-label="Права" className="h-8 w-auto min-w-36 text-sm">
+              <SelectTrigger aria-label="Права" fieldSize="sm" className="w-auto min-w-36">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -342,8 +342,8 @@ function AccessEditor({
             </Select>
             <Button
               variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
+              size="icon-sm"
+              className="shrink-0"
               aria-label="Убрать"
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >

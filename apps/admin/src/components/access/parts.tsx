@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { HelpCircle, Info, X } from "lucide-react";
+import { HelpCircle, X } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
+import { HelpNote } from "@/components/ui/form-field";
 import { StatusChip } from "@/components/ui/status-chip";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, STATUS_TONE, type UserStatusKey } from "@/lib/access/logic";
@@ -139,17 +140,19 @@ export function PageIntro({ id, children }: { id: string; children: React.ReactN
     );
   }
   return (
-    <div className="flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100">
-      <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
-      <div className="min-w-0 flex-1 space-y-1">{children}</div>
-      <button
-        type="button"
-        aria-label="Скрыть подсказку"
-        onClick={() => set(true)}
-        className="shrink-0 rounded-full p-0.5 opacity-60 hover:opacity-100"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
+    <HelpNote
+      action={
+        <button
+          type="button"
+          aria-label="Скрыть подсказку"
+          onClick={() => set(true)}
+          className="shrink-0 rounded-full p-0.5 opacity-60 hover:opacity-100"
+        >
+          <X className="size-4" />
+        </button>
+      }
+    >
+      {children}
+    </HelpNote>
   );
 }

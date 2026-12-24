@@ -111,15 +111,15 @@ export function TaskTagsField({
             </button>
           ))}
           <Button
-            variant="secondary"
-            size="icon"
-            className="size-8"
+            variant="outline"
+            size="sm"
             title="Теги"
             aria-label="Выбрать теги"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
-            <Plus className="size-4" />
+            <Plus />
+            Добавить
           </Button>
         </div>
       </PopoverAnchor>
@@ -187,7 +187,7 @@ export function TagPicker({
           value={search}
           maxLength={40}
           placeholder="Поиск тегов…"
-          className="h-8"
+          fieldSize="sm"
           onChange={(e) => setSearch(e.target.value)}
         />
       )}
@@ -346,7 +346,7 @@ function TagEditor({
           autoFocus
           value={name}
           maxLength={40}
-          className="h-8"
+          fieldSize="sm"
           placeholder="Казань, VK, отчёт…"
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {

@@ -34,23 +34,25 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        // Мелкие действия внутри карточек и списков, не фильтры и не формы.
-        sm: "h-9 px-3",
+        default: "h-10 px-4 py-2 max-md:h-9",
+        // Мелкие действия внутри карточек, строк свойств и списков, не фильтры
+        // и не формы. Высота — как у поля `fieldSize="sm"` и у `icon-sm`: в
+        // одной строке они вровень.
+        sm: "h-8 gap-1.5 px-3",
         // Отметки в строке списка (посещение в окне занятия): ниже sm, чтобы
         // строка клиента оставалась в одну высоту текста.
-        xs: "h-7 px-2.5 text-xs max-md:h-9 max-md:px-3 [&_svg]:size-3.5",
+        xs: "h-7 gap-1.5 px-2.5 text-xs max-md:h-8 [&_svg]:size-3.5",
         // Главное действие во всю ширину карточки; плавающие действия
         // страницы (FloatingActions) — этого же размера.
-        lg: "h-12 px-6 text-[0.9375rem] [&_svg]:size-5",
-        icon: "size-10",
+        lg: "h-12 px-6 text-[0.9375rem] max-md:h-11 max-md:px-5 max-md:text-sm [&_svg]:size-5",
+        icon: "size-10 max-md:size-9",
         // Кнопка меню раздела в шапке (SidebarTrigger): скруглённый квадрат,
         // а не круг — по форме видно, что это меню (решение владельца
         // 2026-12-17). Вместе с variant="outline", как прочие кнопки шапки.
-        "icon-menu": "size-10 rounded-md",
+        "icon-menu": "size-10 rounded-md max-md:size-9",
         // Маленькая иконка-кнопка внутри строк и карточек (удалить пункт,
         // переставить) — вместо разрозненных h-6/h-7/h-8 на месте.
-        "icon-sm": "size-8 max-md:size-9",
+        "icon-sm": "size-8",
         // Ссылка-действие под полем («Добавить ещё номер», «Новый клиент»):
         // только с variant="link", без высоты и отступов кнопки.
         inline: "h-auto px-0 py-0.5",

@@ -748,8 +748,7 @@ const Composer = forwardRef<
           </span>
           <Button
             variant="ghost"
-            size="icon"
-            className="size-7"
+            size="icon-sm"
             aria-label="Отменить"
             {...noBlur}
             onClick={editing ? onCancelEdit : onCancelReply}
@@ -854,11 +853,8 @@ const Composer = forwardRef<
               <Button
                 key={t.label}
                 variant="ghost"
-                size="icon"
-                className={cn(
-                  "size-8 shrink-0 pointer-coarse:size-10",
-                  active?.[t.active] && "bg-muted text-chat-accent",
-                )}
+                size="icon-sm"
+                className={cn(" shrink-0", active?.[t.active] && "bg-muted text-chat-accent")}
                 aria-label={t.label}
                 title={t.label}
                 aria-pressed={!!active?.[t.active]}

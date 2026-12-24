@@ -91,7 +91,7 @@ function NotificationsPage() {
               >
                 <SelectTrigger
                   aria-label="Вид уведомлений"
-                  className="h-10 w-auto min-w-40 max-w-72 rounded-full"
+                  className="w-auto min-w-40 max-w-72 max-sm:order-last max-sm:w-full max-sm:max-w-none"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -117,7 +117,7 @@ function NotificationsPage() {
                 {unread > 0 && (
                   <Button
                     variant="outline"
-                    className="max-sm:w-10 max-sm:px-0"
+                    className="max-sm:w-9 max-sm:px-0"
                     title="Прочитать все"
                     onClick={() => void markRead()}
                   >
@@ -127,7 +127,7 @@ function NotificationsPage() {
                 )}
                 <Button
                   variant="outline"
-                  className="max-sm:w-10 max-sm:px-0"
+                  className="max-sm:w-9 max-sm:px-0"
                   title="Настройки"
                   asChild
                 >

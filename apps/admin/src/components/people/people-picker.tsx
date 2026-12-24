@@ -98,7 +98,7 @@ export function PeoplePicker({
             aria-expanded={filtersOpen}
             aria-label="Фильтры"
             title="Фильтр по оргструктуре"
-            className={cn("h-10 shrink-0 px-3", (filtersOpen || unit) && "bg-muted")}
+            className={cn("shrink-0 px-3", (filtersOpen || unit) && "bg-muted")}
             onClick={() => setFiltersOpen((o) => !o)}
           >
             <SlidersHorizontal className="size-4" />

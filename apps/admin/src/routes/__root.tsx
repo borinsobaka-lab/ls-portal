@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { stopInputZoom } from "@/hooks/use-keyboard-viewport";
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
@@ -184,6 +185,7 @@ function RootComponent() {
   // Свой сбор ошибок и замеров скорости («Управление» → «Скорость и
   // ошибки»): здесь — только слушатели ошибок, сам сборщик грузится в простое.
   useEffect(() => startTelemetry(router), [router]);
+  useEffect(stopInputZoom, []);
 
   // Звук ошибки — у каждого toast.error портала (lib/sounds.ts).
   useEffect(() => installErrorSound(toast), []);

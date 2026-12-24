@@ -409,7 +409,11 @@ function UnitPanel({
                         value={m.member_role}
                         onValueChange={(v) => void setMember(m.user_id, v as MemberRole)}
                       >
-                        <SelectTrigger aria-label="Роль в подразделении" className="h-8 w-40">
+                        <SelectTrigger
+                          aria-label="Роль в подразделении"
+                          fieldSize="sm"
+                          className="w-40"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

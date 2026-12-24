@@ -299,8 +299,8 @@ function TopicMenu({
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className="mr-1 size-8 shrink-0 opacity-100 md:opacity-0 md:group-hover/topic:opacity-100 md:data-[state=open]:opacity-100"
+            size="icon-sm"
+            className="mr-1  shrink-0 opacity-100 md:opacity-0 md:group-hover/topic:opacity-100 md:data-[state=open]:opacity-100"
             aria-label={`Действия с темой «${topic.title}»`}
           >
             <MoreHorizontal className="size-4" />

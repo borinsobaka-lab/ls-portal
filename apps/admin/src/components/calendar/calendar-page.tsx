@@ -306,14 +306,13 @@ export function CalendarPage({
             телефоне закреплена под шапкой. */}
         <TableToolbar sticky>
           <div className="toolbar-full flex min-w-0 flex-1 items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => api.current?.today()}>
+            <Button variant="outline" onClick={() => api.current?.today()}>
               Сегодня
             </Button>
             <div className="flex shrink-0 items-center">
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9"
                 aria-label="Назад"
                 onClick={() => api.current?.prev()}
               >
@@ -322,14 +321,13 @@ export function CalendarPage({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9"
                 aria-label="Вперёд"
                 onClick={() => api.current?.next()}
               >
                 <ChevronRight className="size-5" />
               </Button>
             </div>
-            <h2 className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase sm:text-lg">
+            <h2 className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase md:text-lg">
               {range?.title ?? ""}
             </h2>
           </div>

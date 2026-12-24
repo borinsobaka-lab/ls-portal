@@ -286,8 +286,7 @@ function CommunitiesTable({ communities }: { communities: ContentCommunity[] }) 
                     </Button>
                     <Button
                       variant="outline"
-                      size="icon"
-                      className="size-8"
+                      size="icon-sm"
                       aria-label={`Удалить ${c.display_name}`}
                       onClick={async () => {
                         if (

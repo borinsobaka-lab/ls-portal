@@ -169,7 +169,9 @@ export function TaskComments({
       <div className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-2 sm:px-5">
         <h3 className="flex min-w-0 items-center gap-2 font-semibold">
           <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">Комментарии и события</span>
+          <span className="truncate">
+            Комментарии<span className="max-md:hidden"> и события</span>
+          </span>
         </h3>
         <Button
           variant="ghost"
@@ -463,37 +465,31 @@ function CommentItem({
         {!c.deleted && !editing && (
           <div className="mt-0.5 -ml-2 flex flex-wrap gap-1">
             {!mine && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs max-md:h-9"
-                onClick={onReply}
-              >
-                <Reply className="size-3.5" /> Ответить
+              <Button variant="ghost" size="xs" onClick={onReply}>
+                <Reply /> Ответить
               </Button>
             )}
             {c.can_edit && (
               <Button
                 variant="ghost"
-                size="sm"
-                className="h-7 text-xs max-md:h-9"
+                size="xs"
                 onPointerEnter={preloadDescriptionEditor}
                 onClick={() => {
                   setDraft(c.body);
                   setEditing(true);
                 }}
               >
-                <Pencil className="size-3.5" /> Изменить
+                <Pencil /> Изменить
               </Button>
             )}
             {c.can_delete && (
               <Button
                 variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-muted-foreground max-md:h-9"
+                size="xs"
+                className="text-muted-foreground"
                 onClick={() => void remove()}
               >
-                <Trash2 className="size-3.5" /> Удалить
+                <Trash2 /> Удалить
               </Button>
             )}
           </div>

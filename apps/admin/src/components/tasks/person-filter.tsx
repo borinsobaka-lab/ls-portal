@@ -1,11 +1,12 @@
-/** Фильтр задач по человеку: кнопка с выбором, выбранный — плашкой с крестиком. */
+/** Фильтр задач по человеку — поле, как прочие фильтры; выбранный — с крестиком. */
 import { useState } from "react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 
 import { PeoplePicker } from "@/components/people/people-picker";
-import { Button } from "@/components/ui/button";
+import { fieldTriggerClass } from "@/components/ui/field-styles";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePeople } from "@/lib/chats/people";
+import { cn } from "@/lib/utils";
 
 export function PersonFilter({
   label,
@@ -20,9 +21,9 @@ export function PersonFilter({
   const { name } = usePeople();
   if (value)
     return (
-      <span className="inline-flex h-10 items-center gap-1 rounded-md border border-input bg-field pr-1 pl-3 text-sm">
+      <span className={cn(fieldTriggerClass, "w-auto cursor-default gap-1 pr-1.5")}>
         <span className="text-muted-foreground">{label}:</span>
-        <span className="max-w-40 truncate">{name(value)}</span>
+        <span className="max-w-40 min-w-0 flex-1 truncate">{name(value)}</span>
         <button
           type="button"
           aria-label={`Сбросить: ${label}`}
@@ -36,9 +37,10 @@ export function PersonFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-10">
-          {label}
-        </Button>
+        <button type="button" className={cn(fieldTriggerClass, "w-auto")}>
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-4 shrink-0 opacity-50" />
+        </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-3">
         <PeoplePicker
