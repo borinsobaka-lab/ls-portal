@@ -5372,6 +5372,128 @@ CREATE TRIGGER kb_trash_tags_bi BEFORE INSERT ON kb_trash FOR EACH ROW EXECUTE F
 -- права authenticated: select
 
 -- ======================================================================
+-- Таблица mcp_auth_codes
+create table mcp_auth_codes (
+  code_hash text not null,
+  user_id uuid not null,
+  client_id text not null,
+  client_name text not null,
+  redirect_uri text not null,
+  code_challenge text not null,
+  resource text,
+  sections text[] not null,
+  can_write boolean not null,
+  compact boolean default false not null,
+  created_at timestamp with time zone default now() not null,
+  expires_at timestamp with time zone not null,
+  used_at timestamp with time zone,
+  connection_id uuid,
+  constraint mcp_auth_codes_client_id_fkey FOREIGN KEY (client_id) REFERENCES mcp_clients(id) ON DELETE CASCADE,
+  constraint mcp_auth_codes_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES mcp_connections(id) ON DELETE SET NULL,
+  constraint mcp_auth_codes_pkey PRIMARY KEY (code_hash),
+  constraint mcp_auth_codes_sections_check CHECK (sections <@ mcp_sections()),
+  constraint mcp_auth_codes_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX mcp_auth_codes_expires_idx ON public.mcp_auth_codes USING btree (expires_at);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица mcp_calls
+create table mcp_calls (
+  id bigint generated always as identity not null,
+  connection_id uuid not null,
+  user_id uuid not null,
+  tool text not null,
+  ok boolean not null,
+  error text,
+  ms integer default 0 not null,
+  created_at timestamp with time zone default now() not null,
+  constraint mcp_calls_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES mcp_connections(id) ON DELETE CASCADE,
+  constraint mcp_calls_pkey PRIMARY KEY (id),
+  constraint mcp_calls_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX mcp_calls_connection_idx ON public.mcp_calls USING btree (connection_id, id DESC);
+CREATE INDEX mcp_calls_created_idx ON public.mcp_calls USING btree (created_at);
+CREATE INDEX mcp_calls_user_idx ON public.mcp_calls USING btree (user_id, id DESC);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица mcp_clients
+create table mcp_clients (
+  id text not null,
+  kind text not null,
+  name text not null,
+  redirect_uris text[] not null,
+  metadata jsonb default '{}'::jsonb not null,
+  created_at timestamp with time zone default now() not null,
+  fetched_at timestamp with time zone default now() not null,
+  last_used_at timestamp with time zone,
+  constraint mcp_clients_id_check CHECK (char_length(id) >= 8 AND char_length(id) <= 500),
+  constraint mcp_clients_kind_check CHECK (kind = ANY (ARRAY['dcr'::text, 'cimd'::text])),
+  constraint mcp_clients_name_check CHECK (char_length(name) >= 1 AND char_length(name) <= 200),
+  constraint mcp_clients_pkey PRIMARY KEY (id),
+  constraint mcp_clients_redirects_check CHECK (cardinality(redirect_uris) >= 1 AND cardinality(redirect_uris) <= 20)
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица mcp_connections
+create table mcp_connections (
+  id uuid default gen_random_uuid() not null,
+  user_id uuid not null,
+  kind text not null,
+  client_id text,
+  name text not null,
+  redirect_host text,
+  sections text[] not null,
+  can_write boolean default true not null,
+  compact boolean default false not null,
+  resource text,
+  created_at timestamp with time zone default now() not null,
+  last_used_at timestamp with time zone,
+  calls_count bigint default 0 not null,
+  expires_at timestamp with time zone,
+  revoked_at timestamp with time zone,
+  revoked_by uuid,
+  constraint mcp_connections_client_id_fkey FOREIGN KEY (client_id) REFERENCES mcp_clients(id) ON DELETE SET NULL,
+  constraint mcp_connections_kind_check CHECK (kind = ANY (ARRAY['oauth'::text, 'key'::text])),
+  constraint mcp_connections_name_check CHECK (char_length(name) >= 1 AND char_length(name) <= 200),
+  constraint mcp_connections_pkey PRIMARY KEY (id),
+  constraint mcp_connections_revoked_by_fkey FOREIGN KEY (revoked_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint mcp_connections_sections_check CHECK (sections <@ mcp_sections()),
+  constraint mcp_connections_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX mcp_connections_user_idx ON public.mcp_connections USING btree (user_id, created_at DESC);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица mcp_tokens
+create table mcp_tokens (
+  hash text not null,
+  connection_id uuid not null,
+  kind text not null,
+  created_at timestamp with time zone default now() not null,
+  expires_at timestamp with time zone,
+  replaced_at timestamp with time zone,
+  constraint mcp_tokens_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES mcp_connections(id) ON DELETE CASCADE,
+  constraint mcp_tokens_kind_check CHECK (kind = ANY (ARRAY['access'::text, 'refresh'::text, 'key'::text])),
+  constraint mcp_tokens_pkey PRIMARY KEY (hash)
+);
+CREATE INDEX mcp_tokens_connection_idx ON public.mcp_tokens USING btree (connection_id);
+CREATE INDEX mcp_tokens_expires_idx ON public.mcp_tokens USING btree (expires_at);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица member_profiles
 create table member_profiles (
   user_id uuid not null,

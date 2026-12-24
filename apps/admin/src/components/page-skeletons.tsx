@@ -223,6 +223,34 @@ export function AuthPageSkeleton() {
   );
 }
 
+/** «Подключить ИИ-агента» (/oauth/authorize): карточка согласия без каркаса портала. */
+export function AgentAuthorizePageSkeleton() {
+  return (
+    <div className="flex min-h-screen items-center justify-center soft-backdrop px-4">
+      <div className="w-full max-w-lg space-y-4 rounded-xl border bg-background p-6">
+        <Skeleton className="mx-auto h-7 w-72 max-w-full" />
+        <Skeleton className="mx-auto h-4 w-5/6" />
+        <div className="divide-y rounded-lg border">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-start gap-3 px-3 py-2.5">
+              <Skeleton className="size-4 rounded" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-full max-w-sm" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-10 w-full max-md:h-9" />
+        <div className="flex justify-end gap-2">
+          <Skeleton className="h-10 w-28 rounded-full max-md:h-9" />
+          <Skeleton className="h-10 w-32 rounded-full max-md:h-9" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Открытые страницы «О портале» и «Политика конфиденциальности» (`components/legal/`). */
 export function LegalPageSkeleton() {
   return (
@@ -2176,6 +2204,82 @@ export function MessengersPageSkeleton() {
             </div>
           ))}
         </div>
+      </div>
+    </ShellSkeleton>
+  );
+}
+
+/** «ИИ-агенты» (/agents): как подключить, мои подключения, журнал. */
+export function AgentsPageSkeleton() {
+  return (
+    <ShellSkeleton title="ИИ-агенты">
+      <div className="mx-auto max-w-3xl space-y-4">
+        <div className="space-y-4 rounded-xl border bg-background p-4 sm:p-6">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-full max-w-md" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-10 w-full max-w-md max-md:h-9" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex gap-3">
+              <Skeleton className="size-6 rounded-full" />
+              <Skeleton className="h-4 flex-1" />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
+          <Skeleton className="h-5 w-44" />
+          <Skeleton className="h-4 w-full max-w-md" />
+          <AgentConnectionRowsSkeleton />
+        </div>
+        <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-4 w-full max-w-sm" />
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-9 w-full" />
+          ))}
+        </div>
+      </div>
+    </ShellSkeleton>
+  );
+}
+
+function AgentConnectionRowsSkeleton() {
+  return (
+    <div className="divide-y rounded-lg border bg-background">
+      {[0, 1].map((i) => (
+        <div key={i} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:p-4">
+          <div className="flex-1 space-y-2">
+            <div className="flex gap-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-5 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-4 w-full max-w-md" />
+            <Skeleton className="h-4 w-full max-w-sm" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-8 w-28 rounded-full" />
+            <Skeleton className="h-8 w-28 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** «ИИ-агенты сотрудников» (/agent-connections): плитки и список подключений. */
+export function AgentConnectionsPageSkeleton() {
+  return (
+    <ShellSkeleton title="ИИ-агенты сотрудников">
+      <div className="mx-auto max-w-3xl space-y-4">
+        <div className="stat-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-2 rounded-lg border bg-background p-3 sm:p-4">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-8 w-16" />
+            </div>
+          ))}
+        </div>
+        <AgentConnectionRowsSkeleton />
       </div>
     </ShellSkeleton>
   );

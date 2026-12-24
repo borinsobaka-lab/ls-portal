@@ -16,8 +16,14 @@ describe("фильтр «Уведомлений» по разделам", () => 
 
   test("у раздела один префикс ключей (иначе фильтр потеряет виды)", () => {
     const sections = notifSectionFilters();
-    for (const k of NOTIF_KINDS.filter((x) => !x.hidden))
-      expect(sections.find((s) => s.value === k.key.split(".")[0])?.label).toBe(k.group);
+    for (const k of NOTIF_KINDS.filter((x) => !x.hidden)) {
+      const section = k.key.split(".")[0];
+      if (section === "portal") continue;
+      expect(sections.find((s) => s.value === section)?.label).toBe(k.group);
+    }
+    // Служебное уведомление портала — без своего пункта, видно во «Всех».
+    expect(sections.some((s) => s.value === "portal")).toBe(false);
+    expect(normalizeNotifFilter("portal.agent")).toBe("");
   });
 
   test("запомненный вид — его раздел, незнакомое — все; параметр базы", () => {

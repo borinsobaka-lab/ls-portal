@@ -196,6 +196,13 @@ export const NOTIF_KINDS: NotifKind[] = [
     hint: "Утром в день рождения",
     defaultPush: true,
   },
+  {
+    key: "portal.agent",
+    group: "Портал",
+    label: "ИИ-агент подключён к порталу",
+    hint: "Когда к порталу от вашего имени подключается новый ИИ-агент",
+    defaultPush: true,
+  },
 ];
 
 export const NOTIF_KIND_BY_KEY = new Map(NOTIF_KINDS.map((k) => [k.key, k]));

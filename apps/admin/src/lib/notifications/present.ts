@@ -5,7 +5,14 @@
  * Тексты (заголовок, текст, ссылка) собирает база — здесь только подача:
  * раздел, строка «кто», день в ленте, когда показывать всплывающее.
  */
-export type NotifSectionKey = "chats" | "tasks" | "calendar" | "company" | "analytics" | "other";
+export type NotifSectionKey =
+  | "chats"
+  | "tasks"
+  | "calendar"
+  | "company"
+  | "analytics"
+  | "account"
+  | "other";
 
 export type NotifSection = { key: NotifSectionKey; label: string };
 
@@ -15,6 +22,7 @@ const SECTIONS: Record<NotifSectionKey, NotifSection> = {
   calendar: { key: "calendar", label: "Календарь" },
   company: { key: "company", label: "Компания" },
   analytics: { key: "analytics", label: "Аналитика" },
+  account: { key: "account", label: "Мой аккаунт" },
   other: { key: "other", label: "Портал" },
 };
 
@@ -26,6 +34,8 @@ export function notifSection(kind: string): NotifSection {
   if (prefix === "cal") return SECTIONS.calendar;
   if (prefix === "company") return SECTIONS.company;
   if (prefix === "inbox") return SECTIONS.analytics;
+  // Про саму учётную запись: подключён ИИ-агент (MCP.md).
+  if (prefix === "portal") return SECTIONS.account;
   return SECTIONS.other;
 }
 

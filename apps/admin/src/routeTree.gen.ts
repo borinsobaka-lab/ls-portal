@@ -16,9 +16,11 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as QuizIndexRouteImport } from './routes/quiz.index'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as QuizSlugRouteImport } from './routes/quiz.$slug'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ApiVersionRouteImport } from './routes/api/version'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiPhoneLoginRouteImport } from './routes/api/phone-login'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiCallDeclineRouteImport } from './routes/api/call-decline'
 import { Route as ApiAuthEmailRouteImport } from './routes/api/auth-email'
@@ -54,7 +56,10 @@ import { Route as AuthenticatedBookingsLogRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAssistantRouteImport } from './routes/_authenticated/assistant'
 import { Route as AuthenticatedAppSettingsRouteImport } from './routes/_authenticated/app-settings'
 import { Route as AuthenticatedAppAboutRouteImport } from './routes/_authenticated/app-about'
+import { Route as AuthenticatedAgentsRouteImport } from './routes/_authenticated/agents'
+import { Route as AuthenticatedAgentConnectionsRouteImport } from './routes/_authenticated/agent-connections'
 import { Route as AuthenticatedAdminShiftsRouteImport } from './routes/_authenticated/admin-shifts'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
 import { Route as AuthenticatedScriptsIndexRouteImport } from './routes/_authenticated/scripts/index'
 import { Route as AuthenticatedNotificationsIndexRouteImport } from './routes/_authenticated/notifications/index'
@@ -67,6 +72,9 @@ import { Route as AuthenticatedCalendarIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedAnalyticsIndexRouteImport } from './routes/_authenticated/analytics/index'
 import { Route as AuthenticatedAccessIndexRouteImport } from './routes/_authenticated/access/index'
 import { Route as AuthenticatedAcademyIndexRouteImport } from './routes/_authenticated/academy/index'
+import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
+import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
+import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/register'
 import { Route as ApiMessengerBotMaxRouteImport } from './routes/api/messenger-bot/max'
 import { Route as ApiAnalyticsOpenapiDotjsonRouteImport } from './routes/api/analytics/openapi[.]json'
 import { Route as AuthenticatedTasksTemplatesRouteImport } from './routes/_authenticated/tasks/templates'
@@ -207,6 +215,11 @@ const QuizSlugRoute = QuizSlugRouteImport.update({
   path: '/quiz/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiVersionRoute = ApiVersionRouteImport.update({
   id: '/api/version',
   path: '/api/version',
@@ -220,6 +233,11 @@ const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
 const ApiPhoneLoginRoute = ApiPhoneLoginRouteImport.update({
   id: '/api/phone-login',
   path: '/api/phone-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
@@ -403,12 +421,28 @@ const AuthenticatedAppAboutRoute = AuthenticatedAppAboutRouteImport.update({
   path: '/app-about',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAgentsRoute = AuthenticatedAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAgentConnectionsRoute =
+  AuthenticatedAgentConnectionsRouteImport.update({
+    id: '/agent-connections',
+    path: '/agent-connections',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminShiftsRoute =
   AuthenticatedAdminShiftsRouteImport.update({
     id: '/admin-shifts',
     path: '/admin-shifts',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedTasksIndexRoute = AuthenticatedTasksIndexRouteImport.update({
   id: '/tasks/',
   path: '/tasks/',
@@ -477,6 +511,21 @@ const AuthenticatedAcademyIndexRoute =
     path: '/academy/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiOauthTokenRoute = ApiOauthTokenRouteImport.update({
+  id: '/api/oauth/token',
+  path: '/api/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOauthRevokeRoute = ApiOauthRevokeRouteImport.update({
+  id: '/api/oauth/revoke',
+  path: '/api/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOauthRegisterRoute = ApiOauthRegisterRouteImport.update({
+  id: '/api/oauth/register',
+  path: '/api/oauth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMessengerBotMaxRoute = ApiMessengerBotMaxRouteImport.update({
   id: '/api/messenger-bot/max',
   path: '/api/messenger-bot/max',
@@ -1106,7 +1155,10 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/admin-shifts': typeof AuthenticatedAdminShiftsRoute
+  '/agent-connections': typeof AuthenticatedAgentConnectionsRoute
+  '/agents': typeof AuthenticatedAgentsRoute
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
@@ -1142,9 +1194,11 @@ export interface FileRoutesByFullPath {
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/call-decline': typeof ApiCallDeclineRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/quiz/$slug': typeof QuizSlugRoute
   '/quiz/': typeof QuizIndexRoute
   '/academy/report': typeof AuthenticatedAcademyReportRoute
@@ -1173,6 +1227,9 @@ export interface FileRoutesByFullPath {
   '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
   '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/academy/': typeof AuthenticatedAcademyIndexRoute
   '/access/': typeof AuthenticatedAccessIndexRoute
   '/analytics/': typeof AuthenticatedAnalyticsIndexRoute
@@ -1269,7 +1326,10 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/admin-shifts': typeof AuthenticatedAdminShiftsRoute
+  '/agent-connections': typeof AuthenticatedAgentConnectionsRoute
+  '/agents': typeof AuthenticatedAgentsRoute
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
@@ -1305,9 +1365,11 @@ export interface FileRoutesByTo {
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/call-decline': typeof ApiCallDeclineRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/quiz/$slug': typeof QuizSlugRoute
   '/': typeof AuthenticatedIndexRoute
   '/quiz': typeof QuizIndexRoute
@@ -1337,6 +1399,9 @@ export interface FileRoutesByTo {
   '/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
   '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/academy': typeof AuthenticatedAcademyIndexRoute
   '/access': typeof AuthenticatedAccessIndexRoute
   '/analytics': typeof AuthenticatedAnalyticsIndexRoute
@@ -1435,7 +1500,10 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_authenticated/admin-shifts': typeof AuthenticatedAdminShiftsRoute
+  '/_authenticated/agent-connections': typeof AuthenticatedAgentConnectionsRoute
+  '/_authenticated/agents': typeof AuthenticatedAgentsRoute
   '/_authenticated/app-about': typeof AuthenticatedAppAboutRoute
   '/_authenticated/app-settings': typeof AuthenticatedAppSettingsRoute
   '/_authenticated/assistant': typeof AuthenticatedAssistantRoute
@@ -1471,9 +1539,11 @@ export interface FileRoutesById {
   '/api/auth-email': typeof ApiAuthEmailRoute
   '/api/call-decline': typeof ApiCallDeclineRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/quiz/$slug': typeof QuizSlugRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/quiz/': typeof QuizIndexRoute
@@ -1503,6 +1573,9 @@ export interface FileRoutesById {
   '/_authenticated/tasks/templates': typeof AuthenticatedTasksTemplatesRoute
   '/api/analytics/openapi.json': typeof ApiAnalyticsOpenapiDotjsonRoute
   '/api/messenger-bot/max': typeof ApiMessengerBotMaxRoute
+  '/api/oauth/register': typeof ApiOauthRegisterRoute
+  '/api/oauth/revoke': typeof ApiOauthRevokeRoute
+  '/api/oauth/token': typeof ApiOauthTokenRoute
   '/_authenticated/academy/': typeof AuthenticatedAcademyIndexRoute
   '/_authenticated/access/': typeof AuthenticatedAccessIndexRoute
   '/_authenticated/analytics/': typeof AuthenticatedAnalyticsIndexRoute
@@ -1602,7 +1675,10 @@ export interface FileRouteTypes {
     | '/about'
     | '/auth'
     | '/privacy'
+    | '/.well-known/$'
     | '/admin-shifts'
+    | '/agent-connections'
+    | '/agents'
     | '/app-about'
     | '/app-settings'
     | '/assistant'
@@ -1638,9 +1714,11 @@ export interface FileRouteTypes {
     | '/api/auth-email'
     | '/api/call-decline'
     | '/api/chat'
+    | '/api/mcp'
     | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
+    | '/oauth/authorize'
     | '/quiz/$slug'
     | '/quiz/'
     | '/academy/report'
@@ -1669,6 +1747,9 @@ export interface FileRouteTypes {
     | '/tasks/templates'
     | '/api/analytics/openapi.json'
     | '/api/messenger-bot/max'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/academy/'
     | '/access/'
     | '/analytics/'
@@ -1765,7 +1846,10 @@ export interface FileRouteTypes {
     | '/about'
     | '/auth'
     | '/privacy'
+    | '/.well-known/$'
     | '/admin-shifts'
+    | '/agent-connections'
+    | '/agents'
     | '/app-about'
     | '/app-settings'
     | '/assistant'
@@ -1801,9 +1885,11 @@ export interface FileRouteTypes {
     | '/api/auth-email'
     | '/api/call-decline'
     | '/api/chat'
+    | '/api/mcp'
     | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
+    | '/oauth/authorize'
     | '/quiz/$slug'
     | '/'
     | '/quiz'
@@ -1833,6 +1919,9 @@ export interface FileRouteTypes {
     | '/tasks/templates'
     | '/api/analytics/openapi.json'
     | '/api/messenger-bot/max'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/academy'
     | '/access'
     | '/analytics'
@@ -1930,7 +2019,10 @@ export interface FileRouteTypes {
     | '/about'
     | '/auth'
     | '/privacy'
+    | '/.well-known/$'
     | '/_authenticated/admin-shifts'
+    | '/_authenticated/agent-connections'
+    | '/_authenticated/agents'
     | '/_authenticated/app-about'
     | '/_authenticated/app-settings'
     | '/_authenticated/assistant'
@@ -1966,9 +2058,11 @@ export interface FileRouteTypes {
     | '/api/auth-email'
     | '/api/call-decline'
     | '/api/chat'
+    | '/api/mcp'
     | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
+    | '/oauth/authorize'
     | '/quiz/$slug'
     | '/_authenticated/'
     | '/quiz/'
@@ -1998,6 +2092,9 @@ export interface FileRouteTypes {
     | '/_authenticated/tasks/templates'
     | '/api/analytics/openapi.json'
     | '/api/messenger-bot/max'
+    | '/api/oauth/register'
+    | '/api/oauth/revoke'
+    | '/api/oauth/token'
     | '/_authenticated/academy/'
     | '/_authenticated/access/'
     | '/_authenticated/analytics/'
@@ -2096,17 +2193,23 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AuthRoute: typeof AuthRoute
   PrivacyRoute: typeof PrivacyRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   AnalyticsFeedbackTokenRoute: typeof AnalyticsFeedbackTokenRoute
   ApiAuthEmailRoute: typeof ApiAuthEmailRoute
   ApiCallDeclineRoute: typeof ApiCallDeclineRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   ApiPhoneLoginRoute: typeof ApiPhoneLoginRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiVersionRoute: typeof ApiVersionRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   QuizSlugRoute: typeof QuizSlugRoute
   QuizIndexRoute: typeof QuizIndexRoute
   ApiAnalyticsOpenapiDotjsonRoute: typeof ApiAnalyticsOpenapiDotjsonRoute
   ApiMessengerBotMaxRoute: typeof ApiMessengerBotMaxRoute
+  ApiOauthRegisterRoute: typeof ApiOauthRegisterRoute
+  ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
+  ApiOauthTokenRoute: typeof ApiOauthTokenRoute
   ApiAnalyticsFitbaseSessionRoute: typeof ApiAnalyticsFitbaseSessionRoute
   ApiAnalyticsQuizLeadsRoute: typeof ApiAnalyticsQuizLeadsRoute
   ApiAnalyticsV1SplatRoute: typeof ApiAnalyticsV1SplatRoute
@@ -2165,6 +2268,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QuizSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/version': {
       id: '/api/version'
       path: '/api/version'
@@ -2184,6 +2294,13 @@ declare module '@tanstack/react-router' {
       path: '/api/phone-login'
       fullPath: '/api/phone-login'
       preLoaderRoute: typeof ApiPhoneLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat': {
@@ -2431,12 +2548,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppAboutRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/agents': {
+      id: '/_authenticated/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AuthenticatedAgentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/agent-connections': {
+      id: '/_authenticated/agent-connections'
+      path: '/agent-connections'
+      fullPath: '/agent-connections'
+      preLoaderRoute: typeof AuthenticatedAgentConnectionsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin-shifts': {
       id: '/_authenticated/admin-shifts'
       path: '/admin-shifts'
       fullPath: '/admin-shifts'
       preLoaderRoute: typeof AuthenticatedAdminShiftsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/tasks/': {
       id: '/_authenticated/tasks/'
@@ -2521,6 +2659,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/academy/'
       preLoaderRoute: typeof AuthenticatedAcademyIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/oauth/token': {
+      id: '/api/oauth/token'
+      path: '/api/oauth/token'
+      fullPath: '/api/oauth/token'
+      preLoaderRoute: typeof ApiOauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/revoke': {
+      id: '/api/oauth/revoke'
+      path: '/api/oauth/revoke'
+      fullPath: '/api/oauth/revoke'
+      preLoaderRoute: typeof ApiOauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/register': {
+      id: '/api/oauth/register'
+      path: '/api/oauth/register'
+      fullPath: '/api/oauth/register'
+      preLoaderRoute: typeof ApiOauthRegisterRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/messenger-bot/max': {
       id: '/api/messenger-bot/max'
@@ -3262,6 +3421,8 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminShiftsRoute: typeof AuthenticatedAdminShiftsRoute
+  AuthenticatedAgentConnectionsRoute: typeof AuthenticatedAgentConnectionsRoute
+  AuthenticatedAgentsRoute: typeof AuthenticatedAgentsRoute
   AuthenticatedAppAboutRoute: typeof AuthenticatedAppAboutRoute
   AuthenticatedAppSettingsRoute: typeof AuthenticatedAppSettingsRoute
   AuthenticatedAssistantRoute: typeof AuthenticatedAssistantRoute
@@ -3408,6 +3569,8 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminShiftsRoute: AuthenticatedAdminShiftsRoute,
+  AuthenticatedAgentConnectionsRoute: AuthenticatedAgentConnectionsRoute,
+  AuthenticatedAgentsRoute: AuthenticatedAgentsRoute,
   AuthenticatedAppAboutRoute: AuthenticatedAppAboutRoute,
   AuthenticatedAppSettingsRoute: AuthenticatedAppSettingsRoute,
   AuthenticatedAssistantRoute: AuthenticatedAssistantRoute,
@@ -3604,17 +3767,23 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AuthRoute: AuthRoute,
   PrivacyRoute: PrivacyRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   AnalyticsFeedbackTokenRoute: AnalyticsFeedbackTokenRoute,
   ApiAuthEmailRoute: ApiAuthEmailRoute,
   ApiCallDeclineRoute: ApiCallDeclineRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiMcpRoute: ApiMcpRoute,
   ApiPhoneLoginRoute: ApiPhoneLoginRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiVersionRoute: ApiVersionRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   QuizSlugRoute: QuizSlugRoute,
   QuizIndexRoute: QuizIndexRoute,
   ApiAnalyticsOpenapiDotjsonRoute: ApiAnalyticsOpenapiDotjsonRoute,
   ApiMessengerBotMaxRoute: ApiMessengerBotMaxRoute,
+  ApiOauthRegisterRoute: ApiOauthRegisterRoute,
+  ApiOauthRevokeRoute: ApiOauthRevokeRoute,
+  ApiOauthTokenRoute: ApiOauthTokenRoute,
   ApiAnalyticsFitbaseSessionRoute: ApiAnalyticsFitbaseSessionRoute,
   ApiAnalyticsQuizLeadsRoute: ApiAnalyticsQuizLeadsRoute,
   ApiAnalyticsV1SplatRoute: ApiAnalyticsV1SplatRoute,

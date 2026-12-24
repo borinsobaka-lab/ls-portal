@@ -24491,6 +24491,547 @@ begin
 end;
 $function$;
 
+-- mcp_admin_overview() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_admin_overview()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not coalesce(public.access_has_right(auth.uid(), 'portal.admin'), false) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'connections', coalesce((
+      select jsonb_agg(public.mcp_connection_json(c)
+                       || jsonb_build_object(
+                            'user_id', c.user_id,
+                            'user_name', coalesce(nullif(btrim(p.full_name), ''), p.email, 'Без имени'),
+                            'avatar_url', p.avatar_url,
+                            'revoked_at', c.revoked_at,
+                            'calls_7d', (select count(*) from public.mcp_calls l
+                                          where l.connection_id = c.id
+                                            and l.created_at > now() - interval '7 days'))
+                       order by (c.revoked_at is null) desc, c.last_used_at desc nulls last,
+                                c.created_at desc)
+        from public.mcp_connections c
+        left join public.profiles p on p.id = c.user_id
+       where c.revoked_at is null or c.revoked_at > now() - interval '30 days'), '[]'::jsonb),
+    'calls_7d', (select count(*) from public.mcp_calls
+                  where created_at > now() - interval '7 days'),
+    'errors_7d', (select count(*) from public.mcp_calls
+                   where created_at > now() - interval '7 days' and not ok)
+  );
+end;
+$function$;
+
+-- mcp_admin_revoke(p_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_admin_revoke(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not coalesce(public.access_has_right(auth.uid(), 'portal.admin'), false) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.mcp_connections where id = p_id) then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+  perform public.mcp_connection_close(p_id, auth.uid());
+end;
+$function$;
+
+-- mcp_call_log(p_connection uuid, p_user uuid, p_tool text, p_ok boolean, p_error text, p_ms integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_call_log(p_connection uuid, p_user uuid, p_tool text, p_ok boolean, p_error text, p_ms integer)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  insert into public.mcp_calls (connection_id, user_id, tool, ok, error, ms)
+  values (p_connection, p_user, left(p_tool, 100), p_ok, left(p_error, 500), greatest(coalesce(p_ms, 0), 0));
+  update public.mcp_connections set calls_count = calls_count + 1 where id = p_connection;
+end;
+$function$;
+
+-- mcp_calls_list(p_connection uuid, p_before bigint, p_limit integer) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_calls_list(p_connection uuid DEFAULT NULL::uuid, p_before bigint DEFAULT NULL::bigint, p_limit integer DEFAULT 50)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.id desc), '[]'::jsonb)
+    from (
+      select l.id, l.connection_id, c.name as connection_name, l.tool, l.ok, l.error, l.ms,
+             l.created_at
+        from public.mcp_calls l
+        join public.mcp_connections c on c.id = l.connection_id
+       where l.user_id = auth.uid()
+         and (p_connection is null or l.connection_id = p_connection)
+         and (p_before is null or l.id < p_before)
+       order by l.id desc
+       limit least(greatest(coalesce(p_limit, 50), 1), 200)
+    ) x
+$function$;
+
+-- mcp_can_use(p_uid uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_can_use(p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(
+    public.is_portal_user(p_uid)
+    and (public.access_has_right(p_uid, 'mcp.use')
+         or public.access_has_right(p_uid, 'portal.admin')
+         or exists (select 1 from public.portal_users pu
+                     where pu.user_id = p_uid and pu.user_type = 'hq' and pu.status = 'active')),
+    false)
+$function$;
+
+-- mcp_check_sections(p_sections text[]) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_check_sections(p_sections text[])
+ RETURNS text[]
+ LANGUAGE plpgsql
+ IMMUTABLE
+AS $function$
+declare
+  v text[];
+begin
+  select coalesce(array_agg(distinct s order by s), '{}') into v
+    from unnest(coalesce(p_sections, '{}')) s
+   where s = any (public.mcp_sections());
+  if cardinality(v) = 0 then
+    raise exception 'mcp_no_sections' using errcode = '22023';
+  end if;
+  return v;
+end;
+$function$;
+
+-- mcp_client_get(p_id text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_client_get(p_id text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select to_jsonb(c) from public.mcp_clients c where c.id = p_id
+$function$;
+
+-- mcp_client_save(p_id text, p_kind text, p_name text, p_redirect_uris text[], p_metadata jsonb) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_client_save(p_id text, p_kind text, p_name text, p_redirect_uris text[], p_metadata jsonb)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  insert into public.mcp_clients (id, kind, name, redirect_uris, metadata)
+  values (p_id, p_kind, left(btrim(p_name), 200), p_redirect_uris, coalesce(p_metadata, '{}'::jsonb))
+  on conflict (id) do update
+    set name = excluded.name, redirect_uris = excluded.redirect_uris,
+        metadata = excluded.metadata, fetched_at = now()
+$function$;
+
+-- mcp_code_create(p_user uuid, p_client text, p_redirect_uri text, p_challenge text, p_resource text, p_sections text[], p_can_write boolean, p_code_hash text, p_compact boolean) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_code_create(p_user uuid, p_client text, p_redirect_uri text, p_challenge text, p_resource text, p_sections text[], p_can_write boolean, p_code_hash text, p_compact boolean DEFAULT false)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_client public.mcp_clients;
+begin
+  if not public.mcp_can_use(p_user) then
+    raise exception 'mcp_forbidden' using errcode = '42501';
+  end if;
+  select * into v_client from public.mcp_clients where id = p_client;
+  if not found then
+    raise exception 'mcp_unknown_client' using errcode = 'P0002';
+  end if;
+  insert into public.mcp_auth_codes
+    (code_hash, user_id, client_id, client_name, redirect_uri, code_challenge, resource,
+     sections, can_write, compact, expires_at)
+  values
+    (p_code_hash, p_user, p_client, v_client.name, p_redirect_uri, p_challenge, p_resource,
+     public.mcp_check_sections(p_sections), coalesce(p_can_write, false),
+     coalesce(p_compact, false), now() + interval '5 minutes');
+  update public.mcp_clients set last_used_at = now() where id = p_client;
+end;
+$function$;
+
+-- mcp_code_take(p_code_hash text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_code_take(p_code_hash text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v public.mcp_auth_codes;
+begin
+  select * into v from public.mcp_auth_codes where code_hash = p_code_hash for update;
+  if not found then
+    return null;
+  end if;
+  if v.used_at is not null then
+    if v.connection_id is not null then
+      perform public.mcp_connection_close(v.connection_id, null);
+    end if;
+    return null;
+  end if;
+  update public.mcp_auth_codes set used_at = now() where code_hash = p_code_hash;
+  if v.expires_at <= now() then
+    return null;
+  end if;
+  return to_jsonb(v);
+end;
+$function$;
+
+-- mcp_connection_close(p_id uuid, p_by uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.mcp_connection_close(p_id uuid, p_by uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.mcp_connections
+     set revoked_at = coalesce(revoked_at, now()), revoked_by = coalesce(revoked_by, p_by)
+   where id = p_id;
+  delete from public.mcp_tokens where connection_id = p_id;
+end;
+$function$;
+
+-- mcp_connection_create(p_code_hash text, p_access_hash text, p_refresh_hash text, p_access_seconds integer, p_refresh_seconds integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_connection_create(p_code_hash text, p_access_hash text, p_refresh_hash text, p_access_seconds integer, p_refresh_seconds integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v public.mcp_auth_codes;
+  c public.mcp_connections;
+begin
+  select * into v from public.mcp_auth_codes
+   where code_hash = p_code_hash and used_at is not null and connection_id is null
+     for update;
+  if not found then
+    raise exception 'mcp_bad_code' using errcode = '22023';
+  end if;
+  if not public.mcp_can_use(v.user_id) then
+    raise exception 'mcp_forbidden' using errcode = '42501';
+  end if;
+  insert into public.mcp_connections
+    (user_id, kind, client_id, name, redirect_host, sections, can_write, compact, resource)
+  values
+    (v.user_id, 'oauth', v.client_id, v.client_name,
+     substring(v.redirect_uri from '^[a-z][a-z0-9+.-]*://([^/?#]+)'),
+     v.sections, v.can_write, v.compact, v.resource)
+  returning * into c;
+  update public.mcp_auth_codes set connection_id = c.id where code_hash = p_code_hash;
+  insert into public.mcp_tokens (hash, connection_id, kind, expires_at) values
+    (p_access_hash, c.id, 'access', now() + make_interval(secs => p_access_seconds)),
+    (p_refresh_hash, c.id, 'refresh', now() + make_interval(secs => p_refresh_seconds));
+  perform public.notif_send(
+    v.user_id, 'portal.agent', 'К вашему аккаунту подключён ИИ-агент',
+    c.name || case when c.can_write then ' — чтение и действия' else ' — только чтение' end
+      || '. Не вы? Отключите его в «ИИ-агентах».',
+    '/agents', null, 'mcp:' || c.id::text);
+  return jsonb_build_object('connection_id', c.id, 'user_id', c.user_id,
+                            'sections', to_jsonb(c.sections), 'can_write', c.can_write);
+end;
+$function$;
+
+-- mcp_connection_json(c mcp_connections) — выдана: —
+CREATE OR REPLACE FUNCTION public.mcp_connection_json(c mcp_connections)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'id', c.id,
+    'kind', c.kind,
+    'name', c.name,
+    'redirect_host', c.redirect_host,
+    'sections', to_jsonb(c.sections),
+    'can_write', c.can_write,
+    'compact', c.compact,
+    'created_at', c.created_at,
+    'last_used_at', c.last_used_at,
+    'calls_count', c.calls_count,
+    'expires_at', coalesce(c.expires_at,
+      (select max(t.expires_at) from public.mcp_tokens t
+        where t.connection_id = c.id and t.kind = 'refresh' and t.replaced_at is null)),
+    'active', c.revoked_at is null
+              and (c.expires_at is null or c.expires_at > now())
+              and exists (select 1 from public.mcp_tokens t
+                           where t.connection_id = c.id and t.replaced_at is null
+                             and (t.expires_at is null or t.expires_at > now()))
+  )
+$function$;
+
+-- mcp_connection_revoke(p_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_connection_revoke(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not exists (select 1 from public.mcp_connections
+                  where id = p_id and user_id = auth.uid()) then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+  perform public.mcp_connection_close(p_id, auth.uid());
+end;
+$function$;
+
+-- mcp_connection_update(p_id uuid, p jsonb) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_connection_update(p_id uuid, p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c public.mcp_connections;
+begin
+  select * into c from public.mcp_connections
+   where id = p_id and user_id = auth.uid() and revoked_at is null
+     for update;
+  if not found then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+  if p ? 'sections' then
+    c.sections := public.mcp_check_sections(
+      array(select jsonb_array_elements_text(p->'sections')));
+  end if;
+  if p ? 'can_write' then
+    c.can_write := coalesce((p->>'can_write')::boolean, c.can_write);
+  end if;
+  if p ? 'compact' then
+    c.compact := coalesce((p->>'compact')::boolean, c.compact);
+  end if;
+  if p ? 'name' and c.kind = 'key' then
+    c.name := left(btrim(p->>'name'), 200);
+    if c.name = '' then
+      raise exception 'name_required' using errcode = '22023';
+    end if;
+  end if;
+  update public.mcp_connections
+     set sections = c.sections, can_write = c.can_write, compact = c.compact, name = c.name
+   where id = p_id
+  returning * into c;
+  return public.mcp_connection_json(c);
+end;
+$function$;
+
+-- mcp_connections_list() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_connections_list()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(public.mcp_connection_json(c)
+                            order by (c.revoked_at is null) desc, c.created_at desc), '[]'::jsonb)
+    from public.mcp_connections c
+   where c.user_id = auth.uid()
+     and (c.revoked_at is null or c.revoked_at > now() - interval '30 days')
+$function$;
+
+-- mcp_housekeeping() — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_housekeeping()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_count integer;
+begin
+  delete from public.mcp_auth_codes where expires_at < now() - interval '1 day';
+  delete from public.mcp_tokens
+   where (expires_at is not null and expires_at < now() - interval '1 day')
+      or (replaced_at is not null and replaced_at < now() - interval '7 days');
+  delete from public.mcp_calls where created_at < now() - interval '90 days';
+  get diagnostics v_count = row_count;
+  delete from public.mcp_connections where revoked_at < now() - interval '90 days';
+  update public.mcp_connections c
+     set revoked_at = now()
+   where c.revoked_at is null
+     and c.created_at < now() - interval '30 days'
+     and ((c.kind = 'key' and c.expires_at is not null and c.expires_at < now() - interval '30 days')
+          or (c.kind = 'oauth' and not exists (
+                select 1 from public.mcp_tokens t
+                 where t.connection_id = c.id and t.replaced_at is null
+                   and (t.expires_at is null or t.expires_at > now() - interval '30 days'))));
+  delete from public.mcp_clients cl
+   where cl.kind = 'dcr'
+     and cl.created_at < now() - interval '1 day'
+     and not exists (select 1 from public.mcp_connections c where c.client_id = cl.id)
+     and not exists (select 1 from public.mcp_auth_codes a where a.client_id = cl.id);
+  return v_count;
+end;
+$function$;
+
+-- mcp_key_create(p_user uuid, p_name text, p_sections text[], p_can_write boolean, p_hash text, p_expires_at timestamp with time zone, p_compact boolean) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_key_create(p_user uuid, p_name text, p_sections text[], p_can_write boolean, p_hash text, p_expires_at timestamp with time zone, p_compact boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c public.mcp_connections;
+  v_name text := left(btrim(coalesce(p_name, '')), 200);
+begin
+  if not public.mcp_can_use(p_user) then
+    raise exception 'mcp_forbidden' using errcode = '42501';
+  end if;
+  if v_name = '' then
+    raise exception 'name_required' using errcode = '22023';
+  end if;
+  if p_expires_at is not null and p_expires_at <= now() then
+    raise exception 'bad_expiry' using errcode = '22023';
+  end if;
+  if (select count(*) from public.mcp_connections
+       where user_id = p_user and revoked_at is null) >= 30 then
+    raise exception 'mcp_too_many' using errcode = '54000';
+  end if;
+  insert into public.mcp_connections
+    (user_id, kind, name, sections, can_write, compact, expires_at)
+  values (p_user, 'key', v_name, public.mcp_check_sections(p_sections),
+          coalesce(p_can_write, false), coalesce(p_compact, false), p_expires_at)
+  returning * into c;
+  insert into public.mcp_tokens (hash, connection_id, kind, expires_at)
+  values (p_hash, c.id, 'key', p_expires_at);
+  return public.mcp_connection_json(c);
+end;
+$function$;
+
+-- mcp_refresh_take(p_refresh_hash text, p_client text, p_access_hash text, p_new_refresh_hash text, p_access_seconds integer, p_refresh_seconds integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_refresh_take(p_refresh_hash text, p_client text, p_access_hash text, p_new_refresh_hash text, p_access_seconds integer, p_refresh_seconds integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.mcp_tokens;
+  c public.mcp_connections;
+begin
+  select * into t from public.mcp_tokens
+   where hash = p_refresh_hash and kind = 'refresh' for update;
+  if not found then
+    return null;
+  end if;
+  select * into c from public.mcp_connections where id = t.connection_id for update;
+  if c.revoked_at is not null or c.client_id is distinct from p_client then
+    return null;
+  end if;
+  if t.replaced_at is not null then
+    if t.replaced_at < now() - interval '1 minute' then
+      perform public.mcp_connection_close(c.id, null);
+    end if;
+    return null;
+  end if;
+  if t.expires_at <= now() or not public.mcp_can_use(c.user_id) then
+    return null;
+  end if;
+  update public.mcp_tokens set replaced_at = now() where hash = p_refresh_hash;
+  delete from public.mcp_tokens
+   where connection_id = c.id and kind = 'access';
+  insert into public.mcp_tokens (hash, connection_id, kind, expires_at) values
+    (p_access_hash, c.id, 'access', now() + make_interval(secs => p_access_seconds)),
+    (p_new_refresh_hash, c.id, 'refresh', now() + make_interval(secs => p_refresh_seconds));
+  return jsonb_build_object('connection_id', c.id, 'user_id', c.user_id,
+                            'sections', to_jsonb(c.sections), 'can_write', c.can_write);
+end;
+$function$;
+
+-- mcp_sections() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.mcp_sections()
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select array['tasks', 'chats', 'calendar', 'kb', 'academy', 'company', 'notifications', 'manage']
+$function$;
+
+-- mcp_status() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.mcp_status()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'allowed', public.mcp_can_use(auth.uid()),
+    'connections', (select count(*) from public.mcp_connections c
+                     where c.user_id = auth.uid() and c.revoked_at is null)
+  )
+$function$;
+
+-- mcp_token_check(p_hash text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_token_check(p_hash text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.mcp_tokens;
+  c public.mcp_connections;
+begin
+  select * into t from public.mcp_tokens
+   where hash = p_hash and kind in ('access', 'key');
+  if not found or (t.expires_at is not null and t.expires_at <= now()) then
+    return null;
+  end if;
+  select * into c from public.mcp_connections where id = t.connection_id;
+  if c.revoked_at is not null or (c.expires_at is not null and c.expires_at <= now()) then
+    return null;
+  end if;
+  if not public.mcp_can_use(c.user_id) then
+    return null;
+  end if;
+  if c.last_used_at is null or c.last_used_at < now() - interval '1 minute' then
+    update public.mcp_connections set last_used_at = now() where id = c.id;
+  end if;
+  return jsonb_build_object('connection_id', c.id, 'user_id', c.user_id, 'kind', c.kind,
+                            'name', c.name, 'sections', to_jsonb(c.sections),
+                            'can_write', c.can_write, 'compact', c.compact,
+                            'resource', c.resource);
+end;
+$function$;
+
+-- mcp_token_revoke(p_hash text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_token_revoke(p_hash text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_connection uuid;
+begin
+  select connection_id into v_connection from public.mcp_tokens where hash = p_hash;
+  if v_connection is not null then
+    perform public.mcp_connection_close(v_connection, null);
+  end if;
+end;
+$function$;
+
 -- member_profiles_fill_calories() — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.member_profiles_fill_calories()
  RETURNS trigger
