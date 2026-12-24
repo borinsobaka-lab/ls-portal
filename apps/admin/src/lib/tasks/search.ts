@@ -3,7 +3,7 @@
  * (logic.ts): проверка адреса маршрута (`validateSearch`) грузится с первой
  * страницей портала.
  */
-import type { RoleTab, TaskFilters, TaskGroupBy, TaskStatus } from "./types";
+import type { RoleTab, TaskFilters, TaskGroupBy, TaskSort, TaskStatus } from "./types";
 
 export const STATUS_ORDER: TaskStatus[] = [
   "new",
@@ -27,6 +27,16 @@ export const GROUP_OPTIONS: { key: TaskGroupBy; title: string }[] = [
   { key: "assignee", title: "По исполнителю" },
   { key: "status", title: "По статусу" },
   { key: "deadline", title: "По сроку" },
+];
+/** Порядок списка — поле «Порядок» и столбцы таблицы (`column`). */
+export const SORT_OPTIONS: { key: TaskSort; title: string; column?: true }[] = [
+  { key: "deadline", title: "По сроку", column: true },
+  { key: "urgent", title: "Срочные — первыми" },
+  { key: "created", title: "Новые — первыми" },
+  { key: "title", title: "По названию", column: true },
+  { key: "assignee", title: "По исполнителю", column: true },
+  { key: "creator", title: "По постановщику", column: true },
+  { key: "status", title: "По статусу", column: true },
 ];
 const GROUP_KEYS = new Set<TaskGroupBy>(GROUP_OPTIONS.map((g) => g.key));
 
@@ -68,7 +78,9 @@ export function parseTaskFilters(raw: Record<string, unknown>): TaskFilters {
   if (flag("team")) f.team = true;
   if (flag("urgent")) f.urgent = true;
   const sort = str("sort");
-  if (sort === "urgent" || sort === "created") f.sort = sort;
+  const order = SORT_OPTIONS.find((o) => o.key === (sort ?? "deadline"));
+  if (order && order.key !== "deadline") f.sort = order.key;
+  if (order?.column && str("dir") === "desc") f.dir = "desc";
   const group = str("group");
   if (group && GROUP_KEYS.has(group as TaskGroupBy)) f.group = group as TaskGroupBy;
   return f;

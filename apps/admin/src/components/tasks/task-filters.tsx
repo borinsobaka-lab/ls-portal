@@ -8,7 +8,7 @@
  */
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ArrowDown, X } from "lucide-react";
 
 import { PersonFilter } from "@/components/tasks/person-filter";
 import { ProjectTag } from "@/components/tasks/task-bits";
@@ -25,7 +25,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { tagsQuery, useMyProjects } from "@/lib/tasks/data";
 import { STATUS_LABEL } from "@/lib/tasks/logic";
-import { DEADLINE_FILTERS, GROUP_OPTIONS, STATUS_ORDER } from "@/lib/tasks/search";
+import { DEADLINE_FILTERS, GROUP_OPTIONS, SORT_OPTIONS, STATUS_ORDER } from "@/lib/tasks/search";
 import type { TaskFilters, TaskGroupBy, TaskSort, TaskStatus } from "@/lib/tasks/types";
 
 const ALL = "all";
@@ -186,7 +186,9 @@ export function taskFilterItems({
       <Select
         key="sort"
         value={filters.sort ?? "deadline"}
-        onValueChange={(v) => set({ sort: v === "deadline" ? undefined : (v as TaskSort) })}
+        onValueChange={(v) =>
+          set({ sort: v === "deadline" ? undefined : (v as TaskSort), dir: undefined })
+        }
       >
         <SelectTrigger className="w-60" aria-label="Порядок">
           {/* Подпись в поле: рядом стояли два одинаковых «По сроку». */}
@@ -195,12 +197,17 @@ export function taskFilterItems({
             <span className="truncate">
               <SelectValue />
             </span>
+            {filters.dir === "desc" && (
+              <ArrowDown aria-label="по убыванию" className="size-3.5 shrink-0" />
+            )}
           </span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="deadline">По сроку</SelectItem>
-          <SelectItem value="urgent">Срочные — первыми</SelectItem>
-          <SelectItem value="created">Новые — первыми</SelectItem>
+          {SORT_OPTIONS.map((o) => (
+            <SelectItem key={o.key} value={o.key}>
+              {o.title}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>,
     );

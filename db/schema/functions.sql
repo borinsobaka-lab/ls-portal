@@ -33137,6 +33137,7 @@ declare
   v_tsq tsquery;
   v_check boolean := coalesce((p0->>'checklist_mine')::boolean, false);
   v_sort text := coalesce(nullif(p0->>'sort', ''), 'deadline');
+  v_desc boolean := coalesce(p0->>'dir', '') = 'desc';
   v_tag uuid := nullif(p0->>'tag', '')::uuid;
   v_done_days integer := case when nullif(p0->>'done_days', '') is not null
                                 then least(greatest((p0->>'done_days')::int, 1), 366) end;
@@ -33205,12 +33206,32 @@ begin
   picked as (
     select t as task,
            row_number() over (
-             order by (t.status in ('done', 'cancelled')),
+             order by case when not v_desc then k.v end asc nulls last,
+                      case when v_desc then k.v end desc nulls last,
+                      (t.status in ('done', 'cancelled')),
                       case when t.status in ('done', 'cancelled') then t.completed_at end desc nulls last,
                       case when v_sort = 'urgent' then t.urgent end desc nulls last,
                       case when v_sort = 'created' then t.number end desc nulls last,
+                      case when v_sort = 'deadline' and v_desc then t.deadline end desc nulls last,
                       t.deadline asc nulls last, t.urgent desc, t.created_at desc, t.number desc) as rn
       from base join public.tasks t on t.id = base.task_id
+      -- Ключ сортировки по столбцу; у «Порядка» (срок, срочные, новые) его нет.
+      cross join lateral (
+        select case v_sort
+                 when 'title' then translate(lower(btrim(t.title)), 'ё', 'е')
+                 when 'status' then array_position(
+                   array['new', 'in_progress', 'review', 'deferred', 'done', 'cancelled'], t.status)::text
+                 when 'assignee' then (
+                   select (select translate(lower(nullif(btrim(pr.full_name), '')), 'ё', 'е')
+                             from public.profiles pr where pr.id = x.user_id)
+                     from public.task_members x
+                    where x.task_id = t.id and x.role = 'assignee' limit 1)
+                 when 'creator' then (
+                   select (select translate(lower(nullif(btrim(pr.full_name), '')), 'ё', 'е')
+                             from public.profiles pr where pr.id = x.user_id)
+                     from public.task_members x
+                    where x.task_id = t.id and x.role = 'creator' limit 1)
+               end as v) k
      where (v_role = 'all' and (cardinality(base.roles) > 0 or v_all or v_project_ok or v_team)
             or v_role = 'do' and 'assignee' = any (base.roles)
             or v_role = 'help' and 'coassignee' = any (base.roles)

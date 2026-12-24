@@ -136,7 +136,15 @@ export type TaskCounters = {
   leader?: boolean;
 };
 
-export type TaskSort = "deadline" | "urgent" | "created";
+/** Порядок списка; title … status — столбцы таблицы (`task_list`). */
+export type TaskSort =
+  | "deadline"
+  | "urgent"
+  | "created"
+  | "title"
+  | "assignee"
+  | "creator"
+  | "status";
 
 /** Группировка списка и дорожки досок. */
 export type TaskGroupBy = "project" | "assignee" | "status" | "deadline";
@@ -163,8 +171,10 @@ export type TaskFilters = {
   project?: string;
   /** Задачи людей моих подразделений («Подчинённые»). */
   team?: boolean;
-  /** Порядок: по сроку (по умолчанию), срочные первыми, новые первыми. */
+  /** Порядок: по сроку (по умолчанию), срочные первыми, новые первыми, по столбцу. */
   sort?: TaskSort;
+  /** Столбец — по убыванию; нет — по возрастанию. */
+  dir?: "desc";
   /** Задачи с этим тегом. */
   tag?: string;
   /** Только срочные (доска «Моего плана», считает браузер). */

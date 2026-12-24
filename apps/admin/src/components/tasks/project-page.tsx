@@ -73,7 +73,9 @@ import {
   hasExtraFilters,
   PROJECT_KIND_LABEL,
   PROJECT_ROLE_LABEL,
+  taskColumnSort,
   taskPerms,
+  toggleTaskSort,
 } from "@/lib/tasks/logic";
 import { parseTaskFilters } from "@/lib/tasks/search";
 import { useTaskSelection } from "@/lib/tasks/selection";
@@ -126,6 +128,7 @@ export function ProjectPage({
               status: undefined,
               done: undefined,
               sort: undefined,
+              dir: undefined,
               group: filters.group === "assignee" ? "assignee" : undefined,
             },
       ),
@@ -264,7 +267,9 @@ export function ProjectPage({
                 active={hasExtraFilters(shown)}
                 onReset={() => {
                   setQ("");
-                  setFilters(cleanFilters({ group: filters.group, sort: filters.sort }));
+                  setFilters(
+                    cleanFilters({ group: filters.group, sort: filters.sort, dir: filters.dir }),
+                  );
                 }}
               />
             )}
@@ -274,6 +279,7 @@ export function ProjectPage({
               project={project}
               view={view}
               filters={shown}
+              onFilters={patch}
               task={task}
               onSearch={onSearch}
             />
@@ -310,12 +316,14 @@ function ProjectTasks({
   project,
   view,
   filters,
+  onFilters,
   task,
   onSearch,
 }: {
   project: ProjectFull;
   view: "list" | "board";
   filters: TaskFilters;
+  onFilters: (patch: Partial<TaskFilters>) => void;
   task: number | undefined;
   onSearch: (s: { tab?: ProjectTab; view?: "list" | "board"; task?: number }) => void;
 }) {
@@ -349,6 +357,8 @@ function ProjectTasks({
           onOpen={open}
           groupBy={filters.group}
           groupBatches={!filters.group}
+          sort={taskColumnSort(filters)}
+          onSort={(key) => onFilters(toggleTaskSort(filters, key))}
           showProject={false}
           empty={filtered ? "Под фильтр ничего не подошло." : "В проекте пока нет задач."}
         />

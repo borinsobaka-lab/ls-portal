@@ -1,7 +1,9 @@
 /**
  * Таблица задач (список «Задач», задачи проекта, «Подчинённые») и карточка
  * задачи панелью справа. Задачи одной постановки «отдельно каждому» —
- * строкой-сводкой (раскрывается).
+ * строкой-сводкой (раскрывается). Нажатие на заголовок столбца сортирует
+ * список (решение владельца 2026-12-24): порядок считает база — список
+ * приходит страницами, — здесь только стрелки и просьба сменить порядок.
  */
 import { Fragment, memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import {
@@ -43,6 +45,7 @@ import {
   groupTasks,
   isOverdue,
 } from "@/lib/tasks/logic";
+import type { TableSort } from "@/lib/table-sort";
 import type { TaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useStableCallback } from "@/lib/tasks/stable";
 import type { TaskGroupBy, TaskRow } from "@/lib/tasks/types";
@@ -60,6 +63,8 @@ export function TaskTable({
   showCreator = true,
   selection,
   groupBy,
+  sort,
+  onSort,
   empty,
   footer,
 }: {
@@ -78,6 +83,10 @@ export function TaskTable({
   selection?: TaskSelection;
   /** Строки группами с заголовком и числом задач; группа сворачивается. */
   groupBy?: TaskGroupBy;
+  /** По какому столбцу отсортированы строки (`taskColumnSort`). */
+  sort: TableSort;
+  /** Нажали на заголовок столбца (`toggleTaskSort`). */
+  onSort: (key: string) => void;
   empty: string;
   footer?: ReactNode;
 }) {
@@ -100,7 +109,9 @@ export function TaskTable({
       tz={tz}
       active={active}
       onOpen={open}
-      groupBatches={groupBatches}
+      // У сводки «отдельно каждому» нет одного исполнителя и статуса: при
+      // сортировке по ним каждая задача стоит на своём месте.
+      groupBatches={groupBatches && sort?.key !== "assignee" && sort?.key !== "status"}
       showProject={showProject && groupBy !== "project"}
       showAssignee={showAssignee}
       showCreator={showCreator}
@@ -108,6 +119,10 @@ export function TaskTable({
       onToggle={toggle}
     />
   );
+  const head = (key: string) => ({
+    sortDir: sort?.key === key ? sort.dir : null,
+    onSort: () => onSort(key),
+  });
   return (
     <div className="rounded-lg border bg-background">
       <Table>
@@ -134,11 +149,25 @@ export function TaskTable({
                 />
               </TableHead>
             )}
-            <TableHead className="min-w-64">Задача</TableHead>
-            <TableHead className="w-40">Срок</TableHead>
-            {showAssignee && <TableHead className="w-44">Исполнитель</TableHead>}
-            {showCreator && <TableHead className="w-44">Постановщик</TableHead>}
-            <TableHead className="w-32">Статус</TableHead>
+            <TableHead className="min-w-64" {...head("title")}>
+              Задача
+            </TableHead>
+            <TableHead className="w-40" {...head("deadline")}>
+              Срок
+            </TableHead>
+            {showAssignee && (
+              <TableHead className="w-44" {...head("assignee")}>
+                Исполнитель
+              </TableHead>
+            )}
+            {showCreator && (
+              <TableHead className="w-44" {...head("creator")}>
+                Постановщик
+              </TableHead>
+            )}
+            <TableHead className="w-32" {...head("status")}>
+              Статус
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -202,8 +231,7 @@ export function TaskTable({
 export function BoardLimitNote({ shown }: { shown: number }) {
   return (
     <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-      Показаны первые {shown} задач по сроку — их больше. Сузьте выбор фильтрами или откройте
-      список.
+      Показаны первые {shown} задач — их больше. Сузьте выбор фильтрами или откройте список.
     </p>
   );
 }

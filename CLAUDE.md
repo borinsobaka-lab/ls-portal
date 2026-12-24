@@ -2591,6 +2591,12 @@ DEPLOY.md.
   «Пропущенный видеозвонок» (`chat_call_missed_push`), «Отклонить» из
   уведомления — `chat_call_decline_push(p_delivery)` (`/api/call-decline`,
   по id доставки). Тесты — `db/chat-folders-round-calls.test.ts`.
+  **Сортировка списка задач по столбцу** (решение владельца 2026-12-24):
+  `db/migrations/2026-12-24_zzzzzzzzzz_task_list_sort.sql` — `task_list`
+  (актуальное определение — здесь): `sort` ещё и `title` / `assignee` /
+  `creator` / `status`, направление — `dir` = `desc`; пустые — в конце в обе
+  стороны, при равных — по сроку. Чек-лист — `…_zzzzzzzzzzz_dev_test_tasks_sort.sql`.
+  Тесты — `db/task-list-sort.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`
