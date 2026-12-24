@@ -26,7 +26,6 @@ import ClapperboardArt from "@hugeicons/core-free-icons/FilmRoll01Icon";
 import CodeArt from "@hugeicons/core-free-icons/CodeIcon";
 import HelpCircleArt from "@hugeicons/core-free-icons/HelpCircleIcon";
 import InfoArt from "@hugeicons/core-free-icons/InformationCircleIcon";
-import LogOutArt from "@hugeicons/core-free-icons/Logout01Icon";
 import MonitorPlayArt from "@hugeicons/core-free-icons/ComputerVideoIcon";
 import PanelLeftArt from "@hugeicons/core-free-icons/PanelLeftIcon";
 import PencilArt from "@hugeicons/core-free-icons/PencilEdit02Icon";
@@ -71,7 +70,6 @@ export const Clapperboard = /* @__PURE__ */ icon(ClapperboardArt, "Clapperboard"
 export const Code = /* @__PURE__ */ icon(CodeArt, "Code");
 export const HelpCircle = /* @__PURE__ */ icon(HelpCircleArt, "HelpCircle");
 export const Info = /* @__PURE__ */ icon(InfoArt, "Info");
-export const LogOut = /* @__PURE__ */ icon(LogOutArt, "LogOut");
 export const MonitorPlay = /* @__PURE__ */ icon(MonitorPlayArt, "MonitorPlay");
 export const PanelLeft = /* @__PURE__ */ icon(PanelLeftArt, "PanelLeft");
 export const Pencil = /* @__PURE__ */ icon(PencilArt, "Pencil");

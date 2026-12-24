@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { useHydrated, useRouter, useRouterState } from "@tanstack/react-router";
 import { Bug, RefreshCw, Sun } from "lucide-react";
 
+import { HelpButton } from "@/components/help/help-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RailVersion } from "@/components/rail-version";
 import {
@@ -156,6 +157,7 @@ export function ShellSkeleton({
             <Skeleton className={cn("h-10 max-md:h-9", KB_SEARCH_SLOT)} />
             {/* Тема и «Обновить» — два кружка, как в AdminShell. */}
             <div className={KB_ACTIONS_SLOT}>
+              <HelpButton />
               <span className="inline-flex size-10 max-md:size-9 shrink-0 items-center justify-center rounded-full border">
                 <Sun className="size-4" />
               </span>
@@ -216,6 +218,7 @@ export function ShellSkeleton({
                 </div>
               </>
             )}
+            <HelpButton />
             {/* «Обновить» — всегда самая правая, кружок с обводкой. */}
             <span className="inline-flex size-10 max-md:size-9 shrink-0 items-center justify-center rounded-full border">
               <RefreshCw className="size-4" />

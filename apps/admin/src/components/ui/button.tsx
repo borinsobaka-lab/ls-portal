@@ -31,6 +31,9 @@ const buttonVariants = cva(
         // светло-красная заливка, красные текст и крестик (решение владельца
         // 2026-10-15; было оранжевой).
         attention: "bg-destructive/10 text-destructive hover:bg-destructive/15",
+        // «Справка» в шапке раздела (решение владельца 2026-12-24): синий текст
+        // на светло-синей подложке — не спутать с действиями страницы.
+        help: "bg-blue-100 text-blue-700 hover:bg-blue-200/80 dark:bg-blue-400/15 dark:text-blue-300 dark:hover:bg-blue-400/25",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

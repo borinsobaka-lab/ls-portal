@@ -15,6 +15,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Cat, RefreshCw, Sun, X } from "lucide-react";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { Button } from "@/components/ui/button";
+import { HelpButton } from "@/components/help/help-button";
 import { HeaderClientSearch } from "@/components/header-client-search";
 import { BugReportButton } from "@/components/bug-report";
 import { useHideBottomNav } from "@/lib/bottom-nav-store";
@@ -201,6 +202,7 @@ export function AdminShell({
       onRefresh={() => void refresh()}
       extras={
         <>
+          <HelpButton compact />
           {kb && (
             <button
               type="button"
@@ -254,6 +256,7 @@ export function AdminShell({
               <KbHeaderSearch key={kbBaseId} baseId={kbBaseId} className={KB_SEARCH_SLOT} />
             )}
             <div className={KB_ACTIONS_SLOT}>
+              <HelpButton />
               {/* Значок темы — всегда солнце (решение владельца 2026-11-01:
                   месяц из набора иконок не узнавали); включена ли тёмная —
                   aria-pressed и подсказка. */}
@@ -366,6 +369,7 @@ export function AdminShell({
                   <StudioSwitcher triggerClassName={MAIN_HEADER_STUDIO} />
                 </div>
               )}
+              <HelpButton />
               {refreshButton}
             </div>
           </header>
