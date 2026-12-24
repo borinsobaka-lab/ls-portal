@@ -39,6 +39,8 @@ export const ACCESS_RIGHTS = [
   "chats.announce",
   "chats.bots",
   "calendar.company",
+  // Подключение ИИ-агентов по MCP — тем, кто не сотрудник УК (MCP.md).
+  "mcp.use",
   // Тестовые разделы — фокус-группам (2026-12-16, lib/nav-sections.ts).
   "preview.dev",
   "preview.chats",

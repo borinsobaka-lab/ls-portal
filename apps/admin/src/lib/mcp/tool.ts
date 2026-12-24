@@ -35,6 +35,14 @@ export type ToolContext = {
 
 type Shape = Record<string, z.ZodType>;
 
+/**
+ * Что должен уметь сам сотрудник, чтобы инструмент имел смысл: редактор хоть
+ * одной базы знаний, «создаёт курсы» или «проверяет ответы» в «Академии».
+ * Граница — в базе (RLS и RPC); это только чтобы не показывать агенту
+ * инструменты, которые сотруднику всё равно откажут.
+ */
+export type ToolCap = "kb.edit" | "academy.create" | "academy.review";
+
 export type ToolDef = {
   name: string;
   /** Раздел портала; "core" — общие инструменты, доступны любому подключению. */
@@ -46,9 +54,15 @@ export type ToolDef = {
   idempotent: boolean;
   /** Нужно любое из этих сетевых прав (инструменты «Управления»). */
   rights: readonly string[];
+  /** Нужно любое из этих умений сотрудника; пусто — не нужно. */
+  needs: readonly ToolCap[];
   input: z.ZodObject<Shape>;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<unknown>;
 };
+
+/** Инструменты, которые показываем только с одним из умений (`ToolCap`). */
+export const withNeeds = (tools: readonly ToolDef[], needs: readonly ToolCap[]): ToolDef[] =>
+  tools.map((t) => ({ ...t, needs }));
 
 export function defineTool<S extends Shape>(def: {
   name: string;
@@ -71,6 +85,7 @@ export function defineTool<S extends Shape>(def: {
     destructive: !!def.destructive,
     idempotent: def.idempotent ?? !def.write,
     rights: def.rights ?? [],
+    needs: [],
     input: z.object(def.input),
     run: def.run as ToolDef["run"],
   };

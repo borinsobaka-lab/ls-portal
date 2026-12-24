@@ -77,6 +77,8 @@ const keyInput = z.object({
   name: z.string().trim().min(1).max(80),
   sections: sectionsInput,
   canWrite: z.boolean(),
+  /** «Инструменты по запросу» (lib/mcp/catalog.ts). */
+  compact: z.boolean().default(false),
   /** Срок ключа в днях; null — бессрочный. */
   expiresDays: z.number().int().min(1).max(3650).nullable(),
 });
@@ -97,6 +99,7 @@ export const createAgentKey = createServerFn({ method: "POST" })
       p_name: data.name,
       p_sections: sections,
       p_can_write: data.canWrite,
+      p_compact: data.compact,
       p_hash: tokenHash(key),
       p_expires_at: data.expiresDays
         ? new Date(Date.now() + data.expiresDays * 86_400_000).toISOString()
@@ -181,6 +184,7 @@ const decideInput = z.object({
   approve: z.boolean(),
   sections: z.array(z.enum(MCP_SECTIONS)).max(MCP_SECTIONS.length),
   canWrite: z.boolean(),
+  compact: z.boolean().default(false),
 });
 
 /**
@@ -218,6 +222,7 @@ export const decideAuthorization = createServerFn({ method: "POST" })
       p_resource: request.resource,
       p_sections: sections,
       p_can_write: data.canWrite,
+      p_compact: data.compact,
       p_code_hash: tokenHash(code),
     });
     if (error) {

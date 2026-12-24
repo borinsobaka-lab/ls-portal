@@ -16,6 +16,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as QuizIndexRouteImport } from './routes/quiz.index'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as QuizSlugRouteImport } from './routes/quiz.$slug'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ApiVersionRouteImport } from './routes/api/version'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiPhoneLoginRouteImport } from './routes/api/phone-login'
@@ -55,6 +56,8 @@ import { Route as AuthenticatedBookingsLogRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAssistantRouteImport } from './routes/_authenticated/assistant'
 import { Route as AuthenticatedAppSettingsRouteImport } from './routes/_authenticated/app-settings'
 import { Route as AuthenticatedAppAboutRouteImport } from './routes/_authenticated/app-about'
+import { Route as AuthenticatedAgentsRouteImport } from './routes/_authenticated/agents'
+import { Route as AuthenticatedAgentConnectionsRouteImport } from './routes/_authenticated/agent-connections'
 import { Route as AuthenticatedAdminShiftsRouteImport } from './routes/_authenticated/admin-shifts'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
@@ -210,6 +213,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
 const QuizSlugRoute = QuizSlugRouteImport.update({
   id: '/quiz/$slug',
   path: '/quiz/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiVersionRoute = ApiVersionRouteImport.update({
@@ -413,6 +421,17 @@ const AuthenticatedAppAboutRoute = AuthenticatedAppAboutRouteImport.update({
   path: '/app-about',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAgentsRoute = AuthenticatedAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAgentConnectionsRoute =
+  AuthenticatedAgentConnectionsRouteImport.update({
+    id: '/agent-connections',
+    path: '/agent-connections',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminShiftsRoute =
   AuthenticatedAdminShiftsRouteImport.update({
     id: '/admin-shifts',
@@ -1138,6 +1157,8 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/admin-shifts': typeof AuthenticatedAdminShiftsRoute
+  '/agent-connections': typeof AuthenticatedAgentConnectionsRoute
+  '/agents': typeof AuthenticatedAgentsRoute
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
@@ -1177,6 +1198,7 @@ export interface FileRoutesByFullPath {
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/quiz/$slug': typeof QuizSlugRoute
   '/quiz/': typeof QuizIndexRoute
   '/academy/report': typeof AuthenticatedAcademyReportRoute
@@ -1306,6 +1328,8 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/admin-shifts': typeof AuthenticatedAdminShiftsRoute
+  '/agent-connections': typeof AuthenticatedAgentConnectionsRoute
+  '/agents': typeof AuthenticatedAgentsRoute
   '/app-about': typeof AuthenticatedAppAboutRoute
   '/app-settings': typeof AuthenticatedAppSettingsRoute
   '/assistant': typeof AuthenticatedAssistantRoute
@@ -1345,6 +1369,7 @@ export interface FileRoutesByTo {
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/quiz/$slug': typeof QuizSlugRoute
   '/': typeof AuthenticatedIndexRoute
   '/quiz': typeof QuizIndexRoute
@@ -1477,6 +1502,8 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_authenticated/admin-shifts': typeof AuthenticatedAdminShiftsRoute
+  '/_authenticated/agent-connections': typeof AuthenticatedAgentConnectionsRoute
+  '/_authenticated/agents': typeof AuthenticatedAgentsRoute
   '/_authenticated/app-about': typeof AuthenticatedAppAboutRoute
   '/_authenticated/app-settings': typeof AuthenticatedAppSettingsRoute
   '/_authenticated/assistant': typeof AuthenticatedAssistantRoute
@@ -1516,6 +1543,7 @@ export interface FileRoutesById {
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/version': typeof ApiVersionRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/quiz/$slug': typeof QuizSlugRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/quiz/': typeof QuizIndexRoute
@@ -1649,6 +1677,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/.well-known/$'
     | '/admin-shifts'
+    | '/agent-connections'
+    | '/agents'
     | '/app-about'
     | '/app-settings'
     | '/assistant'
@@ -1688,6 +1718,7 @@ export interface FileRouteTypes {
     | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
+    | '/oauth/authorize'
     | '/quiz/$slug'
     | '/quiz/'
     | '/academy/report'
@@ -1817,6 +1848,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/.well-known/$'
     | '/admin-shifts'
+    | '/agent-connections'
+    | '/agents'
     | '/app-about'
     | '/app-settings'
     | '/assistant'
@@ -1856,6 +1889,7 @@ export interface FileRouteTypes {
     | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
+    | '/oauth/authorize'
     | '/quiz/$slug'
     | '/'
     | '/quiz'
@@ -1987,6 +2021,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/.well-known/$'
     | '/_authenticated/admin-shifts'
+    | '/_authenticated/agent-connections'
+    | '/_authenticated/agents'
     | '/_authenticated/app-about'
     | '/_authenticated/app-settings'
     | '/_authenticated/assistant'
@@ -2026,6 +2062,7 @@ export interface FileRouteTypes {
     | '/api/phone-login'
     | '/api/transcribe'
     | '/api/version'
+    | '/oauth/authorize'
     | '/quiz/$slug'
     | '/_authenticated/'
     | '/quiz/'
@@ -2165,6 +2202,7 @@ export interface RootRouteChildren {
   ApiPhoneLoginRoute: typeof ApiPhoneLoginRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiVersionRoute: typeof ApiVersionRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   QuizSlugRoute: typeof QuizSlugRoute
   QuizIndexRoute: typeof QuizIndexRoute
   ApiAnalyticsOpenapiDotjsonRoute: typeof ApiAnalyticsOpenapiDotjsonRoute
@@ -2228,6 +2266,13 @@ declare module '@tanstack/react-router' {
       path: '/quiz/$slug'
       fullPath: '/quiz/$slug'
       preLoaderRoute: typeof QuizSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/version': {
@@ -2501,6 +2546,20 @@ declare module '@tanstack/react-router' {
       path: '/app-about'
       fullPath: '/app-about'
       preLoaderRoute: typeof AuthenticatedAppAboutRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/agents': {
+      id: '/_authenticated/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AuthenticatedAgentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/agent-connections': {
+      id: '/_authenticated/agent-connections'
+      path: '/agent-connections'
+      fullPath: '/agent-connections'
+      preLoaderRoute: typeof AuthenticatedAgentConnectionsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin-shifts': {
@@ -3362,6 +3421,8 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminShiftsRoute: typeof AuthenticatedAdminShiftsRoute
+  AuthenticatedAgentConnectionsRoute: typeof AuthenticatedAgentConnectionsRoute
+  AuthenticatedAgentsRoute: typeof AuthenticatedAgentsRoute
   AuthenticatedAppAboutRoute: typeof AuthenticatedAppAboutRoute
   AuthenticatedAppSettingsRoute: typeof AuthenticatedAppSettingsRoute
   AuthenticatedAssistantRoute: typeof AuthenticatedAssistantRoute
@@ -3508,6 +3569,8 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminShiftsRoute: AuthenticatedAdminShiftsRoute,
+  AuthenticatedAgentConnectionsRoute: AuthenticatedAgentConnectionsRoute,
+  AuthenticatedAgentsRoute: AuthenticatedAgentsRoute,
   AuthenticatedAppAboutRoute: AuthenticatedAppAboutRoute,
   AuthenticatedAppSettingsRoute: AuthenticatedAppSettingsRoute,
   AuthenticatedAssistantRoute: AuthenticatedAssistantRoute,
@@ -3713,6 +3776,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPhoneLoginRoute: ApiPhoneLoginRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiVersionRoute: ApiVersionRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   QuizSlugRoute: QuizSlugRoute,
   QuizIndexRoute: QuizIndexRoute,
   ApiAnalyticsOpenapiDotjsonRoute: ApiAnalyticsOpenapiDotjsonRoute,

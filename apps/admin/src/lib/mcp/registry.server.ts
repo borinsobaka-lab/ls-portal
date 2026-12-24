@@ -1,6 +1,7 @@
+import { META_DESCRIPTORS, type CatalogItem } from "./catalog";
 import type { ToolDescriptor } from "./protocol";
 import { sectionOpen } from "./sections";
-import { toolDescriptor, type ToolDef } from "./tool";
+import { toolDescriptor, type ToolCap, type ToolDef } from "./tool";
 import { ACADEMY_TOOLS } from "./tools/academy.server";
 import { CALENDAR_TOOLS } from "./tools/calendar.server";
 import { CHAT_TOOLS } from "./tools/chats.server";
@@ -37,6 +38,10 @@ export type ToolScope = {
   canWrite: boolean;
   /** Сетевые права сотрудника сейчас. */
   rights: readonly string[];
+  /** Что умеет сотрудник: редактор баз знаний, команда «Академии». */
+  caps: readonly ToolCap[];
+  /** «Инструменты по запросу»: в списке — только общие и поиск по каталогу. */
+  compact: boolean;
 };
 
 /** Почему инструмент недоступен этому подключению; null — доступен. */
@@ -51,6 +56,9 @@ export function toolProblem(tool: ToolDef, scope: ToolScope): string | null {
   if (tool.rights.length > 0 && !tool.rights.some((r) => scope.rights.includes(r))) {
     return "У сотрудника нет прав на это действие";
   }
+  if (tool.needs.length > 0 && !tool.needs.some((c) => scope.caps.includes(c))) {
+    return "У сотрудника нет прав на это действие";
+  }
   if (tool.write && !scope.canWrite) {
     return "Подключение — «только чтение»: действия сотрудник разрешает в портале: «Мой аккаунт» → «ИИ-агенты»";
   }
@@ -61,17 +69,29 @@ export function findTool(name: string): ToolDef | undefined {
   return BY_NAME.get(name);
 }
 
-/** Инструменты, которые видит подключение. */
-export function listTools(scope: ToolScope): ToolDescriptor[] {
-  const out: ToolDescriptor[] = [];
-  for (const tool of ALL_TOOLS) {
-    if (toolProblem(tool, scope)) continue;
-    let d = DESCRIPTORS.get(tool.name);
-    if (!d) {
-      d = toolDescriptor(tool);
-      DESCRIPTORS.set(tool.name, d);
-    }
-    out.push(d);
+const descriptor = (tool: ToolDef): ToolDescriptor => {
+  let d = DESCRIPTORS.get(tool.name);
+  if (!d) {
+    d = toolDescriptor(tool);
+    DESCRIPTORS.set(tool.name, d);
   }
-  return out;
+  return d;
+};
+
+/** Всё, что доступно подключению, — каталог для поиска «по запросу». */
+export function catalogFor(scope: ToolScope): CatalogItem[] {
+  return ALL_TOOLS.filter((tool) => !toolProblem(tool, scope)).map((tool) => ({
+    section: tool.section,
+    tool: descriptor(tool),
+  }));
+}
+
+/**
+ * Инструменты, которые видит подключение. В режиме «по запросу» — общие
+ * (кто я, поиск человека) и два служебных: поиск по каталогу и запуск.
+ */
+export function listTools(scope: ToolScope): ToolDescriptor[] {
+  const all = catalogFor(scope);
+  if (!scope.compact) return all.map((i) => i.tool);
+  return [...all.filter((i) => i.section === "core").map((i) => i.tool), ...META_DESCRIPTORS];
 }

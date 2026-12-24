@@ -13,6 +13,7 @@ import {
   AtSign,
   BarChart3,
   Bell,
+  Bot,
   Cake,
   CalendarClock,
   CalendarDays,
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 
 /** Значок вида: по нему видно, что случилось, ещё до чтения. */
 const KIND_ICON: Record<string, typeof Bell> = {
+  "portal.agent": Bot,
   "task.comment": MessageSquare,
   "task.review": Eye,
   "task.status": RefreshCw,
@@ -69,6 +71,7 @@ const SECTION_ICON: Record<NotifSectionKey, typeof Bell> = {
   chats: MessageSquare,
   company: Cake,
   analytics: BarChart3,
+  account: Bot,
   other: Bell,
 };
 

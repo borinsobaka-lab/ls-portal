@@ -5,12 +5,20 @@ import { bearerToken } from "@/lib/staff-auth.server";
 import { CALLS_PER_MINUTE, mcpEnabled, mcpJwtSecret, mcpOrigin } from "./config.server";
 import { dbErrorText } from "./errors";
 import { signUserJwt } from "./jwt.server";
+import { findInCatalog, parseFindArgs, TOOL_RUN, TOOLS_FIND } from "./catalog";
 import { wwwAuthenticate } from "./oauth";
 import { handleMcpMessage, rpcError, RPC, type McpHost, type ToolCallResult } from "./protocol";
-import { findTool, listTools, toolProblem, type ToolScope } from "./registry.server";
+import { catalogFor, findTool, listTools, toolProblem, type ToolScope } from "./registry.server";
 import { effectiveSections } from "./sections";
 import { looksLikeToken, tokenHash } from "./tokens.server";
-import { isUuid, parseToolArgs, resultText, ToolError, type ToolContext } from "./tool";
+import {
+  isUuid,
+  parseToolArgs,
+  resultText,
+  ToolError,
+  type ToolCap,
+  type ToolContext,
+} from "./tool";
 
 /**
  * Точка входа сервера MCP — POST /api/mcp (MCP.md). На каждый запрос:
@@ -48,6 +56,7 @@ type Connection = {
   name: string;
   sections: string[];
   can_write: boolean;
+  compact?: boolean;
 };
 
 // ---- Ограничение частоты: вызовы инструментов за минуту на подключение (в памяти процесса).
@@ -100,6 +109,11 @@ function instructions(conn: Connection): string {
     conn.can_write
       ? "Подключение: чтение и действия."
       : "Подключение: только чтение — инструментов, которые что-то меняют, нет.",
+    ...(conn.compact
+      ? [
+          "Инструменты портала выдаются по запросу: portal_tools_find без параметров покажет все, с query или section — подходящие с параметрами; выполняет найденный portal_tool_run.",
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -108,12 +122,33 @@ function hostFor(conn: Connection, origin: string): McpHost {
   let scopePromise: Promise<ToolScope> | null = null;
   const scope = () =>
     (scopePromise ??= (async () => {
-      const { data, error } = await db.rpc("access_me");
-      if (error) throw new Error(`access_me: ${error.message}`);
-      const rights = ((data as { rights?: string[] } | null)?.rights ?? []).filter(
+      // Права и умения сотрудника — на каждый запрос заново: сняли право —
+      // инструмент пропал сразу. Умения — только для списка; границу держит база.
+      const [me, academy, editor] = await Promise.all([
+        db.rpc("access_me"),
+        conn.sections.includes("academy") ? db.rpc("acad_access") : null,
+        conn.sections.includes("kb") ? db.rpc("auth_kb_is_editor") : null,
+      ]);
+      if (me.error) throw new Error(`access_me: ${me.error.message}`);
+      const rights = ((me.data as { rights?: string[] } | null)?.rights ?? []).filter(
         (r) => typeof r === "string",
       );
-      return { sections: conn.sections, canWrite: conn.can_write, rights };
+      const acad = (academy?.data ?? null) as {
+        is_admin?: boolean;
+        can_create?: boolean;
+        can_review?: boolean;
+      } | null;
+      const caps: ToolCap[] = [];
+      if (editor?.data === true || rights.includes("kb.admin")) caps.push("kb.edit");
+      if (acad?.is_admin || acad?.can_create) caps.push("academy.create");
+      if (acad?.is_admin || acad?.can_review) caps.push("academy.review");
+      return {
+        sections: conn.sections,
+        canWrite: conn.can_write,
+        rights,
+        caps,
+        compact: !!conn.compact,
+      };
     })());
 
   let zonePromise: Promise<string> | null = null;
@@ -176,6 +211,36 @@ function hostFor(conn: Connection, origin: string): McpHost {
       return listTools(await scope());
     },
     async callTool(name, args): Promise<ToolCallResult | null> {
+      // «Инструменты по запросу»: запуск по имени — тем же путём, что прямой вызов.
+      if (name === TOOL_RUN) {
+        const inner = typeof args.name === "string" ? args.name : "";
+        const innerArgs = args.arguments ?? {};
+        if (!inner || inner === TOOL_RUN || inner === TOOLS_FIND) {
+          return { text: "name — имя инструмента из portal_tools_find", isError: true };
+        }
+        if (!innerArgs || typeof innerArgs !== "object" || Array.isArray(innerArgs)) {
+          return { text: "arguments — объект с параметрами инструмента", isError: true };
+        }
+        return (
+          (await this.callTool(inner, innerArgs as Record<string, unknown>)) ?? {
+            text: `Инструмента «${inner}» нет — найдите нужный через portal_tools_find`,
+            isError: true,
+          }
+        );
+      }
+      if (name === TOOLS_FIND) {
+        const started = performance.now();
+        const parsed = parseFindArgs(args);
+        if (typeof parsed === "string") return { text: parsed, isError: true };
+        try {
+          const found = findInCatalog(catalogFor(await scope()), parsed);
+          log(name, true, null, performance.now() - started);
+          return { text: resultText(found), isError: false };
+        } catch (e) {
+          console.error("[mcp] каталог инструментов:", e);
+          return { text: "Не удалось проверить права сотрудника — повторите позже", isError: true };
+        }
+      }
       const tool = findTool(name);
       if (!tool) return null;
       const started = performance.now();

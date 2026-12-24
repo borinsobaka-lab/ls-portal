@@ -1,13 +1,14 @@
 /**
  * «Мой аккаунт» — по нажатию на свою аватарку (рейка, шапка и меню телефона;
  * решение владельца 2026-12-24): аватарка с заменой, сведения о себе (как в
- * карточке сотрудника), настройки уведомлений и выход. ФИО, должность и
- * почту меняет администратор в «Пользователях и ролях».
+ * карточке сотрудника), «ИИ-агенты» (кому можно их подключать — MCP.md),
+ * настройки уведомлений и выход. ФИО, должность и почту меняет администратор
+ * в «Пользователях и ролях».
  */
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { Bell, ImagePlus, Loader2, LogOut, Trash2 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Bot, ChevronRight, ImagePlus, Loader2, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { StaffAvatar } from "@/components/employee-photo";
@@ -25,7 +26,8 @@ import { useAccountSignOut } from "@/hooks/use-account-sign-out";
 import { staffProfileQuery, useStaffProfile } from "@/hooks/use-staff-profile";
 import { updatePortalUserAccount } from "@/lib/access.functions";
 import { USER_TYPE_LABEL } from "@/lib/access/logic";
-import { NOTIFICATIONS_SETTINGS_URL } from "@/lib/nav-sections";
+import { mcpStatusQuery } from "@/lib/mcp/data";
+import { AGENTS_URL, NOTIFICATIONS_SETTINGS_URL } from "@/lib/nav-sections";
 import { usePersonCard } from "@/lib/people";
 import { squareImage, uploadToStorage } from "@/lib/storage";
 
@@ -34,6 +36,7 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
   const { data: card, isLoading } = usePersonCard(profile?.id ?? null);
   const { signOut } = useAccountSignOut();
   const [leaving, setLeaving] = useState(false);
+  const { data: mcp } = useQuery(mcpStatusQuery);
   const name = profile?.displayName || "Сотрудник";
   const sub = [card?.position_name, card?.user_type ? USER_TYPE_LABEL[card.user_type] : null]
     .filter(Boolean)
@@ -59,6 +62,26 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
                 <Skeleton className="h-20 w-full" />
               </div>
             )
+          )}
+          {mcp?.allowed && (
+            <div className="border-t px-6 py-3">
+              <Link
+                to={AGENTS_URL}
+                onClick={onClose}
+                className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted"
+              >
+                <Bot className="size-5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">ИИ-агенты</span>
+                  <span className="block text-muted-foreground">
+                    {mcp.connections > 0
+                      ? `Подключено: ${mcp.connections}`
+                      : "Подключить своего ИИ-агента к порталу"}
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            </div>
           )}
         </div>
         <DialogFooter className="gap-2 border-t px-4 py-3 sm:justify-between sm:px-6">

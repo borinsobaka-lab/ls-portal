@@ -34,6 +34,7 @@ describe("подача уведомления: что, где, от кого", (
     expect(notifSection("cal.invite").label).toBe("Календарь");
     expect(notifSection("company.birthday").label).toBe("Компания");
     expect(notifSection("inbox.vk").label).toBe("Аналитика");
+    expect(notifSection("portal.agent").label).toBe("Мой аккаунт");
     expect(notifSection("что-то новое").label).toBe("Портал");
     for (const k of NOTIF_KINDS.filter((x) => !x.hidden)) {
       expect(notifSection(k.key).key).not.toBe("other");
