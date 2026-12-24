@@ -5,7 +5,7 @@ import { UserPlus } from "lucide-react";
 
 import { AdminShell } from "@/components/admin-shell";
 import { BulkActionsBar } from "@/components/access/bulk-actions";
-import { PageIntro, PersonLine, RoleChip, UserStatusChip } from "@/components/access/parts";
+import { PersonLine, RoleChip, UserStatusChip } from "@/components/access/parts";
 import { NewUserDialog } from "@/components/access/user-dialogs";
 import { DataPagination, usePagination } from "@/components/data-pagination";
 import { AccessUsersPageSkeleton } from "@/components/page-skeletons";
@@ -68,9 +68,6 @@ const TIPS = {
 };
 
 /** Текст-инструкция раздела (замечание тестирования 2026-10-27). */
-const INTRO =
-  "Все, у кого есть доступ к порталу: сотрудники УК, партнёры, сотрудники клубов. Вход — по коду на почту, без пароля; без роли человек не войдёт. Права удобнее давать через подразделение или должность — тогда новый человек получит их сам. Отметьте несколько строк — и проставьте им должность, тип, подразделение или роль разом.";
-
 export const Route = createFileRoute("/_authenticated/access/")({
   head: () => ({ meta: [{ title: "Пользователи — LadyFitPro" }] }),
   pendingComponent: AccessUsersPageSkeleton,
@@ -239,7 +236,6 @@ function AccessUsersPage() {
       }
     >
       <div className="space-y-3">
-        <PageIntro id="users">{INTRO}</PageIntro>
         {error && !users ? (
           <InfoNote variant="warning">{error.message}</InfoNote>
         ) : (

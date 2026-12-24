@@ -2161,7 +2161,6 @@ export function MessengersPageSkeleton() {
   return (
     <ShellSkeleton title="Чат-боты">
       <div className="mx-auto max-w-3xl space-y-3">
-        <Skeleton className="h-16 w-full rounded-md" />
         <div className="divide-y rounded-lg border bg-background">
           {[0, 1, 2].map((i) => (
             <div key={i} className="space-y-2 p-3">
@@ -2207,7 +2206,7 @@ export function PortalSpeedPageSkeleton() {
             "Ответ сервера",
           ]}
         />
-        <Skeleton className="h-12 w-full rounded-md" />
+        <Skeleton className="h-5 w-56" />
       </div>
     </ShellSkeleton>
   );

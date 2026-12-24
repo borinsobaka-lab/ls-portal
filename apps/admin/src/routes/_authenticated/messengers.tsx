@@ -71,11 +71,6 @@ function BotsPage() {
       }
     >
       <div className="mx-auto max-w-3xl space-y-3">
-        <InfoNote variant="help">
-          Бот пересылает сообщения группы или канала в Telegram и MAX, а ответы из группы — обратно
-          на портал. Добавьте бота здесь, затем выберите его в сведениях группы или канала. Лучше
-          один чат — один бот.
-        </InfoNote>
         {config.data && !config.data.ready && (
           <InfoNote variant="warning">
             {config.data.problems.map((p) => (

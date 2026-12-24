@@ -13,7 +13,6 @@ import { REACH_LABEL, useTargetName } from "@/components/access/reach-labels";
 import { ReachResultButton } from "@/components/access/reach-result";
 import { ReachTargetDialog } from "@/components/access/reach-target-dialog";
 import { Button } from "@/components/ui/button";
-import { InfoNote } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   REACH_KINDS,
@@ -40,12 +39,6 @@ export function RoleReachSection({
   const set = (kind: ReachKind, rule: ReachRule) => onChange({ ...value, [kind]: rule });
   return (
     <AccessSection title="Кому можно">
-      <InfoNote variant="help">
-        «Не задано» — роль на это не влияет: если не задано ни в одной роли человека, ему доступны
-        все. Задано в нескольких ролях — разрешения складываются. Запретить что-то одному человеку —
-        в его карточке, «Личные запреты»: они сильнее ролей. Уже созданные чаты, задачи и встречи не
-        меняются.
-      </InfoNote>
       <div className="divide-y">
         {REACH_KINDS.map((kind) => {
           const { icon: Icon, title, hint } = REACH_LABEL[kind];

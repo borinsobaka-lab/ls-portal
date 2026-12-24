@@ -1,8 +1,4 @@
-import { useEffect, useState } from "react";
-import { HelpCircle, X } from "lucide-react";
-
 import { StaffAvatar } from "@/components/employee-photo";
-import { HelpNote } from "@/components/ui/form-field";
 import { StatusChip } from "@/components/ui/status-chip";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, STATUS_TONE, type UserStatusKey } from "@/lib/access/logic";
@@ -100,59 +96,5 @@ export function AccessSection({
       </div>
       {children}
     </section>
-  );
-}
-
-/**
- * Текст-инструкция раздела над содержимым (замечание тестирования
- * 2026-10-27: как устроены роли и подразделения, нигде не объяснялось).
- * Скрыть — запоминается в браузере (`access_intro_hidden:<id>`), вернуть —
- * «Как это устроено?».
- */
-export function PageIntro({ id, children }: { id: string; children: React.ReactNode }) {
-  const key = `access_intro_hidden:${id}`;
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    try {
-      setHidden(window.localStorage.getItem(key) === "1");
-    } catch {
-      // Хранилище закрыто — текст просто виден.
-    }
-  }, [key]);
-  const set = (v: boolean) => {
-    setHidden(v);
-    try {
-      if (v) window.localStorage.setItem(key, "1");
-      else window.localStorage.removeItem(key);
-    } catch {
-      // Не запомнили — не страшно.
-    }
-  };
-  if (hidden) {
-    return (
-      <button
-        type="button"
-        onClick={() => set(false)}
-        className="tap-area relative inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-      >
-        <HelpCircle className="size-3.5" /> Как это устроено?
-      </button>
-    );
-  }
-  return (
-    <HelpNote
-      action={
-        <button
-          type="button"
-          aria-label="Скрыть подсказку"
-          onClick={() => set(true)}
-          className="tap-area relative shrink-0 rounded-full p-0.5 opacity-60 hover:opacity-100"
-        >
-          <X className="size-4" />
-        </button>
-      }
-    >
-      {children}
-    </HelpNote>
   );
 }

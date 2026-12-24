@@ -114,12 +114,6 @@ function KbBasesPage() {
             ))}
           </ul>
         )}
-        {isOwner && bases.length > 0 && (
-          <InfoNote variant="help">
-            Порядок — как у вкладок в шапке базы знаний: перетащите базу за ручку слева. Доступ
-            сотрудникам — ролями в «Пользователях и ролях»: «Просмотр» или «Правка» базы.
-          </InfoNote>
-        )}
         {isOwner && <KbStorageCard />}
         {isOwner && <KbPlatrumImagesCard />}
       </div>
