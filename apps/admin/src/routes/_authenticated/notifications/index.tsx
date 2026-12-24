@@ -34,8 +34,8 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
  * Все уведомления человека (TASKS_CHATS_PLAN.md, «Уведомления»): лента за 90
  * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», фильтр по видам
  * (раздел или один вид — lib/notifications/filter.ts), «Прочитать все».
- * Уведомление — карточка (NotifRow): что случилось, о чём крупно,
- * подробности; нажатие — прочитано и переход.
+ * Уведомление — строка списка (NotifRow) с кнопками «Прочитано» и «Перейти»;
+ * нажатие на строку — то же, что «Перейти».
  */
 export const Route = createFileRoute("/_authenticated/notifications/")({
   head: () => ({ meta: [{ title: `Уведомления — ${PORTAL_NAME}` }] }),
@@ -160,9 +160,16 @@ function NotificationsPage() {
             {groupByDay(items).map((group) => (
               <section key={group.label} aria-label={group.label} className="space-y-2">
                 <h2 className="px-1 text-xs font-semibold text-muted-foreground">{group.label}</h2>
-                {group.items.map((item) => (
-                  <NotifRow key={item.id} item={item} onOpen={openItem} />
-                ))}
+                <ul className="divide-y overflow-hidden rounded-xl border bg-background">
+                  {group.items.map((item) => (
+                    <NotifRow
+                      key={item.id}
+                      item={item}
+                      onOpen={openItem}
+                      onRead={(it) => void markRead([it.id])}
+                    />
+                  ))}
+                </ul>
               </section>
             ))}
           </div>

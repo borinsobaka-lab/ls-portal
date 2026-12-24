@@ -2,6 +2,7 @@
  * Остальные иконки — отдельным чанком, вместе со страницами.
  * Файл сгенерирован scripts/gen-icons.ts — руками не править.
  */
+import AlarmClockArt from "@hugeicons/core-free-icons/AlarmClockIcon";
 import AlertCircleArt from "@hugeicons/core-free-icons/AlertCircleIcon";
 import AlertTriangleArt from "@hugeicons/core-free-icons/Alert02Icon";
 import AlignLeftArt from "@hugeicons/core-free-icons/TextAlignLeftIcon";
@@ -24,6 +25,7 @@ import CakeArt from "@hugeicons/core-free-icons/BirthdayCakeIcon";
 import CalendarClockArt from "@hugeicons/core-free-icons/TimeScheduleIcon";
 import CalendarIconArt from "@hugeicons/core-free-icons/Calendar01Icon";
 import CalendarOffArt from "@hugeicons/core-free-icons/CalendarBlock01Icon";
+import CalendarPlusArt from "@hugeicons/core-free-icons/CalendarAdd01Icon";
 import CalendarSearchArt from "@hugeicons/core-free-icons/CalendarSetting01Icon";
 import ChartAreaArt from "@hugeicons/core-free-icons/ChartAreaIcon";
 import ChartColumnArt from "@hugeicons/core-free-icons/ChartColumnIcon";
@@ -33,6 +35,7 @@ import CheckCircle2Art from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
 import CheckIconArt from "@hugeicons/core-free-icons/CheckIcon";
 import CheckSquareArt from "@hugeicons/core-free-icons/CheckmarkSquare01Icon";
 import ChevronUpIconArt from "@hugeicons/core-free-icons/ChevronUpIcon";
+import CircleCheckArt from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
 import ClipboardListArt from "@hugeicons/core-free-icons/CheckListIcon";
 import ClockArt from "@hugeicons/core-free-icons/Clock01Icon";
 import CloudOffArt from "@hugeicons/core-free-icons/CloudLoadingIcon";
@@ -149,6 +152,7 @@ import UnlinkArt from "@hugeicons/core-free-icons/Unlink01Icon";
 import UploadArt from "@hugeicons/core-free-icons/Upload01Icon";
 import UserArt from "@hugeicons/core-free-icons/UserIcon";
 import UserArrowLeftRightArt from "@hugeicons/core-free-icons/UserArrowLeftRightIcon";
+import UserCheckArt from "@hugeicons/core-free-icons/UserCheck01Icon";
 import UserCogArt from "@hugeicons/core-free-icons/UserSettings01Icon";
 import UserMinusArt from "@hugeicons/core-free-icons/UserMinus01Icon";
 import UserPenArt from "@hugeicons/core-free-icons/UserEdit01Icon";
@@ -160,6 +164,7 @@ import XCircleArt from "@hugeicons/core-free-icons/CancelCircleIcon";
 
 import { icon } from "./icon";
 
+export const AlarmClock = /* @__PURE__ */ icon(AlarmClockArt, "AlarmClock");
 export const AlertCircle = /* @__PURE__ */ icon(AlertCircleArt, "AlertCircle");
 export const AlertTriangle = /* @__PURE__ */ icon(AlertTriangleArt, "AlertTriangle");
 export const AlignLeft = /* @__PURE__ */ icon(AlignLeftArt, "AlignLeft");
@@ -182,6 +187,7 @@ export const Cake = /* @__PURE__ */ icon(CakeArt, "Cake");
 export const CalendarClock = /* @__PURE__ */ icon(CalendarClockArt, "CalendarClock");
 export const CalendarIcon = /* @__PURE__ */ icon(CalendarIconArt, "CalendarIcon");
 export const CalendarOff = /* @__PURE__ */ icon(CalendarOffArt, "CalendarOff");
+export const CalendarPlus = /* @__PURE__ */ icon(CalendarPlusArt, "CalendarPlus");
 export const CalendarSearch = /* @__PURE__ */ icon(CalendarSearchArt, "CalendarSearch");
 export const ChartArea = /* @__PURE__ */ icon(ChartAreaArt, "ChartArea");
 export const ChartColumn = /* @__PURE__ */ icon(ChartColumnArt, "ChartColumn");
@@ -191,6 +197,7 @@ export const CheckCircle2 = /* @__PURE__ */ icon(CheckCircle2Art, "CheckCircle2"
 export const CheckIcon = /* @__PURE__ */ icon(CheckIconArt, "CheckIcon");
 export const CheckSquare = /* @__PURE__ */ icon(CheckSquareArt, "CheckSquare");
 export const ChevronUpIcon = /* @__PURE__ */ icon(ChevronUpIconArt, "ChevronUpIcon");
+export const CircleCheck = /* @__PURE__ */ icon(CircleCheckArt, "CircleCheck");
 export const ClipboardList = /* @__PURE__ */ icon(ClipboardListArt, "ClipboardList");
 export const Clock = /* @__PURE__ */ icon(ClockArt, "Clock");
 export const CloudOff = /* @__PURE__ */ icon(CloudOffArt, "CloudOff");
@@ -307,6 +314,7 @@ export const Unlink = /* @__PURE__ */ icon(UnlinkArt, "Unlink");
 export const Upload = /* @__PURE__ */ icon(UploadArt, "Upload");
 export const User = /* @__PURE__ */ icon(UserArt, "User");
 export const UserArrowLeftRight = /* @__PURE__ */ icon(UserArrowLeftRightArt, "UserArrowLeftRight");
+export const UserCheck = /* @__PURE__ */ icon(UserCheckArt, "UserCheck");
 export const UserCog = /* @__PURE__ */ icon(UserCogArt, "UserCog");
 export const UserMinus = /* @__PURE__ */ icon(UserMinusArt, "UserMinus");
 export const UserPen = /* @__PURE__ */ icon(UserPenArt, "UserPen");
