@@ -246,7 +246,9 @@ export type NotifLine = {
   title: string;
   /** Что случилось — начало второй строки; null — уже в первой. */
   event: string | null;
-  /** Остальное второй строки: кто, срок, проект, время встречи. */
+  /** Кто — после события, с аватаркой; null — нет или имя уже есть в тексте. */
+  actor: string | null;
+  /** Остальное второй строки: срок, проект, время встречи. */
   meta: string[];
   /** Комментарий, сообщение, результат — одной строкой. */
   quote: string | null;
@@ -258,9 +260,14 @@ export function notifLine(view: NotifView, actorName: string | null): NotifLine 
   const title = view.subject ?? view.kicker;
   const known = `${title} ${view.kicker}`;
   const meta = view.details.map((d) => (d.label ? `${d.label}: ${d.value}` : d.value));
-  if (actor && !known.includes(actor)) meta.unshift(actor);
   const quote = view.quote
     ? [view.quote.label, view.quote.text.replace(/\s+/g, " ").trim()].filter(Boolean).join(": ")
     : null;
-  return { title, event: view.subject ? view.kicker : null, meta, quote };
+  return {
+    title,
+    event: view.subject ? view.kicker : null,
+    actor: actor && !known.includes(actor) ? actor : null,
+    meta,
+    quote,
+  };
 }
