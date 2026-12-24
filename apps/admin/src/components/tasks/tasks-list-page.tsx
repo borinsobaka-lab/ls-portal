@@ -54,6 +54,7 @@ import {
   taskColumnSort,
   toggleTaskSort,
 } from "@/lib/tasks/logic";
+import { remindRequired } from "@/lib/required-fields";
 import { GROUP_OPTIONS } from "@/lib/tasks/search";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
@@ -324,10 +325,10 @@ function SaveFilterForm({ filters, onClose }: { filters: TaskFilters; onClose: (
   const [error, setError] = useState<string | null>(null);
   return (
     <DialogForm
-      onSubmit={async () => {
+      onSubmit={async (form) => {
         if (!name.trim()) {
           setError("Назовите фильтр");
-          return;
+          return remindRequired(form, ["Название"]);
         }
         try {
           await taskAction(qc, "task_filter_save", {

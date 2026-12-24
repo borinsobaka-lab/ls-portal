@@ -159,7 +159,8 @@ describe("notifView", () => {
     ).toEqual({
       title: "Отчёт",
       event: "Вернули на доработку",
-      meta: ["Анна Петрова", "Срок: завтра, 18:00"],
+      actor: "Анна Петрова",
+      meta: ["Срок: завтра, 18:00"],
       quote: "Комментарий: Добавь октябрь",
     });
     // Имя уже есть в тексте — второй раз не пишем.
@@ -170,7 +171,13 @@ describe("notifView", () => {
         body: "Планёрка",
         actor_name: "Анна Петрова",
       }),
-    ).toEqual({ title: "Планёрка", event: "Анна Петрова не придёт", meta: [], quote: null });
+    ).toEqual({
+      title: "Планёрка",
+      event: "Анна Петрова не придёт",
+      actor: null,
+      meta: [],
+      quote: null,
+    });
     // Предмета нет — в первой строке само событие.
     expect(
       line({
@@ -179,7 +186,13 @@ describe("notifView", () => {
         title: "Сообщение не отправлено",
         body: "Чат\nзакрыт",
       }),
-    ).toEqual({ title: "Сообщение не отправлено", event: null, meta: [], quote: "Чат закрыт" });
+    ).toEqual({
+      title: "Сообщение не отправлено",
+      event: null,
+      actor: null,
+      meta: [],
+      quote: "Чат закрыт",
+    });
   });
 
   test("stripTaskNumber", () => {

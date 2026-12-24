@@ -45,6 +45,7 @@ import {
   useWorkCalendar,
 } from "@/lib/tasks/data";
 import { playSound } from "@/lib/sounds";
+import { remindRequired } from "@/lib/required-fields";
 import { plural } from "@/lib/tasks/logic";
 import { BULK_LIMIT } from "@/lib/tasks/selection";
 import type { TaskRow } from "@/lib/tasks/types";
@@ -294,10 +295,10 @@ function BulkDeadlineForm({
   const [error, setError] = useState<string | null>(null);
   return (
     <DialogForm
-      onSubmit={() => {
+      onSubmit={(form) => {
         if (!deadline) {
           setError("Выберите срок");
-          return;
+          return remindRequired(form, ["Новый срок"]);
         }
         onApply(deadline, reason.trim());
       }}

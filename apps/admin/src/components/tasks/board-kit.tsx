@@ -18,6 +18,7 @@
  * (`BoardScroller`, решение владельца 2026-12-18): у мыши на Windows нет
  * прокрутки вбок; нажатие на карточку — по-прежнему её перенос.
  */
+import { toast } from "sonner";
 import {
   Children,
   memo,
@@ -345,7 +346,11 @@ export function AddStageTile({
     );
   const submit = async () => {
     const t = v.trim();
-    if (!t) return;
+    if (!t) {
+      toast.info("Напишите название этапа");
+      ref.current?.focus();
+      return;
+    }
     await onAdd(t);
     setV("");
     ref.current?.focus();
@@ -375,8 +380,7 @@ export function AddStageTile({
       <div className="flex gap-2">
         <button
           type="submit"
-          className="btn-pressed rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
-          disabled={!v.trim()}
+          className="btn-pressed rounded-full bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
         >
           Добавить
         </button>

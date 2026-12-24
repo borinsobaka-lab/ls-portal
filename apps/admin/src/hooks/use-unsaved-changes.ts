@@ -14,6 +14,8 @@ type UnsavedForm = {
   formRef: (form: HTMLFormElement | null) => void;
   /** Человек правил форму (событие из неё). */
   touched: (target: EventTarget | null) => void;
+  /** Форму сейчас сменит другая с тем же заполненным: правки не забывать. */
+  carry: () => void;
   /** Окно без вопроса при закрытии. */
   setEnabled: (enabled: boolean) => void;
 };
@@ -34,16 +36,22 @@ export function useUnsavedGuard(contentRef: React.RefObject<HTMLElement | null>)
   const dirty = React.useRef(false);
   const enabled = React.useRef(true);
   const bypass = React.useRef(false);
+  const carrying = React.useRef(false);
   const [asking, setAsking] = React.useState(false);
 
   const context = React.useMemo<UnsavedForm>(
     () => ({
       formRef: (el) => {
         form.current = el;
-        if (!el) dirty.current = false;
+        if (!el && !carrying.current) dirty.current = false;
+        // Не сразу: в разработке React (StrictMode) снимает и ставит ref дважды.
+        if (el) setTimeout(() => (carrying.current = false));
       },
       touched: (target) => {
         if (insideOwnDialog(target, contentRef.current)) dirty.current = true;
+      },
+      carry: () => {
+        carrying.current = true;
       },
       setEnabled: (value) => {
         enabled.current = value;

@@ -338,6 +338,7 @@ function CommentItem({
 
   const save = async () => {
     if (busy) return;
+    if (!draft.trim()) return void toast.info("Напишите комментарий");
     setBusy(true);
     try {
       await editComment(qc, c.id, draft);
@@ -404,7 +405,7 @@ function CommentItem({
               <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
                 Отмена
               </Button>
-              <Button size="sm" disabled={busy || !draft.trim()} onClick={() => void save()}>
+              <Button size="sm" disabled={busy} onClick={() => void save()}>
                 {busy && <Loader2 className="size-4 animate-spin" />}
                 Сохранить
               </Button>
@@ -582,7 +583,6 @@ function Composer({
 
   const loading = uploads.some((u) => !u.file && !u.error);
   const ready = uploads.filter((u) => u.file).map((u) => u.file!);
-  const canSend = !sending && !loading && (text.trim().length > 0 || ready.length > 0);
 
   const close = () => {
     uploads.forEach((u) => removeUpload(u.key));
@@ -593,7 +593,10 @@ function Composer({
   };
 
   const send = async () => {
-    if (!canSend) return;
+    if (sending) return;
+    if (loading) return void toast.info("Дождитесь загрузки файлов или уберите их");
+    if (!text.trim() && !ready.length)
+      return void toast.info("Напишите комментарий или приложите файл");
     setSending(true);
     try {
       const c = await addComment(qc, {
@@ -757,7 +760,7 @@ function Composer({
           <Button size="sm" variant="ghost" onClick={close}>
             Отмена
           </Button>
-          <Button size="sm" disabled={!canSend} onClick={() => void send()}>
+          <Button size="sm" disabled={sending} onClick={() => void send()}>
             {sending && <Loader2 className="size-4 animate-spin" />}
             Отправить
           </Button>

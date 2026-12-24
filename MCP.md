@@ -131,7 +131,7 @@
 
 ## Устройство
 
-### База (`db/migrations/2026-12-25_zz_mcp.sql`)
+### База (`db/migrations/2026-12-25_zzzzzz_mcp.sql`)
 
 - право `mcp.use`; `mcp_can_use(user)`;
 - `mcp_clients` — клиенты OAuth (DCR — выданный id, CIMD — адрес документа и

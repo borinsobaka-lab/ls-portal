@@ -1,7 +1,7 @@
 /**
  * Уведомление на странице «Уведомления» — строка списка (решение владельца
  * 2026-12-24: карточки были перегружены): значок вида, о чём, под ним одной
- * серой строкой что случилось, кто, срок; справа время и кнопки «Прочитано»
+ * серой строкой что случилось, кто (с аватаркой), срок; справа время и кнопки «Прочитано»
  * и «Перейти». Новое — оранжевая полоска слева и жирное название; красное —
  * только просрочка. Разбор текста — `notifView` / `notifLine`
  * (lib/notifications/view.ts). Нажатие на строку — то же, что «Перейти».
@@ -32,6 +32,7 @@ import {
   UserCheck,
 } from "lucide-react";
 
+import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import type { NotifItem } from "@/lib/notifications/data";
 import type { NotifSectionKey } from "@/lib/notifications/present";
@@ -98,6 +99,15 @@ export function NotifRow({
     </span>
   );
 
+  // От другого человека — его аватарка: кто поставил, пригласил, написал.
+  const avatar = item.actor_id && item.actor_name && (
+    <StaffAvatar
+      value={item.actor_avatar}
+      name={item.actor_name}
+      className="mr-1 inline-flex size-5 align-middle text-[8px]"
+    />
+  );
+
   return (
     <li className="relative flex items-start gap-3 py-3 pr-3 pl-4 transition-colors hover:bg-muted/50">
       {unread && <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-orange-500" />}
@@ -121,11 +131,22 @@ export function NotifRow({
             {line.title}
             {!line.event && count}
           </span>
-          {(line.event || line.meta.length > 0) && (
-            <span className="mt-0.5 line-clamp-2 text-xs break-words text-muted-foreground sm:line-clamp-1">
+          {(line.event || line.actor || line.meta.length > 0) && (
+            <span className="mt-0.5 line-clamp-2 text-xs leading-5 break-words text-muted-foreground sm:line-clamp-1">
+              {/* Имя уже в тексте события («Анна не придёт») — аватарка перед ним. */}
+              {!line.actor && avatar}
               {line.event && <span className={cn(red)}>{line.event}</span>}
               {line.event && count}
-              {line.event && line.meta.length > 0 && " · "}
+              {line.actor && (
+                <>
+                  {line.event && " · "}
+                  <span className="whitespace-nowrap">
+                    {avatar}
+                    {line.actor}
+                  </span>
+                </>
+              )}
+              {line.meta.length > 0 && (line.event || line.actor) && " · "}
               {line.meta.join(" · ")}
             </span>
           )}

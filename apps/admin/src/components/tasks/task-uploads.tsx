@@ -12,6 +12,7 @@ export function TaskUploadsSection({
   copying = false,
   required = false,
   missing = false,
+  bare = false,
   hint,
 }: {
   state: ReturnType<typeof useTaskUploads>;
@@ -19,6 +20,8 @@ export function TaskUploadsSection({
   copying?: boolean;
   required?: boolean;
   missing?: boolean;
+  /** Без заголовка и отметок: вопрос и ошибка — снаружи (template-guide.tsx). */
+  bare?: boolean;
   hint?: string;
 }) {
   const { uploads, add, remove, resume } = state;
@@ -26,7 +29,7 @@ export function TaskUploadsSection({
   return (
     <section
       className={cn(TASK_SECTION, "space-y-3")}
-      data-missing={missing || undefined}
+      data-missing={(missing && !bare) || undefined}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -35,7 +38,7 @@ export function TaskUploadsSection({
         add(Array.from(e.dataTransfer.files));
       }}
     >
-      <h3 className="flex items-center gap-2 font-semibold">
+      <h3 className={cn("flex items-center gap-2 font-semibold", bare && "sr-only")}>
         <Paperclip className="size-4 text-muted-foreground" />
         <span>
           Файлы
@@ -125,7 +128,7 @@ export function TaskUploadsSection({
         <Paperclip className="size-4" /> Добавить вложения
         <span className="hidden sm:inline">— или перетащите файлы сюда</span>
       </button>
-      {missing && <p className="text-xs text-destructive">Приложите файл</p>}
+      {missing && !bare && <p className="text-xs text-destructive">Приложите файл</p>}
     </section>
   );
 }

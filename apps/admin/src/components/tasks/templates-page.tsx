@@ -4,21 +4,23 @@
  * «Новая задача». Личный видит только автор, шаблон проекта — его участники
  * (правят владелец и модераторы), «для выбранных» — отделы, роли и люди,
  * «для всех» — все; последние два ведут люди с правом «Шаблоны задач для
- * всех». Карточками или списком, фильтры запоминаются. Форма —
+ * всех». Карточками, фильтры запоминаются. «Выбрать шаблон» — сначала окно
+ * «Полная карточка / Упрощённый вид» (template-start.tsx). Форма —
  * template-form.tsx.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { useTargetName } from "@/components/access/reach-labels";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
-import { ProjectTag } from "@/components/tasks/task-bits";
+import { PersonLine, ProjectTag } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import { TemplateCard, TemplateRow } from "@/components/tasks/template-card";
+import { TaskTagChip } from "@/components/tasks/task-tags";
+import { TemplateCard } from "@/components/tasks/template-card";
 import { TemplateDialog } from "@/components/tasks/template-form";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -38,6 +40,8 @@ import { tagsQuery, taskAction, taskErrorText, templatesQuery } from "@/lib/task
 import {
   filterTemplates,
   NO_TEMPLATE_FILTERS,
+  TEMPLATE_HAS,
+  templatePeople,
   templateProject,
   templateScopeText,
   type TemplateFilters,
@@ -75,7 +79,6 @@ function Page() {
     "filters",
     NO_TEMPLATE_FILTERS,
   );
-  const [view, setView] = useRememberedState<"cards" | "list">("task-templates", "view", "cards");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<TaskTemplate | "new" | null>(null);
   const [using, setUsing] = useState<TaskTemplate | null>(null);
@@ -87,19 +90,52 @@ function Page() {
   const targets = new Map<string, ReachTarget>();
   const authors = new Set<string>();
   const usedTags = new Set<string>();
+  const people = {
+    assignee: new Set<string>(),
+    head: new Set<string>(),
+    coassignee: new Set<string>(),
+    watcher: new Set<string>(),
+  };
   for (const t of data) {
     const p = templateProject(t);
     if (p) projects.set(p.id, p);
     for (const x of t.targets) if (x.type !== "user") targets.set(targetKey(x), x);
     if (t.created_by) authors.add(t.created_by);
     for (const g of t.task.tags ?? []) usedTags.add(g);
+    for (const p of templatePeople(t.task)) for (const id of p.ids) people[p.key].add(id);
   }
+  const persons = (ids: Set<string>) =>
+    [...ids].map((id) => ({ value: id, text: name(id), node: <PersonLine id={id} size="xs" /> }));
   const selects: {
-    key: "project" | "target" | "tag" | "author";
+    key: Exclude<keyof TemplateFilters, "scope">;
     label: string;
     any: string;
     options: { value: string; text: string; node?: React.ReactNode }[];
   }[] = [
+    {
+      key: "assignee",
+      label: "Исполнитель",
+      any: "Все исполнители",
+      options: persons(people.assignee),
+    },
+    {
+      key: "head",
+      label: "Руководитель задачи",
+      any: "Все руководители",
+      options: persons(people.head),
+    },
+    {
+      key: "coassignee",
+      label: "Соисполнитель",
+      any: "Все соисполнители",
+      options: persons(people.coassignee),
+    },
+    {
+      key: "watcher",
+      label: "Наблюдатель",
+      any: "Все наблюдатели",
+      options: persons(people.watcher),
+    },
     {
       key: "project",
       label: "Проект",
@@ -122,13 +158,19 @@ function Page() {
       any: "Все теги",
       options: allTags
         .filter((g) => usedTags.has(g.id))
-        .map((g) => ({ value: g.id, text: g.name })),
+        .map((g) => ({ value: g.id, text: g.name, node: <TaskTagChip tag={g} /> })),
     },
     {
       key: "author",
       label: "Автор",
       any: "Все авторы",
-      options: authors.size > 1 ? [...authors].map((id) => ({ value: id, text: name(id) })) : [],
+      options: persons(authors),
+    },
+    {
+      key: "has",
+      label: "Что есть в шаблоне",
+      any: "Любое содержимое",
+      options: TEMPLATE_HAS.filter((h) => data.some(h.test)),
     },
   ];
   const scopes = SCOPES.filter(
@@ -137,7 +179,9 @@ function Page() {
   const rows = filterTemplates(data, filters, q);
   const filtered =
     !!q.trim() ||
-    Object.entries(filters).some(([k, v]) => v !== NO_TEMPLATE_FILTERS[k as keyof TemplateFilters]);
+    Object.entries(filters).some(
+      ([k, v]) => v && v !== NO_TEMPLATE_FILTERS[k as keyof TemplateFilters],
+    );
 
   const remove = async (t: TaskTemplate) => {
     const ok = await confirm({
@@ -157,7 +201,6 @@ function Page() {
     }
   };
 
-  const Item = view === "cards" ? TemplateCard : TemplateRow;
   return (
     <AdminShell
       title="Шаблоны задач"
@@ -170,24 +213,12 @@ function Page() {
       <div className="space-y-4">
         <TableToolbar
           tabs={
-            <div className="flex items-center justify-between gap-3">
-              <SegmentedControl
-                aria-label="Чьи шаблоны"
-                value={filters.scope}
-                onChange={(scope) => set({ scope })}
-                options={scopes}
-              />
-              <SegmentedControl
-                aria-label="Вид"
-                iconOnly
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: "cards", label: "Карточками", icon: LayoutGrid },
-                  { value: "list", label: "Списком", icon: List },
-                ]}
-              />
-            </div>
+            <SegmentedControl
+              aria-label="Чьи шаблоны"
+              value={filters.scope}
+              onChange={(scope) => set({ scope })}
+              options={scopes}
+            />
           }
         >
           <ToolbarSearch value={q} onChange={setQ} placeholder="Название, описание, задача" />
@@ -234,15 +265,9 @@ function Page() {
               : "По этим фильтрам шаблонов нет"}
           </p>
         ) : (
-          <div
-            className={
-              view === "cards"
-                ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-                : "divide-y rounded-lg border bg-background"
-            }
-          >
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((t) => (
-              <Item
+              <TemplateCard
                 key={t.id}
                 t={t}
                 audience={

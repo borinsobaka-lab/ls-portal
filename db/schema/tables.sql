@@ -8174,6 +8174,8 @@ create table task_templates (
   description text,
   required text[] default '{}'::text[] not null,
   created_by uuid,
+  updated_by uuid,
+  image_path text,
   constraint task_templates_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint task_templates_description_check CHECK (description IS NULL OR char_length(description) <= 5000),
   constraint task_templates_name_check CHECK (char_length(btrim(name)) >= 1 AND char_length(btrim(name)) <= 120),
@@ -8184,13 +8186,15 @@ create table task_templates (
   constraint task_templates_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
   constraint task_templates_required_check CHECK (required <@ ARRAY['assignee'::text, 'head'::text, 'coassignees'::text, 'watchers'::text, 'deadline'::text, 'project'::text, 'tags'::text, 'description'::text, 'checklists'::text, 'files'::text]),
   constraint task_templates_scope_check CHECK (scope = ANY (ARRAY['personal'::text, 'project'::text, 'shared'::text, 'custom'::text])),
-  constraint task_templates_task_check CHECK (jsonb_typeof(task) = 'object'::text)
+  constraint task_templates_task_check CHECK (jsonb_typeof(task) = 'object'::text),
+  constraint task_templates_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES auth.users(id) ON DELETE SET NULL
 );
 CREATE INDEX task_templates_files_idx ON public.task_templates USING gin (((task -> 'files'::text)) jsonb_path_ops);
 CREATE INDEX task_templates_owner_idx ON public.task_templates USING btree (owner_id);
 CREATE INDEX task_templates_project_idx ON public.task_templates USING btree (project_id) WHERE (project_id IS NOT NULL);
 -- RLS: включена
 CREATE TRIGGER task_templates_files_aud AFTER DELETE OR UPDATE OF task ON task_templates FOR EACH ROW EXECUTE FUNCTION task_templates_files_aud();
+CREATE TRIGGER task_templates_image_aud AFTER DELETE OR UPDATE OF image_path ON task_templates FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('task-files', 'image_path');
 -- права anon: нет
 -- права authenticated: нет
 

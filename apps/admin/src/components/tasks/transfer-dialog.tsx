@@ -27,6 +27,7 @@ import {
 import { FormField } from "@/components/ui/form-field";
 import { Label } from "@/components/ui/label";
 import { usePeople } from "@/lib/chats/people";
+import { remindRequired } from "@/lib/required-fields";
 import { invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
 import { plural } from "@/lib/tasks/logic";
 
@@ -78,6 +79,8 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
   const [roles, setRoles] = useState<Set<Role>>(new Set(["assignee"]));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Пробовали передать, не выбрав людей, — поля красные.
+  const [tried, setTried] = useState(false);
 
   const { data: sources = [] } = useQuery({
     queryKey: ["tasks", "transfer-sources"],
@@ -96,9 +99,12 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
 
   return (
     <DialogForm
-      onSubmit={async () => {
-        if (!from) return setError("Выберите, чьи задачи передать");
-        if (!to) return setError("Выберите, кому передать");
+      onSubmit={async (form) => {
+        const empty = [!from && "Чьи задачи", !to && "Кому"].filter((x) => x !== false);
+        if (empty.length) {
+          setTried(true);
+          return remindRequired(form, empty);
+        }
         if (total === 0) return setError("Передавать нечего: отметьте роли с задачами");
         setBusy(true);
         try {
@@ -124,7 +130,12 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <FormField label="Чьи задачи" required htmlFor={null}>
+        <FormField
+          label="Чьи задачи"
+          required
+          htmlFor={null}
+          error={tried && !from && "Выберите, чьи задачи передать"}
+        >
           {former ? (
             <div className="flex items-center gap-2 text-sm">
               <span className="font-medium">{former.name}</span>
@@ -211,7 +222,12 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
           </FormField>
         )}
 
-        <FormField label="Кому" required htmlFor={null}>
+        <FormField
+          label="Кому"
+          required
+          htmlFor={null}
+          error={tried && !to && "Выберите, кому передать"}
+        >
           <PeopleField
             single
             reach="task"

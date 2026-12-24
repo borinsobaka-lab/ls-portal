@@ -95,6 +95,8 @@ describe.skipIf(!url)("шаблоны задач: доступ, обязател
     targets: Target[];
     required: string[];
     description: string | null;
+    created_by: string | null;
+    updated_by: string | null;
     task: Json;
   };
 
@@ -169,6 +171,24 @@ describe.skipIf(!url)("шаблоны задач: доступ, обязател
         false,
         true,
       ]);
+    });
+  });
+
+  test("кто последним менял — тот, кто сохранил; автор прежний", async () => {
+    await scenario(async (tx) => {
+      const w = await world(tx);
+      await give(tx, w.editors, w.acc);
+      await flush(tx);
+      await as(tx, w.lead);
+      const id = await save(tx, { scope: "shared" });
+      const who = async () => {
+        const [t] = await list(tx, w.other);
+        return [t.created_by, t.updated_by];
+      };
+      expect(await who()).toEqual([w.lead, w.lead]);
+      await as(tx, w.acc);
+      await save(tx, { scope: "shared", name: "Новое имя" }, id);
+      expect(await who()).toEqual([w.lead, w.acc]);
     });
   });
 
@@ -331,6 +351,60 @@ describe.skipIf(!url)("шаблоны задач: доступ, обязател
       expect(await held()).toBe(true);
       await tx`delete from tasks where id = ${task}`;
       expect(await held()).toBe(false);
+    });
+  });
+
+  test("картинка шаблона: своя, видна тем, кому он открыт; заменили или удалили — стирается", async () => {
+    await scenario(async (tx) => {
+      const w = await world(tx);
+      const pic = async (u: string) => {
+        const path = `new/${u}/template-${crypto.randomUUID()}.webp`;
+        await asServer(tx);
+        await tx`insert into storage.objects (bucket_id, name) values ('task-files', ${path})`;
+        return path;
+      };
+      const [a, b, foreign] = [await pic(w.lead), await pic(w.lead), await pic(w.other)];
+      const base = { scope: "custom", targets: [{ type: "unit", id: w.sales }] };
+      await as(tx, w.lead);
+      const id = await save(tx, { ...base, image: a });
+      const image = async () => {
+        await as(tx, w.lead);
+        const list = (await tx`select task_templates_list() as l`)[0].l as {
+          id: string;
+          image: string | null;
+        }[];
+        return list.find((t) => t.id === id)?.image;
+      };
+      expect(await image()).toBe(a);
+      const can = async (u: string) => {
+        await as(tx, u);
+        return (await tx`select task_file_allowed(${a}, false) as ok`)[0].ok as boolean;
+      };
+      expect([await can(w.seller), await can(w.other)]).toEqual([true, false]);
+
+      // Чужая папка, несуществующий файл — нельзя.
+      await as(tx, w.lead);
+      for (const image of [foreign, `new/${w.lead}/template-${crypto.randomUUID()}.webp`])
+        expect(await failure(tx, () => save(tx, { ...base, image }, id))).toContain(
+          "task_bad_file",
+        );
+
+      const purged = async (path: string) => {
+        await asServer(tx);
+        return (await tx`select 1 from storage_purge_queue where name = ${path}`).length;
+      };
+      // Старая вкладка картинку не присылает — остаётся прежняя.
+      await as(tx, w.lead);
+      await save(tx, base, id);
+      expect(await image()).toBe(a);
+      expect(await purged(a)).toBe(0);
+      await as(tx, w.lead);
+      await save(tx, { ...base, image: b }, id);
+      expect([await purged(a), await purged(b)]).toEqual([1, 0]);
+      expect((await tx`select storage_file_referenced('task-files', ${b}) as ok`)[0].ok).toBe(true);
+      await as(tx, w.lead);
+      await tx`select task_template_delete(${id})`;
+      expect(await purged(b)).toBe(1);
     });
   });
 

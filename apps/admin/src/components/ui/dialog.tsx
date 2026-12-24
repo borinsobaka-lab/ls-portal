@@ -160,7 +160,12 @@ const DialogForm = ({
   className,
   ...props
 }: Omit<React.FormHTMLAttributes<HTMLFormElement>, "onSubmit"> & {
-  onSubmit: () => void;
+  /**
+   * `form` — сама форма: показать незаполненное (`remindRequired`,
+   * lib/required-fields.ts). `submitter` — нажатая кнопка; null — отправил код
+   * («Сохранить» в вопросе «Сохранить изменения?»).
+   */
+  onSubmit: (form: HTMLFormElement, submitter: HTMLElement | null) => void;
   /**
    * Спрашивать «Сохранить изменения?», если форму правили и окно закрывают
    * крестиком, Esc или нажатием мимо. false — окна выбора и поиска, где
@@ -184,7 +189,7 @@ const DialogForm = ({
         // из вложенного окна (портал) иначе всплыл бы до формы внешнего окна и
         // отправил бы и её.
         e.stopPropagation();
-        onSubmit();
+        onSubmit(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
       }}
       {...props}
     />

@@ -45,6 +45,7 @@ export function StorageImage({
 export function ImageUploadField({
   bucket,
   folder,
+  upload: ownUpload,
   value,
   onChange,
   preview,
@@ -53,10 +54,20 @@ export function ImageUploadField({
   replaceLabel = "Заменить",
   disabled,
   prepare,
-}: {
-  bucket: StorageBucket;
-  /** Папка внутри бакета, обычно `${studioId}` или `${studioId}/cover`. */
-  folder: string;
+}: (
+  | {
+      bucket: StorageBucket;
+      /** Папка внутри бакета, обычно `${studioId}` или `${studioId}/cover`. */
+      folder: string;
+      upload?: undefined;
+    }
+  | {
+      /** Закрытый бакет: загружает сама форма, превью — тоже её (`preview`). */
+      upload: (file: File) => Promise<string>;
+      bucket?: undefined;
+      folder?: undefined;
+    }
+) & {
   value: string | null;
   onChange: (path: string | null) => void;
   /** Своё превью (аватар и т. п.); по умолчанию — StorageImage. */
@@ -74,7 +85,8 @@ export function ImageUploadField({
   const upload = async (file: File) => {
     setUploading(true);
     try {
-      onChange(await uploadToStorage(bucket, folder, prepare ? await prepare(file) : file));
+      const ready = prepare ? await prepare(file) : file;
+      onChange(ownUpload ? await ownUpload(ready) : await uploadToStorage(bucket, folder, ready));
     } catch (err) {
       toast.error("Ошибка загрузки: " + (err as Error).message);
     } finally {
@@ -87,7 +99,10 @@ export function ImageUploadField({
   // разрушающих действий.
   return (
     <div className="flex items-center gap-3">
-      {preview ?? <StorageImage bucket={bucket} value={value} alt="Превью" className="h-16 w-24" />}
+      {preview ??
+        (bucket && (
+          <StorageImage bucket={bucket} value={value} alt="Превью" className="h-16 w-24" />
+        ))}
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={inputRef}

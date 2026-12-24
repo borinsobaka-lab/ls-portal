@@ -1,5 +1,5 @@
 /**
- * «ИИ-агенты» — запросы браузера (db/migrations/2026-12-25_zz_mcp.sql).
+ * «ИИ-агенты» — запросы браузера (db/migrations/2026-12-25_zzzzzz_mcp.sql).
  * Ключи — `["mcp", …]`. Сами подключения и журнал закрыты браузеру — только RPC.
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";

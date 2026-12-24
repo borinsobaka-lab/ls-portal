@@ -2624,6 +2624,18 @@ DEPLOY.md.
   этих двух файлах.
   Чек-лист — `…_zzzzzzzzzzzzzz_dev_test_task_templates.sql`. Тесты —
   `db/task-templates.test.ts`.
+  Кто последним менял шаблон (решение владельца 2026-12-24):
+  `db/migrations/2026-12-25_zz_task_template_editor.sql` —
+  `task_templates.updated_by` (null — правка до этой миграции); актуальные
+  определения `task_template_save` и `task_templates_list` — в следующем
+  файле. Картинка шаблона (решение владельца 2026-12-24):
+  `db/migrations/2026-12-25_zzzz_task_template_image.sql` —
+  `task_templates.image_path` (бакет `task-files`,
+  `new/<кто загрузил>/template-<uuid>.webp`; читает тот, кому открыт шаблон;
+  замена и удаление — в `storage_purge_queue`); актуальные определения
+  `task_template_save`, `task_templates_list`, `task_template_file`,
+  `storage_file_referenced` — здесь. Чек-лист —
+  `2026-12-25_zzzzz_dev_test_template_image.sql`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
   2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
   `chat_folders.color` (ключ палитры портала, null — без цвета;
@@ -2713,7 +2725,7 @@ DEPLOY.md.
   `_housekeeping` — здесь. Чек-лист — `2026-12-25_z_dev_test_chat_bots.sql`.
   Тесты — `db/chat-bots.test.ts`, `db/messenger-notifications.test.ts`.
   **ИИ-агенты сотрудников — MCP** (решение владельца 2026-12-24; решения и
-  устройство — MCP.md): `db/migrations/2026-12-25_zz_mcp.sql` — сотрудник
+  устройство — MCP.md): `db/migrations/2026-12-25_zzzzzz_mcp.sql` — сотрудник
   подключает к порталу своего ИИ-агента, агент работает от его имени. Право
   `mcp.use` «Подключает ИИ-агентов (MCP)» (блок «Управление порталом»);
   подключать может `mcp_can_use(user)`: человек портала с типом «Управляющая
@@ -2737,7 +2749,7 @@ DEPLOY.md.
   `mcp_key_create`, `mcp_token_check`, `mcp_token_revoke`, `mcp_call_log`,
   `mcp_housekeeping` (раз в сутки). Своих функций чтения данных у MCP нет:
   агент ходит в базу токеном самого сотрудника (RLS и те же RPC, что у
-  кнопок портала). Чек-лист — `2026-12-25_zzz_dev_test_agents.sql`. Тесты —
+  кнопок портала). Чек-лист — `2026-12-25_zzzzzzz_dev_test_agents.sql`. Тесты —
   `db/mcp.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент

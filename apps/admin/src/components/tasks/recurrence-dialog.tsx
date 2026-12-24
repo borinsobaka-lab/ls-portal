@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { remindRequired } from "@/lib/required-fields";
 import { taskAction, taskErrorText } from "@/lib/tasks/data";
 import type { Recurrence, RecurrenceRule, RecurrenceTask } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
@@ -90,7 +91,9 @@ function RecurrenceForm({
 
   return (
     <DialogForm
-      onSubmit={async () => {
+      onSubmit={async (form) => {
+        const empty = draft.missing();
+        if (empty.length) return remindRequired(form, empty);
         const task = draft.build();
         if (!task) return;
         const r = schedule.build();
