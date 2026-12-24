@@ -1,6 +1,6 @@
 /**
  * Папки чатов (цвет, порядок), кружочки и повтор пуша о звонке
- * (db/migrations/2026-12-24_zzzzz_chat_folders_round_calls.sql).
+ * (db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql).
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db

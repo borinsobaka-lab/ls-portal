@@ -2543,7 +2543,7 @@ DEPLOY.md.
   перечитать). Прежние `packages_settle_studio` и `nps_prompt_stats` —
   только для открытых старых вкладок. Тесты — `db/portal-speed-lists.test.ts`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
-  2026-12-24): `db/migrations/2026-12-24_zzzzz_chat_folders_round_calls.sql` —
+  2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
   `chat_folders.color` (ключ палитры портала, null — без цвета;
   `chat_folder_save` — с `p_color`), порядок — `chat_folders_reorder(p_ids)`;
   кружочек — вложение `chat-files` с `round: true`, `duration` (до минуты) и
