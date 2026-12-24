@@ -24,17 +24,19 @@ do $$
 declare
   v_role text;
 begin
+  -- Любой отказ — не помеха: Supabase защищает свои роли и отвечает
+  -- не только insufficient_privilege, но и reserved_name.
   begin
     execute format('alter database %I set jit = off', current_database());
-  exception when insufficient_privilege then
-    raise notice 'jit: нет права на базу %', current_database();
+  exception when others then
+    raise notice 'jit: база % — %', current_database(), sqlerrm;
   end;
   foreach v_role in array array['authenticator', 'authenticated', 'anon', 'service_role'] loop
     continue when not exists (select 1 from pg_roles where rolname = v_role);
     begin
       execute format('alter role %I set jit = off', v_role);
-    exception when insufficient_privilege then
-      raise notice 'jit: нет права на роль %', v_role;
+    exception when others then
+      raise notice 'jit: роль % — %', v_role, sqlerrm;
     end;
   end loop;
 end $$;
