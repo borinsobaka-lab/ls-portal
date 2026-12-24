@@ -7911,6 +7911,312 @@
     "definer": false
    }
   ],
+  "chat_bot_change": [
+   {
+    "args": [
+     {
+      "name": "p_account",
+      "required": true
+     },
+     {
+      "name": "p_ext_message",
+      "required": true
+     },
+     {
+      "name": "p_text",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_chats": [
+   {
+    "args": [
+     {
+      "name": "p_account",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_claim": [
+   {
+    "args": [
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_finish": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_ok",
+      "required": true
+     },
+     {
+      "name": "p_error",
+      "required": false
+     },
+     {
+      "name": "p_refs",
+      "required": false
+     },
+     {
+      "name": "p_blocked",
+      "required": false
+     },
+     {
+      "name": "p_permanent",
+      "required": false
+     },
+     {
+      "name": "p_retry_after",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_members": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_notice": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_text",
+      "required": true
+     },
+     {
+      "name": "p_messenger",
+      "required": false
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "chat_bot_outbox_json": [
+   {
+    "args": [
+     {
+      "name": "o",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "chat_bot_post": [
+   {
+    "args": [
+     {
+      "name": "p_account",
+      "required": true
+     },
+     {
+      "name": "p_chat",
+      "required": true
+     },
+     {
+      "name": "p_text",
+      "required": true
+     },
+     {
+      "name": "p_attachments",
+      "required": true
+     },
+     {
+      "name": "p_reply_ext",
+      "required": true
+     },
+     {
+      "name": "p_ext_message",
+      "required": true
+     },
+     {
+      "name": "p_extra",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_reply_chat": [
+   {
+    "args": [
+     {
+      "name": "p_account",
+      "required": true
+     },
+     {
+      "name": "p_ext_message",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_set": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     },
+     {
+      "name": "p_messenger",
+      "required": true
+     },
+     {
+      "name": "p_bot",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_targets": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "chat_bot_text_doc": [
+   {
+    "args": [
+     {
+      "name": "p_text",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "chat_bot_title": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "chat_bot_unlink": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     },
+     {
+      "name": "p_account",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bot_vote": [
+   {
+    "args": [
+     {
+      "name": "p_account",
+      "required": true
+     },
+     {
+      "name": "p_outbox",
+      "required": true
+     },
+     {
+      "name": "p_index",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_bots_get": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "chat_broadcast": [
    {
     "args": [
@@ -8222,6 +8528,18 @@
     "roles": [
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "chat_can_manage_bots": [
+   {
+    "args": [
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
     "definer": true
    }
   ],
@@ -8758,6 +9076,17 @@
     "definer": true
    }
   ],
+  "chat_members_bot_ai": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "chat_members_list": [
    {
     "args": [
@@ -8801,6 +9130,17 @@
    {
     "args": [],
     "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_messages_bot_aiu": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
      "service_role"
     ],
     "definer": true
@@ -8868,6 +9208,17 @@
      "service_role"
     ],
     "definer": true
+   }
+  ],
+  "chat_messages_via_bi": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "chat_notify_message": [
@@ -11702,16 +12053,21 @@
     "definer": false
    }
   ],
-  "messenger_admin_overview": [
+  "messenger_bot_details": [
    {
-    "args": [],
+    "args": [
+     {
+      "name": "p_bot",
+      "required": true
+     }
+    ],
     "roles": [
      "authenticated"
     ],
     "definer": true
    }
   ],
-  "messenger_admin_unlink": [
+  "messenger_bot_unlink": [
    {
     "args": [
      {
@@ -11719,6 +12075,15 @@
       "required": true
      }
     ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "messenger_bots_overview": [
+   {
+    "args": [],
     "roles": [
      "authenticated"
     ],
@@ -11782,7 +12147,7 @@
    {
     "args": [
      {
-      "name": "p_messenger",
+      "name": "p_bot",
       "required": true
      },
      {
@@ -11840,7 +12205,7 @@
    {
     "args": [
      {
-      "name": "p_messenger",
+      "name": "p_bot",
       "required": true
      },
      {
@@ -11878,7 +12243,7 @@
    {
     "args": [
      {
-      "name": "p_messenger",
+      "name": "p_bot",
       "required": true
      },
      {
@@ -11912,7 +12277,7 @@
    {
     "args": [
      {
-      "name": "p_messenger",
+      "name": "p_bot",
       "required": true
      }
     ],
@@ -11926,7 +12291,7 @@
    {
     "args": [
      {
-      "name": "p_messenger",
+      "name": "p_bot",
       "required": true
      },
      {
@@ -11962,7 +12327,7 @@
    {
     "args": [
      {
-      "name": "p_messenger",
+      "name": "p_bot",
       "required": true
      }
     ],
@@ -20236,6 +20601,57 @@
     "expense"
    ]
   },
+  "chat_bot_messages": {
+   "view": false,
+   "columns": [
+    "account_id",
+    "external_message_id",
+    "message_id",
+    "direction",
+    "part",
+    "ext_kind",
+    "created_at"
+   ]
+  },
+  "chat_bot_outbox": {
+   "view": false,
+   "columns": [
+    "id",
+    "account_id",
+    "message_id",
+    "action",
+    "payload",
+    "silent",
+    "status",
+    "attempts",
+    "next_at",
+    "claimed_at",
+    "lease_until",
+    "error",
+    "created_at",
+    "done_at"
+   ]
+  },
+  "chat_bot_pending": {
+   "view": false,
+   "columns": [
+    "id",
+    "account_id",
+    "external_message_id",
+    "payload",
+    "created_at"
+   ]
+  },
+  "chat_bots": {
+   "view": false,
+   "columns": [
+    "chat_id",
+    "messenger",
+    "bot_id",
+    "added_by",
+    "added_at"
+   ]
+  },
   "chat_call_members": {
    "view": false,
    "columns": [
@@ -20362,7 +20778,8 @@
     "edited_at",
     "deleted_at",
     "ack_required",
-    "ack_reminded_at"
+    "ack_reminded_at",
+    "via"
    ]
   },
   "chat_pins": {
@@ -21084,7 +21501,8 @@
     "linked_via",
     "blocked_at",
     "linked_at",
-    "last_seen_at"
+    "last_seen_at",
+    "bot_id"
    ]
   },
   "messenger_bots": {
@@ -21096,7 +21514,7 @@
     "gateway_url",
     "gateway_secret_cipher",
     "webhook_secret_hash",
-    "bot_id",
+    "external_id",
     "bot_username",
     "bot_name",
     "poll_offset",
@@ -21106,7 +21524,12 @@
     "last_error",
     "last_error_at",
     "updated_at",
-    "updated_by"
+    "updated_by",
+    "id",
+    "title",
+    "for_notifications",
+    "created_at",
+    "created_by"
    ]
   },
   "messenger_deliveries": {
@@ -21145,7 +21568,8 @@
     "login",
     "attempts",
     "expires_at",
-    "updated_at"
+    "updated_at",
+    "bot_id"
    ]
   },
   "messenger_inbox": {
@@ -21160,7 +21584,8 @@
     "next_at",
     "lease_until",
     "error",
-    "created_at"
+    "created_at",
+    "bot_id"
    ]
   },
   "messenger_link_tokens": {
@@ -21170,7 +21595,8 @@
     "user_id",
     "messenger",
     "expires_at",
-    "created_at"
+    "created_at",
+    "bot_id"
    ]
   },
   "news": {

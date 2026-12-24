@@ -2633,6 +2633,35 @@ DEPLOY.md.
   `messenger_link_account`, `_link_consume`, `_claim`, `_finish`,
   `_inbox_add` / `_claim` / `_finish`, `_poll_lease`, `_housekeeping`.
   Таблицы закрыты браузеру. Тесты — `db/messenger-notifications.test.ts`.
+  **Чат-боты групп и каналов** (решение владельца 2026-12-24; абзац выше про
+  «один бот на мессенджер» и «ответить через бота нельзя» — история):
+  `db/migrations/2026-12-25_chat_bots.sql` — ботов Telegram и MAX сколько
+  угодно (`messenger_bots.id` — ключ, `title`, `enabled`, `external_id` — id в
+  мессенджере, второй раз того же бота не добавить; `for_notifications` —
+  бот личных уведомлений, один на мессенджер). Ведёт право `chats.bots`
+  (новое, «Управление порталом») и суперадминистратор
+  (`chat_can_manage_bots`). Бот чата — `chat_bots` (группа или канал ×
+  мессенджер; темы группы — через неё), выбирает владелец или админ чата:
+  `chat_bot_set`, `chat_bots_get`. Вход — свой у каждого бота
+  (`messenger_accounts`, `_dialogs`, `_link_tokens`, `_inbox` + `bot_id`).
+  Портал → бот — очередь `chat_bot_outbox` (`send` / `edit` / `delete` /
+  `notice`): только участнику чата с доступом к порталу, вошедшему в бота, не
+  автору и не с «Уведомления: нет»; и когда он смотрит на портал; тишина —
+  без звука. Что куда ушло — `chat_bot_messages` (ответ свайпом, правка,
+  удаление). Копию того же сообщения бот личных уведомлений не шлёт
+  (`notif_send_ex`, `chat_notify_message`), пока человек не остановил бота
+  чата. Бот → портал — `chat_bot_post` от имени человека
+  (`chat_messages.via` telegram / max; правила прав — обычной отправки, в
+  канал нельзя никому); правка, голос в опросе — `chat_bot_change` /
+  `_vote`; в боте несколько чатов — сообщение ждёт выбора в
+  `chat_bot_pending`. Браузеру — ещё `chat_bot_members` (вошедшие),
+  `chat_bot_unlink`, `messenger_bots_overview`, `messenger_bot_details`,
+  `messenger_bot_unlink`, `messenger_status`, `messenger_link_start(p_bot)`,
+  `messenger_unlink(p_bot)`; прочее — только service_role. Таблицы закрыты
+  браузеру. Актуальные определения перечисленного, `chat_message_json`
+  (`via`), `messenger_claim`, `_finish`, `_inbox_*`, `_poll_lease`,
+  `_housekeeping` — здесь. Чек-лист — `2026-12-25_z_dev_test_chat_bots.sql`.
+  Тесты — `db/chat-bots.test.ts`, `db/messenger-notifications.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,
