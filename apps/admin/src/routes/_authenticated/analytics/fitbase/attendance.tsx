@@ -480,13 +480,13 @@ function AttendanceBody({
         </InfoNote>
       )}
       {partial && <InfoNote>{FB_ATT_TEXT.partial}</InfoNote>}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="stat-grid xl:grid-cols-3">
         {cards.map((c) => (
           <article
             key={c.key}
-            className="flex min-w-0 flex-col gap-1 rounded-lg border bg-background p-4"
+            className="flex min-w-0 flex-col gap-1 rounded-lg border bg-background p-3 sm:p-4"
           >
-            <p className="truncate text-xs font-medium text-muted-foreground">
+            <p className="text-xs sm:truncate font-medium text-muted-foreground">
               {FB_ATT_LABELS[c.key]}
             </p>
             <p className="truncate text-2xl font-semibold tabular-nums">{c.value}</p>

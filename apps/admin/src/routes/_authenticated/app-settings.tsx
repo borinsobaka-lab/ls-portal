@@ -160,7 +160,7 @@ function AppSettingsPage() {
             e.preventDefault();
             handleSave();
           }}
-          className="max-w-2xl space-y-8"
+          className="max-w-2xl space-y-4 sm:space-y-8"
         >
           {formats.map((f) => (
             <AppInstallSection
@@ -203,7 +203,7 @@ function AppInstallSection({
   const host = STUDIO_FORMAT_APP_URL[format].replace(/^https?:\/\//, "");
   const shownName = form.name.trim() || APP_NAME_DEFAULT;
   return (
-    <section className="space-y-4 rounded-lg border bg-background p-6">
+    <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
       <div>
         <h2 className="text-lg font-semibold">Приложение {host}</h2>
         <p className="text-sm text-muted-foreground">
@@ -353,7 +353,7 @@ function HomeScreenPreview({
 }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium uppercase text-muted-foreground">Предпросмотр</p>
+      <p className="text-xs font-medium text-muted-foreground">Предпросмотр</p>
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex h-36 w-44 items-center justify-center rounded-xl bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950">
           <div className="flex w-[72px] flex-col items-center gap-1.5">

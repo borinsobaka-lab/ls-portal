@@ -69,6 +69,19 @@ export function useActiveIndicator(
       update();
     }
 
+    // Строка не поместилась и прокручивается вбок (телефон) — активный элемент
+    // виден целиком. Двигаем только саму строку, не страницу.
+    const reveal = () => {
+      const el = list.querySelector<HTMLElement>(active);
+      if (!el || list.scrollWidth <= list.clientWidth) return;
+      const edge = 16;
+      const left = el.offsetLeft - edge;
+      const right = el.offsetLeft + el.offsetWidth + edge - list.clientWidth;
+      if (list.scrollLeft > left) list.scrollLeft = left;
+      else if (list.scrollLeft < right) list.scrollLeft = right;
+    };
+    reveal();
+
     const resize = new ResizeObserver(update);
     const observeItems = () => list.querySelectorAll(items).forEach((el) => resize.observe(el));
     resize.observe(list);
@@ -77,6 +90,7 @@ export function useActiveIndicator(
     const mutation = new MutationObserver(() => {
       observeItems();
       update();
+      reveal();
     });
     mutation.observe(list, {
       subtree: true,

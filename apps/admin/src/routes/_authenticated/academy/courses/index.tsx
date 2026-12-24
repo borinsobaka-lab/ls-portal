@@ -203,7 +203,7 @@ function CourseRow({
         />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="truncate font-medium">{c.title}</span>
+            <span className="font-medium max-sm:line-clamp-2 sm:truncate">{c.title}</span>
             <CourseStatusBadge status={c.status} size="sm" />
           </span>
           <span className="block text-xs text-muted-foreground">

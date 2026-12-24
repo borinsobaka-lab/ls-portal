@@ -215,7 +215,7 @@ export function TasksListPage({
             {counters.overdue > 0 && (
               <button
                 type="button"
-                className="font-medium text-destructive underline-offset-2 hover:underline"
+                className="tap-area relative font-medium text-destructive underline-offset-2 hover:underline"
                 title="Показать просроченные задачи, где вы исполнитель"
                 onClick={() => set({ role: "do", deadline: "overdue", status: undefined })}
               >

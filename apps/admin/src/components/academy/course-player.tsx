@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { CourseCover, ProgressBar, StepIcon } from "@/components/academy/parts";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoNote } from "@/components/ui/form-field";
@@ -171,22 +172,14 @@ function CourseHeader({ view, preview }: { view: AcadCourseView; preview: boolea
       />
       <div className="min-w-0 flex-1 space-y-2">
         {preview ? (
-          <Link
-            to="/academy/courses/$courseId"
-            params={{ courseId: view.course.id }}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-on-light hover:underline"
-          >
-            <ArrowLeft className="size-3.5" /> В конструктор курса
-          </Link>
+          <BackLink to="/academy/courses/$courseId" params={{ courseId: view.course.id }}>
+            В конструктор курса
+          </BackLink>
         ) : (
-          <Link
-            to={view.learner ? "/academy" : "/academy/courses"}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-on-light hover:underline"
-          >
-            <ArrowLeft className="size-3.5" />
+          <BackLink to={view.learner ? "/academy" : "/academy/courses"}>
             {view.learner ? "Мои курсы" : "Курсы"}
             {view.course.folder_title ? ` · ${view.course.folder_title}` : ""}
-          </Link>
+          </BackLink>
         )}
         <h2 className="text-xl font-semibold leading-tight">{view.course.title}</h2>
         {view.course.description && (

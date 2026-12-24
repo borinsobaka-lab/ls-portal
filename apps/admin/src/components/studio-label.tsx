@@ -22,7 +22,12 @@ export function StudioLabel({
 }) {
   if (!studio) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap max-md:whitespace-normal",
+        className,
+      )}
+    >
       <span
         aria-hidden
         className="size-2.5 shrink-0 rounded-full"

@@ -701,9 +701,7 @@ function ClientCard({ client: initial, onClose }: { client: ClientLike; onClose:
 /** Подпись раздела внутри карточки. */
 function SectionLabel({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("text-xs font-medium uppercase text-muted-foreground", className)}>
-      {children}
-    </div>
+    <div className={cn("text-xs font-medium text-muted-foreground", className)}>{children}</div>
   );
 }
 

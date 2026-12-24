@@ -47,7 +47,7 @@ function useCrmLink(opts: {
  * Любое новое место с именем клиента берёт этот класс, а не копию.
  */
 export const clientNameClass =
-  "cursor-pointer rounded-sm text-left font-medium whitespace-nowrap text-link underline-offset-2 hover:underline hover:text-link-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "tap-area relative cursor-pointer rounded-sm text-left font-medium whitespace-nowrap max-md:whitespace-normal text-link underline-offset-2 hover:underline hover:text-link-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * Кликабельное имя клиента — при нажатии открывает модальное окно

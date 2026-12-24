@@ -248,7 +248,7 @@ export function TeamPage({
           )}
         </TableToolbar>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+        <div className="stat-grid sm:grid-cols-4 xl:grid-cols-7">
           <StatTile label="В работе" value={totals.open} loading={isPending} />
           <StatTile
             label="Просрочено"

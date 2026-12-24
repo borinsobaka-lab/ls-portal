@@ -103,7 +103,7 @@ function CapacityCell({ workout, studios }: { workout: Workout; studios: Studio[
   return (
     <div className="space-y-0.5">
       {studios.map((st) => (
-        <div key={st.id} className="whitespace-nowrap">
+        <div key={st.id} className="whitespace-nowrap max-md:whitespace-normal">
           {st.name}: <span className="tabular-nums">{capacityIn(workout, st.id) || "—"}</span>
         </div>
       ))}
@@ -213,7 +213,9 @@ function WorkoutsPage() {
                   <TableHead className="w-[80px]" tip={TIPS.color} {...sort.head("color")}>
                     Цвет
                   </TableHead>
-                  <TableHead {...sort.head("name")}>Название</TableHead>
+                  <TableHead cardTitle {...sort.head("name")}>
+                    Название
+                  </TableHead>
                   <TableHead tip={TIPS.description} {...sort.head("description")}>
                     Описание
                   </TableHead>

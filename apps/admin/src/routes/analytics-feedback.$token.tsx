@@ -135,9 +135,7 @@ function FeedbackPage() {
   return (
     <Page>
       <div>
-        <p className="text-xs font-semibold tracking-wide text-brand-on-light uppercase">
-          {PORTAL_NAME}
-        </p>
+        <p className="text-xs font-semibold text-brand-on-light">{PORTAL_NAME}</p>
         <h1 className="mt-1 text-2xl font-semibold">Оцените работу сотрудника</h1>
         <p className="mt-1 text-lg text-muted-foreground">{data.full_name}</p>
       </div>

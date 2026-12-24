@@ -63,11 +63,11 @@ function AnalyticsHomePage() {
               <Link
                 key={c.key}
                 to={c.url}
-                className="group relative flex min-h-28 flex-col gap-1 rounded-lg border bg-background p-5 pr-12 transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group relative flex flex-col gap-1 rounded-lg border bg-background p-4 pr-12 sm:min-h-28 sm:p-5 sm:pr-12 transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="text-base font-semibold">{c.title}</span>
                 <span className="text-sm text-muted-foreground">{c.description}</span>
-                <ArrowRight className="absolute right-5 bottom-5 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="absolute right-4 bottom-4 size-4 sm:right-5 sm:bottom-5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </Link>
             ))}
           </div>

@@ -261,7 +261,7 @@ function UnitsTab({ canEdit }: { canEdit: boolean }) {
         />
       ) : (
         <InfoNote variant="empty" className="self-start">
-          Выберите подразделение слева — состав, руководители и роли подразделения.
+          Выберите подразделение в списке — откроются состав, руководители и роли.
         </InfoNote>
       )}
       <UnitDialog

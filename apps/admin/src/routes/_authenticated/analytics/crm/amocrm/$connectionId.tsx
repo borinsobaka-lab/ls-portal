@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Loader2, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -11,6 +11,7 @@ import {
   AnalyticsAmoConnectionPageSkeleton,
 } from "@/components/page-skeletons";
 import { SearchableCombobox } from "@/components/searchable-combobox";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { CheckboxOption, FormField, InfoNote } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -87,12 +88,7 @@ function AnalyticsAmoConnectionPage() {
   return (
     <AdminShell title={data?.connection.name ?? AN_TITLES.amoConnection}>
       <div className="max-w-5xl space-y-4">
-        <Link
-          to="/analytics/crm/amocrm"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" /> К подключениям amoCRM
-        </Link>
+        <BackLink to="/analytics/crm/amocrm">К подключениям amoCRM</BackLink>
         {error ? (
           <InfoNote variant="warning">{(error as Error).message}</InfoNote>
         ) : isPending || !data ? (

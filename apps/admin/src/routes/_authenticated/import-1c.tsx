@@ -151,8 +151,8 @@ function Import1cPage() {
 
   return (
     <AdminShell title="Импорт из 1С">
-      <div className="max-w-2xl space-y-8">
-        <section className="space-y-4 rounded-lg border bg-background p-6">
+      <div className="max-w-2xl space-y-4 sm:space-y-8">
+        <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-semibold">Файл заливки</h2>
             <p className="text-sm text-muted-foreground">
@@ -224,7 +224,7 @@ function Import1cPage() {
           {run && <RunProgress run={run} />}
         </section>
 
-        <section className="space-y-4 rounded-lg border bg-background p-6">
+        <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-semibold">Уже перенесено</h2>
             <p className="text-sm text-muted-foreground">

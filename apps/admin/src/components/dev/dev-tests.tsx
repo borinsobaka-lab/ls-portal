@@ -324,7 +324,7 @@ function PeopleSummary({
 }) {
   return (
     <div className="min-w-0 space-y-1.5">
-      <h4 className="flex items-baseline gap-2 text-xs font-semibold text-muted-foreground uppercase">
+      <h4 className="flex items-baseline gap-2 text-xs font-semibold text-muted-foreground">
         {title}
         <span className="font-normal tabular-nums">{people.length}</span>
       </h4>

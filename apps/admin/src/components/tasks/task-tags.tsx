@@ -38,7 +38,7 @@ export function TaskTagChip({
       className={cn(
         "inline-flex max-w-full min-w-0 items-center truncate font-semibold",
         compact
-          ? "h-4 rounded-sm px-1.5 text-[11px] leading-4"
+          ? "h-4 rounded-sm px-1.5 text-xs leading-4"
           : "h-8 rounded-md px-3 text-sm leading-8",
         className,
       )}

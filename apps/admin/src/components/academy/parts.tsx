@@ -166,7 +166,7 @@ export function AcadEmpty({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border bg-background p-8 text-center">
+    <div className="rounded-lg border bg-background p-6 sm:p-8 text-center">
       <GraduationCap className="mx-auto size-8 text-muted-foreground" />
       <p className="mt-3 font-medium">{title}</p>
       {children && (

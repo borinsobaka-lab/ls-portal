@@ -76,7 +76,7 @@ function AnalyticsContentPage() {
     <AdminShell title={AN_TITLES.content}>
       <div className="max-w-5xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <InfoNote variant="help" className="flex-1">
+          <InfoNote variant="help" className="flex-1 max-md:basis-full">
             {TEXT.lead}
           </InfoNote>
           <Button asChild variant="outline" size="sm">

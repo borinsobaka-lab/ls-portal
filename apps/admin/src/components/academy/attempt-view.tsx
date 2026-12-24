@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Download, Loader2, X } from "lucide-react";
+import { Check, Download, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AttemptBadge } from "@/components/academy/parts";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { InfoNote } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -93,21 +94,15 @@ function TeamAnswers({ attempt }: { attempt: AcadAttempt }) {
 
 function AttemptHeader({ attempt: t, fromReview }: { attempt: AcadAttempt; fromReview?: boolean }) {
   const backTo = fromReview ? (
-    <Link
-      to="/academy/review"
-      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-on-light hover:underline"
-    >
-      <ArrowLeft className="size-3.5" /> Проверка ответов
-    </Link>
+    <BackLink to="/academy/review">Проверка ответов</BackLink>
   ) : (
-    <Link
+    <BackLink
       to="/academy/my/$courseId"
       params={{ courseId: t.course_id }}
       search={{ step: t.step_id }}
-      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-on-light hover:underline"
     >
-      <ArrowLeft className="size-3.5" /> {t.course_title ?? "Курс"}
-    </Link>
+      {t.course_title ?? "Курс"}
+    </BackLink>
   );
   return (
     <div className="space-y-3 rounded-lg border bg-background p-4 sm:p-5">

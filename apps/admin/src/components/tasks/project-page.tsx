@@ -143,7 +143,7 @@ export function ProjectPage({
   if (error || !project)
     return (
       <AdminShell title="Проект">
-        <div className="rounded-lg border bg-background p-8 text-center">
+        <div className="rounded-lg border bg-background p-6 sm:p-8 text-center">
           <p className="font-medium">Проект не найден</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Его удалили, или он закрытый — его видят только участники.

@@ -280,7 +280,7 @@ function Section({
 }) {
   return (
     <section>
-      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase">
+      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
         {Icon && <Icon className="size-3.5" />}
         {title}
       </h3>

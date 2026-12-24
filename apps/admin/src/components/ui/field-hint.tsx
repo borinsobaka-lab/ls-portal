@@ -30,7 +30,7 @@ export function FieldHint({
             tabIndex={-1}
             aria-label="Подсказка"
             className={cn(
-              "inline-flex shrink-0 rounded-full text-muted-foreground/50 transition-colors hover:text-muted-foreground",
+              "tap-area relative inline-flex shrink-0 rounded-full text-muted-foreground/50 transition-colors hover:text-muted-foreground",
               className,
             )}
             // Radix закрывает подсказку по клику, а на тач-экране наведения нет:

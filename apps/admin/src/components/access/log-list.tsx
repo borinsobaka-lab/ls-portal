@@ -105,12 +105,12 @@ function LogRow({ row, compact }: { row: AccessLogRow; compact?: boolean }) {
           </Link>
         )}
         <span className="text-xs text-muted-foreground">
-          {row.actor_id ? `· ${row.actor_name}` : "· автоматически"}
+          {row.actor_id ? row.actor_name : "автоматически"}
         </span>
         {diff && changes > 0 && (
           <button
             type="button"
-            className="text-xs text-brand-on-light hover:underline"
+            className="tap-area relative text-xs text-brand-on-light hover:underline"
             onClick={() => setOpen((v) => !v)}
           >
             {open ? "Скрыть" : `Что изменилось (${changes})`}

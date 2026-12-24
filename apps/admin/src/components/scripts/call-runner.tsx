@@ -73,7 +73,7 @@ type RunnerProps = {
   onEdit: () => void;
 };
 
-const SIDE_TITLE = "text-xs font-medium uppercase text-muted-foreground";
+const SIDE_TITLE = "text-xs font-medium text-muted-foreground";
 
 function fresh(start: string, test = false): Saved {
   return { path: [{ id: start, at: new Date().toISOString() }], name: "", runId: newRunId(), test };
@@ -121,7 +121,7 @@ export function CallRunner(props: RunnerProps) {
   const { section, canEdit, onEdit } = props;
   if (!section.flow?.nodes.length) {
     return (
-      <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+      <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
         <p>В сценарии пока нет ни одного блока.</p>
         {canEdit && (
           <Button variant="outline" className="mt-4" onClick={onEdit}>

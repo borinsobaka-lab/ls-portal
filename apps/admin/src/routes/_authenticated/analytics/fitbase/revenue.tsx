@@ -229,7 +229,7 @@ function AnalyticsFbRevenuePage() {
           <div
             className={cn("space-y-4", isFetching && !isPending && "opacity-60 transition-opacity")}
           >
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+            <div className="stat-grid sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
               {kpis.map(([label, value, note]) => (
                 <StatTile key={label} label={label} value={value} note={note} />
               ))}
