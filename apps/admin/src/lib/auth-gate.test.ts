@@ -38,9 +38,24 @@ test("вошёл или открытая страница — ничего не 
     expect(open(p)).toEqual(same);
 });
 
+/**
+ * Вне `_authenticated`, но со входом: страница согласия на подключение
+ * ИИ-агента (`/oauth/authorize`, без каркаса портала) — не вошедшего скрипт
+ * сразу ведёт на вход с возвратом на ту же ссылку.
+ */
+const SIGNED_IN_ONLY = ["oauth"];
+
 test("открытые страницы — все маршруты вне _authenticated", () => {
   const roots = readdirSync(join(import.meta.dir, "../routes"))
-    .filter((f) => !f.startsWith("_") && f !== "README.md")
-    .map((f) => f.split(".")[0]);
+    // «[.]well-known.$.ts» — метаданные OAuth, отдаёт сервер: страницы там нет.
+    .filter((f) => !f.startsWith("_") && !f.startsWith("[") && f !== "README.md")
+    .map((f) => f.split(".")[0])
+    .filter((root) => !SIGNED_IN_ONLY.includes(root));
   expect([...new Set(roots)].sort()).toEqual([...PUBLIC_PATHS].sort());
+  const consent = "/oauth/authorize?client_id=lfpc_1&state=a%20b";
+  expect(open(consent)).toEqual({
+    to: `/auth?redirect=${encodeURIComponent(consent)}`,
+    hidden: true,
+  });
+  expect(open(consent, ["sb-supabase-auth-token"]).to).toBeNull();
 });

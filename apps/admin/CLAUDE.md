@@ -17,6 +17,8 @@ Tailwind 4 + shadcn/radix. Пакетный менеджер — bun.
   проверка телефона/email клиента; пакетные клубы — замены тренеров
   `lib/schedule-trainers.ts`, остаток на занятие `lib/booking-coverage.ts`,
   статус абонемента `lib/membership-status.ts`, роли `lib/staff-roles.ts`;
+  ИИ-агенты (MCP) — протокол, OAuth, реестр инструментов, каталог «по
+  запросу», Markdown, токены `lib/mcp/*.test.ts`;
   пуши — шифрование и VAPID `lib/push/web-push.test.ts` по примеру RFC 8291,
   содержимое пуша `lib/push/payload.test.ts`, каталог триггеров
   `lib/push-triggers.test.ts`; сортировка таблиц — `lib/table-sort.test.ts`;
@@ -202,7 +204,8 @@ AI-переменные (`AI_GATEWAY_*`, `AI_CHAT_MODEL`, `AI_TRANSCRIBE_MODEL`)
 `VAPID_SUBJECT` — контакт отправителя для служб доставки (по умолчанию
 `mailto:` + `MAIL_FROM`), `PUSH_WORKER=off` — не рассылать с этого сервера.
 Google Календарь (DEPLOY.md, шаг 21): `GOOGLE_CALENDAR_CLIENT_ID`,
-`GOOGLE_CALENDAR_CLIENT_SECRET`.
+`GOOGLE_CALENDAR_CLIENT_SECRET`. ИИ-агенты по MCP (DEPLOY.md, шаг 23):
+`SUPABASE_JWT_SECRET` — без неё MCP выключен.
 «Аналитика» (DEPLOY.md, шаг 15): `ANALYTICS_SECRETS_KEY` (шифрование ключей
 интеграций), `ANALYTICS_JOBS=off` — не выполнять её фоновые задачи на этом
 сервере.
@@ -2028,6 +2031,49 @@ kb`. Доступ — ролями «Пользователей и ролей» 
   Проверку событий запускает тот же цикл рассылки раз в минуту
   (`push_triggers_run` в `push-worker.server.ts`; ошибка не мешает
   рассылкам). Схема — корневой CLAUDE.md.
+
+### ИИ-агенты сотрудников — MCP (2026-12-24)
+
+Решения, устройство и список запретов — **MCP.md** в корне; схема — корневой
+CLAUDE.md (`2026-12-25_zz_mcp.sql`). Сотрудник УК подключает своего
+ИИ-агента (Claude, ChatGPT, Claude Code, Cursor…), агент работает от его
+имени инструментами портала.
+
+- **Сервер MCP — сам портал**: `routes/api/mcp.ts` → `lib/mcp/server.server.ts`
+  (токен → подключение → сотрудник → вызов; на запрос — двухминутный JWT
+  Supabase на сотрудника, `jwt.server.ts`, и обычный `createUserClient`: RLS
+  и RPC те же, что у кнопок). Протокол руками, без SDK — `protocol.ts`
+  (ревизия без сессий 2026-07-28 и прежние с `initialize`; один POST — один
+  JSON). OAuth — `oauth.ts` / `oauth.server.ts`, маршруты
+  `routes/api/oauth/{register,token,revoke}.ts`, `routes/[.]well-known.$.ts`,
+  страница согласия `routes/oauth.authorize.tsx` (без каркаса портала).
+  **Service-ключ — только у обвязки** (токены, журнал, выпуск кода), в
+  инструментах его нет и быть не должно — тест `registry.test.ts`.
+- **Инструменты** — `lib/mcp/tools/<раздел>*.server.ts`, описание —
+  `defineTool` (`tool.ts`: имя `раздел_действие`, русское описание, zod v4,
+  `write` / `destructive`, `rights` — сетевые права, `needs` — умения:
+  редактор баз знаний, «создаёт курсы», «проверяет ответы»). Что видит
+  подключение — `registry.server.ts` (`toolProblem`): раздел выбран в
+  подключении и открыт сотруднику, режим, права, умения. Тексты агенту и от
+  агента — Markdown (`markdown.ts` ↔ BlockNote и документ чата), время — в
+  поясе сотрудника (`time.ts`), отказ базы — словами портала (`errors.ts`).
+  «Инструменты по запросу» — `catalog.ts`. Правила нового инструмента —
+  MCP.md, «Сервер».
+- **Не откатывать**: чтение агентом не отмечает статью и чат прочитанными;
+  тесты «Академии» и «урок пройден» агенту не даём; пароли, ключи
+  интеграций, учётные записи, звонки, загрузка файлов — без инструментов.
+- **Страницы**: «ИИ-агенты» (`/agents`, `routes/_authenticated/agents.tsx`,
+  компоненты `components/agents/`; пункт меню «Уведомлений» и строка в окне
+  «Мой аккаунт» — тем, кому можно, `mcpStatusQuery` в `lib/mcp/data.ts`);
+  «Управление» → «Портал» → «ИИ-агенты» (`/agent-connections`,
+  `portal.admin`). Серверные функции — `lib/mcp/agents.functions.ts`,
+  подписи и инструкции клиентов — `lib/mcp/view.ts` (+ тест). «Справка» —
+  тема «ИИ-агенты» в `help/content/notifications.tsx` и `manage.tsx`.
+- **Уборка** — `lib/mcp/housekeeping.server.ts` (раз в сутки, под
+  `runsBackgroundWork()`).
+- **Проверка на стенде** без Supabase: Postgres со схемой
+  (`db/test/build-schema.sh`) + PostgREST + портал с `SUPABASE_JWT_SECRET`;
+  вызовы — `POST /api/mcp` с ключом доступа.
 
 ### Уведомления портала и «Компания» (2026-11-07)
 
