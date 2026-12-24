@@ -72,11 +72,7 @@ export function NewCommentsBadge({
 
 /** Подпись группы полей сбоку карточки («Сроки», «Люди», «Настройки»). */
 export function TaskBlockTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-      {children}
-    </h3>
-  );
+  return <h3 className="text-xs font-semibold text-muted-foreground">{children}</h3>;
 }
 
 /**
@@ -242,7 +238,7 @@ export function PeopleField({
             <button
               type="button"
               aria-label={`Убрать: ${name(uid)}`}
-              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="tap-area relative rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={() => onChange(value.filter((x) => x !== uid))}
             >
               <X className="size-3.5" />

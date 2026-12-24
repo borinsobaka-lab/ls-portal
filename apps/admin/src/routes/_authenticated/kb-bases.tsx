@@ -97,7 +97,7 @@ function KbBasesPage() {
         {error && !allBases ? (
           <InfoNote variant="warning">{error.message}</InfoNote>
         ) : isLoading ? null : bases.length === 0 ? (
-          <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+          <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
             Баз знаний пока нет. Создайте первую — например, «Стандарты» или «Обучение партнёров».
           </div>
         ) : (

@@ -570,7 +570,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
           <span
             title="Срочно"
             aria-label="Срочно"
-            className="mr-1.5 inline-flex size-4 items-center justify-center rounded-full bg-destructive align-[-2px] text-[11px] leading-none font-bold text-white"
+            className="mr-1.5 inline-flex size-4 items-center justify-center rounded-full bg-destructive align-[-2px] text-xs leading-none font-bold text-white"
           >
             !
           </span>

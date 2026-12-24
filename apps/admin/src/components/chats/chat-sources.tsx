@@ -334,7 +334,7 @@ export function AckBar({
           type="button"
           onClick={onOpenList}
           className={cn(
-            "inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline",
+            "tap-area relative inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline",
             !mine && "ml-auto",
           )}
         >

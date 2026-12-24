@@ -90,7 +90,7 @@ function ClubSettingsPage() {
         </Button>
       }
     >
-      <div className="max-w-2xl space-y-6">
+      <div className="max-w-2xl space-y-4 sm:space-y-6">
         {studiosLoading ? (
           <ClubPickerSkeleton />
         ) : studioId ? (
@@ -194,9 +194,9 @@ function ClubSettingsForm({
         e.preventDefault();
         handleSave();
       }}
-      className="space-y-8"
+      className="space-y-4 sm:space-y-8"
     >
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <div>
           <h2 className="text-lg font-semibold">Кнопки на главном экране</h2>
           <p className="text-sm text-muted-foreground">
@@ -228,7 +228,7 @@ function ClubSettingsForm({
         </FormField>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <div>
           <h2 className="text-lg font-semibold">Отмена бронирования тренировок</h2>
           <p className="text-sm text-muted-foreground">

@@ -273,7 +273,7 @@ function TeamSection() {
         )}
         .
       </InfoNote>
-      {isAdmin ? (
+      {isAdmin && people.length > 0 ? (
         <ul className="divide-y rounded-lg border bg-background">
           {people.map(({ person, r }) => (
             <li key={person.user_id} className="flex items-center gap-3 px-3 py-2">

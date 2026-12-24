@@ -81,13 +81,15 @@ export function KbStorageCard() {
           )}
           <ul className="mt-3 divide-y border-t text-sm">
             {data.bases.map((b) => (
-              <li key={b.id} className="flex items-center gap-3 py-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{b.title}</span>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              <li key={b.id} className="flex items-center gap-x-3 py-2 max-sm:flex-wrap">
+                <span className="min-w-0 flex-1 font-medium max-sm:basis-[calc(100%-9rem)] sm:truncate">
+                  {b.title}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:order-last max-sm:w-full">
                   {plural(b.articles, ["статья", "статьи", "статей"])} ·{" "}
                   {plural(b.revisions, ["версия", "версии", "версий"])}
                 </span>
-                <span className="w-32 shrink-0 text-right tabular-nums">
+                <span className="w-24 shrink-0 text-right sm:w-32 tabular-nums">
                   {bytes(b.bytes)}
                   <span className="block text-xs text-muted-foreground">
                     {plural(b.files, ["файл", "файла", "файлов"])}
@@ -96,12 +98,14 @@ export function KbStorageCard() {
               </li>
             ))}
             {data.academy && (
-              <li className="flex items-center gap-3 py-2">
-                <span className="min-w-0 flex-1 truncate font-medium">Академия</span>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              <li className="flex items-center gap-x-3 py-2 max-sm:flex-wrap">
+                <span className="min-w-0 flex-1 font-medium max-sm:basis-[calc(100%-9rem)] sm:truncate">
+                  Академия
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:order-last max-sm:w-full">
                   {plural(data.academy.courses, ["курс", "курса", "курсов"])}
                 </span>
-                <span className="w-32 shrink-0 text-right tabular-nums">
+                <span className="w-24 shrink-0 text-right sm:w-32 tabular-nums">
                   {bytes(data.academy.bytes)}
                   <span className="block text-xs text-muted-foreground">
                     {plural(data.academy.files, ["файл", "файла", "файлов"])}
@@ -109,9 +113,11 @@ export function KbStorageCard() {
                 </span>
               </li>
             )}
-            <li className="flex items-center gap-3 py-2">
-              <span className="min-w-0 flex-1 truncate font-medium">Шаблоны</span>
-              <span className="w-32 shrink-0 text-right tabular-nums">
+            <li className="flex items-center gap-x-3 py-2 max-sm:flex-wrap">
+              <span className="min-w-0 flex-1 font-medium max-sm:basis-[calc(100%-9rem)] sm:truncate">
+                Шаблоны
+              </span>
+              <span className="w-24 shrink-0 text-right sm:w-32 tabular-nums">
                 {bytes(data.templates.bytes)}
                 <span className="block text-xs text-muted-foreground">
                   {plural(data.templates.files, ["файл", "файла", "файлов"])}

@@ -148,7 +148,7 @@ export function ImportTab() {
 
       {parsed && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="stat-grid sm:grid-cols-4">
             <StatTile
               label={plural(parsed.sections, "раздел", "раздела", "разделов")}
               value={parsed.sections}

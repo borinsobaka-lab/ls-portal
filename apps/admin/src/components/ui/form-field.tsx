@@ -286,7 +286,7 @@ export function HelpNote({
           <button
             type="button"
             aria-expanded={open}
-            className="mt-0.5 cursor-pointer py-0.5 font-medium text-sky-700 md:hidden dark:text-sky-300"
+            className="tap-area relative mt-0.5 cursor-pointer py-0.5 font-medium text-sky-700 md:hidden dark:text-sky-300"
             onClick={() => setOpen(!open)}
           >
             {open ? "Свернуть" : "Подробнее"}

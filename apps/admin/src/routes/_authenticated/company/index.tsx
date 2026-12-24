@@ -299,7 +299,7 @@ function CompanyPeoplePage() {
                           {p.email && (
                             <a
                               href={`mailto:${p.email}`}
-                              className="flex max-w-56 items-center gap-1.5 truncate hover:underline"
+                              className="flex max-w-56 items-center gap-1.5 truncate max-md:py-1.5 hover:underline"
                             >
                               <Mail className="size-3.5 shrink-0 text-muted-foreground" />
                               <span className="truncate">{p.email}</span>

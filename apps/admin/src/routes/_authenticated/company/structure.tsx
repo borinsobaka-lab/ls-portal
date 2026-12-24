@@ -102,7 +102,7 @@ function CompanyStructurePage() {
             <Loader2 className="mr-2 size-4 animate-spin" /> Загружаем…
           </div>
         ) : roots.length === 0 ? (
-          <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+          <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
             Оргструктуру ещё не завели. Её ведут в «Управлении» → «Пользователи и роли» →
             «Оргструктура».
           </div>

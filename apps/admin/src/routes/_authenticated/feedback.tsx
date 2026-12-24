@@ -339,7 +339,7 @@ function FeedbackPage() {
           {studios === null || statsLoading ? (
             <FeedbackStatsSkeleton />
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="stat-grid sm:grid-cols-3">
               <StatTile label="В этом месяце" value={stats?.month ?? 0} />
               <StatTile
                 label="Не отработано"

@@ -112,7 +112,7 @@ export function InboxThreadView({
               Диалоги
             </Link>
           </Button>
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <p className="text-xs font-semibold text-muted-foreground">
             {d.brand} · {d.city}
           </p>
           <h2 className="truncate text-lg font-semibold">{name}</h2>

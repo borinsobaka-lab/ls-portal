@@ -220,13 +220,13 @@ export function TrainerCommentsModeration({ studios }: { studios: Studio[] | nul
   return (
     <div className="space-y-3">
       {loading ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="stat-grid sm:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <div key={i} className="h-[76px] animate-pulse rounded-lg border bg-background" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="stat-grid sm:grid-cols-3">
           <StatTile
             label="На модерации"
             value={pendingCount}

@@ -157,7 +157,7 @@ function AnalyticsQuizPage() {
           </Link>
           . Задача выключена: пока работает старый портал, он пишет в те же таблицы.
         </InfoNote>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="stat-grid lg:grid-cols-4">
           <StatTile label="Заявок всего" value={data?.total ?? 0} loading={isPending} />
           <StatTile label="Ждут записи в таблицу" value={data?.pending ?? 0} loading={isPending} />
           <StatTile

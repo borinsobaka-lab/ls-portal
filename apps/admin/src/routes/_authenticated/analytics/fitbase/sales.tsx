@@ -277,7 +277,7 @@ function SalesBody({ r, dim }: { r: FbSalesReport; dim: boolean }) {
           </article>
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="stat-grid sm:grid-cols-3">
         {(
           [
             ["new", "Средний чек новых"],
@@ -285,8 +285,8 @@ function SalesBody({ r, dim }: { r: FbSalesReport; dim: boolean }) {
             ["all", "Средний чек общий"],
           ] as const
         ).map(([key, label]) => (
-          <div key={key} className="min-w-0 rounded-lg border bg-background p-4">
-            <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
+          <div key={key} className="min-w-0 rounded-lg border bg-background p-3 sm:p-4">
+            <p className="sm:truncate text-xs font-medium text-muted-foreground">{label}</p>
             <p className="mt-1 truncate text-2xl font-semibold tabular-nums">
               {ready ? fbSalesAverage(t, key) : "—"}
             </p>

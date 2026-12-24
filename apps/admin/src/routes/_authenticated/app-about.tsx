@@ -229,7 +229,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         e.preventDefault();
         handleSave();
       }}
-      className="max-w-2xl space-y-8"
+      className="max-w-2xl space-y-4 sm:space-y-8"
     >
       <InfoNote variant="help">
         Раздел «Студия» → «О нас» в приложении {host}: история Lady Stretch от первой студии до
@@ -237,7 +237,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         загружено, приложение показывает временное.
       </InfoNote>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <SectionTitle title="Обложка" text="Атмосферный интерьер одной из студий." />
         <FormField label="Фото обложки" tip={TIPS.cover} htmlFor={null} optional>
           <ImageUploadField
@@ -254,7 +254,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         </p>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <SectionTitle title="Наша первая студия" text="Ваке, сентябрь 2023." />
         <FormField label="Фото студии" tip={TIPS.gallery} htmlFor={null} optional>
           <GalleryField
@@ -265,7 +265,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         </FormField>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <SectionTitle title="Наша вторая студия" text="Сабуртало, август 2024." />
         <FormField label="Фото студии" tip={TIPS.gallery} htmlFor={null} optional>
           <GalleryField
@@ -276,7 +276,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         </FormField>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <SectionTitle title="Массажный кабинет" text="Для клиенток студий, июнь 2026." />
         <FormField label="Фото кабинета" tip={TIPS.gallery} htmlFor={null} optional>
           <GalleryField
@@ -287,7 +287,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         </FormField>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <SectionTitle title="Сообщество" text="Блок «Больше, чем тренировки»: цифры и фото." />
         {COUNTS.map((c) => (
           <FormField
@@ -317,7 +317,7 @@ function AppAboutForm({ onSavingChange }: { onSavingChange: (saving: boolean) =>
         </FormField>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <SectionTitle
           title="Instagram"
           text="Шесть последних фото профиля Instagram из раздела «О нас». Без фото в приложении — плашка со ссылкой на профиль, без сетки."

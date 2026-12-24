@@ -53,7 +53,7 @@ const GROUPS: { key: Group; title: string; add: string }[] = [
 const MAX_ANSWERS = 12;
 const NEW_MAIN = "__new_main";
 const NEW_OBJECTION = "__new_obj";
-const SIDE_TITLE = "text-xs font-medium uppercase text-muted-foreground";
+const SIDE_TITLE = "text-xs font-medium text-muted-foreground";
 
 /** id полей с текстом — сюда вставляются {переменные}. */
 const TEXT_ID: Record<ScriptLang, string> = {

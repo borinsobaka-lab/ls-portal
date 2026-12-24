@@ -188,7 +188,7 @@ export function KbNodePage({
   if (nodeId && !node) {
     return (
       <AdminShell title={title}>
-        <div className="mx-auto max-w-3xl rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+        <div className="mx-auto max-w-3xl rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
           Статья не найдена: её удалили, перенесли в архив или сняли с публикации.{" "}
           <Link
             to="/kb/$baseId"
@@ -307,7 +307,7 @@ function BaseHomeLists({ baseId, index }: { baseId: string; index: KbTreeIndex }
                   <Link
                     to="/kb/$baseId/$nodeId"
                     params={{ baseId, nodeId: n.id }}
-                    className="flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60"
+                    className="flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted/60 max-md:py-2"
                   >
                     {n.kind === "folder" ? (
                       <ItemFolderIcon node={n} />
@@ -439,7 +439,7 @@ function TaggedArticles({
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
           Статей с этим тегом пока нет.
         </div>
       ) : (
@@ -818,7 +818,7 @@ function FolderItems({
   draftIds: Set<string>;
 }) {
   return items.length === 0 ? (
-    <div className="mt-3 rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+    <div className="mt-3 rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
       {canEdit
         ? "Здесь пока пусто. Добавьте папку-раздел или статью — кнопки справа внизу."
         : "Здесь пока ничего не опубликовано."}
@@ -1635,7 +1635,6 @@ function ArticleAuthor({
             >
               {fullName}
             </PersonButton>
-            {canEdit && <KbAuthorPicker baseId={baseId} nodeId={nodeId} authorId={authorId} />}
           </p>
         )}
         <p title={formatDateTime(publishedAt)}>
@@ -1643,6 +1642,9 @@ function ArticleAuthor({
           <span className="font-medium text-foreground">{formatUpdatedAgo(publishedAt)}</span>
         </p>
       </div>
+      {fullName && canEdit && (
+        <KbAuthorPicker baseId={baseId} nodeId={nodeId} authorId={authorId} />
+      )}
     </div>
   );
 }

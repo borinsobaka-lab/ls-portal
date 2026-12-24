@@ -242,7 +242,7 @@ function CashPage() {
         <RequireStudio studioId={studioId}>
           {/* Баланс каждого клуба (2026-10-19; был один — клуба из шапки);
               приход и расход «за всё время» владелец убрал (2026-10-11). */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="stat-grid lg:grid-cols-3">
             {studios === null ? (
               <CashBalanceSkeleton />
             ) : (

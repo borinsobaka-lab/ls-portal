@@ -177,7 +177,7 @@ function AnalyticsFbMarketingPage() {
             {cities.length ? (
               cities.map((c) => <CityCard key={c.city} c={c} />)
             ) : (
-              <section className="rounded-lg border bg-background p-6 text-center">
+              <section className="rounded-lg border bg-background p-4 sm:p-6 text-center">
                 <h2 className="font-semibold">Нет данных за выбранный период</h2>
                 <p className="text-sm text-muted-foreground">
                   Обновите данные подключённых студий и проверьте период.

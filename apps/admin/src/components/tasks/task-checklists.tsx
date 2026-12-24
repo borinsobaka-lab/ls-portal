@@ -67,7 +67,7 @@ export function TaskChecklists({
       {canWork && task.checklists.length > 0 && !adding && (
         <button
           type="button"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="tap-area relative inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           onClick={() => setAdding(true)}
         >
           <Plus className="size-4" /> Ещё чек-лист
@@ -358,7 +358,7 @@ function Item({
         <PopoverTrigger asChild disabled={!canWork}>
           <button
             type="button"
-            className="shrink-0 rounded-full text-sm text-muted-foreground hover:text-foreground disabled:cursor-default"
+            className="tap-area relative shrink-0 rounded-full text-sm text-muted-foreground hover:text-foreground disabled:cursor-default"
             aria-label={
               item.assignee_id ? `Исполнитель пункта: ${name(item.assignee_id)}` : "Назначить пункт"
             }

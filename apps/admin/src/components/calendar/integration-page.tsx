@@ -227,12 +227,12 @@ function GoogleRow({
     <div className="space-y-3 rounded-lg border p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <GoogleMark />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">Google Календарь</span>
             {status}
           </div>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="text-xs break-words text-muted-foreground">
             {account
               ? (account.google_email ?? "Аккаунт Google")
               : "События из Google — в портале, события портала — в Google."}

@@ -316,7 +316,7 @@ function MembershipForm({ onOpenChange, membership, onSaved, expired }: FormProp
             стало бы нечем. */}
           {!expired && (allowed > 0 || status === "frozen") && (
             <div className="space-y-3 rounded-md border p-3">
-              <div className="text-xs font-medium uppercase text-muted-foreground">Заморозка</div>
+              <div className="text-xs font-medium text-muted-foreground">Заморозка</div>
               {status === "frozen" ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-muted-foreground">

@@ -70,9 +70,7 @@ export function SuggestDialogContent({
         <DialogBody>
           <div className="space-y-4">
             <InfoNote className="text-sm">
-              <span className="block text-xs font-medium text-muted-foreground uppercase">
-                Скрипт
-              </span>
+              <span className="block text-xs font-medium text-muted-foreground">Скрипт</span>
               <span className="font-medium text-foreground">{target.title}</span>
               {target.section && <span className="text-muted-foreground"> · {target.section}</span>}
             </InfoNote>

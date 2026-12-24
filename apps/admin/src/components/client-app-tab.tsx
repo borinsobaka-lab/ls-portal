@@ -217,7 +217,7 @@ function Block({
 }) {
   return (
     <div className="rounded-lg border bg-background p-3">
-      <div className="mb-1 flex items-center gap-1 text-xs font-medium uppercase text-muted-foreground">
+      <div className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
         {title}
         {tip && <FieldHint>{tip}</FieldHint>}
       </div>

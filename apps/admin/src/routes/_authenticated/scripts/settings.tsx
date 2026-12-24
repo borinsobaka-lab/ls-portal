@@ -49,7 +49,7 @@ function ScriptsSettingsPage() {
       {access === null ? (
         <ScriptsSettingsBodySkeleton tab={tab} />
       ) : !access.canRead ? (
-        <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
           Раздел «Скрипты LS» вам не открыт — доступ выдаёт владелец в «Доступах».
         </div>
       ) : (

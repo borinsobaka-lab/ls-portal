@@ -159,9 +159,7 @@ function NotificationsPage() {
           <div className="space-y-5">
             {groupByDay(items).map((group) => (
               <section key={group.label} aria-label={group.label} className="space-y-2">
-                <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {group.label}
-                </h2>
+                <h2 className="px-1 text-xs font-semibold text-muted-foreground">{group.label}</h2>
                 {group.items.map((item) => (
                   <NotifRow key={item.id} item={item} onOpen={openItem} />
                 ))}

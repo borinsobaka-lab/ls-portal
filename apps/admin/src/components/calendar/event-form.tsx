@@ -531,7 +531,7 @@ export function ReminderPicker({
               <button
                 type="button"
                 aria-label={`Убрать: ${reminderLabel(m, allDay)}`}
-                className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="tap-area relative rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 onClick={() => onChange(value.filter((x) => x !== m))}
               >
                 <X className="size-3.5" />

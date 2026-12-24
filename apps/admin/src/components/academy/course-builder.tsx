@@ -261,7 +261,7 @@ function CourseHead({ course, canEdit }: { course: AcadCourse; canEdit: boolean 
               </Button>
               <Popover open={menu} onOpenChange={setMenu}>
                 <PopoverTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Ещё действия с курсом">
+                  <Button variant="ghost" size="icon-sm" aria-label="Ещё действия с курсом">
                     <Ellipsis />
                   </Button>
                 </PopoverTrigger>

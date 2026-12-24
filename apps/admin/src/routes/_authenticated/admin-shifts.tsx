@@ -295,7 +295,7 @@ function ShiftGrid({
           <tr>
             <th
               ref={stickyRef}
-              className="sticky left-0 z-20 w-28 min-w-28 border-r border-b bg-background px-3 py-2 text-left text-xs font-medium text-muted-foreground sm:w-36 sm:min-w-36"
+              className="sticky left-0 z-20 w-34 min-w-34 border-r border-b bg-background px-2 py-2 sm:px-3 text-left text-xs font-medium text-muted-foreground sm:w-36 sm:min-w-36"
             >
               Клуб
             </th>
@@ -363,15 +363,17 @@ function ShiftGrid({
                 <tr key={studio.id}>
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 border-r border-b bg-background px-3 py-2 text-left align-top font-medium"
+                    className="sticky left-0 z-10 border-r border-b bg-background px-2 py-2 text-left align-top font-medium sm:px-3"
                   >
-                    <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-1.5 sm:gap-2">
                       <span
                         aria-hidden
                         className="size-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: studio.brand_color }}
                       />
-                      <span className="truncate">{studio.name}</span>
+                      <span className="max-md:line-clamp-3 max-md:w-26 max-md:text-xs max-md:break-words md:truncate">
+                        {studio.name}
+                      </span>
                     </span>
                   </th>
                   {days.map((d) => {
