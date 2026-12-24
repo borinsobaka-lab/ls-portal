@@ -3696,6 +3696,7 @@ create table chat_calls (
   room_deleted_at timestamp with time zone,
   message_seq bigint,
   error text,
+  ring_pushed_at timestamp with time zone,
   constraint chat_calls_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_chats(id) ON DELETE CASCADE,
   constraint chat_calls_end_reason_check CHECK (end_reason = ANY (ARRAY['finished'::text, 'missed'::text, 'declined'::text, 'cancelled'::text, 'failed'::text])),
   constraint chat_calls_error_check CHECK (error IS NULL OR char_length(error) <= 500),
@@ -3751,6 +3752,8 @@ create table chat_folders (
   sort_order integer default 0 not null,
   chat_ids uuid[] default '{}'::uuid[] not null,
   created_at timestamp with time zone default now() not null,
+  color text,
+  constraint chat_folders_color_check CHECK (color IS NULL OR (color = ANY (ARRAY['green'::text, 'yellow'::text, 'orange'::text, 'red'::text, 'purple'::text, 'blue'::text, 'sky'::text, 'lime'::text, 'pink'::text, 'gray'::text]))),
   constraint chat_folders_pkey PRIMARY KEY (id),
   constraint chat_folders_title_check CHECK (char_length(btrim(title)) >= 1 AND char_length(btrim(title)) <= 40),
   constraint chat_folders_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
