@@ -2501,9 +2501,8 @@ DEPLOY.md.
   задачу» (карточка и меню карточки доски) открывает форму «Копия задачи»
   (`openTaskCopy`, `lib/tasks/task-window.ts`) — задача появляется только по
   «Поставить»; файлы и картинки описания копируются, комментарии — нет.
-  **Выбор человека портала — только `PeoplePicker` / `PersonSelect`**
-  (`components/people/people-picker.tsx`: поиск и «Фильтры» — дерево
-  подразделений; логика — `lib/people-pick.ts` + тест); тренеры и
+  Выбор человека портала — единый (с 2026-12-24 — окно `PeopleDialog`, ниже,
+  «Кому можно»); тренеры и
   администраторы клуба — другой справочник (`trainers`), там прежние списки.
   Проект в выпадающем списке — с цветным кружком (`ProjectTag`). Настройки
   проекта — окном (`ProjectSettingsDialog`), «?» у ролей — `RolesHelp`.
@@ -2544,6 +2543,43 @@ DEPLOY.md.
   `packages_settle_studios(клубы)` (true — статусы поменялись, список
   перечитать). Прежние `packages_settle_studio` и `nps_prompt_stats` —
   только для открытых старых вкладок. Тесты — `db/portal-speed-lists.test.ts`.
+  **«Кому можно»: роли, личные запреты, окно выбора людей и свои списки**
+  (решение владельца 2026-12-24, ACCESS.md, «Кому можно»):
+  `db/migrations/2026-12-24_zzzzzzz_people_reach.sql` — у роли четыре
+  настройки (`kind`): кого видит `see`, кому пишет, звонит и кого добавляет в
+  чаты `message`, кому ставит задачи `task`, кого зовёт на встречи `meet`:
+  «не задано» (нет строки), все или выбранные — `access_reach_modes` и цели
+  `access_reach_targets` (роль, подразделение с нижними, сотрудник). Роли
+  складываются, не задано ни в одной — все; личный запрет (строки
+  `access_reach_targets.user_id`) сильнее ролей; суперадминистратору не
+  действует ничего. Итог на человека считает `access_reach_compile` (из
+  `access_compile`) в `access_reach_rights`; все таблицы закрыты браузеру.
+  **Проверка нового действия над людьми** — `access_reach_require(кто, вид,
+  кого[])` (ошибки `reach_message` / `reach_task` / `reach_meet`, имена — в
+  `detail`), вид `watch` — наблюдатели и участники проектов; только новые
+  люди, уже добавленные не проверяются. Кого человек не видит, того
+  справочник отдаёт именем и аватаркой (`company_people.visible`,
+  `person_card.limited`). Личная переписка: начать нельзя, ответить
+  написавшему — можно, при личном запрете — нет (`chat_direct_state`,
+  `chat_direct_closed`). Актуальные определения `access_compile`,
+  `access_role_save` (+ `p.reach`), `company_people`, `company_presence`,
+  `company_structure`, `people_cards`, `person_card`, `chat_open_direct`,
+  `chat_create_group`, `chat_create_ex`, `chat_members_add`, `chat_can_post`,
+  `chat_messages_topic_guard`, `chat_call_start`, `task_create_as`,
+  `task_set_members`, `task_delegate`, `task_check_item_save`,
+  `task_comment_notify_mentions`, `task_transfer_all`,
+  `task_project_members_add`, `task_project_save`, `cal_event_save`,
+  `cal_calendar_save`, `cal_overlays`, `kb_mention_candidates`,
+  `people_absences_list`, `people_birthdays_upcoming`, `people_birthday_get`,
+  `people_birthday_tick` и политики чтения `profiles` — здесь. Свои списки
+  людей — `…_zzzzzzzz_people_lists.sql`: `people_lists` /
+  `people_list_members` (видит только владелец; до 100 списков по 500
+  человек), RPC `people_lists_get`, `people_list_save`, `people_list_delete`.
+  **Выбор человека портала — только `PeopleDialog`**
+  (`components/people/people-dialog.tsx`; в форме — `PeopleField`,
+  `PersonSelect`, `PersonFilter`), с `reach` — для чего выбирают
+  (`lib/people-reach.ts`): окно покажет только тех, кому это можно. Чек-лист —
+  `…_zzzzzzzzz_dev_test_people_reach.sql`. Тесты — `db/people-reach.test.ts`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
   2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
   `chat_folders.color` (ключ палитры портала, null — без цвета;

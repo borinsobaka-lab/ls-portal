@@ -6,6 +6,7 @@
 import { formatDateTime } from "@/lib/format";
 import { plural } from "@/lib/academy/logic";
 import { isHiddenPermission } from "@/lib/launch";
+import { reachErrorText } from "@/lib/people-reach";
 import type { PickPerson } from "@/lib/people-pick";
 import type {
   Assignment,
@@ -521,6 +522,8 @@ const UNIQUE: [RegExp, string][] = [
 /** Текст ошибки базы для тоста; detail — причина у access_grant_denied. */
 export function accessErrorText(message: string, detail?: string | null): string {
   if (message === "access_grant_denied") return detail || "Эту роль вам выдавать нельзя";
+  const reach = reachErrorText(message, detail);
+  if (reach) return reach;
   if (ERRORS[message]) return ERRORS[message];
   for (const [re, text] of UNIQUE) if (re.test(message)) return text;
   if (/value too long|check constraint/i.test(message))

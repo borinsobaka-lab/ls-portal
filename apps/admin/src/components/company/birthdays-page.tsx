@@ -136,7 +136,7 @@ export function BirthdaysPage() {
                         </span>
                       )}
                     </span>
-                    {canChat && b.user_id !== me?.id && (
+                    {canChat && b.user_id !== me?.id && person(b.user_id)?.can_message && (
                       <Button
                         size="sm"
                         variant={isToday ? "default" : "outline"}
@@ -278,6 +278,7 @@ function BirthdayFields({
           <FormField label="Сотрудник" required htmlFor={null}>
             <PeopleField
               single
+              reach="see"
               value={userId ? [userId] : []}
               onChange={(ids) => onUser(ids[0] ?? null)}
               addLabel="Выбрать"

@@ -694,6 +694,8 @@ export function chatErrorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const map: Record<string, string> = {
     chat_forbidden: "Нет доступа к этому чату",
+    chat_peer_closed: "Этому человеку вам нельзя писать",
+    reach_message: "Этому человеку вам нельзя писать",
     chat_message_empty: "Пустое сообщение",
     chat_message_too_long: "Сообщение слишком длинное",
     chat_post_admins_only: "В этой группе пишут только администраторы",

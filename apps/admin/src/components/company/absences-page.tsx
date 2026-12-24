@@ -285,6 +285,7 @@ function AbsenceForm({
         >
           <PeopleField
             single
+            reach="see"
             value={userId ? [userId] : []}
             onChange={(ids) => setUserId(ids[0] ?? null)}
           />

@@ -59,6 +59,7 @@ import {
   chatErrorText,
   chatMembersQuery,
   chatPinnedQuery,
+  chatRpc,
   chatWindowQuery,
   deleteMessage,
   dropLocal,
@@ -84,7 +85,7 @@ import { joinTypingChannel } from "@/lib/chats/realtime";
 import { onChatEvent, useRealtimeConnected } from "@/lib/chats/realtime-state";
 import type { ChatDoc, ChatMessage, ChatRow } from "@/lib/chats/types";
 import { attachmentsLabel } from "@/lib/chats/voice";
-import { lastSeenLabel } from "@/lib/company";
+import { personSeenLabel } from "@/lib/company";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { cn } from "@/lib/utils";
 
@@ -159,6 +160,9 @@ export function ChatView({
     // С Realtime звонок приходит событием «call»; опрос — редкая страховка.
     refetchInterval: live ? LIVE_GUARD_MS : 10_000,
   });
+  // Собеседник, которому писать нельзя («Кому можно»): ответить можно, если он
+  // написал сам и личного запрета нет, — решает база (chat_direct_state).
+  const peerClosed = chat.kind === "direct" && person(chat.peer_id)?.can_message === false;
   const [calling, setCalling] = useState(false);
   const inThisCall = !!myCall && myCall.chatId === chat.id;
   const callNow = async () => {
@@ -219,12 +223,20 @@ export function ChatView({
   const canPin = chat.kind !== "group" || isAdmin || chat.settings?.pin === "all";
   // Тема: пишут все, кроме закрытой темы и группы «пишут только админы».
   const topicClosed = chat.kind === "topic" && !!chat.settings?.closed;
+  const peerWrote = peerClosed && loaded.some((m) => m.author_id === chat.peer_id);
+  const direct = useQuery({
+    queryKey: ["chat_direct_state", chat.id, peerWrote],
+    queryFn: () => chatRpc<{ post: boolean }>("chat_direct_state", { p_chat: chat.id }),
+    enabled: peerClosed,
+  });
+  const peerBlocked = peerClosed && !direct.data?.post;
   const canPost =
-    isAdmin ||
-    !(
-      (chat.kind === "group" && chat.settings?.post === "admins") ||
-      (chat.kind === "topic" && (topicClosed || group?.settings?.post === "admins"))
-    );
+    !peerBlocked &&
+    (isAdmin ||
+      !(
+        (chat.kind === "group" && chat.settings?.post === "admins") ||
+        (chat.kind === "topic" && (topicClosed || group?.settings?.post === "admins"))
+      ));
 
   // Сколько прочитали другие: личный — собеседник, группа — кто-нибудь.
   const othersRead = useMemo(
@@ -570,7 +582,7 @@ export function ChatView({
       ? "Заметки и пересланное для себя"
       : chat.kind === "direct"
         ? peer
-          ? [lastSeenLabel(peer.last_seen_at), peer.position_name].filter(Boolean).join(" · ")
+          ? [personSeenLabel(peer), peer.position_name].filter(Boolean).join(" · ")
           : ""
         : chat.kind === "topic"
           ? `Тема в «${group?.title ?? "группе"}»${topicClosed ? " · закрыта" : ""}`
@@ -651,7 +663,7 @@ export function ChatView({
             </Link>
           </Button>
         )}
-        {callsEnabled && (
+        {callsEnabled && !peerClosed && (
           // С md — зелёная кнопка с подписью, на телефоне — круглая зелёная
           // с иконкой: подпись занимала шапку (решения владельца 2026-11-08).
           <Button
@@ -924,11 +936,13 @@ export function ChatView({
           disabledReason={
             canPost
               ? null
-              : chat.settings?.channel
-                ? "Это канал: пишут администраторы, вы отмечаете «Прочитал»"
-                : topicClosed
-                  ? "Тема закрыта: пишут только администраторы"
-                  : "В этой группе пишут только администраторы"
+              : peerBlocked
+                ? "Этому человеку вам нельзя писать — попросите администратора портала"
+                : chat.settings?.channel
+                  ? "Это канал: пишут администраторы, вы отмечаете «Прочитал»"
+                  : topicClosed
+                    ? "Тема закрыта: пишут только администраторы"
+                    : "В этой группе пишут только администраторы"
           }
           onCancelReply={cancelReply}
           onCancelEdit={cancelEdit}

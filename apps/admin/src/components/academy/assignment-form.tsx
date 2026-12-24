@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleField } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,
@@ -249,13 +249,14 @@ export function AcadAssignmentForm({
                 required
                 htmlFor={null}
               >
-                <PeoplePicker
-                  autoFocus={false}
+                <PeopleField
+                  title="Кому назначить курс"
+                  addLabel="Выбрать"
                   people={people}
                   loading={!staff}
-                  selected={[...picked]}
-                  onToggle={(id) => setPicked((s) => toggle(s, id, !s.has(id)))}
-                  onAddMany={(ids) => setPicked((s) => new Set([...s, ...ids]))}
+                  lists
+                  value={[...picked]}
+                  onChange={(ids) => setPicked(new Set(ids))}
                 />
               </FormField>
             ) : mode !== "role" ? (

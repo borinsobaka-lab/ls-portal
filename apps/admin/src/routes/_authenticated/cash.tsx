@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 
@@ -17,6 +17,7 @@ import { useTableSort } from "@/hooks/use-table-sort";
 import { orderBy } from "@/lib/table-sort";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
+import { usePeople } from "@/lib/chats/people";
 import { unwrap } from "@/lib/query";
 import { STAFF_ROLES } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
@@ -218,7 +219,17 @@ function CashPage() {
     enabled: ids.length > 0,
     meta: { errorMessage: "Не удалось загрузить сотрудников" },
   });
-  const allOperators = staff?.profiles ?? [];
+  // Кого роли не дают видеть, в profiles не прочитать — имя есть в справочнике.
+  const { byId: colleagues } = usePeople();
+  const allOperators = useMemo(() => {
+    const known = staff?.profiles ?? [];
+    const ids = new Set(known.map((p) => p.id));
+    const hidden = [...new Set((staff?.roles ?? []).map((r) => r.user_id))].flatMap((id) => {
+      const p = ids.has(id) ? undefined : colleagues.get(id);
+      return p ? [{ id, full_name: p.full_name, email: null, avatar_url: p.avatar_url }] : [];
+    });
+    return [...known, ...hidden];
+  }, [staff, colleagues]);
   const formOperators = allOperators.filter((o) =>
     staff?.roles.some((r) => r.user_id === o.id && r.studio_id === formStudio),
   );

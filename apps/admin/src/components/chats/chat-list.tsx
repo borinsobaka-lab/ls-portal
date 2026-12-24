@@ -120,7 +120,10 @@ export function ChatList({
   const directPeers = new Set(chats.filter((c) => c.kind === "direct").map((c) => c.peer_id));
   const foundPeople = searching
     ? people
-        .filter((p) => p.user_id !== me && !directPeers.has(p.user_id) && matchPerson(p, q))
+        .filter(
+          (p) =>
+            p.can_message && p.user_id !== me && !directPeers.has(p.user_id) && matchPerson(p, q),
+        )
         .slice(0, 8)
     : [];
   const messages = useQuery({

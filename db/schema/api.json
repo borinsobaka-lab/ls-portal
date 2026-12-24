@@ -910,6 +910,164 @@
     "definer": true
    }
   ],
+  "access_reach_blocked": [
+   {
+    "args": [
+     {
+      "name": "p_viewer",
+      "required": true
+     },
+     {
+      "name": "p_kind",
+      "required": true
+     },
+     {
+      "name": "p_users",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_reach_compile": [
+   {
+    "args": [
+     {
+      "name": "_users",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_reach_hidden": [
+   {
+    "args": [
+     {
+      "name": "p_viewer",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_reach_json": [
+   {
+    "args": [
+     {
+      "name": "p_role",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_reach_ok": [
+   {
+    "args": [
+     {
+      "name": "p_viewer",
+      "required": true
+     },
+     {
+      "name": "p_kind",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_reach_pass": [
+   {
+    "args": [
+     {
+      "name": "_allow",
+      "required": true
+     },
+     {
+      "name": "_deny",
+      "required": true
+     },
+     {
+      "name": "_keys",
+      "required": true
+     }
+    ],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "access_reach_require": [
+   {
+    "args": [
+     {
+      "name": "p_viewer",
+      "required": true
+     },
+     {
+      "name": "p_kind",
+      "required": true
+     },
+     {
+      "name": "p_users",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_reach_write": [
+   {
+    "args": [
+     {
+      "name": "p_role",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "access_require": [
    {
     "args": [
@@ -955,6 +1113,20 @@
      "anon",
      "authenticated",
      "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "access_role_reach_get": [
+   {
+    "args": [
+     {
+      "name": "p_role",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
     ],
     "definer": true
    }
@@ -1122,6 +1294,56 @@
      }
     ],
     "roles": [],
+    "definer": true
+   }
+  ],
+  "access_user_reach_get": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "access_user_reach_people": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_kind",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "access_user_reach_save": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_deny",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
     "definer": true
    }
   ],
@@ -6448,6 +6670,15 @@
     "definer": true
    }
   ],
+  "auth_hidden_people_ids": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "auth_kb_access_node_ids": [
    {
     "args": [],
@@ -8136,6 +8367,38 @@
     "args": [
      {
       "name": "p_message",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_direct_closed": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_direct_state": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
       "required": true
      }
     ],
@@ -12954,6 +13217,51 @@
     "roles": [
      "authenticated",
      "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "people_list_delete": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "people_list_save": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_name",
+      "required": true
+     },
+     {
+      "name": "p_users",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "people_lists_get": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
     ],
     "definer": true
    }
@@ -17889,6 +18197,44 @@
     "sort_order"
    ]
   },
+  "access_reach_modes": {
+   "view": false,
+   "columns": [
+    "role_id",
+    "kind",
+    "mode"
+   ]
+  },
+  "access_reach_rights": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "keys",
+    "see_allow",
+    "see_deny",
+    "message_allow",
+    "message_deny",
+    "task_allow",
+    "task_deny",
+    "meet_allow",
+    "meet_deny",
+    "updated_at"
+   ]
+  },
+  "access_reach_targets": {
+   "view": false,
+   "columns": [
+    "id",
+    "role_id",
+    "user_id",
+    "kind",
+    "target_role_id",
+    "target_unit_id",
+    "target_user_id",
+    "created_at",
+    "created_by"
+   ]
+  },
   "access_role_permissions": {
    "view": false,
    "columns": [
@@ -21057,6 +21403,23 @@
     "birth_date",
     "show_year",
     "updated_by",
+    "updated_at"
+   ]
+  },
+  "people_list_members": {
+   "view": false,
+   "columns": [
+    "list_id",
+    "user_id"
+   ]
+  },
+  "people_lists": {
+   "view": false,
+   "columns": [
+    "id",
+    "owner_id",
+    "name",
+    "created_at",
     "updated_at"
    ]
   },

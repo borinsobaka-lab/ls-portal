@@ -2,9 +2,8 @@
 import { useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
 import { fieldTriggerClass } from "@/components/ui/field-styles";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePeople } from "@/lib/chats/people";
 import { cn } from "@/lib/utils";
 
@@ -35,23 +34,26 @@ export function PersonFilter({
       </span>
     );
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button type="button" className={cn(fieldTriggerClass, "w-auto")}>
-          <span className="truncate">{label}</span>
-          <ChevronDown className="size-4 shrink-0 opacity-50" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-3">
-        <PeoplePicker
-          single
-          selected={[]}
-          onToggle={(uid) => {
-            setOpen(false);
-            onChange(uid);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className={cn(fieldTriggerClass, "w-auto")}
+        onClick={() => setOpen(true)}
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown className="size-4 shrink-0 opacity-50" />
+      </button>
+      <PeopleDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        single
+        title={label}
+        onSubmit={([uid]) => {
+          setOpen(false);
+          onChange(uid);
+        }}
+      />
+    </>
   );
 }

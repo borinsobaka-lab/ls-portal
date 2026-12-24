@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
 import { PropRow, TaskStatusChip } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -217,29 +217,26 @@ export function DelegateButton({ task }: { task: TaskFull }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm">
-          <ArrowLeftRight className="size-4" /> Передать
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] space-y-2 p-3">
-        <p className="text-sm text-muted-foreground">
-          Новый исполнитель получит задачу, вы останетесь наблюдателем.
-        </p>
-        <PeoplePicker
-          single
-          selected={[]}
-          exclude={[assigneeOf(task) ?? ""]}
-          onToggle={(uid) => {
-            setOpen(false);
-            void taskAction(qc, "task_delegate", { p_task: task.id, p_user: uid, p_reason: null })
-              .then(() => toast.success("Задача передана"))
-              .catch((e) => toast.error(taskErrorText(e)));
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <ArrowLeftRight className="size-4" /> Передать
+      </Button>
+      <PeopleDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        single
+        reach="task"
+        title="Передать задачу"
+        description="Новый исполнитель получит задачу, вы останетесь наблюдателем."
+        exclude={[assigneeOf(task) ?? ""]}
+        onSubmit={([uid]) => {
+          setOpen(false);
+          void taskAction(qc, "task_delegate", { p_task: task.id, p_user: uid, p_reason: null })
+            .then(() => toast.success("Задача передана"))
+            .catch((e) => toast.error(taskErrorText(e)));
+        }}
+      />
+    </>
   );
 }
 

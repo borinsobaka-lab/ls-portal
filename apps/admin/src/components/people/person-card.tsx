@@ -156,18 +156,25 @@ function PersonCardBody({ userId, onClose }: { userId: string; onClose: () => vo
           <DialogTitle className="text-lg font-semibold">{name}</DialogTitle>
           {sub && <p className="mt-0.5 text-sm text-muted-foreground">{sub}</p>}
         </div>
-        <PersonStatusLine userId={userId} />
+        {!card.limited && <PersonStatusLine userId={userId} />}
         {(card.blocked || !card.active) && (
           <StatusChip tone="neutral">
             {card.blocked ? "Заблокирован" : "Нет доступа к порталу"}
           </StatusChip>
         )}
-        {/* «Написать» — личный чат: пока «Чаты» в разработке, только тем, кому открыты. */}
-        {card.active && !card.blocked && canChat && (
+        {/* «Чаты» — кому открыт раздел; кому писать, решают роли и личные
+            запреты («Кому можно», ACCESS.md). */}
+        {card.active && !card.blocked && canChat && card.can_message && (
           <WriteButton userId={userId} onDone={onClose} />
         )}
       </div>
-      <PersonDetails card={card} />
+      {card.limited ? (
+        <p className="px-6 py-5 text-center text-sm text-muted-foreground">
+          Остальные сведения об этом человеке вам не открыты.
+        </p>
+      ) : (
+        <PersonDetails card={card} />
+      )}
     </div>
   );
 }

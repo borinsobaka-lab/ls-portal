@@ -60,7 +60,9 @@ const ALL = "all";
 const NONE = "none";
 
 function CompanyPeoplePage() {
-  const { data: people = [], isPending } = useQuery(companyPeopleQuery);
+  const { data: everyone, isPending } = useQuery(companyPeopleQuery);
+  // Кого роли не дают видеть, в справочнике нет.
+  const people = useMemo(() => (everyone ?? []).filter((p) => p.visible), [everyone]);
   const { data: units = [] } = useQuery(companyStructureQuery);
   const [search, setSearch] = useState("");
   const [position, setPosition] = useRememberedState("company", "position", ALL);

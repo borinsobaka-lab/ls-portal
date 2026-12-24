@@ -131,6 +131,7 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
           ) : (
             <PeopleField
               single
+              title="Чьи задачи"
               value={from ? [from] : []}
               onChange={(ids) => {
                 setFrom(ids[0] ?? null);
@@ -208,6 +209,8 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
         <FormField label="Кому" required htmlFor={null}>
           <PeopleField
             single
+            reach="task"
+            title="Кому передать"
             value={to ? [to] : []}
             exclude={from ? [from] : []}
             onChange={(ids) => {

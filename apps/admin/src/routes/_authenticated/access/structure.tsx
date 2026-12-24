@@ -1266,6 +1266,7 @@ function ClubForm({
             </FormField>
             <FormField label="Собственники" htmlFor={null} optional tip={TIPS.owners}>
               <PeopleField
+                title="Собственники клуба"
                 value={ownerIds}
                 onChange={setOwnerIds}
                 people={people}

@@ -269,12 +269,16 @@ export function CardQuickEdit({
             <PanelRow label="Исполнитель">
               <PeopleField
                 single
+                reach="task"
+                title="Исполнитель"
                 value={assignee ? [assignee] : []}
                 onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
               />
             </PanelRow>
             <PanelRow label="Соисполнители">
               <PeopleField
+                reach="task"
+                title="Соисполнители"
                 value={co}
                 onChange={(ids) => setMembers({ co: ids })}
                 exclude={assignee ? [assignee] : []}
@@ -282,6 +286,8 @@ export function CardQuickEdit({
             </PanelRow>
             <PanelRow label="Наблюдатели">
               <PeopleField
+                reach="watch"
+                title="Наблюдатели"
                 value={watchers}
                 onChange={(ids) => setMembers({ watchers: ids })}
                 exclude={[...(assignee ? [assignee] : []), ...co]}

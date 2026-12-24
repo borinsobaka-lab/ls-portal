@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getSupabaseAdmin, hasSupabaseAdmin } from "@/integrations/supabase/client.server";
+import { reachErrorText } from "@/lib/people-reach";
 import { createSpeakRoom, kinescopeConfigured } from "./kinescope.server";
 import type { CallStart } from "./calls";
 
@@ -30,7 +31,7 @@ export const startChatCall = createServerFn({ method: "POST" })
     const { data: started, error } = await context.supabase.rpc("chat_call_start", {
       p_chat: data.chatId,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(reachErrorText(error.message, error.details) ?? error.message);
     const result = started as { call: CallStart["call"]; needs_room: boolean; link: string | null };
     if (!result.needs_room) return { call: result.call, link: result.link };
 

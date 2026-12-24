@@ -30,6 +30,10 @@ export type PersonCard = {
   units: { name: string; role: MemberRole }[];
   clubs: { name: string; role: "owner" | "admin" | "trainer" }[];
   owned_clubs: string[];
+  /** Вызывающий его не видит: в карточке — только имя и аватарка. */
+  limited: boolean;
+  /** Можно ли ему писать и звонить. */
+  can_message: boolean;
 };
 
 export const CLUB_ROLE_LABEL: Record<PersonCard["clubs"][number]["role"], string> = {

@@ -18,6 +18,8 @@ const ACTION_LABEL: Record<string, string> = {
   "personal.update": "Личные права",
   "role.create": "Новая роль",
   "role.update": "Изменена роль",
+  "role.reach": "Кому можно — роль",
+  "user.deny": "Личные запреты",
   "role.delete": "Удалена роль",
   "user.create": "Добавлен в портал",
   "user.update": "Изменены данные",

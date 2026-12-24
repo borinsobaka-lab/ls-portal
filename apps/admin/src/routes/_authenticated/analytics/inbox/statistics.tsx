@@ -202,6 +202,7 @@ function Filters({
         </FormField>
         <FormField label="Менеджеры" htmlFor={null}>
           <PeopleField
+            title="Лид-менеджеры"
             value={managers}
             onChange={setManagers}
             people={view.managers.map((m) => ({ user_id: m.id, full_name: m.name }))}

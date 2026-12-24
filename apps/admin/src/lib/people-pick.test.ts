@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { CompanyPerson, CompanyUnit } from "@/lib/company";
-import { filterRows, NO_UNIT, pickRows, unitOptions } from "@/lib/people-pick";
+import { filterRows, NO_UNIT, pickRows, unitOptions, unavailableOf } from "@/lib/people-pick";
 
 const unit = (id: string, parent_id: string | null, sort_order = 0): CompanyUnit => ({
   id,
@@ -24,6 +24,11 @@ const person = (user_id: string, full_name: string, units: string[]): CompanyPer
   clubs: [],
   cities: [],
   last_seen_at: null,
+  visible: true,
+  can_message: true,
+  can_task: true,
+  can_watch: true,
+  can_meet: true,
 });
 
 const units = [unit("b", null, 2), unit("a", null, 1), unit("a1", "a"), unit("empty", "a", 1)];
@@ -64,4 +69,21 @@ test("свой список: подразделения из справочни�
   expect(filterRows(rows, units, { query: "", unit: NO_UNIT }).map((r) => r.user_id)).toEqual([
     "9",
   ]);
+});
+
+test("свой сохранённый список: только его люди, недоступные — отдельно", () => {
+  const rows = pickRows(company);
+  const only = ["2", "4", "ушёл"];
+  expect(filterRows(rows, units, { query: "", unit: null, only }).map((r) => r.user_id)).toEqual([
+    "2",
+    "4",
+  ]);
+  expect(unavailableOf(only, rows)).toEqual(["ушёл"]);
+  // Уже в чате или в задаче — исключён намеренно, а не «недоступен».
+  expect(unavailableOf(only, rows, ["ушёл"])).toEqual([]);
+});
+
+test("кого человек не видит — не «Без подразделения»", () => {
+  const rows = pickRows(company.map((p) => ({ ...p, visible: p.user_id !== "4" })));
+  expect(filterRows(rows, units, { query: "", unit: NO_UNIT })).toEqual([]);
 });

@@ -11,7 +11,8 @@ import { toast } from "sonner";
 import { ColorGrid } from "@/components/color-grid";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { ChatPhotoDraft } from "@/components/chats/chat-photo";
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
+import { PeopleField } from "@/components/tasks/task-bits";
 import { StaffAvatar } from "@/components/employee-photo";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -57,12 +58,51 @@ export function NewChatDialog({
   onClose: () => void;
   onOpened: (chatId: string) => void;
 }) {
+  if (mode === "direct") return <NewDirectDialog onClose={onClose} onOpened={onOpened} />;
   return (
     <Dialog open={!!mode} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[92dvh] flex-col sm:max-w-lg">
         {mode && <NewChatForm key={mode} mode={mode} onClose={onClose} onOpened={onOpened} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Новый личный чат: выбрали человека — открылся чат с ним. */
+function NewDirectDialog({
+  onClose,
+  onOpened,
+}: {
+  onClose: () => void;
+  onOpened: (chatId: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [opening, setOpening] = useState<string | null>(null);
+  const openWith = async (id: string) => {
+    if (opening) return;
+    setOpening(id);
+    try {
+      const chatId = await openDirect(id);
+      await qc.invalidateQueries({ queryKey: ["chat_list"] });
+      onOpened(chatId);
+      onClose();
+    } catch (e) {
+      toast.error(chatErrorText(e));
+    } finally {
+      setOpening(null);
+    }
+  };
+  return (
+    <PeopleDialog
+      open
+      onClose={onClose}
+      single
+      reach="message"
+      title="Новый личный чат"
+      description="Выберите, кому написать."
+      busyId={opening}
+      onSubmit={([id]) => void openWith(id)}
+    />
   );
 }
 
@@ -94,7 +134,7 @@ function NewChatForm({
   onClose,
   onOpened,
 }: {
-  mode: NewChatMode;
+  mode: Exclude<NewChatMode, "direct">;
   onClose: () => void;
   onOpened: (chatId: string) => void;
 }) {
@@ -108,26 +148,9 @@ function NewChatForm({
   // одним нажатием «Создать». Кого добавить — выбирают явно.
   const [sources, setSources] = useState<ChatSource[]>([]);
   const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState<string | null>(null);
   const [titleError, setTitleError] = useState("");
   const [sourceError, setSourceError] = useState("");
   const { confirm, confirmDialog } = useConfirm();
-
-  const openWith = async (id: string) => {
-    setBusy(true);
-    setOpening(id);
-    try {
-      const chatId = await openDirect(id);
-      await qc.invalidateQueries({ queryKey: ["chat_list"] });
-      onOpened(chatId);
-      onClose();
-    } catch (e) {
-      toast.error(chatErrorText(e));
-    } finally {
-      setBusy(false);
-      setOpening(null);
-    }
-  };
 
   const create = async () => {
     if (busy) return;
@@ -179,24 +202,6 @@ function NewChatForm({
     }
   };
 
-  if (mode === "direct") {
-    return (
-      <>
-        <DialogHeader>
-          <DialogTitle>Новый личный чат</DialogTitle>
-          <DialogDescription>Выберите, кому написать.</DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <PeoplePicker
-            selected={[]}
-            single
-            busyId={opening}
-            onToggle={(id) => !busy && void openWith(id)}
-          />
-        </DialogBody>
-      </>
-    );
-  }
   const text = NEW_CHAT_TEXT[mode];
   return (
     <>
@@ -256,12 +261,12 @@ function NewChatForm({
           optional={mode !== "group"}
           htmlFor={null}
         >
-          <PeoplePicker
-            selected={selected}
-            autoFocus={false}
-            onToggle={(id) =>
-              setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-            }
+          <PeopleField
+            title="Участники"
+            reach="message"
+            addLabel="Выбрать людей"
+            value={selected}
+            onChange={setSelected}
           />
         </FormField>
       </DialogBody>
@@ -292,17 +297,16 @@ export function AddMembersDialog({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const add = async () => {
+  const add = async (ids: string[]) => {
+    if (ids.length === 0) return onClose();
     setBusy(true);
     try {
-      await chatRpc("chat_members_add", { p_chat: chatId, p_users: selected });
+      await chatRpc("chat_members_add", { p_chat: chatId, p_users: ids });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["chat_members", chatId] }),
         qc.invalidateQueries({ queryKey: ["chat_list"] }),
       ]);
-      setSelected([]);
       onClose();
     } catch (e) {
       toast.error(chatErrorText(e));
@@ -311,31 +315,16 @@ export function AddMembersDialog({
     }
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Добавить участников</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <PeoplePicker
-            selected={selected}
-            exclude={existing}
-            onToggle={(id) =>
-              setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-            }
-          />
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Отмена
-          </Button>
-          <Button disabled={busy || selected.length === 0} onClick={() => void add()}>
-            {busy && <Loader2 className="animate-spin" />} Добавить
-            {selected.length ? ` (${selected.length})` : ""}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <PeopleDialog
+      open={open}
+      onClose={onClose}
+      reach="message"
+      title="Добавить участников"
+      exclude={existing}
+      busy={busy}
+      submitLabel="Добавить"
+      onSubmit={(ids) => void add(ids)}
+    />
   );
 }
 

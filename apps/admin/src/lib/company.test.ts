@@ -24,6 +24,11 @@ const person: CompanyPerson = {
   clubs: [{ id: "c", name: "Lady Stretch Казань", role: "owner", city: "Казань" }],
   cities: ["Казань"],
   last_seen_at: null,
+  visible: true,
+  can_message: true,
+  can_task: true,
+  can_watch: true,
+  can_meet: true,
 };
 
 describe("справочник", () => {
