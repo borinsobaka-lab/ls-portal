@@ -4,7 +4,8 @@
  * меню их нет — решение владельца 2026-12-17), по умолчанию — по сроку,
  * завершённые скрыты; фильтры (статус, срок, постановщик, исполнитель,
  * «Пункты на мне», поиск по номеру, названию и описанию) и группировка
- * (по проекту, исполнителю, статусу, сроку) — в адресе,
+ * (по проекту, исполнителю, статусу, сроку), порядок — полем «Порядок» или
+ * нажатием на заголовок столбца — в адресе,
  * сохраняются своими фильтрами в меню. Задачи одной постановки «отдельно
  * каждому» — одной строкой-сводкой. Строка — карточка панелью справа
  * (`?task=`), список не теряется.
@@ -46,7 +47,13 @@ import {
   useTaskCounters,
   useTaskList,
 } from "@/lib/tasks/data";
-import { cleanFilters, hasExtraFilters, ROLE_TABS } from "@/lib/tasks/logic";
+import {
+  cleanFilters,
+  hasExtraFilters,
+  ROLE_TABS,
+  taskColumnSort,
+  toggleTaskSort,
+} from "@/lib/tasks/logic";
 import { GROUP_OPTIONS } from "@/lib/tasks/search";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
@@ -253,6 +260,8 @@ export function TasksListPage({
           onOpen={onTask}
           selection={selection}
           groupBy={filters.group === "project" && filters.project ? undefined : filters.group}
+          sort={taskColumnSort(filters)}
+          onSort={(key) => set(toggleTaskSort(filters, key))}
           groupBatches={role === "assigned" || role === "all"}
           showProject={!filters.project}
           showAssignee={filters.mine || filters.team || role !== "do"}

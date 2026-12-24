@@ -1,6 +1,6 @@
 /**
  * Шаблоны задач для отделов и ролей
- * (db/migrations/2026-12-24_zzzzzzzzzzz_task_templates_audience.sql): право
+ * (db/migrations/2026-12-24_zzzzzzzzzzzzz_task_templates_audience.sql): право
  * роли, кому открыт, обязательные поля, люди шаблона сильнее «Кому можно»,
  * файлы без копий, теги при постановке.
  *

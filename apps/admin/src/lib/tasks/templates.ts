@@ -3,7 +3,7 @@
  * подпись «кому и к какому сроку», срок «через N рабочих дней» → момент,
  * задача → шаблон, обязательные поля и что видно в форме по шаблону (решение
  * владельца 2026-12-24). Хранится `RecurrenceTask` (без дат). Схема —
- * db/migrations/2026-12-24_zzzzzzzzzzz_task_templates_audience.sql. Тест —
+ * db/migrations/2026-12-24_zzzzzzzzzzzzz_task_templates_audience.sql. Тест —
  * templates.test.ts.
  */
 import { withoutDescriptionFiles } from "@/lib/rich-text/pending-images";

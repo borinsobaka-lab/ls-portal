@@ -404,6 +404,38 @@ describe("этап 2: сообщение, порядок, история", () =>
     expect(hasExtraFilters({ sort: "urgent" })).toBe(false);
   });
 
+  test("сортировка по столбцу: адрес, RPC и нажатия на заголовок", async () => {
+    const { cleanFilters, filtersToParams, hasExtraFilters, taskColumnSort, toggleTaskSort } =
+      await import("./logic");
+    expect(parseTaskFilters({ sort: "assignee", dir: "desc" })).toEqual({
+      sort: "assignee",
+      dir: "desc",
+    });
+    expect(parseTaskFilters({ dir: "desc" })).toEqual({ dir: "desc" });
+    // «Срочные» и «Новые — первыми» — не столбцы: направления у них нет.
+    expect(parseTaskFilters({ sort: "urgent", dir: "desc" })).toEqual({ sort: "urgent" });
+    expect(parseTaskFilters({ sort: "status", dir: "asc" })).toEqual({ sort: "status" });
+    expect(filtersToParams({}).dir).toBe("asc");
+    expect(filtersToParams({ sort: "status", dir: "desc" })).toMatchObject({
+      sort: "status",
+      dir: "desc",
+    });
+    expect(hasExtraFilters({ sort: "status", dir: "desc" })).toBe(false);
+
+    expect(taskColumnSort({})).toEqual({ key: "deadline", dir: "asc" });
+    expect(taskColumnSort({ sort: "created" })).toBeNull();
+    // Столбец: по возрастанию → по убыванию → порядок по умолчанию.
+    const click = (f: Parameters<typeof toggleTaskSort>[0], key: string) =>
+      cleanFilters(toggleTaskSort(f, key));
+    expect(click({}, "assignee")).toEqual({ sort: "assignee" });
+    expect(click({ sort: "assignee" }, "assignee")).toEqual({ sort: "assignee", dir: "desc" });
+    expect(click({ sort: "assignee", dir: "desc" }, "assignee")).toEqual({});
+    // Срок и так первый: первое нажатие — сразу по убыванию.
+    expect(click({}, "deadline")).toEqual({ dir: "desc" });
+    expect(click({ dir: "desc" }, "deadline")).toEqual({});
+    expect(click({ dir: "desc" }, "status")).toEqual({ sort: "status" });
+  });
+
   test("история: подзадачи и результат", async () => {
     const { eventText } = await import("./logic");
     const ev = (kind: string, data: Record<string, unknown>) =>

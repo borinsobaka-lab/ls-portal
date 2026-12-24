@@ -2581,7 +2581,7 @@ DEPLOY.md.
   (`lib/people-reach.ts`): окно покажет только тех, кому это можно. Чек-лист —
   `…_zzzzzzzzz_dev_test_people_reach.sql`. Тесты — `db/people-reach.test.ts`.
   **«Руководитель задачи»** (решение владельца 2026-12-24):
-  `db/migrations/2026-12-24_zzzzzzzzzz_task_head.sql` — роль `head` в
+  `db/migrations/2026-12-24_zzzzzzzzzzzz_task_head.sql` — роль `head` в
   `task_members` (не больше одного, необязателен): права как у постановщика
   (`task_is_manager`), проверить работу может любой из двоих; ставит и снимает
   `task_set_head(p_task, p_user)` (null — снять), при постановке — `p.head`.
@@ -2592,7 +2592,7 @@ DEPLOY.md.
   передача задач (`task_transfer_*`) — и роль `head`. Тесты —
   `db/task-head.test.ts`.
   **Шаблоны задач для отделов и ролей** (решение владельца 2026-12-24):
-  `db/migrations/2026-12-24_zzzzzzzzzzz_task_templates_audience.sql` — область
+  `db/migrations/2026-12-24_zzzzzzzzzzzzz_task_templates_audience.sql` — область
   `custom` («Выбранным»: отделы с нижними, роли, люди — `task_template_targets`)
   рядом с `personal` / `project` / `shared`; `custom` и `shared` ведут люди с
   правом роли `tasks.templates` «Шаблоны задач для всех» (роли с `tasks.admin`
@@ -2612,7 +2612,7 @@ DEPLOY.md.
   `task_transfer_*`, `task_recurrence_save`, `task_recurrences_list`,
   `task_templates_list`, `task_template_save`, `storage_file_referenced` — в
   этих двух файлах.
-  Чек-лист — `…_zzzzzzzzzzzz_dev_test_task_templates.sql`. Тесты —
+  Чек-лист — `…_zzzzzzzzzzzzzz_dev_test_task_templates.sql`. Тесты —
   `db/task-templates.test.ts`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
   2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
@@ -2625,6 +2625,12 @@ DEPLOY.md.
   «Пропущенный видеозвонок» (`chat_call_missed_push`), «Отклонить» из
   уведомления — `chat_call_decline_push(p_delivery)` (`/api/call-decline`,
   по id доставки). Тесты — `db/chat-folders-round-calls.test.ts`.
+  **Сортировка списка задач по столбцу** (решение владельца 2026-12-24):
+  `db/migrations/2026-12-24_zzzzzzzzzz_task_list_sort.sql` — `task_list`
+  (актуальное определение — в `…_zzzzzzzzzzzz_task_head.sql`): `sort` ещё и `title` / `assignee` /
+  `creator` / `status`, направление — `dir` = `desc`; пустые — в конце в обе
+  стороны, при равных — по сроку. Чек-лист — `…_zzzzzzzzzzz_dev_test_tasks_sort.sql`.
+  Тесты — `db/task-list-sort.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`
