@@ -124,8 +124,7 @@ export function AdminShell({
    * Рабочая область во всю высоту без полей и прокрутки — у страницы своя
    * (чаты: список и переписка). С md шапки портала нет (решение владельца
    * 2026-11-08: на ноутбуке чату нужна высота) — «Сообщить об ошибке»
-   * ставит сама страница; на телефоне — кнопкой в шапке, а не в углу: там
-   * поле ввода.
+   * ставит сама страница; на телефоне она в меню разделов.
    */
   fill?: boolean;
   /** На телефоне без шапки портала (у открытого чата — своя с «Назад»). */
@@ -224,7 +223,6 @@ export function AdminShell({
               <Cat />
             </button>
           )}
-          {fill && <BugReportButton variant="header" className="mr-1" />}
         </>
       }
       below={
@@ -418,7 +416,8 @@ export function AdminShell({
             <FabSlotContext.Provider value={fabSlot}>{children}</FabSlotContext.Provider>
           </div>
           {/* Правый нижний угол: действия страницы, под ними — «Сообщить об
-              ошибке» (во всех разделах, решение владельца 2026-11-01). */}
+              ошибке» (решение владельца 2026-11-01; на телефоне — в меню
+              разделов, 2026-12-24). */}
           <div ref={measureFloatingStack} className={FLOATING_STACK_CLASS}>
             {actions && <FloatingActionsBox>{actions}</FloatingActionsBox>}
             {/* Сюда порталом встают FloatingActions из самой страницы. */}

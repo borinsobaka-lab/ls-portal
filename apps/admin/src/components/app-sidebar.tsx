@@ -388,7 +388,11 @@ export function AppSidebar() {
         <div className="relative flex min-w-0 flex-1 flex-col">
           {kbBaseId && !isMobile && <KbSidebarResize {...kbWidth} />}
           {isMobile ? (
-            <MobileSectionsMenu currentKey={railKey} renderMenu={renderMobileMenu} />
+            <MobileSectionsMenu
+              currentKey={railKey}
+              renderMenu={renderMobileMenu}
+              onNavigate={closeMobile}
+            />
           ) : (
             <>
               <SidebarHeader className="px-3 py-4 max-md:pt-1 max-md:pr-12">

@@ -218,8 +218,8 @@ export function PrivacyPolicy() {
         По вопросам о персональных данных пишите на{" "}
         <LegalExternal href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</LegalExternal>. Можно
         обратиться и к администратору портала (кнопка «Сообщить об ошибке» на любой странице
-        портала) или письменно к оператору по адресу: {OPERATOR.address}, {OPERATOR.name}. Ответ — в
-        течение 10 рабочих дней.
+        портала, на телефоне — «Нашли ошибку?» в меню) или письменно к оператору по адресу:{" "}
+        {OPERATOR.address}, {OPERATOR.name}. Ответ — в течение 10 рабочих дней.
       </p>
 
       <LegalHeading id="changes">12. Изменения политики</LegalHeading>

@@ -13,7 +13,8 @@ const BugReportForm = lazy(() => import("@/components/bug-report-form"));
  * «Сообщить об ошибке» (решение владельца 2026-11-01): тёмная кнопка внизу
  * справа во всех разделах портала. Портал сам запоминает страницу, на которой
  * стоит человек (путь и заголовок), человек описывает, что не так.
- * С sm — пилюля с подписью, на телефоне — круглая кнопка-иконка. Рабочая
+ * На телефоне (до md) плавающей кнопки нет: «Нашли ошибку?» — в меню
+ * разделов под профилем (решение владельца 2026-12-24). Рабочая
  * область оставляет под кнопкой запас (`.admin-main` в styles.css), поэтому
  * конец статьи или таблицы прокручивается из-под неё.
  */
@@ -25,25 +26,28 @@ export function BugReportButton({
   /**
    * header — кружок с обводкой в шапке, как прочие кнопки шапки (страницы во всю высоту: чаты);
    * stripe — компактная оранжевая кнопка с подписью в полосе «Раздел в разработке»
-   * (решение владельца 2026-12-17, components/preview-mark.tsx).
+   * (решение владельца 2026-12-17, components/preview-mark.tsx);
+   * menu — половина полоски под профилем в меню телефона (mobile-sections-menu.tsx),
+   * вид задаёт меню.
    */
-  variant?: "floating" | "header" | "stripe";
+  variant?: "floating" | "header" | "stripe" | "menu";
 }) {
   const [open, setOpen] = useState(false);
+  const label = variant === "menu" ? "Нашли ошибку?" : "Сообщить об ошибке";
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
         onPointerEnter={() => void import("@/components/bug-report-form")}
-        aria-label="Сообщить об ошибке"
-        title="Сообщить об ошибке"
+        aria-label={label}
+        title={label}
         className={cn(
           variant === "header"
             ? cn(buttonVariants({ variant: "outline", size: "icon" }), "shrink-0")
             : variant === "stripe"
               ? "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-orange-500 px-2.5 text-xs font-medium whitespace-nowrap text-white shadow-sm transition-colors hover:bg-orange-600 focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-1 focus-visible:outline-none"
-              : cn(BUG_BUTTON_CLASS, "pointer-events-auto"),
+              : variant === "floating" && cn(BUG_BUTTON_CLASS, "pointer-events-auto"),
           className,
         )}
       >
@@ -53,11 +57,12 @@ export function BugReportButton({
               ? undefined
               : variant === "stripe"
                 ? "size-3.5"
-                : "size-5 sm:size-4"
+                : variant === "menu"
+                  ? "size-5 shrink-0"
+                  : "size-4"
           }
         />
-        {variant === "floating" && <span className="max-sm:sr-only">Сообщить об ошибке</span>}
-        {variant === "stripe" && <span>Сообщить об ошибке</span>}
+        {variant !== "header" && <span className="min-w-0 truncate">{label}</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
