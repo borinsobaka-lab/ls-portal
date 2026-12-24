@@ -290,6 +290,8 @@ export type TaskTemplate = {
   available: boolean;
   task: RecurrenceTask;
   updated_at: string;
+  /** Кто последним сохранил; null — неизвестно (правка до 2026-12-25). */
+  updated_by: string | null;
   can_edit: boolean;
 };
 

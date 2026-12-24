@@ -42,12 +42,16 @@ export function useTaskDraft(t: RecurrenceTask) {
   );
   const [titleError, setTitleError] = useState<string | null>(null);
 
+  /** Обязательное, но пустое — подписи полей; сами поля краснеют. */
+  const missing = (): string[] => {
+    if (title.trim()) return [];
+    setTitleError("Напишите, что сделать");
+    return ["Название задачи"];
+  };
+
   /** Задача для записи; чего-то не хватает — подсказка на экране и null. */
   const build = (): RecurrenceTask | null => {
-    if (!title.trim()) {
-      setTitleError("Что сделать");
-      return null;
-    }
+    if (missing().length) return null;
     if (reminder !== "none" && days.trim() === "") {
       toast.info("Напоминание — от срока: сначала задайте срок задачи");
       return null;
@@ -76,6 +80,7 @@ export function useTaskDraft(t: RecurrenceTask) {
   };
 
   return {
+    missing,
     build,
     title,
     setTitle,

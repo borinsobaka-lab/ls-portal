@@ -36390,13 +36390,14 @@ begin
     update public.task_templates
        set name = btrim(p->>'name'), scope = v_scope, project_id = v_project, task = v_task,
            description = nullif(btrim(coalesce(p->>'description', '')), ''), required = v_required,
-           owner_id = tp.owner_id, updated_at = now(),
+           owner_id = tp.owner_id, updated_at = now(), updated_by = v_uid,
            created_by = case when v_scope = 'personal' then v_uid else created_by end
      where id = v_id;
   else
-    insert into public.task_templates (owner_id, scope, project_id, name, task, description, required, created_by)
+    insert into public.task_templates (owner_id, scope, project_id, name, task, description, required,
+                                       created_by, updated_by)
     values (tp.owner_id, v_scope, v_project, btrim(p->>'name'), v_task,
-            nullif(btrim(coalesce(p->>'description', '')), ''), v_required, v_uid)
+            nullif(btrim(coalesce(p->>'description', '')), ''), v_required, v_uid, v_uid)
     returning id into v_id;
   end if;
 
@@ -36481,7 +36482,7 @@ begin
                                            'id', coalesce(t.target_role_id, t.target_unit_id, t.target_user_id))
                                          order by t.target_unit_id nulls last, t.target_role_id nulls last)
                                     from public.task_template_targets t where t.template_id = x.id), '[]'),
-             'task', x.task, 'updated_at', x.updated_at,
+             'task', x.task, 'updated_at', x.updated_at, 'updated_by', x.updated_by,
              'available', x.available,
              'can_edit', x.can_edit)
            order by case x.scope when 'personal' then 0 when 'project' then 1 else 2 end, lower(x.name))

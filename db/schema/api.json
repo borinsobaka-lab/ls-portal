@@ -22947,7 +22947,8 @@
     "updated_at",
     "description",
     "required",
-    "created_by"
+    "created_by",
+    "updated_by"
    ]
   },
   "task_user_state": {

@@ -10,7 +10,9 @@
  * «Из шаблона» в шапке заполняет поля, «Сохранить как шаблон» внизу — кладёт
  * заполненное в личные шаблоны (решение владельца 2026-12-23); `template` —
  * окно открыто сразу по шаблону (templates-page.tsx). По шаблону (решение
- * владельца 2026-12-24): его описание — голубой плашкой, в первом блоке видны
+ * владельца 2026-12-24): сначала выбор «Полная карточка» или «Упрощённый вид»
+ * (template-start.tsx; по шагам — template-guide.tsx, поля и постановка — те
+ * же, отсюда), его описание — голубой плашкой, в первом блоке видны
  * только заполненные и обязательные поля (`TaskProps`), без обязательных —
  * со звёздочкой — задача не ставится; проверяет и база (`template_id`).
  * «Повтор» (решение владельца 2026-12-24): задача ставится сейчас, а
@@ -20,16 +22,14 @@
  * Подзадача (`parent`) и задача из сообщения чата (`fromMessage`: название,
  * описание со ссылкой на сообщение, файлы сообщения) — этап 2.
  */
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, ListChecks, Loader2, X } from "lucide-react";
+import { ClipboardList, ListChecks, ListOrdered, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
-import { MarkdownDescription } from "@/components/markdown-description";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import {
@@ -46,7 +46,9 @@ import {
 } from "@/components/tasks/task-bits";
 import { NO_PROJECT, SeveralMode, TaskProps } from "@/components/tasks/task-props";
 import { TaskUploadsSection } from "@/components/tasks/task-uploads";
+import { TemplateGuide } from "@/components/tasks/template-guide";
 import { TemplatePicker } from "@/components/tasks/template-picker";
+import { TemplateAbout, TemplateStart, type FillMode } from "@/components/tasks/template-start";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,7 +60,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
+import { FormField, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -68,29 +70,34 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { UnsavedFormContext } from "@/hooks/use-unsaved-changes";
 import { useTaskUploads } from "@/hooks/use-task-uploads";
+import { usePeople } from "@/lib/chats/people";
+import { remindRequired } from "@/lib/required-fields";
 import { signedFileUrl } from "@/lib/resumable-upload";
 import {
   TASK_BUCKET,
   createTask,
   projectsQuery,
   saveAsTemplate,
+  tagsQuery,
   taskAction,
   workCalendarQuery,
   taskErrorText,
-  updateTask,
   useMyProjects,
   useTaskClock,
   useWorkCalendar,
 } from "@/lib/tasks/data";
 import {
   cleanLists,
+  formatDeadline,
   plural,
   REMINDER_OPTIONS,
   taskCopyDraft,
   titleFromMessage,
   type DraftList,
 } from "@/lib/tasks/logic";
+import { attachDescriptionImages, messageDoc, type TaskFromMessage } from "@/lib/tasks/new-task";
 import { openTaskWindow } from "@/lib/tasks/task-window";
 import {
   deadlineOffset,
@@ -101,6 +108,7 @@ import {
   templateProject,
   visibleFields,
 } from "@/lib/tasks/templates";
+import { summaryValues, type GuideStep } from "@/lib/tasks/template-steps";
 import type {
   RecurrenceRule,
   RecurrenceTask,
@@ -108,13 +116,11 @@ import type {
   TaskFull,
   TaskTemplate,
 } from "@/lib/tasks/types";
-import type { ChatAttachment } from "@/lib/chats/types";
 import { descriptionDraft, pmToBlocks } from "@/lib/rich-text/blocknote";
 import {
   copyDescriptionImages,
   descriptionHasFiles,
   hasPendingImages,
-  uploadPendingImages,
   withoutDescriptionFiles,
   withoutPendingImages,
 } from "@/lib/rich-text/pending-images";
@@ -127,78 +133,7 @@ const TIPS = {
   result: "Исполнитель не завершит задачу, пока не напишет результат: что сделано, ссылка, цифры.",
 };
 
-/** Сообщение чата, из которого ставят задачу. */
-export type TaskFromMessage = {
-  chatId: string;
-  seq: number;
-  text: string;
-  authorName: string;
-  attachments: ChatAttachment[];
-  /** Бакет файлов сообщения. */
-  bucket: string;
-};
-
-/** Описание из сообщения: текст и ссылка «Сообщение от …». */
-function messageDoc(m: TaskFromMessage): unknown[] {
-  const url = `${window.location.origin}/chats/${m.chatId}?m=${m.seq}`;
-  const lines = m.text.replace(/\r/g, "").split("\n");
-  return [
-    ...lines.map((line) => ({
-      type: "paragraph",
-      content: line ? [{ type: "text", text: line, styles: {} }] : [],
-    })),
-    {
-      type: "paragraph",
-      content: [
-        { type: "text", text: `Из чата, автор — ${m.authorName}: `, styles: { italic: true } },
-        {
-          type: "link",
-          href: url,
-          content: [{ type: "text", text: "открыть сообщение", styles: {} }],
-        },
-      ],
-    },
-  ];
-}
-
-/**
- * Картинки описания из окна постановки — в папку каждой поставленной задачи
- * (`kb-media`, `tasks/<задача>/`) и описание целиком следом (задача уже
- * поставлена без них). Не вышло — предупреждение, задача остаётся.
- */
-async function attachDescriptionImages(
-  qc: ReturnType<typeof useQueryClient>,
-  tasks: { id: string; number: number }[],
-  description: unknown[],
-) {
-  let failed = 0;
-  for (const t of tasks) {
-    try {
-      const up = await uploadPendingImages(description, `tasks/${t.id}`);
-      failed += up.failed;
-      await updateTask(qc, t, { description: up.blocks });
-    } catch {
-      failed++;
-    }
-  }
-  if (failed)
-    toast.warning(
-      "Задача поставлена, но не все картинки описания загрузились — добавьте их в карточке",
-    );
-}
-
-export function NewTaskDialog({
-  open,
-  onClose,
-  initialAssignee,
-  initialProject,
-  parent,
-  fromMessage,
-  onCreated,
-  template,
-  copyOf,
-}: {
-  open: boolean;
+type NewTaskProps = {
   onClose: () => void;
   initialAssignee?: string;
   /** Задача в проект (страница проекта). */
@@ -213,25 +148,24 @@ export function NewTaskDialog({
   template?: TaskTemplate;
   /** Копия этой задачи. */
   copyOf?: TaskFull;
-}) {
+};
+
+export function NewTaskDialog({ open, ...props }: NewTaskProps & { open: boolean }) {
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-4xl">
-        {open && (
-          <TaskForm
-            onClose={onClose}
-            initialAssignee={initialAssignee}
-            initialProject={initialProject}
-            parent={parent}
-            fromMessage={fromMessage}
-            onCreated={onCreated}
-            template={template}
-            copyOf={copyOf}
-          />
-        )}
+    <Dialog open={open} onOpenChange={(o) => !o && props.onClose()}>
+      {/* Выбор вида и «Упрощённый вид» — уже (`data-narrow`). */}
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-4xl sm:has-[[data-narrow]]:max-w-xl">
+        {open && <NewTask {...props} />}
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Окно открыли по шаблону — сначала спрашиваем, как заполнять. */
+function NewTask(props: NewTaskProps) {
+  const [mode, setMode] = useState<FillMode | null>(props.template ? null : "full");
+  if (!mode && props.template) return <TemplateStart template={props.template} onPick={setMode} />;
+  return <TaskForm {...props} initialMode={mode ?? "full"} />;
 }
 
 function TaskForm({
@@ -243,20 +177,14 @@ function TaskForm({
   onCreated,
   template,
   copyOf,
-}: {
-  onClose: () => void;
-  initialAssignee?: string;
-  initialProject?: string;
-  parent?: Pick<TaskBrief, "id" | "number" | "title">;
-  fromMessage?: TaskFromMessage;
-  onCreated?: (numbers: number[]) => void;
-  template?: TaskTemplate;
-  copyOf?: TaskFull;
-}) {
+  initialMode,
+}: NewTaskProps & { initialMode: FillMode }) {
   const phone = useIsMobile();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: profile } = useStaffProfile();
+  const { name: personName } = usePeople();
+  const { data: allTags = [] } = useQuery(tagsQuery);
   const me = profile?.id ?? "";
   const { tz, workdayEnd } = useTaskClock();
   const calendar = useWorkCalendar(tz);
@@ -330,7 +258,16 @@ function TaskForm({
   }, [fromMessage, copyOf, me, addFiles]);
 
   // ---- Шаблоны ----
-  const { confirm, confirmDialog } = useConfirm();
+  const [fill, setFill] = useState(initialMode);
+  const unsaved = useContext(UnsavedFormContext);
+  /** Другой вид той же задачи: заполненное остаётся, и вопрос о закрытии тоже. */
+  const switchFill = (next: FillMode) => {
+    if (next === fill) return;
+    unsaved?.carry();
+    setFill(next);
+  };
+  // «Из шаблона» в этом окне: выбрали шаблон, осталось выбрать вид.
+  const [picked, setPicked] = useState<TaskTemplate | null>(null);
   // Редактор описания держит свой документ: шаблон подставляем новым полем.
   const [descRound, setDescRound] = useState(0);
   const fromTemplate = useRef<string | null>(null);
@@ -338,7 +275,6 @@ function TaskForm({
   const [tpl, setTpl] = useState<TaskTemplate | null>(null);
   // Пробовали поставить без обязательных полей — подсвечиваем пустые.
   const [tried, setTried] = useState(false);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   // Картинки описания копии: скачиваются и ждут новой задачи, как вставленные.
@@ -396,19 +332,6 @@ function TaskForm({
     setReminder(due && t.reminder ? String(t.reminder.before_minutes) : "none");
   };
 
-  const pickTemplate = async (next: TaskTemplate) => {
-    if (title.trim() && title !== fromTemplate.current) {
-      const ok = await confirm({
-        title: `Заполнить по шаблону «${next.name}»?`,
-        description: "Название и поля, которые есть в шаблоне, заменятся.",
-        confirmLabel: "Заполнить",
-        destructive: false,
-      });
-      if (!ok) return;
-    }
-    fillFrom(next);
-  };
-
   const descriptionBlocks = descDoc ?? pmToBlocks(descEditor);
   const filled = filledFields({
     assignees,
@@ -447,10 +370,10 @@ function TaskForm({
   )
     setProject(NONE);
 
-  const saveTemplate = async () => {
+  const saveTemplate = async (form: HTMLFormElement | null) => {
     if (!title.trim()) {
       setTitleError("Напишите, что сделать");
-      return;
+      return remindRequired(form, ["Название задачи"]);
     }
     const doc = descDoc ?? pmToBlocks(descEditor);
     const clean = doc ? withoutDescriptionFiles(doc) : null;
@@ -521,22 +444,15 @@ function TaskForm({
       },
     });
 
-  const submit = async () => {
+  const submit = async (form: HTMLFormElement) => {
+    const empty = missingFields(required, filled).map(fieldLabel);
     if (!title.trim()) {
       setTitleError("Напишите, что сделать");
-      return;
+      empty.unshift("Название задачи");
     }
-    const empty = missingFields(required, filled);
     if (empty.length) {
       setTried(true);
-      toast.error(`Заполните обязательные поля: ${empty.map(fieldLabel).join(", ")}`);
-      // Плашки «Заполните поле» появятся со следующей отрисовкой.
-      requestAnimationFrame(() =>
-        bodyRef.current
-          ?.querySelector("[data-missing]")
-          ?.scrollIntoView({ block: "center", behavior: "smooth" }),
-      );
-      return;
+      return remindRequired(form, empty);
     }
     if (filesPending || imagesPending || files.pending) {
       toast.info("Дождитесь загрузки файлов или уберите их");
@@ -632,8 +548,153 @@ function TaskForm({
   const offset = deadlineOffset(deadline, new Date(), tz, calendar);
   const lateDeadline = !!deadline && new Date(deadline) < new Date();
 
+  const submitLabel =
+    assignees.length > 1 && mode === "separate"
+      ? `Поставить ${assignees.length} ${plural(assignees.length, "задачу", "задачи", "задач")}`
+      : "Поставить задачу";
+
+  // ---- Поля: одни в полной форме и по шагам ----
+  const titleField = (invalid: boolean) => (
+    <Input
+      autoFocus
+      value={title}
+      maxLength={300}
+      aria-label="Название задачи"
+      aria-invalid={invalid}
+      placeholder={
+        phone || fill === "guide"
+          ? "Что сделать?"
+          : "Что сделать? Например: подготовить отчёт по Казани"
+      }
+      className="h-auto px-3 py-2 text-xl font-semibold"
+      onChange={(e) => {
+        setTitle(e.target.value);
+        setTitleError(null);
+      }}
+    />
+  );
+  const taskProps = {
+    state: {
+      assignees,
+      setAssignees,
+      head,
+      setHead,
+      coassignees,
+      setCoassignees,
+      watchers,
+      setWatchers,
+      project,
+      setProject,
+      tags,
+      setTags,
+    },
+    me,
+    required,
+    extraProject: tpl ? templateProject(tpl) : null,
+    deadline: (
+      <DeadlinePicker
+        id="task-deadline"
+        value={deadline}
+        onChange={(iso) => {
+          setDeadline(iso);
+          // По шагам напоминания не видно: без срока оно не даст поставить задачу.
+          if (!iso && fill === "guide") setReminder("none");
+        }}
+        tz={tz}
+        workdayEnd={workdayEnd}
+        calendar={calendar}
+        fieldSize="sm"
+        className={cn(lateDeadline && "border-destructive text-destructive")}
+      />
+    ),
+  };
+  const lateNote = lateDeadline && (
+    <p className="text-sm font-medium text-destructive">
+      Срок уже прошёл — задача сразу будет просроченной.
+    </p>
+  );
+  const severalMode = <SeveralMode count={assignees.length} mode={mode} onChange={setMode} />;
+  const absentNote = <AbsentNote ids={[...assignees, ...coassignees]} until={deadline} />;
+  const descriptionField = (
+    <>
+      {imagesPending && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Копируем картинки описания…
+        </p>
+      )}
+      <DescriptionField
+        key={descRound}
+        id="task-description"
+        initialDoc={descEditor}
+        images="deferred"
+        onDocChange={(doc) => {
+          setDescEditor(doc);
+          setDescDoc(null);
+        }}
+        placeholder="Подробности, ссылки, что считать готовым"
+      />
+    </>
+  );
+  const checklistsField = <ChecklistsEditor lists={lists} onChange={setLists} />;
+
+  const renderStep = (step: Exclude<GuideStep, "review">, stepMissing: boolean) => {
+    if (step === "title") return titleField(stepMissing);
+    if (step === "description") return descriptionField;
+    if (step === "checklists") return checklistsField;
+    if (step === "files") return <TaskUploadsSection state={files} bare missing={stepMissing} />;
+    return (
+      <>
+        <TaskProps {...taskProps} only={step} />
+        {step === "assignee" && severalMode}
+        {(step === "assignee" || step === "coassignees") && absentNote}
+        {step === "deadline" && lateNote}
+      </>
+    );
+  };
+
+  if (fill === "guide" && !tpl)
+    // Шаблон подставится, как только придут проекты и производственный календарь.
+    return (
+      <div className="flex min-h-64 items-center justify-center" data-narrow="">
+        <DialogTitle className="sr-only">Новая задача</DialogTitle>
+        <DialogDescription className="sr-only">Открываем шаблон</DialogDescription>
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  if (fill === "guide" && tpl)
+    return (
+      <TemplateGuide
+        key={tpl.id}
+        template={tpl}
+        title={title}
+        filled={filled}
+        values={summaryValues(
+          {
+            assignees,
+            head,
+            coassignees,
+            watchers,
+            deadline: deadline ? formatDeadline(deadline, tz) : "",
+            project:
+              [...projects, templateProject(tpl)].find((p) => p?.id === project)?.title ?? "",
+            tags: allTags.filter((t) => tags.includes(t.id)).map((t) => t.name),
+            description: descriptionBlocks,
+            checklists: lists,
+            files: files.uploads.map((u) => u.name),
+          },
+          personName,
+        )}
+        renderStep={renderStep}
+        saving={saving}
+        submitLabel={submitLabel}
+        onSubmit={(form) => void submit(form)}
+        onFull={() => switchFill("full")}
+        onClose={onClose}
+      />
+    );
+
   return (
-    <DialogForm onSubmit={() => void submit()}>
+    <DialogForm onSubmit={(form) => void submit(form)}>
       <DialogHeader className="relative border-b px-4 py-4 sm:px-6 sm:pr-48">
         <DialogTitle>
           {copyOf ? "Копия задачи" : parent ? "Новая подзадача" : "Новая задача"}
@@ -648,11 +709,11 @@ function TaskForm({
                 : "Постановщик — вы: примете работу и увидите задачу в «Поручил»."}
         </DialogDescription>
         <div className="mt-2 sm:absolute sm:top-1/2 sm:right-14 sm:mt-0 sm:-translate-y-1/2">
-          <TemplatePicker onPick={(t) => void pickTemplate(t)} />
+          <TemplatePicker onPick={setPicked} />
         </div>
       </DialogHeader>
       <DialogBody className="py-5">
-        <div className="divide-y" ref={bodyRef}>
+        <div className="divide-y">
           <section className={cn(TASK_SECTION, "space-y-1.5")}>
             {tpl && (
               <TemplateNote
@@ -661,23 +722,10 @@ function TaskForm({
                   setTpl(null);
                   setTried(false);
                 }}
+                onGuide={() => switchFill("guide")}
               />
             )}
-            <Input
-              autoFocus
-              value={title}
-              maxLength={300}
-              aria-label="Название задачи"
-              aria-invalid={!!titleError}
-              placeholder={
-                phone ? "Что сделать?" : "Что сделать? Например: подготовить отчёт по Казани"
-              }
-              className="h-auto px-3 py-2 text-xl font-semibold"
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setTitleError(null);
-              }}
-            />
+            {titleField(!!titleError)}
             {titleError && <p className="text-sm text-destructive">{titleError}</p>}
           </section>
 
@@ -685,37 +733,9 @@ function TaskForm({
           <section className={cn(TASK_SECTION, "space-y-2")}>
             <TaskProps
               key={tpl?.id ?? "all"}
-              state={{
-                assignees,
-                setAssignees,
-                head,
-                setHead,
-                coassignees,
-                setCoassignees,
-                watchers,
-                setWatchers,
-                project,
-                setProject,
-                tags,
-                setTags,
-              }}
-              me={me}
-              required={required}
+              {...taskProps}
               missing={missing}
               visible={tpl ? visibleFields(tpl, filled) : null}
-              extraProject={tpl ? templateProject(tpl) : null}
-              deadline={
-                <DeadlinePicker
-                  id="task-deadline"
-                  value={deadline}
-                  onChange={setDeadline}
-                  tz={tz}
-                  workdayEnd={workdayEnd}
-                  calendar={calendar}
-                  fieldSize="sm"
-                  className={cn(lateDeadline && "border-destructive text-destructive")}
-                />
-              }
               repeat={
                 parent ? undefined : (
                   <Select
@@ -757,13 +777,9 @@ function TaskForm({
                 </p>
               </div>
             )}
-            {lateDeadline && (
-              <p className="text-sm font-medium text-destructive">
-                Срок уже прошёл — задача сразу будет просроченной.
-              </p>
-            )}
-            <SeveralMode count={assignees.length} mode={mode} onChange={setMode} />
-            <AbsentNote ids={[...assignees, ...coassignees]} until={deadline} />
+            {lateNote}
+            {severalMode}
+            {absentNote}
           </section>
 
           <section
@@ -777,22 +793,7 @@ function TaskForm({
             {missing.includes("description") && (
               <p className="text-xs text-destructive">Заполните описание</p>
             )}
-            {imagesPending && (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Копируем картинки описания…
-              </p>
-            )}
-            <DescriptionField
-              key={descRound}
-              id="task-description"
-              initialDoc={descEditor}
-              images="deferred"
-              onDocChange={(doc) => {
-                setDescEditor(doc);
-                setDescDoc(null);
-              }}
-              placeholder="Подробности, ссылки, что считать готовым"
-            />
+            {descriptionField}
           </section>
 
           <section
@@ -809,7 +810,7 @@ function TaskForm({
             {missing.includes("checklists") && (
               <p className="text-xs text-destructive">Добавьте хотя бы один пункт</p>
             )}
-            <ChecklistsEditor lists={lists} onChange={setLists} />
+            {checklistsField}
           </section>
 
           <TaskUploadsSection
@@ -862,7 +863,7 @@ function TaskForm({
           variant="ghost"
           className="sm:mr-auto"
           disabled={savingTemplate}
-          onClick={() => void saveTemplate()}
+          onClick={(e) => void saveTemplate(e.currentTarget.closest("form"))}
         >
           {savingTemplate ? (
             <Loader2 className="size-4 animate-spin" />
@@ -877,25 +878,53 @@ function TaskForm({
         </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="size-4 animate-spin" />}
-          {assignees.length > 1 && mode === "separate"
-            ? `Поставить ${assignees.length} ${plural(assignees.length, "задачу", "задачи", "задач")}`
-            : "Поставить задачу"}
+          {submitLabel}
         </Button>
       </DialogFooter>
-      {confirmDialog}
+      <Dialog open={!!picked} onOpenChange={(o) => !o && setPicked(null)}>
+        <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-xl">
+          {picked && (
+            <TemplateStart
+              template={picked}
+              replaces={!!title.trim() && title !== fromTemplate.current}
+              onPick={(m) => {
+                fillFrom(picked);
+                switchFill(m);
+                setPicked(null);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </DialogForm>
   );
 }
 
 /** По какому шаблону ставят и что в нём заполнить (решение владельца 2026-12-24). */
-function TemplateNote({ template, onRemove }: { template: TaskTemplate; onRemove: () => void }) {
+function TemplateNote({
+  template,
+  onRemove,
+  onGuide,
+}: {
+  template: TaskTemplate;
+  onRemove: () => void;
+  onGuide: () => void;
+}) {
   return (
     <div className="mb-3 space-y-2">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <ClipboardList className="size-4 shrink-0" />
         <span className="min-w-0 truncate">
           Шаблон <span className="font-medium text-foreground">«{template.name}»</span>
         </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          title="По одному полю за шаг; заполненное сохранится"
+          onClick={onGuide}
+        >
+          <ListOrdered /> По шагам
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -905,11 +934,7 @@ function TemplateNote({ template, onRemove }: { template: TaskTemplate; onRemove
           <X /> Убрать
         </Button>
       </div>
-      {template.description && (
-        <InfoNote variant="help">
-          <MarkdownDescription text={template.description} />
-        </InfoNote>
-      )}
+      <TemplateAbout template={template} />
     </div>
   );
 }

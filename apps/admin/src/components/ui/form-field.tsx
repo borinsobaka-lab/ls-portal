@@ -71,7 +71,10 @@ export function FormField({
   return (
     <FieldIdContext.Provider value={id}>
       <FieldAriaContext.Provider value={aria}>
-        <div className={cn("space-y-2", className)}>
+        <div
+          className={cn("space-y-2", className)}
+          data-missing={(required && invalid) || undefined}
+        >
           {label && (
             <div className="flex items-center gap-1">
               <Label htmlFor={id}>

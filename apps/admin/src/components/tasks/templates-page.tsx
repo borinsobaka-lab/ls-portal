@@ -4,12 +4,13 @@
  * «Новая задача». Личный видит только автор, шаблон проекта — его участники
  * (правят владелец и модераторы), «для выбранных» — отделы, роли и люди,
  * «для всех» — все; последние два ведут люди с правом «Шаблоны задач для
- * всех». Карточками или списком, фильтры запоминаются. Форма —
+ * всех». Карточками, фильтры запоминаются. «Выбрать шаблон» — сначала окно
+ * «Полная карточка / Упрощённый вид» (template-start.tsx). Форма —
  * template-form.tsx.
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { useTargetName } from "@/components/access/reach-labels";
@@ -18,7 +19,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
 import { ProjectTag } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
-import { TemplateCard, TemplateRow } from "@/components/tasks/template-card";
+import { TemplateCard } from "@/components/tasks/template-card";
 import { TemplateDialog } from "@/components/tasks/template-form";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -75,7 +76,6 @@ function Page() {
     "filters",
     NO_TEMPLATE_FILTERS,
   );
-  const [view, setView] = useRememberedState<"cards" | "list">("task-templates", "view", "cards");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<TaskTemplate | "new" | null>(null);
   const [using, setUsing] = useState<TaskTemplate | null>(null);
@@ -157,7 +157,6 @@ function Page() {
     }
   };
 
-  const Item = view === "cards" ? TemplateCard : TemplateRow;
   return (
     <AdminShell
       title="Шаблоны задач"
@@ -170,24 +169,12 @@ function Page() {
       <div className="space-y-4">
         <TableToolbar
           tabs={
-            <div className="flex items-center justify-between gap-3">
-              <SegmentedControl
-                aria-label="Чьи шаблоны"
-                value={filters.scope}
-                onChange={(scope) => set({ scope })}
-                options={scopes}
-              />
-              <SegmentedControl
-                aria-label="Вид"
-                iconOnly
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: "cards", label: "Карточками", icon: LayoutGrid },
-                  { value: "list", label: "Списком", icon: List },
-                ]}
-              />
-            </div>
+            <SegmentedControl
+              aria-label="Чьи шаблоны"
+              value={filters.scope}
+              onChange={(scope) => set({ scope })}
+              options={scopes}
+            />
           }
         >
           <ToolbarSearch value={q} onChange={setQ} placeholder="Название, описание, задача" />
@@ -234,15 +221,9 @@ function Page() {
               : "По этим фильтрам шаблонов нет"}
           </p>
         ) : (
-          <div
-            className={
-              view === "cards"
-                ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-                : "divide-y rounded-lg border bg-background"
-            }
-          >
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((t) => (
-              <Item
+              <TemplateCard
                 key={t.id}
                 t={t}
                 audience={

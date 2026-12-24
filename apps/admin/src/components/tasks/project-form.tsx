@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { companyStructureQuery, unitChildren } from "@/lib/company";
+import { remindRequired } from "@/lib/required-fields";
 import { invalidateTaskRefs, invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
 import { DEADLINE_RULE_LABEL, PROJECT_COLORS, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
 import type { DeadlineRule, Project, ProjectKind } from "@/lib/tasks/types";
@@ -268,12 +269,13 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   return (
     <DialogForm
-      onSubmit={async () => {
+      onSubmit={async (form) => {
         if (!v.title.trim()) {
           setTitleError("Назовите проект");
-          return;
+          return remindRequired(form, ["Название"]);
         }
-        if (v.description.length > 2000) return;
+        if (v.description.length > 2000)
+          return void toast.error("Описание — не длиннее 2000 знаков с оформлением");
         setSaving(true);
         try {
           const id = await taskRpc<string>("task_project_save", { p_id: null, p: toPayload(v) });
@@ -357,12 +359,13 @@ function ProjectSettingsForm({
   const [saving, setSaving] = useState(false);
   return (
     <DialogForm
-      onSubmit={async () => {
+      onSubmit={async (form) => {
         if (!v.title.trim()) {
           setTitleError("Назовите проект");
-          return;
+          return remindRequired(form, ["Название"]);
         }
-        if (v.description.length > 2000) return;
+        if (v.description.length > 2000)
+          return void toast.error("Описание — не длиннее 2000 знаков с оформлением");
         setSaving(true);
         try {
           await taskRpc("task_project_save", { p_id: project.id, p: toPayload(v) });

@@ -76,6 +76,7 @@ export function TaskProps({
   required = [],
   missing = [],
   visible = null,
+  only,
 }: {
   state: TaskPropsState;
   me: string;
@@ -92,6 +93,8 @@ export function TaskProps({
   missing?: readonly TemplateField[];
   /** Что видно сразу; null — всё. */
   visible?: ReadonlySet<TemplateField> | null;
+  /** Одна строка — шаг «Упрощённого вида» (template-guide.tsx). */
+  only?: TemplateField;
 }) {
   const projects = useMyProjects();
   const [more, setMore] = useState(false);
@@ -268,6 +271,7 @@ export function TaskProps({
     });
 
   const all = [...people, ...other];
+  if (only) return all.find((r) => r.key === only)?.node ?? null;
   const isShown = (r: Row) => !visible || visible.has(r.key as TemplateField);
   const hidden = all.filter((r) => !isShown(r));
   let left = people;

@@ -46,7 +46,7 @@ describe("справка по разделам", () => {
  */
 const HELP_NOTES_LEFT = [
   // Описание шаблона, его пишет автор шаблона, — не подсказка о разделе.
-  "components/tasks/task-form.tsx",
+  "components/tasks/template-start.tsx",
   // Разделы, у которых кнопки «Справка» пока нет.
   "components/scripts/settings/call-stats.tsx",
   "routes/_authenticated/admin-shifts.tsx",

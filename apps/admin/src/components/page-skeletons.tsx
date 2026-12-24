@@ -4377,20 +4377,23 @@ export function TasksTeamPageSkeleton() {
   );
 }
 
-/** «Задачи» → «Шаблоны»: поиск и список. */
+/** «Задачи» → «Шаблоны»: поиск и карточки. */
 export function TaskTemplatesPageSkeleton() {
   return (
     <ShellSkeleton title="Шаблоны задач" actions={["w-40"]}>
       <div className="space-y-4">
         <ToolbarSkeleton controls={["w-72"]} />
-        <div className="divide-y rounded-lg border bg-background">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="flex items-center gap-3 px-4 py-3">
-              <div className="flex-1 space-y-1.5">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-3.5 w-80 max-w-full" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="space-y-3 rounded-lg border bg-background p-4">
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-48 max-w-full" />
+                <Skeleton className="h-3.5 w-24" />
               </div>
-              <Skeleton className="h-9 w-40 rounded-full max-sm:hidden" />
+              <Skeleton className="h-4 w-full" />
+              <div className="border-t pt-3">
+                <Skeleton className="h-10 w-36 rounded-full max-md:h-9" />
+              </div>
             </div>
           ))}
         </div>
