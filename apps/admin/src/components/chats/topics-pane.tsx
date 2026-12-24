@@ -219,9 +219,9 @@ function TopicRow({
           style={general ? undefined : { backgroundColor: `${color}22`, color }}
         >
           {general ? (
-            <MessagesSquare className="size-[18px] text-muted-foreground" />
+            <MessagesSquare className="size-4.5 text-muted-foreground" />
           ) : (
-            <Hash className="size-[18px]" />
+            <Hash className="size-4.5" />
           )}
         </span>
         <span className="min-w-0 flex-1">
@@ -236,13 +236,11 @@ function TopicRow({
             </span>
             {chat.settings?.closed && (
               <LockKeyholeSolid
-                className="size-[18px] shrink-0 text-foreground/60"
+                className="size-4.5 shrink-0 text-foreground/60"
                 aria-label="Закрыта"
               />
             )}
-            {muted && !general && (
-              <BellOffSolid className="size-[18px] shrink-0 text-foreground/60" />
-            )}
+            {muted && !general && <BellOffSolid className="size-4.5 shrink-0 text-foreground/60" />}
             <span className="shrink-0 text-xs text-muted-foreground">
               {chatTime(chat.last_message_at ?? chat.created_at)}
             </span>

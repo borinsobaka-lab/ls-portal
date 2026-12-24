@@ -74,7 +74,7 @@ import { cn } from "@/lib/utils";
 import { BugReportButton } from "@/components/bug-report";
 
 /** Значки строки (группа, канал, без звука, закреплён) — залитые, хорошо видны. */
-const MARK_CLASS = "size-[18px] shrink-0 text-foreground/60";
+const MARK_CLASS = "size-4.5 shrink-0 text-foreground/60";
 
 const isMuted = (c: ChatRow) =>
   c.notify === "none" || (!!c.muted_until && new Date(c.muted_until) > new Date());

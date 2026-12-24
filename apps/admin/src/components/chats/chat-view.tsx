@@ -640,7 +640,7 @@ export function ChatView({
               </span>
               {muted && (
                 <BellOffSolid
-                  className="size-[18px] shrink-0 text-foreground/60"
+                  className="size-4.5 shrink-0 text-foreground/60"
                   aria-label="Без звука"
                 />
               )}

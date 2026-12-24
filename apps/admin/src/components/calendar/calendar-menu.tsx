@@ -43,7 +43,7 @@ const LAYERS: { key: CalLayer; title: string }[] = [
 ];
 
 const FILTER_ROW_CLASS =
-  "flex h-7 max-md:h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-[13px] max-md:text-sm text-white/80 outline-none transition-colors hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring";
+  "flex h-7 max-md:h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-[0.8125rem] max-md:text-sm text-white/80 outline-none transition-colors hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring";
 
 /** Флажок фильтра: залит цветом календаря (или белым) с галочкой, пустой — рамка. */
 function FilterCheck({ on, color }: { on: boolean; color?: string }) {

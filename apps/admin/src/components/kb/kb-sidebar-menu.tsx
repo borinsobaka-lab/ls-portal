@@ -520,7 +520,7 @@ function TreeRow({
             // свечение при наведении, у открытого — залитая цвета базы.
             <span className={cn("mr-1 inline-flex", muted && "opacity-50")}>
               <NavIconGlow active={active}>
-                <SectionIcon active={active} className="size-[18px]" />
+                <SectionIcon active={active} className="size-4.5" />
               </NavIconGlow>
             </span>
           )}

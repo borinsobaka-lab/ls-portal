@@ -139,7 +139,7 @@ export function NavIconGlow({
   return (
     <span
       className={cn(
-        "relative isolate inline-flex size-[18px] shrink-0 items-center justify-center before:absolute before:-inset-1 before:-z-10 before:rounded-full before:bg-current before:opacity-0 before:blur-[6px] before:transition-opacity before:duration-200",
+        "relative isolate inline-flex size-4.5 shrink-0 items-center justify-center before:absolute before:-inset-1 before:-z-10 before:rounded-full before:bg-current before:opacity-0 before:blur-[6px] before:transition-opacity before:duration-200",
         active
           ? "before:opacity-45 group-hover/nav:before:opacity-70"
           : // Только под курсором: на сенсорном экране размытых слоёв нет.
@@ -206,7 +206,7 @@ export function SidebarNavContent({
     <>
       <NavIconGlow active={active} color={marker ?? color}>
         {Icon ? (
-          <Icon active={active || !!color} className="size-[18px]" />
+          <Icon active={active || !!color} className="size-4.5" />
         ) : (
           <span className="size-2.5 rounded-full bg-current" />
         )}
