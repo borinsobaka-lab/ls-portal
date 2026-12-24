@@ -20,7 +20,7 @@ const Textarea = React.forwardRef<
       {...aria}
       data-note={note ? "" : undefined}
       className={cn(
-        "flex min-h-20 w-full resize-y rounded-md border border-input bg-field px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+        "flex min-h-20 w-full resize-y rounded-md border border-input bg-field px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       ref={ref}

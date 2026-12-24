@@ -33,7 +33,7 @@ export function ImageButton({ editor, target }: { editor: Editor; target: ImageT
         aria-label="Картинка"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => input.current?.click()}
-        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors max-md:w-auto max-md:min-w-0 max-md:flex-1 hover:bg-background hover:text-foreground"
       >
         <ImageIcon className="size-4" />
       </button>

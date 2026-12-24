@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fieldClass } from "@/components/ui/field-styles";
+import { fieldClass, fieldSizeClass, type FieldSize } from "@/components/ui/field-styles";
 import {
   formatDeadline,
   hhmm,
@@ -55,6 +55,7 @@ export function DeadlinePicker({
   allowClear = true,
   disabled = false,
   id,
+  fieldSize = "default",
   className,
 }: {
   value: string | null;
@@ -65,6 +66,7 @@ export function DeadlinePicker({
   allowClear?: boolean;
   disabled?: boolean;
   id?: string;
+  fieldSize?: FieldSize;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -101,6 +103,7 @@ export function DeadlinePicker({
           disabled={disabled}
           className={cn(
             fieldClass,
+            fieldSizeClass[fieldSize],
             "flex items-center gap-2 text-left disabled:cursor-default disabled:opacity-100",
             className,
           )}

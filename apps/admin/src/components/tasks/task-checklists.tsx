@@ -188,7 +188,7 @@ function ChecklistBlock({
         {rename !== null ? (
           <Input
             autoFocus
-            className="h-8"
+            fieldSize="sm"
             value={rename}
             onChange={(e) => setRename(e.target.value)}
             onBlur={async () => {
@@ -221,8 +221,7 @@ function ChecklistBlock({
         {canWork && (
           <Button
             variant="ghost"
-            size="icon"
-            className="size-7"
+            size="icon-sm"
             aria-label={`Удалить чек-лист «${list.title}»`}
             onClick={async () => {
               const ok = await confirm({
@@ -323,7 +322,7 @@ function Item({
         {edit !== null ? (
           <Input
             autoFocus
-            className="h-8"
+            fieldSize="sm"
             value={edit}
             onChange={(e) => setEdit(e.target.value)}
             onBlur={async () => {

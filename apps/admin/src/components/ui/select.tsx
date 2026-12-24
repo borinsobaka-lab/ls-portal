@@ -5,7 +5,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { useFieldAria, useFieldId } from "@/components/ui/field-context";
-import { fieldTriggerClass } from "@/components/ui/field-styles";
+import { fieldSizeClass, fieldTriggerClass, type FieldSize } from "@/components/ui/field-styles";
 import { cn } from "@/lib/utils";
 
 const Select = SelectPrimitive.Root;
@@ -16,8 +16,8 @@ const SelectValue = SelectPrimitive.Value;
 
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, id, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & { fieldSize?: FieldSize }
+>(({ className, children, id, fieldSize = "default", ...props }, ref) => {
   const fieldId = useFieldId(id);
   const aria = useFieldAria(fieldId);
   return (
@@ -28,6 +28,7 @@ const SelectTrigger = React.forwardRef<
       data-field=""
       className={cn(
         fieldTriggerClass,
+        fieldSizeClass[fieldSize],
         "data-[placeholder]:text-muted-foreground [&>span]:min-w-0 [&>span]:truncate",
         className,
       )}
@@ -122,7 +123,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none [&>span:last-child]:min-w-0 max-md:min-h-11 max-md:pl-3 focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none [&>span:last-child]:min-w-0 max-md:min-h-10 max-md:pl-3 focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className,
     )}
     {...props}

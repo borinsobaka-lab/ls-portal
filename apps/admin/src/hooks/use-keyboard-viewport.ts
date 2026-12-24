@@ -50,3 +50,19 @@ export function useKeyboardViewport() {
     };
   }, []);
 }
+
+/**
+ * Safari на iPhone приближает страницу, когда курсор попадает в поле мельче
+ * 16px, а поля портала — 14px, как и остальные контролы. `maximum-scale=1`
+ * это отключает; щипком Safari увеличивает по-прежнему (для жеста он этот
+ * предел не соблюдает). Только iPhone и iPad: на Android предел запретил бы и
+ * щипок. Зовёт `__root.tsx` — и для экрана входа.
+ */
+export function stopInputZoom() {
+  const ios =
+    /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (!ios || !meta || meta.content.includes("maximum-scale")) return;
+  meta.content += ", maximum-scale=1";
+}

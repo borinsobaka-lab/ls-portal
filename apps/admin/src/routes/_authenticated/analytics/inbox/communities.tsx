@@ -399,8 +399,7 @@ function CommunitiesCard({ data }: { data: InboxCommunities }) {
                         </Button>
                         <Button
                           variant="outline"
-                          size="icon"
-                          className="size-8"
+                          size="icon-sm"
                           aria-label="Скопировать URL Callback API"
                           onClick={() => copy(callbackUrl(c.id), "URL Callback API")}
                         >

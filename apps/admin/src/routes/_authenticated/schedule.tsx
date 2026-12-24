@@ -885,7 +885,7 @@ function SchedulePage() {
               )}
             </PeriodStepper>
 
-            <div className="toolbar-full flex flex-wrap items-center gap-2 sm:ml-auto">
+            <div className="toolbar-full flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 sm:ml-auto">
               <Button title="Во весь экран — для скриншота клиенту" onClick={openFullscreen}>
                 <Maximize />
                 Развернуть
@@ -899,7 +899,7 @@ function SchedulePage() {
               <Select value={workoutFilter} onValueChange={setFilterWorkoutId}>
                 <SelectTrigger
                   aria-label="Тренировка"
-                  className="w-48 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
+                  className="w-48 max-sm:w-full max-sm:min-w-0"
                 >
                   {/* Тренировка — «Направление» (2026-10-13). */}
                   <SelectValue>
@@ -916,10 +916,7 @@ function SchedulePage() {
                 </SelectContent>
               </Select>
               <Select value={filterTrainerId} onValueChange={setFilterTrainerId}>
-                <SelectTrigger
-                  aria-label="Сотрудник"
-                  className="w-48 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
-                >
+                <SelectTrigger aria-label="Сотрудник" className="w-48 max-sm:w-full max-sm:min-w-0">
                   <SelectValue placeholder="Все сотрудники" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1308,7 +1305,7 @@ function ActivityTypesFilter({
           data-field=""
           aria-label={`Типы активностей: ${label}`}
           title={label}
-          className={cn(fieldTriggerClass, "w-48 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1")}
+          className={cn(fieldTriggerClass, "w-48 max-sm:w-full max-sm:min-w-0")}
         >
           <span className="truncate">{label}</span>
           <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />

@@ -545,8 +545,7 @@ function Composer({
             <PopoverTrigger asChild>
               <Button
                 variant="outline"
-                size="icon"
-                className="size-8"
+                size="icon-sm"
                 aria-label="Выбрать смайлик"
                 title="Смайлики"
                 disabled={sending || preparing}
@@ -595,8 +594,7 @@ function Composer({
           </Popover>
           <Button
             variant="outline"
-            size="icon"
-            className="size-8"
+            size="icon-sm"
             aria-label="Прикрепить картинку"
             title={`До ${INBOX_MAX_IMAGES} фото JPG, PNG или WebP, после обработки до 8 МБ`}
             disabled={sending || preparing}

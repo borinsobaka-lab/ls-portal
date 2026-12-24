@@ -97,7 +97,7 @@ export function TaskDraftMain({
           aria-label="Название задачи"
           aria-invalid={!!titleError}
           placeholder="Что сделать? Например: отчёт за неделю"
-          className="h-auto px-3 py-2 text-xl font-semibold md:text-xl"
+          className="h-auto px-3 py-2 text-xl font-semibold"
           onChange={(e) => {
             setTitle(e.target.value);
             setTitleError(null);
@@ -141,7 +141,7 @@ export function TaskDraftMain({
             {projects.length > 0 && !lockedProject && (
               <PropRow icon={FolderOpen} label="Проект">
                 <Select value={project} onValueChange={setProject}>
-                  <SelectTrigger aria-label="Проект" className="h-8">
+                  <SelectTrigger aria-label="Проект" fieldSize="sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

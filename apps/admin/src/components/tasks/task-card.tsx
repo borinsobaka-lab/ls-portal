@@ -395,15 +395,27 @@ function TaskCardBody({
       {/* Комментарии справа — когда карточке хватает ширины (на странице рядом
           ещё меню), иначе вкладкой: `@4xl/card`. */}
       {/* ---- Шапка: статус списком, кнопки действий, проект, «Поделиться» ---- */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-14 pl-4 sm:pl-6">
+      <header
+        className={cn(
+          "flex shrink-0 items-center gap-x-3 gap-y-2 border-b py-3 pl-4 max-md:gap-x-2.5 max-md:py-2 sm:pl-6 md:flex-wrap",
+          // Справа в окне — крестик.
+          onClose ? "pr-14 max-md:pr-12" : "pr-4 sm:pr-6",
+        )}
+      >
         <StatusSelect task={task} perms={perms} onAction={status} disabled={statusLock} />
-        <TaskActionButtons task={task} perms={perms} onAction={status} disabled={statusLock} />
+        <TaskActionButtons
+          task={task}
+          perms={perms}
+          onAction={status}
+          disabled={statusLock}
+          className="max-md:hidden"
+        />
         {task.urgent && <UrgentMark />}
         {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
         {/* Проект и «Поделиться» переносятся вместе; длинное название — с троеточием. */}
-        <div className="flex min-w-0 flex-1 basis-40 items-center gap-3 sm:basis-64">
+        <div className="flex min-w-0 flex-1 items-center gap-3 md:basis-64">
           {task.project && (
-            <div className="flex min-w-0 flex-1 text-sm text-muted-foreground">
+            <div className="flex min-w-0 flex-1 text-sm text-muted-foreground max-md:hidden">
               <Link
                 to="/tasks/projects/$projectId"
                 params={{ projectId: task.project.id }}
@@ -417,13 +429,13 @@ function TaskCardBody({
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto"
+            className="ml-auto max-md:w-8 max-md:px-0"
             title="Ссылка на задачу — отправить коллеге"
             aria-label="Поделиться"
             onClick={() => void shareTask(task)}
           >
             <Share className="size-4" />
-            <span className="max-sm:hidden">Поделиться</span>
+            <span className="max-md:hidden">Поделиться</span>
           </Button>
         </div>
       </header>
@@ -447,7 +459,7 @@ function TaskCardBody({
         <div
           ref={scrollRef}
           className={cn(
-            "min-h-0 overflow-y-auto px-4 py-5 sm:px-6",
+            "min-h-0 overflow-y-auto px-4 py-5 max-md:py-4 sm:px-6",
             pane !== "task" && "@max-4xl/card:hidden",
           )}
         >
@@ -456,7 +468,7 @@ function TaskCardBody({
               2026-12-18). */}
           {/* -top-5 — вровень с краем колонки: иначе строка липнет под её
               отступом py-5 и над ней видна щель с текстом. */}
-          <div className="sticky -top-5 z-20 h-0">
+          <div className="sticky -top-5 z-20 h-0 max-md:-top-4">
             <button
               type="button"
               tabIndex={titleHidden ? 0 : -1}
@@ -470,7 +482,7 @@ function TaskCardBody({
                   : "pointer-events-none -translate-y-1 opacity-0",
               )}
             >
-              <span className="min-w-0 flex-1 truncate text-base font-semibold">{task.title}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{task.title}</span>
               <ArrowUp className="size-4 shrink-0 text-muted-foreground" />
             </button>
           </div>
@@ -482,7 +494,7 @@ function TaskCardBody({
                   value={editTitle}
                   maxLength={300}
                   aria-label="Название задачи"
-                  className="-mx-2 h-auto w-[calc(100%+1rem)] px-2 py-1 text-xl font-semibold md:text-xl"
+                  className="-mx-2 h-auto w-[calc(100%+1rem)] px-2 py-1 text-xl font-semibold"
                   onChange={(e) => setEditTitle(e.target.value)}
                   onBlur={() => {
                     const v = editTitle.trim();
@@ -510,6 +522,13 @@ function TaskCardBody({
                 <h2 className="text-xl font-semibold break-words">{task.title}</h2>
               )}
               <TaskOrigin task={task} canEdit={perms.edit} />
+              <TaskActionButtons
+                task={task}
+                perms={perms}
+                onAction={status}
+                disabled={statusLock}
+                className="pt-1 md:hidden"
+              />
             </section>
 
             {/* Свойства — строками «значок, подпись — значение» в две колонки
@@ -582,7 +601,8 @@ function TaskCardBody({
                       calendar={calendar}
                       allowClear={perms.boss}
                       disabled={!perms.deadline}
-                      className={cn("h-8", late && "border-destructive text-destructive")}
+                      fieldSize="sm"
+                      className={cn(late && "border-destructive text-destructive")}
                     />
                   </PropRow>
                   <PropRow icon={FolderOpen} label="Проект">
@@ -593,7 +613,7 @@ function TaskCardBody({
                           quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
                         }
                       >
-                        <SelectTrigger aria-label="Проект" className="h-8">
+                        <SelectTrigger aria-label="Проект" fieldSize="sm">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -797,7 +817,7 @@ function TaskCardBody({
               </div>
             </section>
           </div>
-          <div className="pt-5">
+          <div className="flex flex-wrap gap-2 pt-5">
             <Button
               variant="outline"
               size="sm"

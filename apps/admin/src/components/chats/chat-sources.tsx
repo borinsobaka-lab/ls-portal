@@ -114,8 +114,8 @@ export function SourcesEditor({
             )}
             <Button
               variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
+              size="icon-sm"
+              className="shrink-0"
               aria-label="Убрать"
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
@@ -325,7 +325,7 @@ export function AckBar({
             <Check className="size-3.5" /> Вы прочитали
           </span>
         ) : (
-          <Button size="sm" className="h-7 px-3 text-xs max-md:h-9" onClick={onAck}>
+          <Button size="xs" onClick={onAck}>
             <Check className="size-3.5" /> Прочитал(а)
           </Button>
         ))}

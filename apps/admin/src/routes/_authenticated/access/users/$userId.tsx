@@ -691,7 +691,11 @@ function UnitsSection({ user, canEdit }: { user: PortalUserCard; canEdit: boolea
                     value={m.member_role}
                     onValueChange={(v) => void setMember(m.unit_id, v as MemberRole)}
                   >
-                    <SelectTrigger aria-label="Роль в подразделении" className="h-8 w-40">
+                    <SelectTrigger
+                      aria-label="Роль в подразделении"
+                      fieldSize="sm"
+                      className="w-40"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

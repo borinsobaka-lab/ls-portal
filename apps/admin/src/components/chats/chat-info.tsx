@@ -285,8 +285,7 @@ export function ChatInfo({
                     {isGroup && chat.my_role === "owner" && m.role !== "owner" && (
                       <Button
                         variant="ghost"
-                        size="icon"
-                        className="size-8"
+                        size="icon-sm"
                         title={m.role === "admin" ? "Снять админа" : "Сделать админом"}
                         aria-label={m.role === "admin" ? "Снять админа" : "Сделать админом"}
                         onClick={() =>
@@ -308,8 +307,7 @@ export function ChatInfo({
                         (chat.my_role === "admin" && m.role === "member")) && (
                         <Button
                           variant="ghost"
-                          size="icon"
-                          className="size-8"
+                          size="icon-sm"
                           title={channel ? "Убрать из канала" : "Убрать из группы"}
                           aria-label={channel ? "Убрать из канала" : "Убрать из группы"}
                           onClick={async () => {

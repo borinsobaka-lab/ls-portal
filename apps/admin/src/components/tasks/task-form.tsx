@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
@@ -282,6 +283,7 @@ function TaskForm({
   template?: TaskTemplate;
   copyOf?: TaskFull;
 }) {
+  const phone = useIsMobile();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: profile } = useStaffProfile();
@@ -673,8 +675,10 @@ function TaskForm({
               maxLength={300}
               aria-label="Название задачи"
               aria-invalid={!!titleError}
-              placeholder="Что сделать? Например: подготовить отчёт по Казани"
-              className="h-auto px-3 py-2 text-xl font-semibold md:text-xl"
+              placeholder={
+                phone ? "Что сделать?" : "Что сделать? Например: подготовить отчёт по Казани"
+              }
+              className="h-auto px-3 py-2 text-xl font-semibold"
               onChange={(e) => {
                 setTitle(e.target.value);
                 setTitleError(null);
@@ -718,13 +722,14 @@ function TaskForm({
                     tz={tz}
                     workdayEnd={workdayEnd}
                     calendar={calendar}
-                    className={cn("h-8", lateDeadline && "border-destructive text-destructive")}
+                    fieldSize="sm"
+                    className={cn(lateDeadline && "border-destructive text-destructive")}
                   />
                 </PropRow>
                 {projects.length > 0 && (
                   <PropRow icon={FolderOpen} label="Проект">
                     <Select value={project} onValueChange={setProject}>
-                      <SelectTrigger aria-label="Проект" title={TIPS.project} className="h-8">
+                      <SelectTrigger aria-label="Проект" title={TIPS.project} fieldSize="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -750,7 +755,7 @@ function TaskForm({
                         if (v !== NONE) schedule.setFreq(v as RecurrenceRule["freq"]);
                       }}
                     >
-                      <SelectTrigger aria-label="Повтор" className="h-8">
+                      <SelectTrigger aria-label="Повтор" fieldSize="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -977,7 +982,8 @@ function TaskForm({
           ) : (
             <ClipboardList className="size-4" />
           )}
-          Сохранить как шаблон
+          <span className="max-sm:hidden">Сохранить как шаблон</span>
+          <span className="sm:hidden">В шаблон</span>
         </Button>
         <Button variant="outline" onClick={onClose}>
           Отмена

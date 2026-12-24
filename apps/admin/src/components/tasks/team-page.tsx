@@ -370,8 +370,7 @@ export function TeamPage({
                       <TableCell>
                         <Button
                           variant="ghost"
-                          size="icon"
-                          className="size-8"
+                          size="icon-sm"
                           aria-label={`Передать задачи: ${r.name}`}
                           title="Передать задачи сотрудника"
                           disabled={r.open + r.review === 0}

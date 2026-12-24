@@ -172,8 +172,7 @@ function AbsenceSection({
                 <span className="flex shrink-0">
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-8"
+                    size="icon-sm"
                     aria-label="Изменить"
                     onClick={() => onEdit(a)}
                   >
@@ -181,8 +180,8 @@ function AbsenceSection({
                   </Button>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-8 text-destructive"
+                    size="icon-sm"
+                    className="text-destructive"
                     aria-label="Удалить"
                     onClick={() => onRemove(a)}
                   >

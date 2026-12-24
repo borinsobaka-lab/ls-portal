@@ -357,8 +357,8 @@ function PollForm({ chatId, onClose }: { chatId: string; onClose: () => void }) 
                 {options.length > 2 && (
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-8 shrink-0"
+                    size="icon-sm"
+                    className="shrink-0"
                     aria-label={`Убрать вариант ${i + 1}`}
                     onClick={() => setOptions((x) => x.filter((_, j) => j !== i))}
                   >
@@ -504,12 +504,7 @@ export function PollView({ m, canManage }: { m: ChatMessage; canManage: boolean 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>Проголосовали: {poll.voters}</span>
         {poll.multiple && !showResults && (
-          <Button
-            size="sm"
-            className="h-7 px-3 text-xs max-md:h-9"
-            disabled={busy || picked.length === 0}
-            onClick={() => vote(picked)}
-          >
+          <Button size="xs" disabled={busy || picked.length === 0} onClick={() => vote(picked)}>
             Голосовать
           </Button>
         )}

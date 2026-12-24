@@ -137,7 +137,7 @@ export function SwitchRow({
     <label
       htmlFor={switchId}
       className={cn(
-        "flex cursor-pointer items-center justify-between gap-4 rounded-md border p-3",
+        "flex cursor-pointer items-center justify-between gap-4 rounded-md border p-3 max-md:py-2.5",
         disabled && "cursor-not-allowed opacity-60",
         className,
       )}
@@ -209,17 +209,9 @@ export function InfoNote({
 }) {
   if (variant === "help") {
     return (
-      <div
-        className={cn(
-          "flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950",
-          "dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100",
-          className,
-        )}
-        {...props}
-      >
-        <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1">{children}</div>
-      </div>
+      <HelpNote className={className} {...props}>
+        {children}
+      </HelpNote>
     );
   }
   return (
@@ -243,6 +235,65 @@ export function InfoNote({
       {...props}
     >
       {children}
+    </div>
+  );
+}
+
+/**
+ * Справка раздела. На телефоне — две строки и «Подробнее» (решение владельца
+ * 2026-12-24: справка целиком занимала пол-экрана над списком); короткая и на
+ * компьютере — вся сразу.
+ */
+export function HelpNote({
+  className,
+  children,
+  action,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
+  /** Справа: крестик «Скрыть подсказку» (PageIntro). */
+  action?: React.ReactNode;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [clipped, setClipped] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Раскрытая не обрезана — но «Свернуть» нужно оставить.
+    const measure = () => {
+      if (!open) setClipped(el.scrollHeight > el.clientHeight + 2);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, children]);
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 max-md:gap-2 max-md:px-3 max-md:py-2",
+        "dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100",
+        className,
+      )}
+      {...props}
+    >
+      <Info className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div ref={ref} className={cn("space-y-1", !open && "max-md:line-clamp-2")}>
+          {children}
+        </div>
+        {clipped && (
+          <button
+            type="button"
+            aria-expanded={open}
+            className="mt-0.5 cursor-pointer py-0.5 font-medium text-sky-700 md:hidden dark:text-sky-300"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Свернуть" : "Подробнее"}
+          </button>
+        )}
+      </div>
+      {action}
     </div>
   );
 }

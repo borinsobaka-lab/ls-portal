@@ -95,7 +95,7 @@ function TabsSkeleton({
 }) {
   return (
     <div className={className}>
-      <div className="relative inline-flex h-10 items-center justify-center rounded-full bg-muted p-1 text-muted-foreground max-sm:max-w-full">
+      <div className="relative inline-flex h-10 max-md:h-9 items-center justify-center rounded-full bg-muted p-1 text-muted-foreground max-sm:max-w-full">
         {labels.map((label, i) => (
           <span
             key={label}
@@ -147,7 +147,13 @@ function StatTileSkeleton({ label, icon }: { label: string; icon?: ReactNode }) 
 }
 
 /** Поле формы: подпись + контрол 40px (или своя высота). */
-function FieldSkeleton({ className, control = "h-10" }: { className?: string; control?: string }) {
+function FieldSkeleton({
+  className,
+  control = "h-10 max-md:h-9",
+}: {
+  className?: string;
+  control?: string;
+}) {
   return (
     <div className={cn("space-y-2", className)}>
       <Skeleton className="h-4 w-24" />
@@ -211,7 +217,7 @@ export function AuthPageSkeleton() {
         <Skeleton className="mx-auto h-7 w-28" />
         <Skeleton className="mx-auto h-4 w-3/4" />
         <FieldSkeleton />
-        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 max-md:h-9 w-full" />
       </div>
     </div>
   );
@@ -357,7 +363,7 @@ export function DashboardBodySkeleton({ children }: { children: ReactNode }) {
       <div className="table-toolbar flex flex-wrap items-end gap-2 rounded-lg border bg-background p-2 sm:px-3">
         {[DASHBOARD_FILTERS.period, DASHBOARD_FILTERS.clubs].map((f) => (
           <DashboardFilterField key={f.label} {...f}>
-            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 max-md:h-9 w-full" />
           </DashboardFilterField>
         ))}
       </div>
@@ -690,10 +696,10 @@ export function SchedulePageSkeleton() {
       <div className="page-to-edge space-y-3 md:flex md:h-full md:min-h-[28rem] md:flex-col">
         <div className="table-toolbar flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 sm:px-3">
           <PeriodStepperSkeleton />
-          <div className="toolbar-full flex flex-wrap items-center gap-2 sm:ml-auto">
-            <Skeleton className="h-10 w-[25rem] max-sm:h-[4.5rem] max-sm:w-full" />
-            <Skeleton className="h-10 w-48 max-sm:flex-1" />
-            <Skeleton className="h-10 w-48 max-sm:flex-1" />
+          <div className="toolbar-full flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 sm:ml-auto">
+            <Skeleton className="h-10 max-md:h-9 w-[25rem] max-sm:w-full" />
+            <Skeleton className="h-10 max-md:h-9 w-48 max-sm:w-full" />
+            <Skeleton className="h-10 max-md:h-9 w-48 max-sm:w-full" />
           </div>
         </div>
         {/* Телефон: переключатель дней и сетка одного дня. */}
@@ -896,7 +902,7 @@ export function CashPageSkeleton() {
             <FieldSkeleton className="sm:col-span-2 lg:col-span-4" control="h-16" />
           </div>
           <div className="mt-3 flex justify-end">
-            <Skeleton className="h-10 w-32" />
+            <Skeleton className="h-10 max-md:h-9 w-32" />
           </div>
         </div>
         <TableCardSkeleton
@@ -1053,7 +1059,7 @@ export function NpsPageSkeleton() {
       <div className="space-y-3">
         <ToolbarSkeleton search={false} tabs={<TabsSkeleton labels={["Опросы", "Статистика"]} />}>
           {/* Фильтр «Клуб» — при нескольких клубах. */}
-          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-10 max-md:h-9 w-56" />
         </ToolbarSkeleton>
         {/* Плашка «как показываются опросы» над карточками. */}
         <Skeleton className="h-16 w-full rounded-md" />
@@ -1169,7 +1175,7 @@ export function ClubSettingsFormSkeleton() {
           {Array.from({ length: fields }).map((_, j) => (
             <div key={j} className="space-y-2">
               <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 max-md:h-9 w-full" />
             </div>
           ))}
         </div>
@@ -1220,7 +1226,7 @@ export function AppSettingsFormSkeleton({ apps = 2 }: { apps?: number }) {
           </div>
           <div className="space-y-2">
             <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="h-10 w-full max-w-80" />
+            <Skeleton className="h-10 max-md:h-9 w-full max-w-80" />
           </div>
           <div className="space-y-2">
             <Skeleton className="h-3 w-24" />
@@ -1273,7 +1279,7 @@ export function AppAboutFormSkeleton() {
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="space-y-2">
             {label}
-            <Skeleton className="h-10 w-48" />
+            <Skeleton className="h-10 max-md:h-9 w-48" />
           </div>
         ))}
         {label}
@@ -1285,7 +1291,7 @@ export function AppAboutFormSkeleton() {
       <div className="space-y-4 rounded-lg border bg-background p-6">
         {title}
         {label}
-        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-10 max-md:h-9 w-48" />
         {label}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -1294,7 +1300,7 @@ export function AppAboutFormSkeleton() {
                 <Skeleton className="h-16 w-16" />
                 <Skeleton className="h-9 w-24 rounded-full" />
               </div>
-              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 max-md:h-9 w-full" />
             </div>
           ))}
         </div>
@@ -1372,7 +1378,7 @@ export function ExportPageSkeleton() {
               <Skeleton className="h-5 w-24" />
             </div>
           </div>
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 max-md:h-9 w-full" />
         </div>
         {block(6, 1)}
         {block(3, 2)}
@@ -1438,7 +1444,7 @@ function PeriodStepperSkeleton() {
       <IconButtonSkeleton>
         <ChevronLeft className="size-4" />
       </IconButtonSkeleton>
-      <Skeleton className="h-10 w-36 rounded-full max-sm:flex-1" />
+      <Skeleton className="h-10 max-md:h-9 w-36 rounded-full max-sm:flex-1" />
       <IconButtonSkeleton>
         <ChevronRight className="size-4" />
       </IconButtonSkeleton>
@@ -1504,7 +1510,7 @@ export function AdminShiftsPageSkeleton() {
               <FieldSkeleton />
               <FieldSkeleton className="sm:col-span-2 xl:col-span-3" />
               <div className="flex items-end">
-                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 max-md:h-9 w-full" />
               </div>
             </div>
             <div className="border-t">
@@ -1711,7 +1717,7 @@ export function AccessStructurePageSkeleton() {
       <div className="space-y-4">
         <ToolbarSkeleton
           search={false}
-          tabs={<Skeleton className="h-10 w-80 max-w-full rounded-full" />}
+          tabs={<Skeleton className="h-10 max-md:h-9 w-80 max-w-full rounded-full" />}
         />
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
           <section className="space-y-2 rounded-lg border bg-background p-3">
@@ -1722,7 +1728,7 @@ export function AccessStructurePageSkeleton() {
           <section className="space-y-3 rounded-lg border bg-background p-4">
             <Skeleton className="h-5 w-48" />
             {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-10 w-full" />
+              <Skeleton key={i} className="h-10 max-md:h-9 w-full" />
             ))}
           </section>
         </div>
@@ -1758,7 +1764,7 @@ export function AssistantPageSkeleton() {
             {/* Готовые вопросы лентой — до lg. */}
             <div className="flex gap-2 overflow-hidden border-t px-3 pt-3 lg:hidden">
               {Array.from({ length: 3 }, (_, i) => (
-                <Skeleton key={i} className="h-10 w-56 shrink-0 rounded-lg" />
+                <Skeleton key={i} className="h-10 max-md:h-9 w-56 shrink-0 rounded-lg" />
               ))}
             </div>
             <div className="flex gap-2 border-t p-3 max-lg:border-t-0">
@@ -1848,7 +1854,7 @@ function ScriptsToolbarSkeleton() {
   return (
     <div className="sticky -top-3 z-20 -mx-1 -mt-3 bg-canvas px-1 pt-3 pb-2 sm:-top-4 sm:-mt-4 sm:pt-4 lg:-top-6 lg:-mt-6 lg:pt-6">
       <div className="table-toolbar flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 sm:px-3">
-        <Skeleton className="toolbar-search h-10 w-full max-w-96" />
+        <Skeleton className="toolbar-search h-10 max-md:h-9 w-full max-w-96" />
         <TabsSkeleton labels={["RU", "EN", "GE"]} />
       </div>
     </div>
@@ -1947,10 +1953,10 @@ export function ScriptsSubstitutionSkeleton() {
               key={j}
               className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(10rem,14rem)_repeat(3,minmax(0,1fr))_2rem] md:items-center"
             >
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 max-md:h-9 w-full" />
+              <Skeleton className="h-10 max-md:h-9 w-full" />
+              <Skeleton className="h-10 max-md:h-9 w-full" />
+              <Skeleton className="h-10 max-md:h-9 w-full" />
               <span />
             </div>
           ))}
@@ -1977,8 +1983,8 @@ function PeriodFilterSkeleton() {
     <>
       {/* По умолчанию у статистики — «30 дней». */}
       <TabsSkeleton labels={PERIOD_TABS} active={2} className="toolbar-full" />
-      <Skeleton className="h-10 w-40" />
-      <Skeleton className="h-10 w-40" />
+      <Skeleton className="h-10 max-md:h-9 w-40" />
+      <Skeleton className="h-10 max-md:h-9 w-40" />
     </>
   );
 }
@@ -1989,7 +1995,7 @@ function CopyStatsSkeleton({ tabs }: { tabs?: ReactNode } = {}) {
     <div className="space-y-3">
       <ToolbarSkeleton search={false} tabs={tabs}>
         <PeriodFilterSkeleton />
-        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-10 max-md:h-9 w-48" />
         <TabsSkeleton labels={["Все языки", "RU", "EN", "GE"]} className="toolbar-full" />
       </ToolbarSkeleton>
       <ScriptsStatTilesSkeleton
@@ -2111,7 +2117,7 @@ export function DevTestsSkeleton() {
           </div>
         ))}
       </div>
-      <Skeleton className="h-10 w-60 rounded-full" />
+      <Skeleton className="h-10 max-md:h-9 w-60 rounded-full" />
     </div>
   );
 }
@@ -2180,9 +2186,9 @@ export function PortalSpeedPageSkeleton() {
           search={false}
           tabs={<TabsSkeleton labels={["Страницы", "Запросы", "Ошибки"]} />}
         >
-          <Skeleton className="h-10 w-52 rounded-full" />
-          <Skeleton className="h-10 w-64 rounded-full" />
-          <Skeleton className="h-10 w-56 rounded-full sm:ml-auto" />
+          <Skeleton className="h-10 max-md:h-9 w-52 rounded-full" />
+          <Skeleton className="h-10 max-md:h-9 w-64 rounded-full" />
+          <Skeleton className="h-10 max-md:h-9 w-56 rounded-full sm:ml-auto" />
         </ToolbarSkeleton>
         <TableCardSkeleton
           pagination
@@ -2307,7 +2313,7 @@ export function KbAnalyticsPageSkeleton() {
           search={false}
           tabs={<TabsSkeleton labels={["Обзор", "Сотрудники", "Статьи", "Оценки", "Поиск"]} />}
         >
-          <Skeleton className="h-10 w-64 rounded-full sm:ml-auto" />
+          <Skeleton className="h-10 max-md:h-9 w-64 rounded-full sm:ml-auto" />
         </ToolbarSkeleton>
         <DashboardStatsSkeleton
           labels={[
@@ -2528,7 +2534,7 @@ export function AcademyStepPageSkeleton() {
         <Skeleton className="h-3.5 w-40" />
         <div className="space-y-2">
           <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 max-md:h-9 w-full" />
         </div>
         <div className="min-h-80 space-y-3 rounded-lg border bg-background p-6">
           <Skeleton className="h-4 w-full" />
@@ -2765,7 +2771,7 @@ export function AnalyticsOnecPageSkeleton() {
       <div className="space-y-4">
         <ToolbarSkeleton
           search={false}
-          tabs={<Skeleton className="h-10 w-80 max-w-full rounded-full" />}
+          tabs={<Skeleton className="h-10 max-md:h-9 w-80 max-w-full rounded-full" />}
         />
         <div className="space-y-3 rounded-lg border bg-background p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3004,7 +3010,7 @@ export function AnalyticsReviewsBodySkeleton() {
     <div className="space-y-4">
       <div className="grid gap-4 rounded-lg border bg-background p-4 md:grid-cols-[1fr_1.5fr_1fr]">
         <div className="space-y-2">
-          <Skeleton className="h-10 w-20" />
+          <Skeleton className="h-10 max-md:h-9 w-20" />
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-3 w-44" />
         </div>
@@ -3122,8 +3128,8 @@ export function AnalyticsFeedbackPageSkeleton() {
         <Skeleton className="h-8 w-64 max-w-full" />
         <Skeleton className="h-4 w-48" />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-10 w-full rounded-md" />
-          <Skeleton className="h-10 w-full rounded-md" />
+          <Skeleton className="h-10 max-md:h-9 w-full rounded-md" />
+          <Skeleton className="h-10 max-md:h-9 w-full rounded-md" />
         </div>
         {Array.from({ length: 2 }, (_, i) => (
           <div key={i} className="space-y-2">
@@ -3132,7 +3138,7 @@ export function AnalyticsFeedbackPageSkeleton() {
             <Skeleton className="h-20 w-full rounded-md" />
           </div>
         ))}
-        <Skeleton className="mx-auto h-10 w-32 rounded-full" />
+        <Skeleton className="mx-auto h-10 max-md:h-9 w-32 rounded-full" />
       </div>
     </div>
   );
@@ -3622,7 +3628,7 @@ export function AnalyticsFbTrialsReviewBodySkeleton() {
     <div className="rounded-lg border bg-background">
       <div className="flex items-center justify-between gap-3 border-b p-2 sm:px-3">
         <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-10 w-72 rounded-full" />
+        <Skeleton className="h-10 max-md:h-9 w-72 rounded-full" />
       </div>
       <Skeleton className="m-3 h-96" />
     </div>
@@ -3634,7 +3640,7 @@ export function AnalyticsFbTrialsReviewPageSkeleton() {
     <ShellSkeleton title={AN_TITLES.fbTrialsReview} network>
       <div className="space-y-4">
         <Skeleton className="h-8 w-48 rounded-full" />
-        <Skeleton className="h-10 w-full max-w-3xl" />
+        <Skeleton className="h-10 max-md:h-9 w-full max-w-3xl" />
         <ToolbarSkeleton search={false} controls={["w-56", "w-44", "w-48", "w-44", "w-48"]} />
         <AnalyticsFbTrialsReviewBodySkeleton />
       </div>
@@ -3698,7 +3704,7 @@ export function AnalyticsFbPartnersPageSkeleton() {
           <Skeleton className="h-8 w-44 rounded-full" />
         </div>
         <Skeleton className="h-16 rounded-lg" />
-        <Skeleton className="h-10 w-72 max-w-full" />
+        <Skeleton className="h-10 max-md:h-9 w-72 max-w-full" />
         <Skeleton className="h-96 rounded-lg" />
         <Skeleton className="h-48 rounded-lg" />
       </div>
@@ -3927,8 +3933,8 @@ export function AnalyticsInboxPageSkeleton() {
         <div className="flex gap-3 lg:h-[calc(100dvh-10.5rem)] lg:min-h-[560px]">
           <div className="w-full space-y-2 rounded-lg border bg-background p-3 lg:w-96 lg:shrink-0">
             <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 max-md:h-9 w-full" />
+            <Skeleton className="h-10 max-md:h-9 w-full" />
             <Skeleton className="h-9 w-full rounded-full" />
             {Array.from({ length: 6 }, (_, i) => (
               <Skeleton key={i} className="h-16 rounded-md" />
@@ -4164,7 +4170,7 @@ export function NotificationSettingsPageSkeleton() {
           <div key={i} className="space-y-3 rounded-xl border bg-background p-6">
             <Skeleton className="h-5 w-56" />
             <Skeleton className="h-4 w-full max-w-md" />
-            <Skeleton className="h-10 w-48" />
+            <Skeleton className="h-10 max-md:h-9 w-48" />
           </div>
         ))}
       </div>
@@ -4198,7 +4204,7 @@ export function ChatsPageSkeleton() {
     <ShellSkeleton title="Чаты">
       <div className="-m-3 flex h-[calc(100%+1.5rem)] min-h-96 sm:-m-4 sm:h-[calc(100%+2rem)] lg:-m-6 lg:h-[calc(100%+3rem)]">
         <div className="w-full space-y-1 border-r bg-background p-2 md:w-80 lg:w-96">
-          <Skeleton className="mb-2 h-10 w-full" />
+          <Skeleton className="mb-2 h-10 max-md:h-9 w-full" />
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i} className="flex items-center gap-3 px-2.5 py-2">
               <Skeleton className="size-11 rounded-full" />
@@ -4242,7 +4248,7 @@ export function TasksPlanPageSkeleton() {
       <div className="space-y-3">
         <ToolbarSkeleton search={false}>
           <Skeleton className="toolbar-full mr-auto h-4 w-96 max-w-full" />
-          <Skeleton className="h-10 w-40 rounded-full" />
+          <Skeleton className="h-10 max-md:h-9 w-40 rounded-full" />
         </ToolbarSkeleton>
         <BoardColumnsSkeleton columns={5} />
       </div>
@@ -4278,7 +4284,7 @@ export function CalendarPageSkeleton() {
             <Skeleton className="h-9 w-20 rounded-full" />
             <Skeleton className="h-6 w-56" />
           </div>
-          <Skeleton className="toolbar-full h-10 w-72" />
+          <Skeleton className="toolbar-full h-10 max-md:h-9 w-72" />
         </ToolbarSkeleton>
         <div className="mb-(--fab-clear) flex min-h-0 flex-1 flex-col gap-2 rounded-lg border bg-background p-3">
           <div className="grid grid-cols-7 gap-2">

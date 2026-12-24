@@ -107,7 +107,7 @@ const DialogContent = React.forwardRef<
                 guard.ask();
               }
             }}
-            className="absolute right-3 top-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none max-sm:right-2 max-sm:top-2 max-sm:size-11"
+            className="absolute right-3 top-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none max-sm:right-2 max-sm:top-2 max-sm:size-9"
           >
             <X className="size-4 max-sm:size-5" />
             <span className="sr-only">Закрыть</span>

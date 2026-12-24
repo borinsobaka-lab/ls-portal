@@ -124,7 +124,7 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
             <div className="flex items-center gap-2 text-sm">
               <span className="font-medium">{former.name}</span>
               <span className="text-muted-foreground">без доступа к порталу</span>
-              <Button variant="outline" size="sm" className="h-8" onClick={() => setFrom(null)}>
+              <Button variant="outline" size="sm" onClick={() => setFrom(null)}>
                 Сменить
               </Button>
             </div>
@@ -150,7 +150,6 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
                     key={s.user_id}
                     variant="outline"
                     size="sm"
-                    className="h-8"
                     onClick={() => {
                       setFrom(s.user_id);
                       setError(null);
