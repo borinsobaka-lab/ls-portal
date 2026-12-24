@@ -11938,6 +11938,22 @@ begin
 end;
 $function$;
 
+-- app_icons_purge_aud() — выдана: —
+CREATE OR REPLACE FUNCTION public.app_icons_purge_aud()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if coalesce(old.app_icon_path, '') <> ''
+     and (tg_op = 'DELETE' or new.app_icon_path is distinct from old.app_icon_path) then
+    perform public.storage_purge_enqueue_prefix('app-icons', btrim(old.app_icon_path, '/') || '/');
+  end if;
+  return null;
+end;
+$function$;
+
 -- app_ping(p_device_id text, p_app_format text, p_device jsonb, p_screens jsonb) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.app_ping(p_device_id text, p_app_format text, p_device jsonb DEFAULT '{}'::jsonb, p_screens jsonb DEFAULT '{}'::jsonb)
  RETURNS void
@@ -16648,6 +16664,24 @@ begin
     new.ack_required := true;
   end if;
   return new;
+end;
+$function$;
+
+-- chat_messages_deleted_au() — выдана: —
+CREATE OR REPLACE FUNCTION public.chat_messages_deleted_au()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  delete from public.chat_polls where message_id = new.id;
+  delete from public.chat_message_acks where message_id = new.id;
+  perform public.notif_scrub_deleted(
+    array(select m.user_id from public.chat_members m where m.chat_id = new.chat_id),
+    '/chats/' || new.chat_id || '?m=' || new.seq,
+    'Сообщение удалено');
+  return null;
 end;
 $function$;
 
@@ -24009,6 +24043,42 @@ begin
 end;
 $function$;
 
+-- notif_scrub_deleted(p_users uuid[], p_url text, p_body text) — выдана: —
+CREATE OR REPLACE FUNCTION public.notif_scrub_deleted(p_users uuid[], p_url text, p_body text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_feed uuid[];
+begin
+  if p_url is null or coalesce(cardinality(p_users), 0) = 0 then
+    return;
+  end if;
+  with gone as (
+    delete from public.notif_items n
+     where n.user_id = any (p_users) and n.url = p_url
+       and n.read_at is null and n.count = 1
+    returning n.user_id, n.feed
+  )
+  select array_agg(distinct g.user_id) filter (where g.feed) into v_feed from gone g;
+
+  update public.notif_items n
+     set body = p_body
+   where n.user_id = any (p_users) and n.url = p_url and n.body is distinct from p_body;
+
+  delete from public.portal_email_deliveries d
+   where d.user_id = any (p_users) and d.url = p_url and d.status = 'pending';
+  delete from public.messenger_deliveries d
+   where d.user_id = any (p_users) and d.url = p_url and d.status = 'pending';
+
+  if v_feed is not null then
+    perform public.portal_shell_broadcast(u, array['notifications']) from unnest(v_feed) u;
+  end if;
+end;
+$function$;
+
 -- notif_send(p_user uuid, p_kind text, p_title text, p_body text, p_url text, p_actor uuid, p_group_key text, p_force_push boolean) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.notif_send(p_user uuid, p_kind text, p_title text, p_body text DEFAULT NULL::text, p_url text DEFAULT NULL::text, p_actor uuid DEFAULT NULL::uuid, p_group_key text DEFAULT NULL::text, p_force_push boolean DEFAULT false)
  RETURNS uuid
@@ -30515,6 +30585,31 @@ AS $function$
    where r.trainer_id = p_trainer
 $function$;
 
+-- storage_columns_purge_aud() — выдана: —
+CREATE OR REPLACE FUNCTION public.storage_columns_purge_aud()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_bucket text := tg_argv[0];
+  v_cols text[] := tg_argv[1:];
+  v_old text[] := public.storage_row_paths(v_bucket, to_jsonb(old), v_cols);
+  v_new text[] := '{}';
+begin
+  if cardinality(v_old) = 0 then
+    return null;
+  end if;
+  if tg_op = 'UPDATE' then
+    v_new := public.storage_row_paths(v_bucket, to_jsonb(new), v_cols);
+  end if;
+  perform public.storage_purge_enqueue(v_bucket,
+    array(select x from unnest(v_old) x where not x = any (v_new)));
+  return null;
+end;
+$function$;
+
 -- storage_file_referenced(p_bucket text, p_name text) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.storage_file_referenced(p_bucket text, p_name text)
  RETURNS boolean
@@ -30554,15 +30649,54 @@ begin
           or exists (select 1 from public.task_recurrences tr
                       where strpos(tr.task::text, 'kbfile:' || p_name) > 0);
     when 'avatars' then
-      if p_name not like 'staff/%' then
-        return true;
+      if p_name like 'staff/%' then
+        return exists (select 1 from public.profiles p where p.avatar_url = p_name);
       end if;
-      return exists (select 1 from public.profiles p where p.avatar_url = p_name);
+      return exists (select 1 from public.clients c
+                      where c.photo_url is not null
+                        and substring(c.photo_url from '/avatars/(.*)$') = p_name)
+          or exists (select 1 from public.clients c where c.photo_url = p_name);
     when 'studio-logos' then
       return exists (select 1 from public.studios s
                       where s.logo_url = p_name or s.photo_url = p_name
                          or s.logo_url like '%/studio-logos/' || p_name
                          or s.photo_url like '%/studio-logos/' || p_name);
+    when 'news-media' then
+      return exists (select 1 from public.news n
+                      where p_name = any (public.storage_row_paths('news-media', to_jsonb(n),
+                                            array['image_url', 'banner_url'])));
+    when 'services-media' then
+      return exists (select 1 from public.services s
+                      where p_name = any (public.storage_row_paths('services-media', to_jsonb(s),
+                                            array['image_url', 'banner_url'])));
+    when 'memberships-media' then
+      return exists (select 1 from public.memberships m
+                      where m.cover_url = p_name or m.cover_url like '%/memberships-media/' || p_name);
+    when 'trainer-photos' then
+      return exists (select 1 from public.trainers t
+                      where t.photo_url = p_name or t.photo_url like '%/trainer-photos/' || p_name);
+    when 'workout-photos' then
+      return exists (select 1 from public.workouts w
+                      where w.photo_url = p_name or w.photo_url like '%/workout-photos/' || p_name);
+    when 'studio-photos' then
+      return exists (select 1 from public.app_about_settings a
+                      where p_name = any (public.storage_row_paths('studio-photos', to_jsonb(a),
+                                            array['cover_photo_path', 'first_studio_photos',
+                                                  'second_studio_photos', 'community_photo_path',
+                                                  'massage_photos', 'instagram_posts'])))
+          or exists (select 1 from public.studio_app_settings s
+                      where s.photo_path = p_name or s.photo_path like '%/studio-photos/' || p_name);
+    when 'app-icons' then
+      return exists (select 1 from public.app_install_settings s
+                      where coalesce(s.app_icon_path, '') <> ''
+                        and left(p_name, char_length(btrim(s.app_icon_path, '/')) + 1)
+                            = btrim(s.app_icon_path, '/') || '/')
+          or exists (select 1 from public.club_settings s
+                      where coalesce(s.app_icon_path, '') <> ''
+                        and left(p_name, char_length(btrim(s.app_icon_path, '/')) + 1)
+                            = btrim(s.app_icon_path, '/') || '/');
+    when 'body-diagnostics' then
+      return exists (select 1 from public.body_diagnostics d where p_name = any (d.photo_paths));
     when 'an-onec' then
       return exists (select 1 from public.an_onec_files f where f.path = p_name);
     when 'an-content' then
@@ -30591,11 +30725,16 @@ AS $function$
   select o.bucket_id, o.name
     from storage.objects o
    where o.bucket_id in ('chat-files', 'task-files', 'avatars', 'studio-logos',
-                         'an-onec', 'an-content', 'an-fitbase', 'bug-reports')
-     and (o.bucket_id <> 'avatars' or o.name like 'staff/%')
-     and o.created_at < now() - make_interval(days => case o.bucket_id
-           when 'chat-files' then 7 when 'task-files' then 7 when 'studio-logos' then 7
-           when 'an-fitbase' then 3 when 'bug-reports' then 1 else 2 end)
+                         'an-onec', 'an-content', 'an-fitbase', 'bug-reports',
+                         'news-media', 'services-media', 'memberships-media',
+                         'trainer-photos', 'workout-photos', 'studio-photos',
+                         'app-icons', 'body-diagnostics')
+     and o.created_at < now() - make_interval(days => case
+           when o.bucket_id = 'avatars' and o.name like 'staff/%' then 2
+           when o.bucket_id in ('an-onec', 'an-content') then 2
+           when o.bucket_id = 'an-fitbase' then 3
+           when o.bucket_id = 'bug-reports' then 1
+           else 7 end)
      and not public.storage_file_referenced(o.bucket_id, o.name)
    order by o.created_at
    limit least(greatest(coalesce(p_limit, 1000), 1), 5000)
@@ -30655,6 +30794,31 @@ AS $function$
      and o.name like p_prefix || '%'
      and left(o.name, char_length(p_prefix)) = p_prefix
   on conflict do nothing
+$function$;
+
+-- storage_row_paths(p_bucket text, p_row jsonb, p_cols text[]) — выдана: —
+CREATE OR REPLACE FUNCTION public.storage_row_paths(p_bucket text, p_row jsonb, p_cols text[])
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(array_agg(distinct x.path), '{}')
+    from (
+      select regexp_replace(regexp_replace(v.raw, '^.*/' || p_bucket || '/', ''), '[?#].*$', '') as path
+        from unnest(p_cols) col
+        cross join lateral (
+          select p_row ->> col as raw
+           where jsonb_typeof(p_row -> col) = 'string'
+          union all
+          select case jsonb_typeof(e) when 'string' then e #>> '{}'
+                                      when 'object' then e ->> 'path' end
+            from jsonb_array_elements(
+                   case when jsonb_typeof(p_row -> col) = 'array' then p_row -> col else '[]'::jsonb end) e
+        ) v
+       where coalesce(v.raw, '') <> ''
+    ) x
+   where x.path <> '' and x.path !~* '^https?:' and x.path not like '%..%'
 $function$;
 
 -- storage_thumb_ok(p_path text, p_thumb text) — выдана: service_role
@@ -31514,6 +31678,26 @@ begin
     'items', v_items,
     'has_more', v_first is not null and exists (
       select 1 from public.task_comments c where c.task_id = p_task and c.created_at < v_first));
+end;
+$function$;
+
+-- task_comments_deleted_au() — выдана: —
+CREATE OR REPLACE FUNCTION public.task_comments_deleted_au()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.notif_scrub_deleted(
+    array(select m.user_id from public.task_members m where m.task_id = new.task_id
+          union
+          select c.author_id from public.task_comments c
+           where c.task_id = new.task_id and c.author_id is not null),
+    '/tasks/' || (select t.number from public.tasks t where t.id = new.task_id)
+      || '?comment=' || new.id,
+    'Комментарий удалён');
+  return null;
 end;
 $function$;
 
