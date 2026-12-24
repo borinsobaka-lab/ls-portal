@@ -1,37 +1,31 @@
 /**
- * Подробная подача уведомления в ленте «Уведомлений» (решение владельца
- * 2026-12-18: раздел должен быть информативнее — название задачи крупно,
- * срок и проект отдельно, без номеров задач). Тексты собирает база
+ * Уведомление в ленте «Уведомлений» — строкой списка (решение владельца
+ * 2026-12-24: проще, без плашек и цитат-блоков). Тексты собирает база
  * (task_notify, chat_notify_message, cal_*), здесь они раскладываются на
  * части: что случилось (`kicker`), о чём (`subject` — название задачи,
- * встречи, чата), подробности плашками (`details`: срок, проект, когда) и
- * цитата (`quote`: комментарий, сообщение, результат). Что не узнали —
- * показывается как есть: заголовок крупно, текст ниже.
+ * встречи, чата), подробности (`details`: срок, проект, когда) и цитата
+ * (`quote`: комментарий, сообщение, результат). Что не узнали — показывается
+ * как есть: заголовок, текст ниже. `notifLine` собирает из частей строку.
  */
 import { notifSection, type NotifSectionKey } from "./present";
 
-export type NotifDetailKind = "deadline" | "project" | "when" | "text";
-
 export type NotifDetail = {
-  kind: NotifDetailKind;
   /** «Срок», «Проект», «Новый срок» — подпись перед значением (может не быть). */
   label: string | null;
   value: string;
-  danger?: boolean;
 };
-
-export type NotifTone = "danger" | "warning" | "success" | "default";
 
 export type NotifView = {
   section: NotifSectionKey;
   sectionLabel: string;
   /** Что случилось: «Задача просрочена», «Через 15 мин», «Вас упомянули». */
   kicker: string;
-  /** О чём — крупно: название задачи, встречи, чата; null — нет. */
+  /** О чём: название задачи, встречи, чата; null — нет. */
   subject: string | null;
   details: NotifDetail[];
   quote: { label: string | null; text: string } | null;
-  tone: NotifTone;
+  /** Просрочка — единственное, что в ленте красное. */
+  overdue: boolean;
 };
 
 type Source = {
@@ -53,16 +47,11 @@ function lines(body: string | null): string[] {
     .filter(Boolean);
 }
 
-/** «Срок: вчера, 18:00 · Проект: Ремонт» → плашки. */
-function taskDetails(line: string, overdue: boolean): NotifDetail[] {
+/** «Срок: вчера, 18:00 · Проект: Ремонт» → подробности. */
+function taskDetails(line: string): NotifDetail[] {
   return line.split(" · ").map((part): NotifDetail => {
     const m = /^(Срок|Новый срок|Проект):\s*(.+)$/.exec(part);
-    if (!m) {
-      if (part === "Срок снят") return { kind: "deadline", label: null, value: part };
-      return { kind: "text", label: null, value: part };
-    }
-    if (m[1] === "Проект") return { kind: "project", label: "Проект", value: m[2] };
-    return { kind: "deadline", label: m[1], value: m[2], danger: overdue };
+    return m ? { label: m[1], value: m[2] } : { label: null, value: part };
   });
 }
 
@@ -70,29 +59,20 @@ const QUOTE_RE = /^(Комментарий|Результат):\s*(.+)$/s;
 
 function taskView(item: Source, base: Pick<NotifView, "section" | "sectionLabel">): NotifView {
   const [first, ...rest] = lines(item.body);
-  const overdue = item.kind === "task.overdue";
   const details: NotifDetail[] = [];
   let quote: NotifView["quote"] = null;
   for (const line of rest) {
     const q = QUOTE_RE.exec(line);
     if (q) quote = { label: q[1], text: q[2] };
-    else details.push(...taskDetails(line, overdue));
+    else details.push(...taskDetails(line));
   }
-  const urgent = /^Срочно:/.test(item.title);
-  const tone: NotifTone = overdue
-    ? "danger"
-    : urgent || item.kind === "task.returned" || item.kind === "task.soon"
-      ? "warning"
-      : item.kind === "task.done" || item.kind === "task.accepted"
-        ? "success"
-        : "default";
   return {
     ...base,
     kicker: item.title,
     subject: first ? stripTaskNumber(first) : null,
     details,
     quote,
-    tone,
+    overdue: item.kind === "task.overdue",
   };
 }
 
@@ -128,9 +108,7 @@ function calView(item: Source, base: Pick<NotifView, "section" | "sectionLabel">
   if (m) {
     kicker = m[1];
     subject = m[2];
-    parts.forEach((p, i) =>
-      details.push({ kind: i === 0 ? "when" : "text", label: null, value: p }),
-    );
+    for (const p of parts) details.push({ label: null, value: p });
   } else if (item.kind === "cal.reply" || item.title === "Вас убрали из встречи") {
     // «Иван придёт» + название встречи в тексте.
     kicker = item.title;
@@ -139,23 +117,10 @@ function calView(item: Source, base: Pick<NotifView, "section" | "sectionLabel">
     // Напоминание о событии на весь день: заголовок — само событие.
     kicker = item.kind === "cal.remind" ? "Напоминание" : base.sectionLabel;
     subject = item.title;
-    parts.forEach((p, i) =>
-      details.push({ kind: i === 0 ? "when" : "text", label: null, value: p }),
-    );
+    for (const p of parts) details.push({ label: null, value: p });
   }
-  for (const r of rest) details.push({ kind: "text", label: null, value: r });
-  const cancelled =
-    /^(Отменено|Встреча отменена)$/.test(kicker) || kicker === "Вас убрали из встречи";
-  const tone: NotifTone = cancelled
-    ? "danger"
-    : kicker === "Начинается" || kicker.startsWith("Через")
-      ? "warning"
-      : / не придёт$/.test(kicker)
-        ? "danger"
-        : / придёт$/.test(kicker) && !kicker.includes("возможно")
-          ? "success"
-          : "default";
-  return { ...base, kicker, subject, details, quote: null, tone };
+  for (const r of rest) details.push({ label: null, value: r });
+  return { ...base, kicker, subject, details, quote: null, overdue: false };
 }
 
 export function notifView(item: Source): NotifView {
@@ -176,7 +141,7 @@ export function notifView(item: Source): NotifView {
       subject: afterActor(item) ?? stripTaskNumber(item.title),
       details: [],
       quote: text ? { label: null, text } : null,
-      tone: "default",
+      overdue: false,
     };
   }
   if (item.kind.startsWith("task.") && item.kind !== "task.digest") return taskView(item, base);
@@ -191,7 +156,7 @@ export function notifView(item: Source): NotifView {
       subject: afterActor(item) ?? "Личные сообщения",
       details: [],
       quote: text ? { label: null, text } : null,
-      tone: "default",
+      overdue: false,
     };
   }
   if (item.kind === "chat.channel") {
@@ -201,7 +166,7 @@ export function notifView(item: Source): NotifView {
       subject: item.title,
       details: [],
       quote: body ? { label: null, text: body } : null,
-      tone: "default",
+      overdue: false,
     };
   }
   if (item.kind === "chat.direct") {
@@ -211,7 +176,7 @@ export function notifView(item: Source): NotifView {
       subject: item.title,
       details: [],
       quote: body ? { label: null, text: body } : null,
-      tone: "default",
+      overdue: false,
     };
   }
   if (item.kind === "chat.group") {
@@ -221,7 +186,7 @@ export function notifView(item: Source): NotifView {
       subject: item.title,
       details: [],
       quote: body ? { label: null, text: body } : null,
-      tone: "default",
+      overdue: false,
     };
   }
   if (item.kind === "chat.ack") {
@@ -232,7 +197,7 @@ export function notifView(item: Source): NotifView {
       subject: m ? m[1] : null,
       details: [],
       quote: (m ? m[2] : body) ? { label: null, text: m ? m[2] : body } : null,
-      tone: "warning",
+      overdue: false,
     };
   }
   if (item.kind === "chat.scheduled") {
@@ -242,7 +207,7 @@ export function notifView(item: Source): NotifView {
       subject: null,
       details: [],
       quote: body ? { label: null, text: body } : null,
-      tone: "danger",
+      overdue: false,
     };
   }
   if (item.kind === "task.digest") {
@@ -252,7 +217,7 @@ export function notifView(item: Source): NotifView {
       subject: body || null,
       details: [],
       quote: null,
-      tone: "danger",
+      overdue: true,
     };
   }
   if (item.kind === "company.birthday") {
@@ -262,16 +227,40 @@ export function notifView(item: Source): NotifView {
       subject: body || null,
       details: [],
       quote: null,
-      tone: "success",
+      overdue: false,
     };
   }
-  // Прочее (проверка уведомлений, «Диалоги VK»…): заголовок крупно, текст ниже.
+  // Прочее (проверка уведомлений, «Диалоги VK»…): заголовок, текст ниже.
   return {
     ...base,
     kicker: base.sectionLabel,
     subject: item.title,
     details: [],
     quote: body ? { label: null, text: body } : null,
-    tone: "default",
+    overdue: false,
   };
+}
+
+export type NotifLine = {
+  /** Первая строка — о чём; нет — что случилось. */
+  title: string;
+  /** Что случилось — начало второй строки; null — уже в первой. */
+  event: string | null;
+  /** Остальное второй строки: кто, срок, проект, время встречи. */
+  meta: string[];
+  /** Комментарий, сообщение, результат — одной строкой. */
+  quote: string | null;
+};
+
+/** Уведомление строкой списка: заголовок, под ним одна строка подробностей. */
+export function notifLine(view: NotifView, actorName: string | null): NotifLine {
+  const actor = actorName?.trim();
+  const title = view.subject ?? view.kicker;
+  const known = `${title} ${view.kicker}`;
+  const meta = view.details.map((d) => (d.label ? `${d.label}: ${d.value}` : d.value));
+  if (actor && !known.includes(actor)) meta.unshift(actor);
+  const quote = view.quote
+    ? [view.quote.label, view.quote.text.replace(/\s+/g, " ").trim()].filter(Boolean).join(": ")
+    : null;
+  return { title, event: view.subject ? view.kicker : null, meta, quote };
 }

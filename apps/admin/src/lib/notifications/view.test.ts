@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { notifView, stripTaskNumber } from "./view";
+import { notifLine, notifView, stripTaskNumber } from "./view";
 
 const base = { actor_name: null as string | null };
 
 describe("notifView", () => {
-  test("задача просрочена: название крупно, срок красной плашкой, без номера (старая строка)", () => {
+  test("задача просрочена: название, срок отдельно, без номера (старая строка)", () => {
     const v = notifView({
       ...base,
       kind: "task.overdue",
@@ -14,10 +14,10 @@ describe("notifView", () => {
     });
     expect(v.kicker).toBe("Задача просрочена");
     expect(v.subject).toBe("bfgfdf");
-    expect(v.tone).toBe("danger");
+    expect(v.overdue).toBe(true);
     expect(v.details).toEqual([
-      { kind: "deadline", label: "Срок", value: "вчера, 18:00", danger: true },
-      { kind: "project", label: "Проект", value: "Ремонт" },
+      { label: "Срок", value: "вчера, 18:00" },
+      { label: "Проект", value: "Ремонт" },
     ]);
     expect(v.sectionLabel).toBe("Задачи");
   });
@@ -30,19 +30,18 @@ describe("notifView", () => {
       body: "Отчёт\nСрок снят\nКомментарий: Добавь октябрь",
     });
     expect(r.subject).toBe("Отчёт");
-    expect(r.tone).toBe("warning");
-    expect(r.details).toEqual([{ kind: "deadline", label: null, value: "Срок снят" }]);
+    expect(r.overdue).toBe(false);
+    expect(r.details).toEqual([{ label: null, value: "Срок снят" }]);
     expect(r.quote).toEqual({ label: "Комментарий", text: "Добавь октябрь" });
   });
 
-  test("срочная задача — предупреждением", () => {
+  test("срочная задача", () => {
     const v = notifView({
       ...base,
       kind: "task.assigned",
       title: "Срочно: вам поставили задачу",
       body: "Вывеска",
     });
-    expect(v.tone).toBe("warning");
     expect(v.subject).toBe("Вывеска");
   });
 
@@ -70,7 +69,7 @@ describe("notifView", () => {
     expect(v.quote?.text).toBe("@Борис Иванов, посмотри");
   });
 
-  test("упоминание в чате: место крупно, сообщение цитатой", () => {
+  test("упоминание в чате: место, сообщение цитатой", () => {
     const v = notifView({
       kind: "chat.mention",
       title: "Иван Петров · Тестовая группа",
@@ -90,7 +89,7 @@ describe("notifView", () => {
     expect(direct.subject).toBe("Личные сообщения");
   });
 
-  test("напоминание календаря: «Через 15 мин», событие крупно, когда — плашкой", () => {
+  test("напоминание календаря: «Через 15 мин», событие, когда", () => {
     const v = notifView({
       ...base,
       kind: "cal.remind",
@@ -99,10 +98,9 @@ describe("notifView", () => {
     });
     expect(v.kicker).toBe("Через 15 мин");
     expect(v.subject).toBe("new event");
-    expect(v.tone).toBe("warning");
     expect(v.details).toEqual([
-      { kind: "when", label: null, value: "17.12, 22:30–23:00" },
-      { kind: "text", label: null, value: "видеовстреча" },
+      { label: null, value: "17.12, 22:30–23:00" },
+      { label: null, value: "видеовстреча" },
     ]);
   });
 
@@ -113,7 +111,7 @@ describe("notifView", () => {
       title: "Иван не придёт",
       body: "Планёрка",
     });
-    expect(reply).toMatchObject({ kicker: "Иван не придёт", subject: "Планёрка", tone: "danger" });
+    expect(reply).toMatchObject({ kicker: "Иван не придёт", subject: "Планёрка", overdue: false });
     const cancel = notifView({
       ...base,
       kind: "cal.change",
@@ -123,11 +121,11 @@ describe("notifView", () => {
     expect(cancel).toMatchObject({
       kicker: "Встреча отменена",
       subject: "Планёрка",
-      tone: "danger",
+      overdue: false,
     });
   });
 
-  test("прочее: заголовок крупно, текст цитатой", () => {
+  test("прочее: заголовок, текст цитатой", () => {
     const v = notifView({
       ...base,
       kind: "test",
@@ -145,7 +143,43 @@ describe("notifView", () => {
       title: "Просроченные задачи у исполнителей",
       body: "1 задача просрочена",
     });
-    expect(d).toMatchObject({ subject: "1 задача просрочена", tone: "danger" });
+    expect(d).toMatchObject({ subject: "1 задача просрочена", overdue: true });
+  });
+
+  test("строка списка: о чём, что случилось, подробности", () => {
+    const line = (item: Parameters<typeof notifView>[0]) =>
+      notifLine(notifView(item), item.actor_name);
+    expect(
+      line({
+        kind: "task.returned",
+        title: "Вернули на доработку",
+        body: "Отчёт\nСрок: завтра, 18:00\nКомментарий: Добавь октябрь",
+        actor_name: "Анна Петрова",
+      }),
+    ).toEqual({
+      title: "Отчёт",
+      event: "Вернули на доработку",
+      meta: ["Анна Петрова", "Срок: завтра, 18:00"],
+      quote: "Комментарий: Добавь октябрь",
+    });
+    // Имя уже есть в тексте — второй раз не пишем.
+    expect(
+      line({
+        kind: "cal.reply",
+        title: "Анна Петрова не придёт",
+        body: "Планёрка",
+        actor_name: "Анна Петрова",
+      }),
+    ).toEqual({ title: "Планёрка", event: "Анна Петрова не придёт", meta: [], quote: null });
+    // Предмета нет — в первой строке само событие.
+    expect(
+      line({
+        ...base,
+        kind: "chat.scheduled",
+        title: "Сообщение не отправлено",
+        body: "Чат\nзакрыт",
+      }),
+    ).toEqual({ title: "Сообщение не отправлено", event: null, meta: [], quote: "Чат закрыт" });
   });
 
   test("stripTaskNumber", () => {
