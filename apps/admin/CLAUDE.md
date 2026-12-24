@@ -38,7 +38,7 @@ Tailwind 4 + shadcn/radix. Пакетный менеджер — bun.
   шаблоны `lib/tasks/templates.test.ts`, упоминания в комментариях
   `lib/rich-text/mention-md.test.ts`; пояс человека
   `lib/notifications/settings-logic.test.ts`; темы в группах — свёртка в строку
-  группы, порядок, права `lib/chats/topics.test.ts`; уведомления в Telegram и MAX — разбор событий ботов, текст уведомления, ссылка, команды `lib/messengers/logic.test.ts`; голосовые и
+  группы, порядок, права `lib/chats/topics.test.ts`; чат-боты Telegram и MAX — разбор событий, тексты, куда отправить, кнопки `lib/messengers/logic.test.ts`; голосовые и
   эмодзи — формат записи, волна, жесты, подписи, поиск эмодзи
   `lib/chats/voice.test.ts`; «Календарь» — время в поясе для
   сетки, подписи повторов и напоминаний, форма события, адрес
@@ -2049,34 +2049,39 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   путь, «Настроить уведомления»). В настройках — адрес, куда уходят письма,
   и «Прислать проверочное письмо» (`notif_test_email`). Лимит почтового
   хостинга — 3000 писем в сутки на всё, включая коды входа.
-- **Уведомления в Telegram и MAX** (решение владельца 2026-12-17, вместо
-  моста чатов 2.45; схема — корневой CLAUDE.md,
-  `2026-12-17_zzzz_messenger_notifications.sql`; настройка — DEPLOY.md,
-  шаг 22) — третий канал, как почта. Боты — «Управление» → «Портал» →
-  «Мессенджеры» (`/messengers`, право `portal.admin`): токен, шлюз Telegram
-  (необязательно — `deploy/telegram-bot-proxy/`), «Проверить», сколько
-  отправлено, кто подключён и «Отключить»; серверные функции —
-  `lib/messengers/bots.functions.ts` (токен шифрует сервер, `getMe`, у
-  Telegram — сброс webhook и команды, у MAX — подписка на
-  `/api/messenger-bot/max` с секретом). Человек подключает бота в
-  «Уведомления» → «Настройки» → «Мессенджеры»
-  (`components/notifications/messengers.tsx`: «Подключить» — ссылка
-  `t.me/<бот>?start=<код>`, «Отключить», «Прислать проверочное»; в боте —
-  ещё почтой и кодом или логином и паролем Platrum). Колонка «Мессенджер» в
-  «Что и куда присылать» — только после подключения (канал `messenger` в
-  `lib/notifications/kinds.ts`, по умолчанию включён). Сервер —
-  `lib/messengers/`: `logic.ts` (разбор событий ботов, текст уведомления
-  «Раздел / заголовок / текст», ссылка в портал, команды; + тест),
-  `api.server.ts` (Bot API: текст, кнопки, без звука), `inbound.server.ts`
-  (вход, /help /logout /cancel; на остальное — «ответить можно в портале»),
-  `worker.server.ts` (`startMessengerBot` из `server.ts` под
-  `runsBackgroundWork()`: раз в 2 с — входящие и очередь
-  `messenger_claim` / `messenger_finish`, 5 параллельно, кнопка «Открыть в
-  портале»; опрос Telegram `getUpdates`; уборка раз в час). Приём MAX —
-  `routes/api/messenger-bot/max.ts` (секрет `X-Max-Bot-Api-Secret`).
-  Переменные: `ANALYTICS_SECRETS_KEY` (обязательна), `MESSENGER_MAX_ORIGIN`
-  — другой адрес API MAX, сертификат Минцифры — `NODE_EXTRA_CA_CERTS`
-  (DEPLOY.md).
+- **Чат-боты Telegram и MAX** (решения владельца 2026-12-17, 2026-12-24;
+  схема — корневой CLAUDE.md, `2026-12-25_chat_bots.sql`; настройка —
+  DEPLOY.md, шаг 22). Бот группы или канала: сообщения чата приходят в
+  мессенджер, ответы из группы — обратно от имени человека с пометкой «через
+  Telegram / MAX» (`message-item.tsx`); канал — только чтение. Один бот на
+  мессенджер может быть ещё и ботом личных уведомлений (третий канал, как
+  почта: `messenger` в `lib/notifications/kinds.ts`).
+  - Страница — «Управление» → «Портал» → «Чат-боты» (`/messengers`, право
+    `chats.bots` или `portal.admin`): список, выключатель, «⋯» (настройки,
+    проверить связь, удалить), чаты и кто вошёл — `components/messengers/`
+    (`bot-form.tsx`, `bot-people.tsx`). Токен проверяет и шифрует сервер —
+    `lib/messengers/bots.functions.ts`; адрес шлюза меняет только
+    суперадминистратор (через него идут токены).
+  - Чат — «Чат-боты» в сведениях группы или канала
+    (`components/chats/chat-bots.tsx`): выбор бота — владельцу и админам,
+    «Получать в Telegram» и «Вошли: N из M» — всем. Свои входы —
+    «Уведомления» → «Настройки» → «Мессенджеры»
+    (`components/notifications/messengers.tsx`); ссылка в бота —
+    `hooks/use-bot-connect.ts`.
+  - Сервер — `lib/messengers/`: `types.ts` (лёгкое — его берёт каркас),
+    `logic.ts` (разбор событий, тексты, куда отправить — `routeMessage`,
+    кнопки; + тест), `api.server.ts` (Bot API обоих), `login.server.ts` (вход
+    ссылкой, почтой и кодом, логином Platrum; до входа бот ничего не
+    присылает), `inbound.server.ts` (бот → портал: файлы, альбом одним
+    сообщением, выбор чата кнопками, голос в опросе), `outbound.server.ts`
+    (портал → бот: файл грузится один раз, прочим — ссылкой мессенджера;
+    больше предела — «Открыть в портале»), `worker.server.ts`
+    (`startMessengerBot` под `runsBackgroundWork()`: очереди раз в 2 с, опрос
+    каждого бота Telegram, уборка). Приём MAX —
+    `routes/api/messenger-bot/max.ts` (секрет `X-Max-Bot-Api-Secret`).
+  - Пределы: из Telegram боту — до 20 МБ, в Telegram — до 50 МБ; у MAX — 5
+    ботов на организацию. Переменные: `ANALYTICS_SECRETS_KEY` (обязательна),
+    `MESSENGER_MAX_ORIGIN`, `NODE_EXTRA_CA_CERTS` (DEPLOY.md).
 - **Пуши сотрудникам** — Web Push, как у клиентов: подписка браузера —
   `lib/notifications/push-client.ts` (разрешение только по нажатию; iPhone —
   только у установленного портала), рассылка — фоновый цикл

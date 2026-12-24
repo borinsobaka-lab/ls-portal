@@ -4,6 +4,7 @@
  * Без React и без запросов — тесты в content.test.ts.
  */
 import { callSystemText } from "./call-logic";
+import { MESSENGER_LABEL } from "@/lib/messengers/types";
 import type { ChatDoc, ChatNode, ChatRow, ChatSource, ChatSystem } from "./types";
 
 /** Чистый текст документа: абзацы и пункты — с новой строки, упоминания — «@Имя». */
@@ -146,6 +147,10 @@ export function systemText(
       return callSystemText({ ...system, type: "call" }, who);
     case "task_created":
       return taskCreatedText(system, who);
+    case "bot_on":
+      return `${who} подключил(а) бота «${system.title ?? ""}»: сообщения приходят и в ${botPlace(system)}`;
+    case "bot_off":
+      return `${who} отключил(а) бота «${system.title ?? ""}»: в ${botPlace(system)} сообщения больше не приходят`;
     case "bridge_on":
       return `${who} подключил(а) бота Telegram и MAX: сообщения чата уходят и в мессенджеры`;
     case "bridge_off":
@@ -154,6 +159,9 @@ export function systemText(
       return "";
   }
 }
+
+const botPlace = (s: { messenger?: ChatSystem["messenger"] }) =>
+  s.messenger ? MESSENGER_LABEL[s.messenger] : "мессенджер";
 
 /** Источник состава чата: «Вся компания», «Отдел развития — все, с подразделениями ниже». */
 export function sourceText(s: ChatSource): string {

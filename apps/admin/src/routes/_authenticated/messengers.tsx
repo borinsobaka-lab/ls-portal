@@ -1,99 +1,80 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, Loader2, RefreshCw, Send } from "lucide-react";
+import { Ellipsis, Loader2, Pencil, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
+import { BotForm } from "@/components/messengers/bot-form";
+import { BotPeople } from "@/components/messengers/bot-people";
 import { MessengersPageSkeleton } from "@/components/page-skeletons";
-import { PersonChip } from "@/components/people/person-card";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { InfoNote } from "@/components/ui/form-field";
+import { ListItemButton } from "@/components/ui/list-item-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { StatusChip } from "@/components/ui/status-chip";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Switch } from "@/components/ui/switch";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import { hasRight } from "@/lib/admin-access";
 import { PORTAL_NAME } from "@/lib/brand";
+import { formatDateTime } from "@/lib/format";
+import { checkBot, deleteBot, getBotsConfig, saveBot } from "@/lib/messengers/bots.functions";
 import {
-  checkMessengerBot,
-  getMessengerBotsConfig,
-  saveMessengerBot,
-} from "@/lib/messengers/bots.functions";
-import {
-  type MessengerAdminBot,
-  messengerAdminQuery,
-  messengerAdminUnlink,
+  type BotRecord,
+  botsOverviewQuery,
+  invalidateBots,
   messengerErrorText,
 } from "@/lib/messengers/data";
-import { MESSENGER_LABEL, type Messenger, botLink } from "@/lib/messengers/logic";
-import { formatDateTime } from "@/lib/format";
+import { MESSENGER_LABEL, botLink } from "@/lib/messengers/types";
 
 /**
- * «Управление» → «Портал» → «Мессенджеры» (суперадминистратор, решение
- * владельца 2026-12-17): боты Telegram и MAX — копии уведомлений портала. Токен
- * шифрует сервер, страница видит только «задан / не задан».
+ * «Управление» → «Портал» → «Чат-боты» (право «Управляет чат-ботами»,
+ * решение владельца 2026-12-24): боты Telegram и MAX сколько угодно — токен,
+ * включить / выключить, кто вошёл. К группе или каналу бота подключают в
+ * сведениях чата (components/chats/chat-bots.tsx).
  */
 export const Route = createFileRoute("/_authenticated/messengers")({
-  head: () => ({ meta: [{ title: `Мессенджеры — ${PORTAL_NAME}` }] }),
+  head: () => ({ meta: [{ title: `Чат-боты — ${PORTAL_NAME}` }] }),
   pendingComponent: MessengersPageSkeleton,
-  component: MessengersPage,
+  component: BotsPage,
 });
 
-const VIA_LABEL = {
-  link: "Ссылка из портала",
-  email: "Почта и код",
-  login: "Логин Platrum",
-} as const;
+type Opened = { kind: "new" } | { kind: "edit" | "people"; id: string };
 
-const TIPS = {
-  token:
-    "Выдаёт @BotFather (Telegram) или платформа для партнёров MAX при создании бота. Хранится зашифрованным, на странице не показывается.",
-  gateway:
-    "Если сервер портала не достаёт до api.telegram.org, запросы идут через шлюз Cloudflare (deploy/telegram-bot-proxy). Пусто — напрямую.",
-  gatewaySecret: "Тот же секрет, что в переменной GATEWAY_SECRET шлюза.",
-};
-
-function MessengersPage() {
-  const overview = useQuery(messengerAdminQuery);
+function BotsPage() {
+  const access = useAdminAccess();
+  const { data, error } = useQuery(botsOverviewQuery);
   const config = useQuery({
     queryKey: ["messengers", "config"],
-    queryFn: () => getMessengerBotsConfig(),
+    queryFn: () => getBotsConfig(),
     staleTime: 60_000,
   });
-  const qc = useQueryClient();
-  const { confirm, confirmDialog } = useConfirm();
-  const data = overview.data;
+  const [opened, setOpened] = useState<Opened | null>(null);
 
-  if (!data) return <MessengersPageSkeleton />;
-
-  const unlink = async (id: string, name: string) => {
-    if (!(await confirm({ title: `Отключить мессенджер у ${name}?`, confirmLabel: "Отключить" })))
-      return;
-    try {
-      await messengerAdminUnlink(id);
-      await qc.invalidateQueries({ queryKey: ["messengers"] });
-    } catch (e) {
-      toast.error(messengerErrorText(e));
-    }
-  };
+  if (!data && !error) return <MessengersPageSkeleton />;
+  const bots = data?.bots ?? [];
+  const current =
+    opened && opened.kind !== "new" ? (bots.find((b) => b.id === opened.id) ?? null) : null;
+  const taken = Object.fromEntries(
+    bots.filter((b) => b.for_notifications).map((b) => [b.messenger, b]),
+  );
 
   return (
-    <AdminShell title="Мессенджеры">
-      <div className="mx-auto max-w-4xl space-y-4">
+    <AdminShell
+      title="Чат-боты"
+      actions={
+        <Button onClick={() => setOpened({ kind: "new" })}>
+          <Plus /> Добавить бота
+        </Button>
+      }
+    >
+      <div className="mx-auto max-w-3xl space-y-3">
         <InfoNote variant="help">
-          Один бот на мессенджер. Сотрудник или собственник входит в бота (кнопкой «Подключить» в
-          своих настройках уведомлений, почтой портала с кодом из письма или логином и паролем
-          Platrum). После этого бот присылает ему копии уведомлений портала — как письма на почту:
-          что именно, человек выбирает в колонке «Мессенджер» своих настроек. Ответить через бота
-          нельзя — бот ведёт в портал.
+          Бот пересылает сообщения группы или канала в Telegram и MAX, а ответы из группы — обратно
+          на портал. Добавьте бота здесь, затем выберите его в сведениях группы или канала. Лучше
+          один чат — один бот.
         </InfoNote>
         {config.data && !config.data.ready && (
           <InfoNote variant="warning">
@@ -102,234 +83,198 @@ function MessengersPage() {
             ))}
           </InfoNote>
         )}
-        <div className="grid gap-4 md:grid-cols-2">
-          {data.bots.map((b) => (
-            <BotCard key={b.messenger} bot={b} webhookUrl={config.data?.webhookUrl ?? null} />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
-          <span>Отправлено за 7 дней: {data.sent_7d}</span>
-          <span>·</span>
-          <span>В очереди: {data.pending}</span>
-          {data.failed_7d > 0 && (
-            <StatusChip tone="negative" size="sm">
-              Не отправлено за 7 дней: {data.failed_7d}
-            </StatusChip>
-          )}
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Кто вошёл в ботов</CardTitle>
-            <CardDescription>
-              Отключить — бот перестанет присылать человеку уведомления, пока он не войдёт снова.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.accounts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Пока никто не вошёл.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Сотрудник</TableHead>
-                    <TableHead>Мессенджер</TableHead>
-                    <TableHead>Как вошёл</TableHead>
-                    <TableHead>Был</TableHead>
-                    <TableHead className="w-28" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.accounts.map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell>
-                        <PersonChip userId={a.user_id} />
-                      </TableCell>
-                      <TableCell>
-                        {MESSENGER_LABEL[a.messenger]}
-                        {a.username
-                          ? ` · @${a.username}`
-                          : a.display_name
-                            ? ` · ${a.display_name}`
-                            : ""}
-                        {a.blocked && (
-                          <StatusChip tone="warning" size="sm" className="ml-2">
-                            Бот остановлен
-                          </StatusChip>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {VIA_LABEL[a.linked_via]}, {formatDateTime(a.linked_at)}
-                      </TableCell>
-                      <TableCell>{a.last_seen_at ? formatDateTime(a.last_seen_at) : "—"}</TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="sm" onClick={() => void unlink(a.id, a.name)}>
-                          Отключить
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-        {confirmDialog}
+        {error && !data ? (
+          <InfoNote variant="warning">{messengerErrorText(error)}</InfoNote>
+        ) : bots.length === 0 ? (
+          <div className="rounded-lg border bg-background p-6 text-center text-sm text-muted-foreground sm:p-8">
+            Ботов пока нет. Создайте бота в Telegram или MAX и добавьте его сюда.
+          </div>
+        ) : (
+          <ul className="divide-y rounded-lg border bg-background">
+            {bots.map((b) => (
+              <BotRow
+                key={b.id}
+                bot={b}
+                onEdit={() => setOpened({ kind: "edit", id: b.id })}
+                onPeople={() => setOpened({ kind: "people", id: b.id })}
+              />
+            ))}
+          </ul>
+        )}
+        {data && data.failed_7d > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Не доставлено сообщений за 7 дней: {data.failed_7d}
+          </p>
+        )}
       </div>
+      <Dialog open={!!opened} onOpenChange={(o) => !o && setOpened(null)}>
+        <DialogContent className="max-w-lg">
+          {opened?.kind === "people" && current ? (
+            <BotPeople bot={current} />
+          ) : opened ? (
+            <BotForm
+              key={opened.kind === "edit" ? opened.id : "new"}
+              bot={current}
+              taken={taken}
+              gatewayField={
+                hasRight(access, "portal.admin") &&
+                (!!current || !bots.some((b) => b.messenger === "telegram"))
+              }
+              onDone={() => setOpened(null)}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </AdminShell>
   );
 }
 
-function BotCard({ bot, webhookUrl }: { bot: MessengerAdminBot; webhookUrl: string | null }) {
+function BotRow({
+  bot,
+  onEdit,
+  onPeople,
+}: {
+  bot: BotRecord;
+  onEdit: () => void;
+  onPeople: () => void;
+}) {
   const qc = useQueryClient();
-  const m: Messenger = bot.messenger;
-  const [token, setToken] = useState("");
-  const [gatewayUrl, setGatewayUrl] = useState(bot.gateway_url ?? "");
-  const [gatewaySecret, setGatewaySecret] = useState("");
-  const [enabled, setEnabled] = useState(bot.enabled);
-  const [busy, setBusy] = useState<"save" | "check" | null>(null);
-
-  const dirty =
-    token !== "" ||
-    gatewaySecret !== "" ||
-    enabled !== bot.enabled ||
-    (m === "telegram" && gatewayUrl !== (bot.gateway_url ?? ""));
-
-  const save = async () => {
-    setBusy("save");
+  const { confirm, confirmDialog } = useConfirm();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
     try {
-      const r = await saveMessengerBot({
-        data: {
-          messenger: m,
-          enabled,
-          ...(token ? { token } : {}),
-          ...(m === "telegram" ? { gatewayUrl } : {}),
-          ...(m === "telegram" && gatewaySecret ? { gatewaySecret } : {}),
-        },
-      });
-      setToken("");
-      setGatewaySecret("");
-      toast.success(r.username ? `Сохранено: бот @${r.username}` : "Сохранено");
-      await qc.invalidateQueries({ queryKey: ["messengers"] });
+      await action();
     } catch (e) {
       toast.error(messengerErrorText(e));
     } finally {
-      setBusy(null);
+      await invalidateBots(qc);
+      setBusy(false);
     }
   };
-
-  const check = async () => {
-    setBusy("check");
-    try {
-      const r = await checkMessengerBot({ data: { messenger: m } });
-      if (r.ok) toast.success(`Бот @${r.username} отвечает`);
-      else toast.error(r.error ?? "Бот не ответил");
-      await qc.invalidateQueries({ queryKey: ["messengers"] });
-    } catch (e) {
-      toast.error(messengerErrorText(e));
-    } finally {
-      setBusy(null);
+  const toggle = async (enabled: boolean) => {
+    if (!enabled) {
+      const ok = await confirm({
+        title: `Выключить бота «${bot.title}»?`,
+        description:
+          "Он перестанет присылать и принимать сообщения. Чаты и вошедшие люди сохранятся — включить можно в любой момент.",
+        confirmLabel: "Выключить",
+      });
+      if (!ok) return;
     }
+    await run(async () => {
+      await saveBot({
+        data: {
+          id: bot.id,
+          messenger: bot.messenger,
+          title: bot.title,
+          enabled,
+          forNotifications: bot.for_notifications,
+        },
+      });
+      toast.success(enabled ? "Бот включён" : "Бот выключен");
+    });
+  };
+  const check = () =>
+    run(async () => {
+      const r = await checkBot({ data: { id: bot.id } });
+      if (r.ok) toast.success(`Бот @${bot.username} отвечает`);
+      else toast.error(messengerErrorText(r.error ?? "Бот не ответил"));
+    });
+  const remove = async () => {
+    const ok = await confirm({
+      title: `Удалить бота «${bot.title}»?`,
+      description:
+        "Он отключится от всех чатов, и всем, кто в него вошёл, придётся входить заново. Переписка на портале останется. Чтобы остановить бота на время, выключите его.",
+      confirmLabel: "Удалить бота",
+    });
+    if (ok)
+      await run(async () => {
+        await deleteBot({ data: { id: bot.id } });
+        toast.success("Бот удалён");
+      });
+  };
+  const item = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <Send className="size-5" /> {MESSENGER_LABEL[m]}
-          {bot.enabled ? (
-            <StatusChip tone="positive" size="sm">
-              Включён
-            </StatusChip>
-          ) : (
-            <StatusChip size="sm">Выключен</StatusChip>
-          )}
-        </CardTitle>
-        <CardDescription>
-          {bot.username ? (
-            <a
-              className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-              href={botLink(m, bot.username)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              @{bot.username} <ExternalLink className="size-3" />
-            </a>
-          ) : (
-            "Бот не подключён"
-          )}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {bot.last_error && (
-          <InfoNote variant="warning">
-            Ошибка {bot.last_error_at ? formatDateTime(bot.last_error_at) : ""}: {bot.last_error}
-          </InfoNote>
-        )}
-        {bot.last_ok_at && !bot.last_error && (
-          <p className="flex items-center gap-1 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4 text-emerald-600" /> На связи{" "}
-            {formatDateTime(bot.last_ok_at)}
-          </p>
-        )}
-        <FormField label="Токен бота" tip={TIPS.token}>
-          <Input
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder={bot.has_token ? "Задан — введите новый, чтобы заменить" : "Вставьте токен"}
-          />
-        </FormField>
-        {m === "telegram" && (
-          <>
-            <FormField label="Шлюз Telegram" optional tip={TIPS.gateway}>
-              <Input
-                value={gatewayUrl}
-                onChange={(e) => setGatewayUrl(e.target.value)}
-                placeholder="https://tg-proxy.example.workers.dev"
-              />
-            </FormField>
-            {gatewayUrl && (
-              <FormField label="Секрет шлюза" optional tip={TIPS.gatewaySecret}>
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  value={gatewaySecret}
-                  onChange={(e) => setGatewaySecret(e.target.value)}
-                  placeholder={
-                    bot.has_gateway_secret ? "Задан — введите новый, чтобы заменить" : ""
-                  }
-                />
-              </FormField>
+    <li className="p-3">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium break-words">{bot.title}</span>
+            {bot.for_notifications && (
+              <StatusChip tone="info" size="sm">
+                Личные уведомления
+              </StatusChip>
             )}
-          </>
-        )}
-        {m === "max" && (
-          <p className="text-sm text-muted-foreground">
-            MAX присылает сообщения на адрес портала{" "}
-            <span className="font-mono text-xs">{webhookUrl ?? "(ADMIN_APP_URL не задан)"}</span> —
-            подписка оформляется сама при сохранении.
-          </p>
-        )}
-        <SwitchRow
-          title="Бот включён"
-          hint="Выключенный бот не принимает и не отправляет сообщения"
-          checked={enabled}
-          onCheckedChange={setEnabled}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={!dirty || busy !== null} onClick={() => void save()}>
-            {busy === "save" && <Loader2 className="animate-spin" />} Сохранить
-          </Button>
-          <Button
-            variant="outline"
-            disabled={!bot.has_token || busy !== null}
-            onClick={() => void check()}
-          >
-            {busy === "check" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Проверить
-          </Button>
+            {!bot.enabled && <StatusChip size="sm">Выключен</StatusChip>}
+          </div>
+          <div className="text-sm text-muted-foreground">
+            {MESSENGER_LABEL[bot.messenger]}
+            {bot.username && (
+              <>
+                {" · "}
+                <a
+                  className="underline-offset-2 hover:underline"
+                  href={botLink(bot.messenger, bot.username)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  @{bot.username}
+                </a>
+              </>
+            )}
+          </div>
         </div>
-      </CardContent>
-    </Card>
+        {busy && <Loader2 className="mt-1 size-4 animate-spin text-muted-foreground" />}
+        <Switch
+          className="mt-0.5"
+          aria-label={`Бот «${bot.title}» включён`}
+          checked={bot.enabled}
+          disabled={busy}
+          onCheckedChange={(v) => void toggle(v)}
+        />
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0"
+              aria-label={`Бот «${bot.title}»: действия`}
+            >
+              <Ellipsis />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent mobileSheet align="end" className="w-56 p-1">
+            <ListItemButton onClick={item(onEdit)}>
+              <Pencil className="text-muted-foreground" /> Настройки бота
+            </ListItemButton>
+            <ListItemButton onClick={item(() => void check())}>
+              <RefreshCw className="text-muted-foreground" /> Проверить связь
+            </ListItemButton>
+            <ListItemButton
+              className="text-destructive hover:text-destructive"
+              onClick={item(() => void remove())}
+            >
+              <Trash2 /> Удалить бота
+            </ListItemButton>
+          </PopoverContent>
+        </Popover>
+      </div>
+      <Button variant="outline" size="sm" className="mt-2" onClick={onPeople}>
+        <Users /> Чатов: {bot.chats} · вошли: {bot.accounts}
+      </Button>
+      {bot.enabled && bot.last_error && (
+        <InfoNote variant="warning" className="mt-2">
+          {bot.last_error_at ? `${formatDateTime(bot.last_error_at)}: ` : ""}
+          {messengerErrorText(`messenger_check_failed: ${bot.last_error}`)}
+        </InfoNote>
+      )}
+      {confirmDialog}
+    </li>
   );
 }

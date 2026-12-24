@@ -37,6 +37,7 @@ export const ACCESS_RIGHTS = [
   "tasks.admin",
   "tasks.templates",
   "chats.announce",
+  "chats.bots",
   "calendar.company",
   // Тестовые разделы — фокус-группам (2026-12-16, lib/nav-sections.ts).
   "preview.dev",

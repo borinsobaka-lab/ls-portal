@@ -133,15 +133,15 @@ function Section({
 
 // ---- Мессенджеры: бот Telegram и MAX ----------------------------------------
 
-/** Копии уведомлений в Telegram и MAX (виден, когда боты настроены). */
+/** Боты Telegram и MAX: свои уведомления и чаты (виден, когда боты есть). */
 function MessengersCard() {
   const status = useQuery(messengerStatusQuery);
-  if (!status.data || (status.data.bots.length === 0 && status.data.accounts.length === 0))
+  if (!status.data || (status.data.bots.length === 0 && status.data.chat_bots.length === 0))
     return null;
   return (
     <Section
       title="Мессенджеры"
-      description="Получать копии уведомлений портала в Telegram или MAX — как на почту"
+      description="Получать уведомления и сообщения чатов портала в Telegram или MAX"
     >
       <MessengerAccounts />
     </Section>
@@ -427,8 +427,9 @@ function KindsCard({ settings, update }: { settings: PortalSettings; update: Upd
   const set = (key: string, channel: NotifChannel, on: boolean) =>
     void update({ prefs: withChannel(settings.prefs, key, channel, on) });
   const noEmail = !settings.email;
-  // Колонка «Мессенджер» — только у того, кто подключил Telegram или MAX.
-  const messenger = (useQuery(messengerStatusQuery).data?.accounts.length ?? 0) > 0;
+  // Колонка «Мессенджер» — только у того, кто вошёл в бота личных уведомлений.
+  const bots = useQuery(messengerStatusQuery).data;
+  const messenger = !!bots?.accounts.some((a) => bots.bots.some((b) => b.bot_id === a.bot_id));
   return (
     <Section
       title="Что и куда присылать"
