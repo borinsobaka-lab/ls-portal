@@ -246,7 +246,42 @@ export type TemplateFilters = {
   target: string;
   /** Кто завёл. */
   author: string;
+  /** Люди, заданные в шаблоне, по роли в задаче. */
+  assignee: string;
+  head: string;
+  coassignee: string;
+  watcher: string;
+  /** Что в шаблоне есть (`TEMPLATE_HAS`). */
+  has: string;
 };
+
+/** Люди шаблона по ролям — для карточки и фильтров. */
+export function templatePeople(
+  t: RecurrenceTask,
+): { key: "assignee" | "head" | "coassignee" | "watcher"; label: string; ids: string[] }[] {
+  return [
+    { key: "assignee", label: "Исполнитель", ids: t.assignees ?? [] },
+    { key: "head", label: "Руководитель", ids: t.head ? [t.head] : [] },
+    { key: "coassignee", label: "Соисполнители", ids: t.coassignees ?? [] },
+    { key: "watcher", label: "Наблюдатели", ids: t.watchers ?? [] },
+  ];
+}
+
+/** Фильтр «Что есть в шаблоне». */
+export const TEMPLATE_HAS: { value: string; text: string; test: (t: TaskTemplate) => boolean }[] = [
+  { value: "deadline", text: "Со сроком", test: (t) => templateFilled(t.task).has("deadline") },
+  {
+    value: "checklists",
+    text: "С чек-листом",
+    test: (t) => templateFilled(t.task).has("checklists"),
+  },
+  { value: "files", text: "С файлами", test: (t) => templateFilled(t.task).has("files") },
+  { value: "required", text: "С обязательными полями", test: (t) => t.required.length > 0 },
+  { value: "urgent", text: "Срочные", test: (t) => !!t.task.urgent },
+  { value: "review", text: "С проверкой", test: (t) => !!t.task.requires_review },
+  { value: "result", text: "С результатом", test: (t) => !!t.task.result_required },
+  { value: "nobody", text: "Без исполнителя", test: (t) => !t.task.assignees?.length },
+];
 
 export const NO_TEMPLATE_FILTERS: TemplateFilters = {
   scope: "all",
@@ -254,6 +289,11 @@ export const NO_TEMPLATE_FILTERS: TemplateFilters = {
   tag: "",
   target: "",
   author: "",
+  assignee: "",
+  head: "",
+  coassignee: "",
+  watcher: "",
+  has: "",
 };
 
 export const templateProject = (t: TaskTemplate) => t.project ?? t.task_project ?? null;
@@ -270,6 +310,8 @@ export function filterTemplates(
       (!f.tag || !!t.task.tags?.includes(f.tag)) &&
       (!f.target || t.targets.some((x) => `${x.type}:${x.id}` === f.target)) &&
       (!f.author || t.created_by === f.author) &&
+      templatePeople(t.task).every((p) => !f[p.key] || p.ids.includes(f[p.key])) &&
+      (!f.has || TEMPLATE_HAS.some((h) => h.value === f.has && h.test(t))) &&
       matchTemplate(t, query),
   );
 }

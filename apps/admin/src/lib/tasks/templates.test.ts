@@ -154,7 +154,7 @@ test("файлы задачи — в шаблон: до 20, без лишних 
   });
 });
 
-test("фильтры списка: область, проект, тег, отдел, автор; поиск — и по описанию", () => {
+test("фильтры списка: область, проект, тег, отдел, автор, люди, содержимое; поиск — и по описанию", () => {
   const make = (id: string, p: object) =>
     ({ id, name: id, scope: "shared", targets: [], task: { title: id }, ...p }) as TaskTemplate;
   const list = [
@@ -170,5 +170,20 @@ test("фильтры списка: область, проект, тег, отд�
   expect(ids({ tag: "t" })).toEqual(["b"]);
   expect(ids({ target: "unit:u", author: "x" })).toEqual(["a"]);
   expect(ids({}, "бухгалт")).toEqual(["c"]);
+  const people = [
+    make("d", { required: [], task: { title: "d", assignees: ["a", "b"], head: "c" } }),
+    make("e", { required: ["files"], task: { title: "e", watchers: ["a"], deadline_days: 0 } }),
+  ];
+  const who = (f: object) =>
+    filterTemplates(people, { ...NO_TEMPLATE_FILTERS, ...f }, "").map((t) => t.id);
+  expect(who({ assignee: "b" })).toEqual(["d"]);
+  expect(who({ head: "c", assignee: "a" })).toEqual(["d"]);
+  expect(who({ watcher: "a" })).toEqual(["e"]);
+  expect(who({ coassignee: "a" })).toEqual([]);
+  expect(who({ has: "deadline" })).toEqual(["e"]);
+  expect(who({ has: "required" })).toEqual(["e"]);
+  expect(who({ has: "nobody" })).toEqual(["e"]);
+  // Фильтры, запомненные до появления новых, — без их ключей.
+  expect(filterTemplates(people, { scope: "all" } as never, "").length).toBe(2);
   expect(plainText("## Для **всех**\n- [сайт](https://a.b)")).toBe("Для всех - сайт");
 });

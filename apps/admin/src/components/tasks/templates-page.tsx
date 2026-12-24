@@ -17,8 +17,9 @@ import { useTargetName } from "@/components/access/reach-labels";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
-import { ProjectTag } from "@/components/tasks/task-bits";
+import { PersonLine, ProjectTag } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
+import { TaskTagChip } from "@/components/tasks/task-tags";
 import { TemplateCard } from "@/components/tasks/template-card";
 import { TemplateDialog } from "@/components/tasks/template-form";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,8 @@ import { tagsQuery, taskAction, taskErrorText, templatesQuery } from "@/lib/task
 import {
   filterTemplates,
   NO_TEMPLATE_FILTERS,
+  TEMPLATE_HAS,
+  templatePeople,
   templateProject,
   templateScopeText,
   type TemplateFilters,
@@ -87,19 +90,52 @@ function Page() {
   const targets = new Map<string, ReachTarget>();
   const authors = new Set<string>();
   const usedTags = new Set<string>();
+  const people = {
+    assignee: new Set<string>(),
+    head: new Set<string>(),
+    coassignee: new Set<string>(),
+    watcher: new Set<string>(),
+  };
   for (const t of data) {
     const p = templateProject(t);
     if (p) projects.set(p.id, p);
     for (const x of t.targets) if (x.type !== "user") targets.set(targetKey(x), x);
     if (t.created_by) authors.add(t.created_by);
     for (const g of t.task.tags ?? []) usedTags.add(g);
+    for (const p of templatePeople(t.task)) for (const id of p.ids) people[p.key].add(id);
   }
+  const persons = (ids: Set<string>) =>
+    [...ids].map((id) => ({ value: id, text: name(id), node: <PersonLine id={id} size="xs" /> }));
   const selects: {
-    key: "project" | "target" | "tag" | "author";
+    key: Exclude<keyof TemplateFilters, "scope">;
     label: string;
     any: string;
     options: { value: string; text: string; node?: React.ReactNode }[];
   }[] = [
+    {
+      key: "assignee",
+      label: "Исполнитель",
+      any: "Все исполнители",
+      options: persons(people.assignee),
+    },
+    {
+      key: "head",
+      label: "Руководитель задачи",
+      any: "Все руководители",
+      options: persons(people.head),
+    },
+    {
+      key: "coassignee",
+      label: "Соисполнитель",
+      any: "Все соисполнители",
+      options: persons(people.coassignee),
+    },
+    {
+      key: "watcher",
+      label: "Наблюдатель",
+      any: "Все наблюдатели",
+      options: persons(people.watcher),
+    },
     {
       key: "project",
       label: "Проект",
@@ -122,13 +158,19 @@ function Page() {
       any: "Все теги",
       options: allTags
         .filter((g) => usedTags.has(g.id))
-        .map((g) => ({ value: g.id, text: g.name })),
+        .map((g) => ({ value: g.id, text: g.name, node: <TaskTagChip tag={g} /> })),
     },
     {
       key: "author",
       label: "Автор",
       any: "Все авторы",
-      options: authors.size > 1 ? [...authors].map((id) => ({ value: id, text: name(id) })) : [],
+      options: persons(authors),
+    },
+    {
+      key: "has",
+      label: "Что есть в шаблоне",
+      any: "Любое содержимое",
+      options: TEMPLATE_HAS.filter((h) => data.some(h.test)),
     },
   ];
   const scopes = SCOPES.filter(
@@ -137,7 +179,9 @@ function Page() {
   const rows = filterTemplates(data, filters, q);
   const filtered =
     !!q.trim() ||
-    Object.entries(filters).some(([k, v]) => v !== NO_TEMPLATE_FILTERS[k as keyof TemplateFilters]);
+    Object.entries(filters).some(
+      ([k, v]) => v && v !== NO_TEMPLATE_FILTERS[k as keyof TemplateFilters],
+    );
 
   const remove = async (t: TaskTemplate) => {
     const ok = await confirm({

@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ClipboardList } from "lucide-react";
 
+import { TemplateImage } from "@/components/tasks/template-image";
 import { Button } from "@/components/ui/button";
 import { ListItemButton } from "@/components/ui/list-item-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -69,6 +70,11 @@ export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }
                     onPick(t);
                   }}
                 >
+                  <TemplateImage
+                    path={t.image}
+                    name={t.name}
+                    className="size-9 rounded-md text-sm"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{t.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
