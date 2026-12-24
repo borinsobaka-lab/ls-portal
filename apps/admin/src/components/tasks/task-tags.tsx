@@ -288,7 +288,8 @@ function TagEditor({
   const c = taskTagColor(color);
 
   const save = async () => {
-    if (!clean || busy) return;
+    if (busy) return;
+    if (!clean) return void toast.info("Напишите название тега");
     setBusy(true);
     try {
       if (tag.id === null) onCreated(await createTag(qc, clean, color));
@@ -378,7 +379,7 @@ function TagEditor({
         </div>
       </div>
       <div className="flex items-center justify-between gap-2">
-        <Button size="sm" disabled={!clean || busy} onClick={() => void save()}>
+        <Button size="sm" disabled={busy} onClick={() => void save()}>
           {busy && <Loader2 className="size-4 animate-spin" />}
           {isNew ? "Создать" : "Сохранить"}
         </Button>

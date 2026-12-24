@@ -14,6 +14,8 @@ import { useTargetName } from "@/components/access/reach-labels";
 import { ReachResultButton } from "@/components/access/reach-result";
 import { ReachTargetDialog } from "@/components/access/reach-target-dialog";
 import { TargetChip } from "@/components/access/target-chip";
+import { StaffAvatar } from "@/components/employee-photo";
+import { PersonButton } from "@/components/people/person-card";
 import { DescriptionField } from "@/components/description-field";
 import { ProjectTag, TASK_SECTION } from "@/components/tasks/task-bits";
 import { TaskDraftDetails, TaskDraftMain } from "@/components/tasks/task-draft-fields";
@@ -44,6 +46,10 @@ import { useAdminAccess } from "@/hooks/use-admin-access";
 import { ReachPeopleContext } from "@/hooks/use-reach-result";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { useTaskUploads } from "@/hooks/use-task-uploads";
+import { usePeople } from "@/lib/chats/people";
+import { formatDateTime } from "@/lib/format";
+import { formatUpdatedAgo } from "@/lib/kb/analytics";
+import { remindRequired } from "@/lib/required-fields";
 import { hasRight } from "@/lib/admin-access";
 import { targetKey, type ReachTarget } from "@/lib/people-reach";
 import { projectsQuery, taskAction, taskErrorText, templatePeopleQuery } from "@/lib/tasks/data";
@@ -98,6 +104,8 @@ function TemplateForm({
   const [description, setDescription] = useState(initial?.description ?? "");
   const [required, setRequired] = useState<TemplateField[]>(initial?.required ?? []);
   const [saving, setSaving] = useState(false);
+  // Пробовали сохранить без обязательных полей — они красные.
+  const [tried, setTried] = useState(false);
   // Шаблоны не только для себя — право роли «Шаблоны задач для всех».
   const forAll = hasRight(access, "tasks.templates") || hasRight(access, "portal.admin");
   // Шаблон проекта ведут его владелец и модераторы.
@@ -123,12 +131,21 @@ function TemplateForm({
   const fields = TEMPLATE_FIELDS.filter((f) => f.key !== "project" || scope !== "project");
   const active = required.filter((k) => fields.some((f) => f.key === k));
 
-  const submit = async () => {
+  const noProject = scope === "project" && !projectId;
+  const noTargets = scope === "custom" && targets.length === 0;
+
+  const submit = async (form: HTMLFormElement) => {
+    const empty = [
+      ...(noProject ? ["Проект"] : []),
+      ...(noTargets ? ["Отделы, роли и сотрудники"] : []),
+      ...draft.missing(),
+    ];
+    if (empty.length) {
+      setTried(true);
+      return remindRequired(form, empty);
+    }
     const task = draft.build();
     if (!task) return;
-    if (scope === "project" && !projectId) return void toast.info("Выберите проект шаблона");
-    if (scope === "custom" && targets.length === 0)
-      return void toast.info("Выберите, кому доступен шаблон: отделы, роли или сотрудников");
     if (uploads.pending)
       return void toast.info("Дождитесь загрузки файлов или уберите те, что не загрузились");
     if (uploads.files.length > FILES_LIMIT)
@@ -158,12 +175,13 @@ function TemplateForm({
   };
 
   return (
-    <DialogForm onSubmit={() => void submit()}>
+    <DialogForm onSubmit={(form) => void submit(form)}>
       <DialogHeader className="border-b px-4 py-4 sm:px-6">
         <DialogTitle>{initial ? "Шаблон задачи" : "Новый шаблон"}</DialogTitle>
         <DialogDescription>
           Заполните то, что в задаче всегда одинаково. При постановке всё можно поменять.
         </DialogDescription>
+        {initial && <LastEdited template={initial} />}
       </DialogHeader>
       <DialogBody className="py-5">
         <div className="divide-y">
@@ -191,7 +209,12 @@ function TemplateForm({
               )}
             </div>
             {scope === "project" && (
-              <FormField label="Проект" required hint="Задачи шаблона ставятся в этот проект">
+              <FormField
+                label="Проект"
+                required
+                hint="Задачи шаблона ставятся в этот проект"
+                error={tried && noProject && "Выберите проект"}
+              >
                 <Select value={projectId} onValueChange={setProjectId}>
                   <SelectTrigger>
                     <SelectValue placeholder="Выберите проект" />
@@ -206,7 +229,9 @@ function TemplateForm({
                 </Select>
               </FormField>
             )}
-            {scope === "custom" && <Audience value={targets} onChange={setTargets} />}
+            {scope === "custom" && (
+              <Audience value={targets} onChange={setTargets} missing={tried && noTargets} />
+            )}
             {(scope === "custom" || scope === "shared") && (
               <p className="text-xs text-muted-foreground">
                 Кому открыт шаблон, тот сможет поставить задачу людям, которых вы в нём укажете, и в
@@ -294,13 +319,34 @@ function TemplateForm({
   );
 }
 
+/** Кто последним менял шаблон — как автор статьи в базе знаний. */
+function LastEdited({ template }: { template: TaskTemplate }) {
+  const { person } = usePeople();
+  const who = person(template.updated_by);
+  return (
+    <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+      {who && (
+        <PersonButton userId={who.user_id} className="shrink-0 rounded-full">
+          <StaffAvatar value={who.avatar_url} name={who.full_name} className="size-7 text-xs" />
+        </PersonButton>
+      )}
+      <p className="min-w-0 break-words" title={formatDateTime(template.updated_at)}>
+        Последнее изменение: {who && <span className="text-foreground">{who.full_name}, </span>}
+        {formatUpdatedAgo(template.updated_at)}
+      </p>
+    </div>
+  );
+}
+
 /** Отделы, роли и люди, которым открыт шаблон, и кто в итоге в них входит. */
 function Audience({
   value,
   onChange,
+  missing,
 }: {
   value: ReachTarget[];
   onChange: (t: ReachTarget[]) => void;
+  missing: boolean;
 }) {
   const { data: users } = useQuery(templatePeopleQuery);
   const [picking, setPicking] = useState(false);
@@ -310,6 +356,7 @@ function Audience({
         label="Отделы, роли и сотрудники"
         required
         htmlFor={null}
+        error={missing && "Выберите отделы, роли или сотрудников"}
         hint="Придёт новый человек в отдел или получит роль — шаблон откроется ему сам."
       >
         <div className="flex flex-wrap items-center gap-1.5">

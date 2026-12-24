@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/select";
 import { STATUS_TONE_CLASS } from "@/components/ui/status-chip-styles";
 import { Textarea } from "@/components/ui/textarea";
+import { remindRequired } from "@/lib/required-fields";
 import { projectQuery, taskAction, taskErrorText } from "@/lib/tasks/data";
 import {
   assigneeOf,
@@ -344,10 +345,10 @@ function AskTextForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   return (
     <DialogForm
       confirmClose={false}
-      onSubmit={async () => {
+      onSubmit={async (form) => {
         if (ask.required && !text.trim()) {
           setError("Напишите пару слов");
-          return;
+          return remindRequired(form, [ask.label]);
         }
         setBusy(true);
         try {

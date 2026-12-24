@@ -1,9 +1,9 @@
 /**
- * Шаблон задачи в разделе «Шаблоны» — карточкой или строкой списка: название,
- * кому доступен, описание, что уже заполнено и что обязательно; «Поставить
- * задачу», правка и удаление — тому, кто шаблон ведёт.
+ * Шаблон задачи в разделе «Шаблоны» — карточкой: название, кому доступен,
+ * описание, что уже заполнено и что обязательно; «Выбрать шаблон», правка и
+ * удаление — тому, кто шаблон ведёт.
  */
-import { ClipboardList, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 
 import { ProjectTag } from "@/components/tasks/task-bits";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
@@ -13,7 +13,6 @@ import { usePeople } from "@/lib/chats/people";
 import { plural } from "@/lib/tasks/logic";
 import { fieldLabel, templateProject, whoText } from "@/lib/tasks/templates";
 import type { TaskTag, TaskTemplate } from "@/lib/tasks/types";
-import { cn } from "@/lib/utils";
 
 export type TemplateCardProps = {
   t: TaskTemplate;
@@ -25,19 +24,11 @@ export type TemplateCardProps = {
   onDelete: () => void;
 };
 
-function Actions({
-  t,
-  onUse,
-  onEdit,
-  onDelete,
-  className,
-}: TemplateCardProps & { className?: string }) {
+function Actions({ t, onUse, onEdit, onDelete }: TemplateCardProps) {
   return (
-    <div className={cn("flex items-center gap-1", className)}>
+    <div className="mt-auto flex items-center gap-1 border-t pt-3">
       {t.available ? (
-        <Button variant="outline" size="sm" onClick={onUse}>
-          <ClipboardList className="size-4" /> Поставить задачу
-        </Button>
+        <Button onClick={onUse}>Выбрать шаблон</Button>
       ) : (
         <span className="text-xs text-muted-foreground">Вы ведёте его для других</span>
       )}
@@ -88,10 +79,6 @@ function Contents({ t }: { t: TaskTemplate }) {
   );
 }
 
-const About = ({ text, className }: { text: string; className?: string }) => (
-  <MarkdownDescription text={text} className={cn("line-clamp-3", className)} />
-);
-
 export function TemplateCard(props: TemplateCardProps) {
   const { t, audience, tags } = props;
   const project = templateProject(t);
@@ -105,30 +92,10 @@ export function TemplateCard(props: TemplateCardProps) {
           {audience}
         </p>
       </div>
-      {t.description && <About text={t.description} />}
+      {t.description && <MarkdownDescription text={t.description} className="line-clamp-3" />}
       <Contents t={t} />
       {project && <ProjectTag project={project} className="text-sm text-muted-foreground" />}
-      <Actions {...props} className="mt-auto border-t pt-3" />
+      <Actions {...props} />
     </article>
-  );
-}
-
-export function TemplateRow(props: TemplateCardProps) {
-  const { t, audience, tags } = props;
-  const project = templateProject(t);
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1 basis-72 space-y-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium">{t.name}</span>
-          <TaskTagsLine tags={tags} />
-          <span className="text-xs text-muted-foreground">{audience}</span>
-          {project && <ProjectTag project={project} className="text-xs text-muted-foreground" />}
-        </div>
-        {t.description && <About text={t.description} className="line-clamp-1" />}
-        <Contents t={t} />
-      </div>
-      <Actions {...props} className="max-sm:w-full" />
-    </div>
   );
 }

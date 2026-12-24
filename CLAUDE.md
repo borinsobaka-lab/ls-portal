@@ -2616,6 +2616,11 @@ DEPLOY.md.
   этих двух файлах.
   Чек-лист — `…_zzzzzzzzzzzzzz_dev_test_task_templates.sql`. Тесты —
   `db/task-templates.test.ts`.
+  Кто последним менял шаблон (решение владельца 2026-12-24):
+  `db/migrations/2026-12-25_zz_task_template_editor.sql` —
+  `task_templates.updated_by` (null — правка до этой миграции); актуальные
+  определения `task_template_save` и `task_templates_list` — здесь. Чек-лист —
+  `2026-12-25_zzz_dev_test_template_steps.sql`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
   2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
   `chat_folders.color` (ключ палитры портала, null — без цвета;

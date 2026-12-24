@@ -78,7 +78,7 @@ export function TaskChecklists({
           className="flex gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!title.trim()) return;
+            if (!title.trim()) return void toast.info("Напишите название чек-листа");
             if (
               await call("task_checklist_save", {
                 p_task: task.id,

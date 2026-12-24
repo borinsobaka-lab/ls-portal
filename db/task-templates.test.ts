@@ -95,6 +95,8 @@ describe.skipIf(!url)("шаблоны задач: доступ, обязател
     targets: Target[];
     required: string[];
     description: string | null;
+    created_by: string | null;
+    updated_by: string | null;
     task: Json;
   };
 
@@ -169,6 +171,24 @@ describe.skipIf(!url)("шаблоны задач: доступ, обязател
         false,
         true,
       ]);
+    });
+  });
+
+  test("кто последним менял — тот, кто сохранил; автор прежний", async () => {
+    await scenario(async (tx) => {
+      const w = await world(tx);
+      await give(tx, w.editors, w.acc);
+      await flush(tx);
+      await as(tx, w.lead);
+      const id = await save(tx, { scope: "shared" });
+      const who = async () => {
+        const [t] = await list(tx, w.other);
+        return [t.created_by, t.updated_by];
+      };
+      expect(await who()).toEqual([w.lead, w.lead]);
+      await as(tx, w.acc);
+      await save(tx, { scope: "shared", name: "Новое имя" }, id);
+      expect(await who()).toEqual([w.lead, w.acc]);
     });
   });
 
