@@ -28,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FormField, InfoNote } from "@/components/ui/form-field";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -94,10 +94,6 @@ export function TemplatesPage() {
       }
     >
       <div className="space-y-4">
-        <InfoNote variant="help">
-          Типовую задачу заполните один раз — дальше ставьте её отсюда или кнопкой «Из шаблона» в
-          любом окне «Новая задача». Готовую задачу можно сохранить шаблоном из её карточки.
-        </InfoNote>
         <TableToolbar>
           <ToolbarSearch value={q} onChange={setQ} placeholder="Название шаблона или задачи" />
           <SegmentedControl

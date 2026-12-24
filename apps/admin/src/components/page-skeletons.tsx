@@ -4370,12 +4370,11 @@ export function TasksTeamPageSkeleton() {
   );
 }
 
-/** «Задачи» → «Шаблоны»: пояснение, поиск и список. */
+/** «Задачи» → «Шаблоны»: поиск и список. */
 export function TaskTemplatesPageSkeleton() {
   return (
     <ShellSkeleton title="Шаблоны задач" actions={["w-40"]}>
       <div className="space-y-4">
-        <Skeleton className="h-14 w-full rounded-lg" />
         <ToolbarSkeleton controls={["w-72"]} />
         <div className="divide-y rounded-lg border bg-background">
           {Array.from({ length: 4 }, (_, i) => (
