@@ -36,7 +36,6 @@ import { TaskModal } from "@/components/tasks/task-card";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { NewTaskDialog } from "@/components/tasks/task-form";
 import { Button } from "@/components/ui/button";
-import { InfoNote } from "@/components/ui/form-field";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   DONE_COLOR,
@@ -334,11 +333,6 @@ export function PlanBoard({
       }
     >
       <div className="space-y-3">
-        <InfoNote variant="help">
-          Здесь все ваши задачи, где вы исполнитель или соисполнитель. Новые — во «{INBOX_TITLE}»,
-          разложите их по своим этапам — задача станет «В работе». Перенесите в «{DONE_TITLE}» —
-          задача завершится; с проверкой — встанет в «{REVIEW_TITLE}», пока постановщик не решит.
-        </InfoNote>
         <TableToolbar>
           {taskFilterItems({
             filters,

@@ -31,7 +31,6 @@ import { NewTaskDialog } from "@/components/tasks/task-form";
 import { BoardLimitNote } from "@/components/tasks/task-table";
 import { Button } from "@/components/ui/button";
 import { FieldHint } from "@/components/ui/field-hint";
-import { InfoNote } from "@/components/ui/form-field";
 import {
   Dialog,
   DialogContent,
@@ -215,11 +214,6 @@ export function AssignmentsBoard({
       }
     >
       <div className="space-y-3">
-        <InfoNote variant="help">
-          Задачи, которые вы поставили другим. Перенесите задачу из «На проверке» в «{DONE_TITLE}» —
-          примете её, в «В работе» — вернёте на доработку с комментарием. Остальное двигает
-          исполнитель.
-        </InfoNote>
         <TableToolbar>
           {taskFilterItems({
             filters: shown,

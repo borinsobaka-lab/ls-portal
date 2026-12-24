@@ -50,7 +50,6 @@ import { cleanFilters, hasExtraFilters, ROLE_TABS } from "@/lib/tasks/logic";
 import { GROUP_OPTIONS } from "@/lib/tasks/search";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
-import { InfoNote } from "@/components/ui/form-field";
 
 export function TasksListPage({
   filters,
@@ -118,12 +117,6 @@ export function TasksListPage({
       }
     >
       <div className="space-y-3">
-        {filters.mine && (
-          <InfoNote variant="help">
-            Задачи, в чек-листах которых есть пункт, назначенный вам, — даже если исполнитель задачи
-            не вы.
-          </InfoNote>
-        )}
         <TableToolbar
           sticky
           tabs={

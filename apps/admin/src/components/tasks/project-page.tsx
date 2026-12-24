@@ -27,7 +27,6 @@ import {
 } from "@/components/tasks/board-kit";
 import {
   DONE_COLOR,
-  DONE_TITLE,
   INBOX_COLOR,
   INBOX_TITLE,
   sortBoardTasks,
@@ -82,7 +81,6 @@ import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stab
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";
 import { FieldHint } from "@/components/ui/field-hint";
-import { InfoNote } from "@/components/ui/form-field";
 
 export type ProjectTab = "tasks" | "members" | "settings";
 
@@ -225,12 +223,6 @@ export function ProjectPage({
           )}
         </div>
 
-        {tab === "tasks" && view !== "list" && (
-          <InfoNote variant="help">
-            Новые задачи — во «{INBOX_TITLE}». Перенесите задачу в «{DONE_TITLE}» — она завершится;
-            завершённые копятся там.
-          </InfoNote>
-        )}
         <Tabs value={tab} onValueChange={(t) => onSearch({ tab: t as ProjectTab, view, task })}>
           <TableToolbar
             tabs={

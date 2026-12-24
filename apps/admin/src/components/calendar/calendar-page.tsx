@@ -60,11 +60,9 @@ import { canOpenSection } from "@/lib/nav-sections";
 import { ABSENCE_KIND_LABEL, type AbsenceKind } from "@/lib/people-calendar";
 import { addDays, localDay, localTime, zoned } from "@/lib/tasks/logic";
 import { useTaskClock } from "@/lib/tasks/data";
-import { Link } from "@tanstack/react-router";
 
 import { useConfirm } from "@/components/confirm-dialog";
 import { openTaskWindow } from "@/lib/tasks/task-window";
-import { InfoNote } from "@/components/ui/form-field";
 
 const CalendarGrid = lazy(() => import("@/components/calendar/calendar-grid"));
 
@@ -294,14 +292,6 @@ export function CalendarPage({
           углу и нижнюю панель телефона, запас под них — в конце её прокрутки
           (--fab-clear, styles.css). На телефоне 4,25rem — шапка и отступ. */}
       <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
-        <InfoNote variant="help" className="max-md:hidden">
-          Выделите время на сетке — новое событие; перетащите своё событие — перенести.
-          {showTasks && " Задачу из списка справа перетащите на сетку — это станет её сроком."}{" "}
-          Время — по вашему часовому поясу ({tz}), сегодня {today.split("-").reverse().join(".")}.{" "}
-          <Link to="/notifications/settings" className="underline underline-offset-2">
-            Сменить пояс
-          </Link>
-        </InfoNote>
         {/* Период и вид — на белой плашке, как фильтры во всех разделах; на
             телефоне закреплена под шапкой. */}
         <TableToolbar sticky>
