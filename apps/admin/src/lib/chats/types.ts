@@ -196,7 +196,14 @@ export type ChatSource = {
   unit_name?: string | null;
 };
 
-export type ChatFolder = { id: string; title: string; sort_order: number; chat_ids: string[] };
+export type ChatFolder = {
+  id: string;
+  title: string;
+  sort_order: number;
+  chat_ids: string[];
+  /** Ключ палитры `lib/palette.ts`, null — без цвета. */
+  color: string | null;
+};
 
 /** Узел документа редактора (ProseMirror JSON). */
 export type ChatNode = {

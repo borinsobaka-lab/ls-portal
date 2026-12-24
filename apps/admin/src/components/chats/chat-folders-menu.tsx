@@ -3,7 +3,9 @@
  * — «Все чаты», «Личные», «Группы»… (виды чатов), блок «Папки» — свои
  * папки и «Новая папка». У пункта — число чатов с непрочитанным; правой
  * кнопкой — «Прочитать всё» (Д.3), у своей папки — «Изменить» и «Удалить».
- * Блоки не сворачиваются. Выбранное — в адресе `?f=`.
+ * Блоки не сворачиваются. Выбранное — в адресе `?f=`. Свои папки — своего
+ * цвета (`lib/palette.ts`), порядок — нажать, удержать и перетащить
+ * (hooks/use-press-sort.ts) или «Выше» / «Ниже» в меню папки.
  */
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -53,6 +55,9 @@ import type { ChatFolder } from "@/lib/chats/types";
 import { ActiveIndicator } from "@/components/ui/active-indicator";
 import { tabsListClass, tabsTriggerClass } from "@/components/ui/tabs-styles";
 import { useActiveIndicator } from "@/hooks/use-active-indicator";
+import { usePressSort } from "@/hooks/use-press-sort";
+import { paletteHex } from "@/lib/palette";
+import { moveItem } from "@/lib/press-sort";
 import { cn } from "@/lib/utils";
 
 // Иконки — Solar, как во всех меню второго уровня (`sidebar-nav.tsx`).
@@ -140,6 +145,13 @@ export function ChatFolderChips({ className }: { className?: string }) {
                 active && "text-selected-foreground",
               )}
             >
+              {it.folder?.color && (
+                <Folder
+                  active
+                  className="size-4 shrink-0"
+                  style={{ color: paletteHex(it.folder.color) ?? undefined }}
+                />
+              )}
               {it.title}
               {unread > 0 && (
                 <span
@@ -190,22 +202,62 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
     }
   };
 
+  // Порядок меняется сразу; не сохранился — возвращаем прежний.
+  const reorder = async (ids: string[]) => {
+    const key = chatFoldersQuery.queryKey;
+    await qc.cancelQueries({ queryKey: key });
+    qc.setQueryData<ChatFolder[]>(key, (list) =>
+      [...(list ?? [])].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)),
+    );
+    try {
+      await chatRpc("chat_folders_reorder", { p_ids: ids });
+    } catch (e) {
+      toast.error(chatErrorText(e));
+    } finally {
+      void qc.invalidateQueries({ queryKey: key });
+    }
+  };
+  const ownIds = own.map((it) => it.key);
+  const sort = usePressSort<HTMLDivElement>(ownIds, (ids) => void reorder(ids));
+
   const row = (it: Item) => {
     const unread = unreadOf(it.key);
     const icon = ICONS[it.key as keyof typeof ICONS] ?? Folder;
     const active = current === it.key;
+    const color = paletteHex(it.folder?.color);
+    const index = it.folder ? ownIds.indexOf(it.key) : -1;
+    const lifted = sort.draggingId === it.key;
     return (
-      <ContextMenu key={it.key}>
+      <ContextMenu key={it.key} onOpenChange={(open) => open && sort.cancel()}>
         <ContextMenuTrigger asChild>
-          <SidebarMenuItem>
-            <SidebarNavButton active={active}>
+          <SidebarMenuItem
+            {...(it.folder ? sort.itemProps(it.key) : {})}
+            className={cn(it.folder && "chat-touch-menu", lifted && "rounded-md shadow-lg")}
+          >
+            <SidebarNavButton
+              active={active}
+              className={cn(lifted && "cursor-grabbing bg-neutral-700!")}
+              style={
+                color && !lifted
+                  ? {
+                      background: `color-mix(in srgb, ${color} ${active ? 38 : 18}%, transparent)`,
+                    }
+                  : undefined
+              }
+            >
               <Link
                 to={chatPath}
                 search={it.key === "all" ? {} : { f: it.key }}
                 onClick={onNavigate}
                 className={SIDEBAR_NAV_LINK_CLASS}
               >
-                <SidebarNavContent icon={icon} active={active} title={it.title} badge={unread} />
+                <SidebarNavContent
+                  icon={icon}
+                  color={color ?? undefined}
+                  active={active}
+                  title={it.title}
+                  badge={unread}
+                />
               </Link>
             </SidebarNavButton>
           </SidebarMenuItem>
@@ -216,6 +268,18 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
             <>
               <ContextMenuSeparator />
               <ContextMenuItem onSelect={() => setEditing(it.folder!)}>Изменить</ContextMenuItem>
+              <ContextMenuItem
+                disabled={index === 0}
+                onSelect={() => void reorder(moveItem(ownIds, index, index - 1))}
+              >
+                Выше
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={index === ownIds.length - 1}
+                onSelect={() => void reorder(moveItem(ownIds, index, index + 1))}
+              >
+                Ниже
+              </ContextMenuItem>
               <ContextMenuItem
                 className="text-destructive"
                 onSelect={() => void remove(it.folder!)}
@@ -230,7 +294,7 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   return (
-    <SidebarContent aria-label="Чаты и папки" className="sidebar-scroll gap-1">
+    <SidebarContent ref={sort.listRef} aria-label="Чаты и папки" className="sidebar-scroll gap-1">
       <SidebarNavGroup id="chats-folders" label="Чаты" collapsible={false}>
         {kinds.map(row)}
       </SidebarNavGroup>

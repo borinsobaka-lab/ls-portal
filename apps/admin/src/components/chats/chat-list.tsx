@@ -10,12 +10,10 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "r
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AtSign,
-  BellOff,
   Check,
   FolderPlus,
   Loader2,
   MessageSquarePlus,
-  Pin,
   Plus,
   Users,
   Megaphone,
@@ -23,6 +21,13 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  BellOffSolid,
+  Buildings2Solid,
+  PinSolid,
+  UserSpeakRoundedSolid,
+  UsersGroupRoundedSolid,
+} from "@/components/chats/solid-icons";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { NewChatDialog, type NewChatMode } from "@/components/chats/dialogs";
 import { StaffAvatar } from "@/components/employee-photo";
@@ -60,12 +65,16 @@ import {
   useSourceOptions,
 } from "@/lib/chats/data";
 import { shortName, usePeople } from "@/lib/chats/people";
+import { paletteHex } from "@/lib/palette";
 import { folderFilter, type FolderKey } from "@/lib/chats/folders";
 import { mergeTopics, sortChats } from "@/lib/chats/topics";
 import type { ChatFolder, ChatRow } from "@/lib/chats/types";
 import { isOnline, matchPerson } from "@/lib/company";
 import { cn } from "@/lib/utils";
 import { BugReportButton } from "@/components/bug-report";
+
+/** Значки строки (группа, канал, без звука, закреплён) — залитые, хорошо видны. */
+const MARK_CLASS = "size-[18px] shrink-0 text-foreground/60";
 
 const isMuted = (c: ChatRow) =>
   c.notify === "none" || (!!c.muted_until && new Date(c.muted_until) > new Date());
@@ -484,11 +493,11 @@ const ChatListRow = memo(function ChatListRow({
             <span className="flex items-center gap-1.5">
               {chat.kind === "group" &&
                 (chat.settings?.channel ? (
-                  <Megaphone className="size-3.5 shrink-0 text-muted-foreground" />
+                  <UserSpeakRoundedSolid className={MARK_CLASS} aria-label="Канал" />
                 ) : chat.settings?.auto ? (
-                  <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
+                  <Buildings2Solid className={MARK_CLASS} aria-label="Чат подразделения" />
                 ) : (
-                  <Users className="size-3.5 shrink-0 text-muted-foreground" />
+                  <UsersGroupRoundedSolid className={MARK_CLASS} aria-label="Группа" />
                 ))}
               <span
                 className={cn(
@@ -499,7 +508,7 @@ const ChatListRow = memo(function ChatListRow({
               >
                 {title}
               </span>
-              {muted && <BellOff className="size-3.5 shrink-0 text-muted-foreground" />}
+              {muted && <BellOffSolid className={MARK_CLASS} aria-label="Без звука" />}
               <span className="shrink-0 text-xs text-muted-foreground">
                 {chatTime(chat.last_message_at ?? chat.created_at)}
               </span>
@@ -511,7 +520,7 @@ const ChatListRow = memo(function ChatListRow({
                 {preview}
               </span>
               {chat.pinned_at && !chat.unread && (
-                <Pin className="size-3.5 shrink-0 text-muted-foreground" />
+                <PinSolid className={MARK_CLASS} aria-label="Закреплён" />
               )}
               {chat.mentions > 0 && (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-selected text-selected-foreground">
@@ -579,6 +588,12 @@ const ChatListRow = memo(function ChatListRow({
                       }
                     >
                       <span className="w-4">{inside && <Check className="size-4" />}</span>
+                      {f.color && (
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ background: paletteHex(f.color) ?? undefined }}
+                        />
+                      )}
                       {f.title}
                     </ContextMenuItem>
                   );

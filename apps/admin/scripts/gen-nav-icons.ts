@@ -186,4 +186,32 @@ ${list.join("\n\n")}
   );
 write("nav-icons", "Иконки рейки и меню разделов: Solar — грузятся с первой страницей.", blocks);
 write("nav-icons-more", "Остальные иконки Solar — отдельным чанком, вместе с разделами.", more);
+// Залитые значки списка чатов (решение владельца 2026-12-24: тонкие контурные
+// терялись) — одно начертание Bold, отдельным файлом у раздела «Чаты».
+const SOLID: Record<string, string> = {
+  BellOff: "notifications",
+  Buildings2: "building",
+  LockKeyhole: "security",
+  Pin: "ui",
+  UserSpeakRounded: "users",
+  UsersGroupRounded: "users",
+};
+const solid: string[] = [];
+for (const [name, category] of Object.entries(SOLID)) {
+  const mod = await import(`@solar-icons/react/ssr/${category}/${name}`);
+  solid.push(
+    `export const ${name}Solid = /* @__PURE__ */ solidIcon(\n  "${name}Solid",\n  ${render(mod.default, "Bold")},\n);`,
+  );
+}
+writeFileSync(
+  "src/components/chats/solid-icons.tsx",
+  `/**
+ * Залитые значки списка чатов — Solar, начертание Bold.
+ * Файл сгенерирован scripts/gen-nav-icons.ts — руками не править.
+ */
+import { solidIcon } from "@/components/nav-icon";
+
+${solid.join("\n\n")}
+`,
+);
 console.log(`иконок: ${blocks.length + more.length} (каркас ${blocks.length})`);

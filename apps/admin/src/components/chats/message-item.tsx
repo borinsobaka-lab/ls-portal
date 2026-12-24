@@ -28,6 +28,7 @@ import {
   Video,
 } from "lucide-react";
 
+import { PinSolid } from "@/components/chats/solid-icons";
 import { Attachments } from "@/components/chats/attachments";
 import { PollView } from "@/components/chats/chat-extras";
 import { AckBar } from "@/components/chats/chat-sources";
@@ -311,7 +312,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
         </>
       )}
       <div className="mt-1 flex items-center justify-end gap-1 text-xs leading-none text-chat-meta">
-        {m.pinned && <Pin className="size-3" aria-label="Закреплено" />}
+        {m.pinned && <PinSolid className="size-3.5" aria-label="Закреплено" />}
         {m.edited_at && !m.deleted && <span>изменено</span>}
         <span>{timeOf(m.created_at)}</span>
         {mine && !m.deleted && (
