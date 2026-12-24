@@ -74,7 +74,7 @@ export default function CalendarGrid({
       longPressDelay: 400,
       // create: false — плашку срока рисует слой «Сроки моих задач», не сетка сама.
       eventData: (el) => ({
-        title: `Срок: ${el.dataset.title ?? ""}`,
+        title: el.dataset.title ?? "",
         duration: "00:30",
         create: false,
         classNames: ["cal-ev-task"],

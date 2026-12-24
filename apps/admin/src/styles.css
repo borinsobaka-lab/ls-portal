@@ -1756,7 +1756,18 @@ body[data-sidebar-resizing] {
 }
 .cal-grid .fc .fc-event.cal-ev-task {
   background: var(--muted);
-  border-left: 3px solid var(--muted-foreground);
+  border-left: 4px solid var(--foreground);
+  font-weight: 600;
+}
+/* Плашка срока — в одну строку: длинное слово не уходит на вторую, которую
+   полчаса сетки не вмещают, и названия видно больше. */
+.cal-grid .fc .fc-timegrid-event.cal-ev-task .fc-event-title-container {
+  min-width: 0;
+}
+.cal-grid .fc .fc-timegrid-event.cal-ev-task .fc-event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Срок — момент, а не промежуток: «10:00 - 10:30» занимало плашку вместо
    названия задачи; время видно по сетке. */
