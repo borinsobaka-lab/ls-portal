@@ -8,7 +8,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { AssignDialog, type AssignSubject } from "@/components/access/assign-dialog";
 import { PersonSelect } from "@/components/people/people-picker";
 import { PeopleField } from "@/components/tasks/task-bits";
-import { AccessSection, PageIntro, PersonLine, RoleChip } from "@/components/access/parts";
+import { AccessSection, PersonLine, RoleChip } from "@/components/access/parts";
 import { useConfirm } from "@/components/confirm-dialog";
 import { AccessStructurePageSkeleton } from "@/components/page-skeletons";
 import { DeleteStudioForm } from "@/components/studio-delete-form";
@@ -89,15 +89,6 @@ const TIPS = {
 
 type Tab = "units" | "positions" | "network";
 
-/** Тексты-инструкции вкладок (замечание тестирования 2026-10-27). */
-const INTRO: Record<Tab, string> = {
-  units:
-    "Дерево управляющей компании: руководители, заместители, сотрудники. Один человек может состоять в нескольких подразделениях. Роль, выданная подразделению «и ниже», действует во всех вложенных. Партнёров здесь нет — они в «Сети клубов».",
-  positions:
-    "Должность — подпись в карточке и способ выдать права всем, у кого она стоит. У человека одна должность.",
-  network:
-    "Бренды и клубы: тип (свой или франшиза), город, собственники. Собственник — единственная связь человека с клубом: роли с областью «Клубы собственника» действуют только в его клубах. Удаление клуба безвозвратно стирает все его данные.",
-};
 const TABS: { value: Tab; label: string }[] = [
   { value: "units", label: "Подразделения" },
   { value: "positions", label: "Должности" },
@@ -164,14 +155,6 @@ function StructurePage() {
             </Tabs>
           }
         />
-        <PageIntro key={tab} id={`structure-${tab}`}>
-          {INTRO[tab]}
-        </PageIntro>
-        {!canEdit && (
-          <InfoNote variant="help">
-            Менять структуру может тот, у кого есть право «Оргструктура и сеть». Вам — просмотр.
-          </InfoNote>
-        )}
         {tab === "units" && <UnitsTab canEdit={canEdit} />}
         {tab === "positions" && <PositionsTab canEdit={canEdit} />}
         {tab === "network" && (
@@ -743,16 +726,13 @@ function PositionsTab({ canEdit }: { canEdit: boolean }) {
   };
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <InfoNote variant="help" className="min-w-0 flex-1">
-          Должность стоит в карточке человека. Роль, выданная должности, действует на всех с ней.
-        </InfoNote>
-        {canEdit && (
+      {canEdit && (
+        <div className="flex justify-end">
           <Button size="sm" onClick={() => setEditing("new")}>
             <Plus /> Должность
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       <div className="rounded-lg border bg-background">
         <Table>
           <TableHeader>

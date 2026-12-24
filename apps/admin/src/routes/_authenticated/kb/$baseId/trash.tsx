@@ -130,10 +130,6 @@ function KbTrashPage() {
           <InfoNote variant="warning">Корзину видят редакторы базы и владельцы.</InfoNote>
         ) : (
           <>
-            <InfoNote variant="help">
-              Удалённые папки и статьи лежат здесь 30 дней — их можно вернуть на прежнее место со
-              всеми версиями. Потом они удаляются навсегда вместе с файлами.
-            </InfoNote>
             <div className="rounded-lg border bg-background">
               <Table>
                 <TableHeader>

@@ -194,10 +194,13 @@ export function CheckboxOption({
 /**
  * Пояснение внутри формы или над таблицей. muted — итог, подсказка в форме;
  * info — нейтральное сообщение, которое важно не пропустить (синий
- * «информационный» палитры статусов); help — справка в начале раздела
- * (решение владельца 2026-12-17: светло-голубая подложка и иконка «i»
- * слева, чтобы справка не сливалась с полями и фильтрами ниже); warning —
- * предупреждение о последствиях; empty — пустой список внутри формы.
+ * «информационный» палитры статусов); warning — предупреждение о
+ * последствиях; empty — пустой список внутри формы.
+ *
+ * help — голубая плашка с «i»: на новых страницах её НЕ ставим (решение
+ * владельца 2026-12-24) — как устроен раздел, пишем в «Справку»
+ * (components/help/content/). Осталась в «Аналитике» и там, где кнопки
+ * «Справка» ещё нет; следит src/lib/help.test.ts.
  */
 export function InfoNote({
   variant = "muted",
@@ -240,19 +243,11 @@ export function InfoNote({
 }
 
 /**
- * Справка раздела. На телефоне — две строки и «Подробнее» (решение владельца
+ * Голубая плашка (InfoNote help). На телефоне — две строки и «Подробнее» (решение владельца
  * 2026-12-24: справка целиком занимала пол-экрана над списком); короткая и на
  * компьютере — вся сразу.
  */
-export function HelpNote({
-  className,
-  children,
-  action,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  /** Справа: крестик «Скрыть подсказку» (PageIntro). */
-  action?: React.ReactNode;
-}) {
+function HelpNote({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const [open, setOpen] = React.useState(false);
   const [clipped, setClipped] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
@@ -293,7 +288,6 @@ export function HelpNote({
           </button>
         )}
       </div>
-      {action}
     </div>
   );
 }

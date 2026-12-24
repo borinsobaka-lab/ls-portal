@@ -10,7 +10,6 @@ import { toast } from "sonner";
 
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { InfoNote } from "@/components/ui/form-field";
 import { useBotConnect } from "@/hooks/use-bot-connect";
 import {
   type BotState,
@@ -72,11 +71,6 @@ export function MessengerAccounts() {
       {data.bots.length > 0 && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">Личные уведомления</h3>
-          <InfoNote variant="help">
-            Бот присылает копии уведомлений портала — задачи, встречи, упоминания. Пока вы смотрите
-            на портал, копии не приходят; в «Не беспокоить» и тихие часы — без звука. Что присылать
-            — колонка «Мессенджер» ниже.
-          </InfoNote>
           {data.bots.map((b) => {
             const acc = data.accounts.find((a) => a.bot_id === b.bot_id);
             return row(
@@ -96,10 +90,6 @@ export function MessengerAccounts() {
       {data.chat_bots.length > 0 && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">Группы и каналы</h3>
-          <InfoNote variant="help">
-            К этим чатам подключён бот: их сообщения приходят в мессенджер, а ответить в группу
-            можно прямо оттуда.
-          </InfoNote>
           {data.chat_bots.map((b) => row(b, b.chats.map((t) => `«${t}»`).join(", ")))}
         </div>
       )}

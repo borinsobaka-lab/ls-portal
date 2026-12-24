@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GripVertical, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,7 +24,6 @@ import { FormField, InfoNote } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { StatusChip } from "@/components/ui/status-chip";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { hasRight } from "@/lib/admin-access";
 import { useDragRow, type RowDropOperation } from "@/hooks/use-drag-row";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -99,9 +98,6 @@ function FoldersSection() {
           <Plus /> Папка
         </Button>
       </div>
-      <InfoNote variant="help">
-        Разделы каталога: «Администраторы», «Тренеры», «Руководители»… Порядок — перетаскиванием.
-      </InfoNote>
       {list.length === 0 ? (
         <InfoNote variant="empty">Папок пока нет — все курсы «Без папки».</InfoNote>
       ) : (
@@ -243,7 +239,6 @@ function FolderForm({ folder, onDone }: { folder: AcadFolder | null; onDone: () 
 function TeamSection() {
   const access = useAdminAccess();
   const isAdmin = !!access?.academy?.is_admin;
-  const canManage = hasRight(access, "roles.manage") || hasRight(access, "users.manage");
   const { data: staff } = useQuery(acadStaffQuery);
   const { data: rights } = useQuery({
     queryKey: [ACAD_KEY, "team"],
@@ -258,22 +253,12 @@ function TeamSection() {
     const r = rights?.find((x) => x.user_id === p.user_id);
     return r?.can_create || r?.can_review ? [{ person: p, r }] : [];
   });
+  // Список видит только администратор Академии — прочим раздел не нужен.
+  if (!isAdmin) return null;
   return (
     <section className="space-y-2">
       <h2 className="font-semibold">Кто ведёт обучение</h2>
-      <InfoNote variant="help">
-        «Создаёт курсы» — конструктор, назначения, отчёт; «Проверяет ответы» — свободные ответы
-        учеников. Администраторам Академии открыто всё. Права выдаются ролями в{" "}
-        {canManage ? (
-          <Link to="/access/roles" className="font-medium text-brand-on-light hover:underline">
-            «Пользователях и ролях»
-          </Link>
-        ) : (
-          "«Пользователях и ролях»"
-        )}
-        .
-      </InfoNote>
-      {isAdmin && people.length > 0 ? (
+      {people.length > 0 ? (
         <ul className="divide-y rounded-lg border bg-background">
           {people.map(({ person, r }) => (
             <li key={person.user_id} className="flex items-center gap-3 px-3 py-2">
@@ -289,7 +274,14 @@ function TeamSection() {
             </li>
           ))}
         </ul>
-      ) : null}
+      ) : (
+        rights &&
+        staff && (
+          <InfoNote variant="empty">
+            Пока никто. Права «Создаёт курсы» и «Проверяет ответы» выдаются ролями.
+          </InfoNote>
+        )
+      )}
     </section>
   );
 }
