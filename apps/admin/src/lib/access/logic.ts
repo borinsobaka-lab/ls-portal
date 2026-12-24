@@ -6,7 +6,7 @@
 import { formatDateTime } from "@/lib/format";
 import { plural } from "@/lib/academy/logic";
 import { isHiddenPermission } from "@/lib/launch";
-import { reachErrorText } from "@/lib/people-reach";
+import { reachErrorText, type ReachTarget } from "@/lib/people-reach";
 import type { PickPerson } from "@/lib/people-pick";
 import type {
   Assignment,
@@ -377,6 +377,44 @@ export function assignmentReach(
       .filter((m) => a.unit_members === "all" || m.member_role !== "member")
       .map((m) => m.user_id),
   );
+}
+
+/** Человек итога «Кому можно» и откуда он взялся. */
+export type ReachPerson = {
+  user_id: string;
+  /** Выбранные цели, через которые он вошёл; via — нижнее подразделение, где он состоит. */
+  sources: { target: ReachTarget; via: string | null }[];
+};
+
+/**
+ * Кто войдёт в «Выбранные» — итог до сохранения (решение владельца
+ * 2026-12-24). Считает то же, что база (access_reach_compile): подразделение —
+ * с нижними, роль — кому она действует и через подразделение или должность,
+ * только те, у кого есть доступ к порталу.
+ */
+export function reachResult(
+  targets: ReachTarget[],
+  users: Pick<PortalUserRow, "user_id" | "portal" | "units" | "roles">[],
+  units: UnitLike[],
+): ReachPerson[] {
+  const scopes = targets.map((target) => ({
+    target,
+    units: target.type === "unit" ? unitSubtree(units, target.id) : null,
+  }));
+  return users.flatMap((u) => {
+    if (!u.portal) return [];
+    const sources = scopes.flatMap(({ target, units: within }) => {
+      if (target.type === "user") return target.id === u.user_id ? [{ target, via: null }] : [];
+      if (target.type === "role")
+        return u.roles.some((r) => r.role_id === target.id && !r.personal)
+          ? [{ target, via: null }]
+          : [];
+      const own = u.units.filter((m) => within?.has(m.unit_id)).map((m) => m.unit_id);
+      if (own.length === 0) return [];
+      return [{ target, via: own.includes(target.id) ? null : own[0] }];
+    });
+    return sources.length ? [{ user_id: u.user_id, sources }] : [];
+  });
 }
 
 // --- Почта -----------------------------------------------------------------------

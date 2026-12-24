@@ -219,6 +219,7 @@ function DenyEditor({ userId, data }: { userId: string; data: UserReach }) {
           open
           onClose={() => setPicking(false)}
           title="Кого нельзя"
+          resultTitle="Запрет затронет"
           description="Дальше отметите, что именно запрещено."
           excludeUser={userId}
           value={rows.map((r) => r.target)}
