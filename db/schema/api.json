@@ -12020,6 +12020,436 @@
     "definer": true
    }
   ],
+  "mcp_admin_overview": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_admin_revoke": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_call_log": [
+   {
+    "args": [
+     {
+      "name": "p_connection",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_tool",
+      "required": true
+     },
+     {
+      "name": "p_ok",
+      "required": true
+     },
+     {
+      "name": "p_error",
+      "required": true
+     },
+     {
+      "name": "p_ms",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_calls_list": [
+   {
+    "args": [
+     {
+      "name": "p_connection",
+      "required": false
+     },
+     {
+      "name": "p_before",
+      "required": false
+     },
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_can_use": [
+   {
+    "args": [
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_check_sections": [
+   {
+    "args": [
+     {
+      "name": "p_sections",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "mcp_client_get": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_client_save": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_kind",
+      "required": true
+     },
+     {
+      "name": "p_name",
+      "required": true
+     },
+     {
+      "name": "p_redirect_uris",
+      "required": true
+     },
+     {
+      "name": "p_metadata",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_code_create": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_redirect_uri",
+      "required": true
+     },
+     {
+      "name": "p_challenge",
+      "required": true
+     },
+     {
+      "name": "p_resource",
+      "required": true
+     },
+     {
+      "name": "p_sections",
+      "required": true
+     },
+     {
+      "name": "p_can_write",
+      "required": true
+     },
+     {
+      "name": "p_code_hash",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_code_take": [
+   {
+    "args": [
+     {
+      "name": "p_code_hash",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_connection_close": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_by",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "mcp_connection_create": [
+   {
+    "args": [
+     {
+      "name": "p_code_hash",
+      "required": true
+     },
+     {
+      "name": "p_access_hash",
+      "required": true
+     },
+     {
+      "name": "p_refresh_hash",
+      "required": true
+     },
+     {
+      "name": "p_access_seconds",
+      "required": true
+     },
+     {
+      "name": "p_refresh_seconds",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_connection_json": [
+   {
+    "args": [
+     {
+      "name": "c",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "mcp_connection_revoke": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_connection_update": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_connections_list": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_housekeeping": [
+   {
+    "args": [],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_key_create": [
+   {
+    "args": [
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_name",
+      "required": true
+     },
+     {
+      "name": "p_sections",
+      "required": true
+     },
+     {
+      "name": "p_can_write",
+      "required": true
+     },
+     {
+      "name": "p_hash",
+      "required": true
+     },
+     {
+      "name": "p_expires_at",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_refresh_take": [
+   {
+    "args": [
+     {
+      "name": "p_refresh_hash",
+      "required": true
+     },
+     {
+      "name": "p_client",
+      "required": true
+     },
+     {
+      "name": "p_access_hash",
+      "required": true
+     },
+     {
+      "name": "p_new_refresh_hash",
+      "required": true
+     },
+     {
+      "name": "p_access_seconds",
+      "required": true
+     },
+     {
+      "name": "p_refresh_seconds",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_sections": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "mcp_status": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_token_check": [
+   {
+    "args": [
+     {
+      "name": "p_hash",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "mcp_token_revoke": [
+   {
+    "args": [
+     {
+      "name": "p_hash",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "member_profiles_fill_calories": [
    {
     "args": [],
@@ -21542,6 +21972,81 @@
     "deleted_by",
     "deleted_at",
     "purge_after"
+   ]
+  },
+  "mcp_auth_codes": {
+   "view": false,
+   "columns": [
+    "code_hash",
+    "user_id",
+    "client_id",
+    "client_name",
+    "redirect_uri",
+    "code_challenge",
+    "resource",
+    "sections",
+    "can_write",
+    "created_at",
+    "expires_at",
+    "used_at",
+    "connection_id"
+   ]
+  },
+  "mcp_calls": {
+   "view": false,
+   "columns": [
+    "id",
+    "connection_id",
+    "user_id",
+    "tool",
+    "ok",
+    "error",
+    "ms",
+    "created_at"
+   ]
+  },
+  "mcp_clients": {
+   "view": false,
+   "columns": [
+    "id",
+    "kind",
+    "name",
+    "redirect_uris",
+    "metadata",
+    "created_at",
+    "fetched_at",
+    "last_used_at"
+   ]
+  },
+  "mcp_connections": {
+   "view": false,
+   "columns": [
+    "id",
+    "user_id",
+    "kind",
+    "client_id",
+    "name",
+    "redirect_host",
+    "sections",
+    "can_write",
+    "resource",
+    "created_at",
+    "last_used_at",
+    "calls_count",
+    "expires_at",
+    "revoked_at",
+    "revoked_by"
+   ]
+  },
+  "mcp_tokens": {
+   "view": false,
+   "columns": [
+    "hash",
+    "connection_id",
+    "kind",
+    "created_at",
+    "expires_at",
+    "replaced_at"
    ]
   },
   "member_profiles": {
