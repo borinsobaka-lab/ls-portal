@@ -12,13 +12,13 @@ import {
   localDay,
   localTime,
   matchTaskFilters,
-  parseTaskFilters,
   isOverdue,
   quickDeadlines,
   taskPerms,
   zoned,
   rememberedTaskFilters,
 } from "./logic";
+import { parseTaskFilters } from "./search";
 import { dayKind, parseIsDayOff, type DayKind } from "./work-calendar";
 import { yearsToLoad } from "./worker.server";
 
@@ -394,7 +394,7 @@ describe("этап 2: сообщение, порядок, история", () =>
   });
 
   test("порядок списка — в адресе и в RPC, но не фильтр", async () => {
-    const { parseTaskFilters, filtersToParams, hasExtraFilters } = await import("./logic");
+    const { filtersToParams, hasExtraFilters } = await import("./logic");
     expect(parseTaskFilters({ sort: "urgent" })).toEqual({ sort: "urgent" });
     expect(parseTaskFilters({ sort: "bad" })).toEqual({});
     expect(filtersToParams({}).sort).toBe("deadline");
@@ -439,7 +439,7 @@ describe("мой план", () => {
 
 describe("теги", () => {
   test("тег — в адресе и в RPC, история тегов", async () => {
-    const { parseTaskFilters, filtersToParams, eventText } = await import("./logic");
+    const { filtersToParams, eventText } = await import("./logic");
     const id = "11111111-1111-4111-8111-111111111111";
     expect(parseTaskFilters({ tag: id })).toEqual({ tag: id });
     expect(parseTaskFilters({ tag: "Казань" })).toEqual({});

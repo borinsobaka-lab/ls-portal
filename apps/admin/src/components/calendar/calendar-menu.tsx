@@ -15,7 +15,8 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MoreHorizontal, Plus } from "lucide-react";
 
-import { Calendar as CalendarIcon, Letter, Refresh } from "@/components/nav-icons";
+import { Calendar as CalendarIcon, Refresh } from "@/components/nav-icons";
+import { Letter } from "@/components/nav-icons-more";
 import {
   SidebarNavButton,
   SidebarNavContent,

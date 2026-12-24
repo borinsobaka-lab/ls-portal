@@ -24,7 +24,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { tagsQuery, useMyProjects } from "@/lib/tasks/data";
-import { DEADLINE_FILTERS, GROUP_OPTIONS, STATUS_LABEL, STATUS_ORDER } from "@/lib/tasks/logic";
+import { STATUS_LABEL } from "@/lib/tasks/logic";
+import { DEADLINE_FILTERS, GROUP_OPTIONS, STATUS_ORDER } from "@/lib/tasks/search";
 import type { TaskFilters, TaskGroupBy, TaskSort, TaskStatus } from "@/lib/tasks/types";
 
 const ALL = "all";

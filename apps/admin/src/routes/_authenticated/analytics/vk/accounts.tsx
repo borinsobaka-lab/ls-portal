@@ -42,7 +42,8 @@ import {
 import { useTableSort } from "@/hooks/use-table-sort";
 import { formatMsk, mskToday } from "@/lib/analytics/core";
 import { AN_TITLES } from "@/lib/analytics/labels";
-import { invalidateVk, VK_BRANDS, vkAccountsQuery, vkRpc } from "@/lib/analytics/vk/data";
+import { invalidateVk, vkAccountsQuery, vkRpc } from "@/lib/analytics/vk/data";
+import { VK_BRANDS } from "@/lib/analytics/vk/brands";
 import {
   vkAccountMatches,
   vkBalanceSort,

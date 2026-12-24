@@ -4,6 +4,7 @@
  * меню, guard роутов и форма «Доступов».
  */
 // Те же Solar-иконки, что у пунктов меню: Outline, у активного раздела BoldDuotone.
+import type { NavIcon } from "@/components/nav-icon";
 import {
   Bag3,
   Bell,
@@ -59,7 +60,6 @@ import {
   WalletMoney,
   Widget3,
   Widget5,
-  type NavIcon,
   ChecklistMinimalistic,
 } from "@/components/nav-icons";
 import {

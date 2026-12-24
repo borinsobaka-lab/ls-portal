@@ -40,11 +40,11 @@ import {
 import { AN_TITLES } from "@/lib/analytics/labels";
 import {
   invalidateVk,
-  VK_BRANDS,
   vkRpc,
   vkTargetologistsQuery,
   type VkTargetologists,
 } from "@/lib/analytics/vk/data";
+import { VK_BRANDS } from "@/lib/analytics/vk/brands";
 
 export const Route = createFileRoute("/_authenticated/analytics/vk/targetologists")({
   head: () => ({ meta: [{ title: "Таргетологи — Аналитика — LadyFitPro" }] }),

@@ -27,6 +27,7 @@ import {
   type ChatWindow,
 } from "./data";
 import { emitChatEvent, setRealtimeConnected, type ChatEvent } from "./realtime-state";
+import type { ChatRow } from "./types";
 
 let listTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -87,6 +88,12 @@ function hasMessage(qc: QueryClient, chatId: string, seq: unknown): boolean {
   return !!win?.messages.some((m) => m.seq === Number(seq) && !isLocal(m));
 }
 
+/** Последнее ли это сообщение чата по списку чатов (не знаем — считаем, что да). */
+function isLastMessage(qc: QueryClient, e: ChatEvent): boolean {
+  const row = qc.getQueryData<ChatRow[]>(["chat_list"])?.find((c) => c.id === e.chat_id);
+  return !row || e.seq == null || Number(e.seq) >= Number(row.last_seq);
+}
+
 function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null = null) {
   if (!e?.chat_id) return;
   const open = !!qc.getQueryData<ChatWindow>(messagesKey(e.chat_id));
@@ -100,7 +107,8 @@ function handleChatEvent(qc: QueryClient, e: ChatEvent, me: string | null = null
     case "react":
     case "delete":
       if (open && e.seq) void refreshMessage(qc, e.chat_id, Number(e.seq));
-      if (e.type === "delete") invalidateList(qc);
+      // Последнее сообщение — превью в списке чатов: удалили или исправили.
+      if (e.type === "delete" || (e.type === "edit" && isLastMessage(qc, e))) invalidateList(qc);
       break;
     case "pin":
       if (open && e.seq) void refreshMessage(qc, e.chat_id, Number(e.seq));

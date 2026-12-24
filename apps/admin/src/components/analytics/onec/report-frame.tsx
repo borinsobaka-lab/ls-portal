@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 import { InfoNote } from "@/components/ui/form-field";
 import {
   ONEC_BOARD_NOTICE,
-  ONEC_BOARD_PRESETS,
   ONEC_BOARD_TITLES,
   onecReportErrorText,
   onecReportQuery,
 } from "@/lib/analytics/onec-reports/data";
-import { monthDays, type OnecBoard, type OnecPayload } from "@/lib/analytics/onec-reports/payload";
+import { ONEC_BOARD_PRESETS } from "@/lib/analytics/onec-reports/boards";
+import { monthDays, type OnecPayload } from "@/lib/analytics/onec-reports/payload";
+import { type OnecBoard } from "@/lib/analytics/onec-reports/boards";
 import type { OnecSearch } from "@/lib/analytics/onec-reports/search";
 
 /** Управление доской: фильтры в адресе (переживают смену периода) и смена месяца. */

@@ -39,13 +39,8 @@ import {
 } from "@/components/ui/table";
 import { formatMsk, mskToday } from "@/lib/analytics/core";
 import { AN_TITLES } from "@/lib/analytics/labels";
-import {
-  invalidateVk,
-  VK_BRANDS,
-  vkPlansQuery,
-  vkRpc,
-  type VkPlanRow,
-} from "@/lib/analytics/vk/data";
+import { invalidateVk, vkPlansQuery, vkRpc, type VkPlanRow } from "@/lib/analytics/vk/data";
+import { VK_BRANDS } from "@/lib/analytics/vk/brands";
 import { browserInflate } from "@/lib/analytics/vk/import";
 import {
   formFloat,

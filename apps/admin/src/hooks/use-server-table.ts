@@ -27,6 +27,8 @@ export function useServerTable<T>(opts: {
   enabled?: boolean;
   errorMessage: string;
   defaultPageSize?: number;
+  /** Опрос текущей страницы, мс (строки приходят сами — заявки из приложения). */
+  refetchInterval?: number;
 }) {
   const filterKey = JSON.stringify(opts.queryKey);
   const [pageState, setPageState] = useState({ filterKey, page: 1 });
@@ -43,6 +45,7 @@ export function useServerTable<T>(opts: {
     queryFn: () => unwrapPage<T>(opts.queryFn({ from, to })),
     enabled: opts.enabled,
     placeholderData: keepPreviousData,
+    refetchInterval: opts.refetchInterval,
     meta: { errorMessage: opts.errorMessage },
   });
 

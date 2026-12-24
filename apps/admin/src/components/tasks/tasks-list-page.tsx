@@ -46,7 +46,8 @@ import {
   useTaskCounters,
   useTaskList,
 } from "@/lib/tasks/data";
-import { cleanFilters, GROUP_OPTIONS, hasExtraFilters, ROLE_TABS } from "@/lib/tasks/logic";
+import { cleanFilters, hasExtraFilters, ROLE_TABS } from "@/lib/tasks/logic";
+import { GROUP_OPTIONS } from "@/lib/tasks/search";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import type { RoleTab, TaskFilters } from "@/lib/tasks/types";
 import { InfoNote } from "@/components/ui/form-field";

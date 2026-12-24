@@ -8,11 +8,17 @@
  * заново. Библиотеки и общий код должны оставаться в стороне
  * (vite.config.ts, codeSplitting). Порог — с запасом к текущим ~0,8 МБ;
  * до разделения было 4,8 МБ.
+ *
+ * Второе — вес первой загрузки: входной файл и всё, что он импортирует сразу
+ * (сейчас 1,2 МБ до сжатия; было 1,6 МБ). Растёт, когда лёгкий модуль —
+ * файл маршрута вне компонента (`validateSearch`), скелетон — импортирует
+ * тяжёлый: расчёты отчёта, редактор, все иконки.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const LIMIT_BYTES = 1_500_000;
+const FIRST_LOAD_LIMIT_BYTES = 1_300_000;
 const dir = join(import.meta.dir, "../.output/public/assets");
 
 const files = readdirSync(dir).filter((f) => f.endsWith(".js"));
@@ -53,5 +59,17 @@ if (heavy.length > 0 || bytes > LIMIT_BYTES) {
       : `Больше порога ${mb(LIMIT_BYTES)} МБ`,
   );
   console.error("Смотри vite.config.ts (codeSplitting) и lib/running-version.ts");
+  process.exit(1);
+}
+
+const first = new Set([entry]);
+for (const f of first)
+  for (const m of (code.get(f) ?? "").matchAll(/(?:from|import)\s*["'`]\.\/([^"'`]+\.js)["'`]/g))
+    if (code.has(m[1])) first.add(m[1]);
+const firstBytes = [...first].reduce((sum, f) => sum + size(f), 0);
+console.log(`Первая загрузка: ${first.size} файлов, ${mb(firstBytes)} МБ до сжатия`);
+if (firstBytes > FIRST_LOAD_LIMIT_BYTES) {
+  console.error(`Больше порога ${mb(FIRST_LOAD_LIMIT_BYTES)} МБ: ${[...first].join(", ")}`);
+  console.error("Смотри CLAUDE.md, «Быстродействие» — «Первая загрузка»");
   process.exit(1);
 }

@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { hasRight } from "@/lib/admin-access";
 import { canEditKb } from "@/lib/kb/access";
-import { KB_PERIODS, type KbPeriod } from "@/lib/kb/analytics";
+import { KB_PERIODS, type KbPeriod } from "@/lib/kb/periods";
 import { kbBasesQuery } from "@/lib/kb/data";
 
 const TABS = [

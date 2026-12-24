@@ -10,8 +10,8 @@
  * порядке вставки (ключи не похожи на числа, порядок у объектов JS тот же).
  */
 import { pyCompare, pyCompareTuple } from "../onec/rules";
+import { BOARD_NAMES, type OnecBoard } from "./boards";
 
-export type OnecBoard = "revenue" | "sales" | "activities" | "funnel" | "zero" | "partner";
 export type OnecDataReport =
   | "revenue"
   | "sales"
@@ -57,15 +57,6 @@ export type OnecReportMeta = {
 };
 
 export type OnecParams = { start?: string; end?: string; studio?: string; city?: string };
-
-export const BOARD_NAMES: Record<OnecBoard, string> = {
-  revenue: "Выручка",
-  sales: "Продажи абонементов",
-  activities: "Занятия",
-  funnel: "Воронка пробных",
-  zero: "Нулевая номенклатура",
-  partner: "Мой город",
-};
 
 const MONTHS = [
   "Январь",

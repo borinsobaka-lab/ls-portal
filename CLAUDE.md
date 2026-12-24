@@ -2503,6 +2503,25 @@ DEPLOY.md.
   (актуальное определение — здесь) просит у исполнителя причину только при
   переносе; первый срок — сразу, постановщику — «Исполнитель поставил срок».
   Тесты — `db/tasks.test.ts`.
+  **Скорость списков клуба** (2026-12-24):
+  `db/migrations/2026-12-24_zzzz_portal_speed_lists.sql` — JIT Postgres
+  выключен для базы и ролей API (на запросах портала компиляция дольше самого
+  запроса; действует для новых подключений); `client_packages_list`
+  (актуальное определение — здесь) — платежи и абонемент скалярными
+  подзапросами: страница и счётчик не считают платежи всех продаж (колонку,
+  нужную не всем запросам, во вью — подзапросом, не `lateral`); политики
+  `admin_shifts`, `cash_operations`, `client_requests`,
+  `client_trainer_comments`, `client_weights`, `membership_freezes`,
+  `other_sales`, `profiles`, `promo_codes`, `refunds`, `sale_items`,
+  `trainer_reviews`, `user_roles` — в виде initplan (актуальные определения —
+  здесь). Списки постранично — вью `client_requests_list` («Заявки», с
+  карточкой клиента), `feedback_list`, `nps_responses_list` (security_invoker;
+  поля `…_rank`, `is_done`, `category` — для сортировки и фильтров), числа и
+  графики NPS — RPC `nps_response_stats(клубы, пояс)`, показы —
+  `nps_prompt_stats_for(клубы)`; очередь продлений — одним вызовом
+  `packages_settle_studios(клубы)` (true — статусы поменялись, список
+  перечитать). Прежние `packages_settle_studio` и `nps_prompt_stats` —
+  только для открытых старых вкладок. Тесты — `db/portal-speed-lists.test.ts`.
   **Поиск по словам — от новых сообщений к старым** (решение владельца
   2026-12-17: в чатах будут большие объёмы):
   `db/migrations/2026-12-17_zzzz_chat_search_recent.sql` — `chat_search`

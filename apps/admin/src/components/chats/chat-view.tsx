@@ -64,8 +64,10 @@ import {
   editMessage,
   isLocal,
   loadNewer,
+  loadNextPage,
   loadOlder,
   markRead,
+  openLatest,
   pinMessage,
   refreshWindowTail,
   retryMessage,
@@ -193,6 +195,7 @@ export function ChatView({
   const [readMark] = useState(chat.last_read_seq);
   const typingSend = useRef<((uid: string) => void) | null>(null);
   const loadingOlder = useRef(false);
+  const loadingNewer = useRef(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [floatDay, setFloatDay] = useState<string | null>(null);
   const floatTimer = useRef(0);
@@ -306,15 +309,25 @@ export function ChatView({
   // Новое сообщение внизу — прокручиваем, если были внизу.
   const prevLen = useRef(messages.length);
   const prevFirst = useRef(messages[0]?.seq);
+  const hasNewer = !!win.data?.hasNewer;
+  const prevHasNewer = useRef(hasNewer);
   useLayoutEffect(() => {
+    const wasOldPlace = prevHasNewer.current;
+    prevHasNewer.current = hasNewer;
     const grew = messages.length > prevLen.current;
     const prepended = messages[0]?.seq !== prevFirst.current;
     prevLen.current = messages.length;
     prevFirst.current = messages[0]?.seq;
     if (!grew || prepended) return;
+    // Долистали старое место до низа — добавилась следующая страница: читаем
+    // её с того же места, а не прыгаем в конец.
+    if (wasOldPlace) {
+      setAtBottom(false);
+      return;
+    }
     const lastMine = messages.at(-1)?.author_id === me;
     if (atBottom || lastMine) scrollToBottom(true);
-  }, [messages, atBottom, me, scrollToBottom]);
+  }, [messages, hasNewer, atBottom, me, scrollToBottom]);
 
   // Открылась клавиатура, выросло поле ввода (ответ, файлы, панель) — лента
   // стала ниже: кто был внизу, остаётся внизу, последнее сообщение не уходит
@@ -347,7 +360,14 @@ export function ChatView({
       window.clearTimeout(floatTimer.current);
       floatTimer.current = window.setTimeout(() => setFloatDay(null), 1200);
     }
-    if (bottom && win.data?.hasNewer) void loadNewer(qc, chat.id);
+    if (bottom && win.data?.hasNewer && !loadingNewer.current) {
+      loadingNewer.current = true;
+      void loadNextPage(qc, chat.id)
+        .catch(() => {})
+        .finally(() => {
+          loadingNewer.current = false;
+        });
+    }
     if (el.scrollTop < 400 && win.data?.hasOlder && !loadingOlder.current) {
       loadingOlder.current = true;
       setOlderBusy(true);
@@ -438,7 +458,7 @@ export function ChatView({
   const toLatest = async () => {
     if (win.data?.hasNewer) {
       pendingScroll.current = "bottom";
-      await qc.fetchQuery({ ...chatWindowQuery(chat.id, null), staleTime: 0 });
+      await openLatest(qc, chat.id);
     } else scrollToBottom(true);
   };
 
@@ -489,6 +509,8 @@ export function ChatView({
   const onSend = useStableCallback(async (msg: ComposerSend) => {
     const reply = replyTo;
     setReplyTo(null);
+    // Открыто старое место — отправка сначала вернёт к последним сообщениям.
+    if (win.data?.hasNewer) pendingScroll.current = "bottom";
     try {
       await sendMessage(qc, {
         chatId: chat.id,
@@ -846,7 +868,9 @@ export function ChatView({
                   );
                 }}
               </Virtualizer>
-              <div className="h-3 shrink-0" />
+              {/* Без привязки прокрутки: иначе браузер держит на месте этот
+                  отступ, а не сообщения, — и подгрузка снизу уносит в конец. */}
+              <div className="h-3 shrink-0 [overflow-anchor:none]" />
             </>
           )}
         </div>

@@ -7,6 +7,7 @@
  * что у них считала страница, с их округлением.
  */
 import type { AnNeed } from "../access";
+import type { MktResult } from "./search";
 import { pyRound } from "../onec-reports/payload";
 import { casefold, strip } from "../onec/rules";
 import { wholeMoney } from "../vk/register";
@@ -16,26 +17,6 @@ const MKT_BRANDS = [
   { slug: "lady-jump", brand: "Lady Jump", need: "mkt.lj" },
 ] as const satisfies readonly { slug: string; brand: string; need: AnNeed }[];
 export type MktBrand = (typeof MKT_BRANDS)[number]["brand"];
-
-export type MktResult = "first" | "today";
-
-/** Адрес отчёта: месяц, город, партнёр, режим результата (их параметры формы). */
-export type MktSearch = {
-  month?: string;
-  city?: string;
-  partner?: string;
-  result?: MktResult;
-};
-
-export function validateMktSearch(s: Record<string, unknown>): MktSearch {
-  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-  return {
-    month: typeof s.month === "string" && /^\d{4}-\d{2}$/.test(s.month) ? s.month : undefined,
-    city: str(s.city),
-    partner: str(s.partner),
-    result: s.result === "first" ? "first" : undefined,
-  };
-}
 
 /** Строка отчёта — их marketing_report / строка среза. */
 export type MktRow = {

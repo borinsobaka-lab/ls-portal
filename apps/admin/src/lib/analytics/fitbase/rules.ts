@@ -7,8 +7,7 @@
 import { casefold } from "../onec/rules";
 import { pyStrip } from "../onec/xlsx-read";
 import { pyStr } from "../vk/lf";
-
-export const FB_BRANDS = ["Lady Stretch", "Lady Jump"] as const;
+import { FB_BRANDS } from "./search";
 
 /** Их ValueError: текст показывается в состоянии загрузки как есть. */
 export class FbError extends Error {}

@@ -3,13 +3,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type {
   KbOverview,
-  KbPeriod,
   KbPersonDetail,
   KbPersonRow,
   KbReader,
   KbReportRow,
   KbSearchStats,
 } from "@/lib/kb/analytics";
+import type { KbPeriod } from "@/lib/kb/periods";
 import type { KbRatingsReport } from "@/lib/kb/ratings";
 import { unwrap } from "@/lib/query";
 

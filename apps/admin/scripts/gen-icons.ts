@@ -10,18 +10,26 @@ const walk = (d: string): string[] =>
 // alias подменяет и его импорты, поэтому его иконки нужны в шиме.
 const VENDOR = ["node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js"];
 
+// Каркас портала и скелетоны — их иконки грузятся с первой страницей
+// (src/lib/icons/shell.tsx); остальные — отдельным чанком (more.tsx), когда
+// открыта страница, где они есть. Группы чанков — vite.config.ts.
+const SHELL =
+  /src\/components\/(ui\/|skeletons|page-skeletons|preview-mark|bug-report\.|update-banner|admin-shell|app-sidebar|sidebar-nav|mobile-|rail-|theme-|data-pagination|table-toolbar)|src\/lib\//;
+
 const used = new Set<string>();
+const shell = new Set<string>();
 for (const f of [...walk("src"), ...VENDOR]) {
-  if (f.endsWith("src/lib/icons.tsx")) continue;
+  if (f.includes("src/lib/icons")) continue;
   for (const m of readFileSync(f, "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"lucide-react"/g))
     for (const raw of m[1].split(","))
-      if (raw.trim())
-        used.add(
-          raw
-            .trim()
-            .split(/\s+as\s+/)[0]
-            .trim(),
-        );
+      if (raw.trim()) {
+        const name = raw
+          .trim()
+          .split(/\s+as\s+/)[0]
+          .trim();
+        used.add(name);
+        if (SHELL.test(f)) shell.add(name);
+      }
 }
 
 // Hugeicons отдаёт псевдонимы под именами lucide, но не для всех и не всегда
@@ -56,62 +64,43 @@ const MANUAL: Record<string, string> = {
   Vk: "VkIcon", // «VK Видео» в меню «/» базы знаний; в lucide такой нет
 };
 
+// Индекс пакета — один файл на все иконки: что из него взято, попадает в один
+// чанк, и «остальные» снова грузились бы с первой страницей. Поэтому —
+// файл каждой иконки (псевдоним указывает на ту же картинку).
+const FILES = new Map<unknown, string>();
+for (const f of readdirSync("node_modules/@hugeicons/core-free-icons/dist/esm")) {
+  const name = f.replace(/\.js$/, "");
+  if (f.endsWith("Icon.js") && name in hg) FILES.set(hg[name as keyof typeof hg], name);
+}
+
 const rows = [...used].sort().map((name) => {
   const source = MANUAL[name] ?? name;
   if (!(source in hg)) throw new Error(`нет иконки для ${name} (искали ${source})`);
-  return { name, source, manual: !!MANUAL[name] };
+  const file = FILES.get(hg[source as keyof typeof hg]);
+  if (!file) throw new Error(`нет файла иконки ${source}`);
+  return { name, file, manual: !!MANUAL[name] };
 });
 
-const imports = rows.map((r) => `  ${r.source} as ${r.name}Art,`).join("\n");
-const exports = rows
-  .map((r) => `export const ${r.name} = icon(${r.name}Art, "${r.name}");`)
-  .join("\n");
-
-writeFileSync(
-  "src/lib/icons.tsx",
-  `/**
- * Иконки Hugeicons под именами lucide-react.
- *
- * Alias в vite.config превращает каждый \`from "lucide-react"\` в этот файл,
- * поэтому имена в компонентах менять не пришлось — включая вендоренные
- * components/ui/*, которые лучше держать близко к upstream shadcn.
- *
- * Hugeicons именует иконки по-своему (Search01Icon, Delete02Icon), но заодно
- * отдаёт псевдонимы под именами lucide — по ним и импортируем. Часть
- * псевдонимов оказались неточными (AlertTriangle рисовался кружком,
- * RefreshCwOff не отличался от RefreshCw, Send был конвертом) — для них
- * иконка выбрана вручную, см. MANUAL в scripts/gen-icons.ts.
- *
- * Импортируем поимённо, а не через \`import * as\`: иначе в бандл уезжает весь
- * пакет — на Solar так и вышло, лишние 482 kB.
- *
- * Файл сгенерирован scripts/gen-icons.ts; добавляя иконку, дописывай импорт и export парой.
+const write = (file: string, about: string, list: typeof rows) =>
+  writeFileSync(
+    `src/lib/icons/${file}.tsx`,
+    `/**
+ * ${about}
+ * Файл сгенерирован scripts/gen-icons.ts — руками не править.
  */
-import { forwardRef, type SVGProps } from "react";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import {
-${imports}
-} from "@hugeicons/core-free-icons";
+${list.map((r) => `import ${r.name}Art from "@hugeicons/core-free-icons/${r.file}";`).join("\n")}
 
-type LucideProps = SVGProps<SVGSVGElement> & {
-  size?: number | string;
-  color?: string;
-  strokeWidth?: number;
-  absoluteStrokeWidth?: boolean;
-};
+import { icon } from "./icon";
 
-/** Обёртка, принимающая пропсы в стиле lucide (size / color / strokeWidth). */
-function icon(art: IconSvgElement, displayName: string) {
-  const Comp = forwardRef<SVGSVGElement, LucideProps>(function Comp(props, ref) {
-    return <HugeiconsIcon ref={ref} icon={art} {...props} />;
-  });
-  Comp.displayName = displayName;
-  return Comp;
-}
-
-${exports}
+${list.map((r) => `export const ${r.name} = /* @__PURE__ */ icon(${r.name}Art, "${r.name}");`).join("\n")}
 `,
-);
+  );
+
+const inShell = rows.filter((r) => shell.has(r.name));
+const more = rows.filter((r) => !shell.has(r.name));
+write("shell", "Иконки каркаса портала и скелетонов — грузятся с первой страницей.", inShell);
+write("more", "Остальные иконки — отдельным чанком, вместе со страницами.", more);
+
 console.log(
-  `иконок: ${rows.length}, из них подобрано вручную: ${rows.filter((r) => r.manual).length}`,
+  `иконок: ${rows.length} (каркас ${inShell.length}), подобрано вручную: ${rows.filter((r) => r.manual).length}`,
 );

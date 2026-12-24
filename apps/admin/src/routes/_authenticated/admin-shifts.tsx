@@ -43,17 +43,19 @@ import { formatDate, todayISO } from "@/lib/format";
 import {
   ADJUSTMENT_KINDS,
   formatPay,
+  plural,
+  type AdjustmentKind,
+  type PayrollAdjustment,
+} from "@/lib/payroll";
+import {
   addMonths,
   monthBounds,
   monthDays,
   monthLabel,
   monthName,
   monthOf,
-  plural,
-  type AdjustmentKind,
   type MonthKey,
-  type PayrollAdjustment,
-} from "@/lib/payroll";
+} from "@/lib/payroll-period";
 import { unwrap } from "@/lib/query";
 import {
   isAdminRole,

@@ -2,30 +2,32 @@
  * Иконки разделов «Скриптов LS» в меню — ключи те же, что в «Аудиоаналитике»
  * (scripts_sections.icon), картинки — Solar из nav-icons.
  */
+import type { NavIcon } from "@/components/nav-icon";
 import {
-  Alarm,
   Bell,
-  CalendarAdd,
   ChatRoundDots,
   ChatRoundLine,
   ClipboardList,
-  CupStar,
   DocumentText,
-  DumbbellSmall,
-  Fire,
   Gift,
   HandHeart,
-  HashtagCircle,
-  Letter,
   MapPoint,
-  PhoneCallingRounded,
   QuestionCircle,
-  ShieldCheck,
-  StarShine,
   TagPrice,
   WalletMoney,
-  type NavIcon,
 } from "@/components/nav-icons";
+import {
+  Alarm,
+  CalendarAdd,
+  CupStar,
+  DumbbellSmall,
+  Fire,
+  HashtagCircle,
+  Letter,
+  PhoneCallingRounded,
+  ShieldCheck,
+  StarShine,
+} from "@/components/nav-icons-more";
 
 export const SECTION_ICONS: { key: string; label: string; Icon: NavIcon }[] = [
   { key: "calendar-add", label: "Запись", Icon: CalendarAdd },

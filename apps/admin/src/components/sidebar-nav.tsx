@@ -13,7 +13,7 @@ import { useCallback, useSyncExternalStore, type ComponentProps, type ReactNode 
 import { Link } from "@tanstack/react-router";
 import { ChevronUp } from "lucide-react";
 
-import type { NavIcon } from "@/components/nav-icons";
+import type { NavIcon } from "@/components/nav-icon";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   SidebarGroup,

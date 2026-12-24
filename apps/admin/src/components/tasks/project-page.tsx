@@ -68,7 +68,6 @@ import {
 } from "@/lib/tasks/data";
 import {
   cleanFilters,
-  parseTaskFilters,
   rememberedTaskFilters,
   DEADLINE_RULE_LABEL,
   groupTasks,
@@ -77,6 +76,7 @@ import {
   PROJECT_ROLE_LABEL,
   taskPerms,
 } from "@/lib/tasks/logic";
+import { parseTaskFilters } from "@/lib/tasks/search";
 import { useTaskSelection } from "@/lib/tasks/selection";
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { ProjectFull, ProjectRole, TaskFilters, TaskRow } from "@/lib/tasks/types";
