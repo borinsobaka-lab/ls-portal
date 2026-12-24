@@ -15169,6 +15169,37 @@ begin
 end;
 $function$;
 
+-- chat_call_decline_push(p_delivery uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.chat_call_decline_push(p_delivery uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_user uuid;
+  v_call uuid;
+begin
+  select n.user_id, c.id into v_user, v_call
+    from public.portal_push_deliveries d
+    join public.notif_items n on n.id = d.notif_id and n.kind = 'chat.call'
+    join public.chat_calls c on n.group_key = 'call:' || c.id
+   where d.id = p_delivery and c.ended_at is null;
+  if v_call is null then
+    return false;
+  end if;
+  update public.chat_call_members set state = 'declined', updated_at = now()
+   where call_id = v_call and user_id = v_user and state = 'ringing';
+  if not found then
+    return false;
+  end if;
+  if not public.chat_call_settle(v_call) then
+    perform public.chat_call_notify(v_call);
+  end if;
+  return true;
+end;
+$function$;
+
 -- chat_call_fail(p_call uuid, p_error text) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.chat_call_fail(p_call uuid, p_error text)
  RETURNS void
@@ -15377,6 +15408,38 @@ begin
 end;
 $function$;
 
+-- chat_call_missed_push(p_call uuid, p_users uuid[]) — выдана: —
+CREATE OR REPLACE FUNCTION public.chat_call_missed_push(p_call uuid, p_users uuid[])
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c public.chat_calls;
+  n record;
+begin
+  if coalesce(cardinality(p_users), 0) = 0 then
+    return;
+  end if;
+  select * into c from public.chat_calls where id = p_call;
+  for n in
+    update public.notif_items i
+       set title = 'Пропущенный видеозвонок',
+           body = public.chat_display_name(c.started_by),
+           url = '/chats/' || c.chat_id,
+           updated_at = now()
+     where i.user_id = any (p_users) and i.group_key = 'call:' || c.id and i.read_at is null
+    returning i.id, i.user_id
+  loop
+    insert into public.portal_push_deliveries (notif_id, subscription_id, user_id)
+    select distinct n.id, d.subscription_id, n.user_id
+      from public.portal_push_deliveries d
+     where d.notif_id = n.id and d.status <> 'pending';
+  end loop;
+end;
+$function$;
+
 -- chat_call_notify(p_call uuid) — выдана: —
 CREATE OR REPLACE FUNCTION public.chat_call_notify(p_call uuid)
  RETURNS void
@@ -15429,6 +15492,38 @@ begin
     raise exception 'chat_forbidden' using errcode = '42501';
   end if;
   return c;
+end;
+$function$;
+
+-- chat_call_ring_again() — выдана: service_role
+CREATE OR REPLACE FUNCTION public.chat_call_ring_again()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_n integer;
+begin
+  with due as (
+    update public.chat_calls c set ring_pushed_at = now()
+     where c.ended_at is null and c.room_link is not null
+       and c.rang_at > now() - interval '40 seconds'
+       and coalesce(c.ring_pushed_at, c.rang_at) < now() - interval '9 seconds'
+    returning c.id
+  )
+  insert into public.portal_push_deliveries (notif_id, subscription_id, user_id)
+  select distinct n.id, d.subscription_id, n.user_id
+    from due
+    join public.chat_call_members m on m.call_id = due.id and m.state = 'ringing'
+    join public.notif_items n
+      on n.user_id = m.user_id and n.group_key = 'call:' || due.id and n.read_at is null
+    join public.portal_push_deliveries d on d.notif_id = n.id
+   where not exists (select 1 from public.portal_push_deliveries p
+                      where p.notif_id = n.id and p.subscription_id = d.subscription_id
+                        and p.status = 'pending');
+  get diagnostics v_n = row_count;
+  return v_n;
 end;
 $function$;
 
@@ -15506,6 +15601,7 @@ declare
   v_changed boolean := false;
   v_reason text;
   v_n integer;
+  v_missed uuid[];
 begin
   select * into c from public.chat_calls where id = p_call for update;
   if not found then
@@ -15524,12 +15620,16 @@ begin
       return false;
     end if;
   else
-    update public.chat_call_members
-       set state = 'missed', updated_at = now()
-     where call_id = c.id and state = 'ringing'
-       and c.rang_at < now() - interval '45 seconds';
-    get diagnostics v_n = row_count;
-    v_changed := v_n > 0;
+    with m as (
+      update public.chat_call_members
+         set state = 'missed', updated_at = now()
+       where call_id = c.id and state = 'ringing'
+         and c.rang_at < now() - interval '45 seconds'
+      returning user_id
+    )
+    select array_agg(user_id) into v_missed from m;
+    v_changed := v_missed is not null;
+    perform public.chat_call_missed_push(c.id, v_missed);
     update public.chat_call_members
        set state = 'left', left_at = coalesce(seen_at, now()), updated_at = now()
      where call_id = c.id and state = 'joined'
@@ -15562,6 +15662,9 @@ begin
     return false;
   end if;
 
+  select array_agg(user_id) into v_missed
+    from public.chat_call_members where call_id = c.id and state = 'ringing';
+  perform public.chat_call_missed_push(c.id, v_missed);
   update public.chat_call_members
      set state = case when state = 'ringing' then 'missed' else 'left' end,
          left_at = case when state = 'joined' then now() else left_at end,
@@ -15767,6 +15870,7 @@ declare
   a jsonb;
   v_voice boolean;
   v_image boolean;
+  v_round boolean;
   out jsonb := '[]'::jsonb;
 begin
   if p_attachments is null or jsonb_typeof(p_attachments) <> 'array' then
@@ -15783,6 +15887,8 @@ begin
     v_voice := coalesce(a->'voice' = 'true'::jsonb, false)
                and coalesce(a->>'mime', '') like 'audio/%';
     v_image := coalesce(a->>'mime', '') like 'image/%';
+    v_round := coalesce(a->'round' = 'true'::jsonb, false)
+               and coalesce(a->>'mime', '') like 'video/%';
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
       'path', a->>'path',
       'name', left(a->>'name', 200),
@@ -15796,16 +15902,20 @@ begin
         when jsonb_typeof(a->'height') = 'number' and (a->>'height')::numeric between 1 and 100000
         then round((a->>'height')::numeric)::int
       end,
-      -- Миниатюра — только у картинки и только рядом с файлом (папка этого чата).
+      -- Миниатюра — у картинки и у кружочка (первый кадр), только рядом с файлом (папка этого чата).
       'thumb', case
-        when v_image and jsonb_typeof(a->'thumb') = 'string'
+        when (v_image or v_round) and jsonb_typeof(a->'thumb') = 'string'
          and public.storage_thumb_ok(a->>'path', a->>'thumb')
         then a->>'thumb'
       end,
       'voice', case when v_voice then true end,
+      'round', case when v_round then true end,
       'duration', case
         when v_voice and jsonb_typeof(a->'duration') = 'number'
          and (a->>'duration')::numeric between 0 and 7200
+        then round((a->>'duration')::numeric, 1)
+        when v_round and jsonb_typeof(a->'duration') = 'number'
+         and (a->>'duration')::numeric between 0 and 90
         then round((a->>'duration')::numeric, 1)
       end,
       'waveform', case when v_voice then public.chat_voice_waveform(a->'waveform') end)));
@@ -16106,8 +16216,8 @@ AS $function$
   delete from public.chat_folders where id = p_id and user_id = auth.uid()
 $function$;
 
--- chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer DEFAULT NULL::integer)
+-- chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer, p_color text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer DEFAULT NULL::integer, p_color text DEFAULT NULL::text)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -16116,11 +16226,16 @@ AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
   v_title text := btrim(coalesce(p_title, ''));
+  v_color text := nullif(p_color, '');
   v_ids uuid[];
   v_id uuid;
 begin
   if char_length(v_title) not between 1 and 40 then
     raise exception 'chat_folder_title_invalid' using errcode = '22023';
+  end if;
+  if v_color is not null and v_color not in
+     ('green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'gray') then
+    raise exception 'chat_folder_color_invalid' using errcode = '22023';
   end if;
   select coalesce(array_agg(distinct x), '{}') into v_ids
     from unnest(coalesce(p_chat_ids, '{}')) x
@@ -16129,14 +16244,15 @@ begin
     if (select count(*) from public.chat_folders where user_id = v_uid) >= 20 then
       raise exception 'chat_too_many_folders' using errcode = '22023';
     end if;
-    insert into public.chat_folders (user_id, title, chat_ids, sort_order)
-    values (v_uid, v_title, v_ids,
+    insert into public.chat_folders (user_id, title, chat_ids, color, sort_order)
+    values (v_uid, v_title, v_ids, v_color,
             coalesce(p_sort_order, (select coalesce(max(sort_order), 0) + 1 from public.chat_folders
                                      where user_id = v_uid)))
     returning id into v_id;
   else
     update public.chat_folders
-       set title = v_title, chat_ids = v_ids, sort_order = coalesce(p_sort_order, sort_order)
+       set title = v_title, chat_ids = v_ids, sort_order = coalesce(p_sort_order, sort_order),
+           color = case when p_color is null then color else v_color end
      where id = p_id and user_id = v_uid
     returning id into v_id;
     if v_id is null then
@@ -16149,7 +16265,7 @@ $function$;
 
 -- chat_folders_list() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.chat_folders_list()
- RETURNS TABLE(id uuid, title text, sort_order integer, chat_ids uuid[])
+ RETURNS TABLE(id uuid, title text, sort_order integer, chat_ids uuid[], color text)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
@@ -16157,10 +16273,34 @@ AS $function$
   select f.id, f.title, f.sort_order,
          array(select x from unnest(f.chat_ids) x
                 where exists (select 1 from public.chat_members cm
-                               where cm.chat_id = x and cm.user_id = auth.uid()))
+                               where cm.chat_id = x and cm.user_id = auth.uid())),
+         f.color
     from public.chat_folders f
    where f.user_id = auth.uid()
    order by f.sort_order, f.created_at
+$function$;
+
+-- chat_folders_reorder(p_ids uuid[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.chat_folders_reorder(p_ids uuid[])
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  -- Папки, которых нет в списке (создали в другой вкладке), — после него.
+  with ordered as (
+    select f.id, row_number() over (
+             order by array_position(p_ids, f.id) nulls last, f.sort_order, f.created_at) as n
+      from public.chat_folders f
+     where f.user_id = v_uid
+  )
+  update public.chat_folders f set sort_order = o.n
+    from ordered o
+   where f.id = o.id and f.sort_order is distinct from o.n;
+end;
 $function$;
 
 -- chat_forward(p_messages uuid[], p_to uuid[], p_comment jsonb, p_comment_text text) — выдана: authenticated
@@ -17105,6 +17245,11 @@ AS $function$
     when jsonb_array_length(coalesce(p_attachments, '[]')) = 0 then ''
     when (p_attachments->0->'voice') = 'true'::jsonb then
       'Голосовое сообщение' || coalesce(
+        ' (' || (floor((p_attachments->0->>'duration')::numeric / 60))::int || ':'
+             || lpad((floor((p_attachments->0->>'duration')::numeric) % 60)::int::text, 2, '0') || ')',
+        '')
+    when (p_attachments->0->'round') = 'true'::jsonb then
+      'Видеосообщение' || coalesce(
         ' (' || (floor((p_attachments->0->>'duration')::numeric / 60))::int || ':'
              || lpad((floor((p_attachments->0->>'duration')::numeric) % 60)::int::text, 2, '0') || ')',
         '')

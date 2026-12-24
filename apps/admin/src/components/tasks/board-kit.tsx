@@ -47,6 +47,7 @@ import { FieldHint } from "@/components/ui/field-hint";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ColorGrid } from "@/components/color-grid";
 import { CardQuickEdit, type CardMenu } from "@/components/tasks/card-quick-edit";
 import { NewCommentsBadge } from "@/components/tasks/task-bits";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
@@ -59,7 +60,7 @@ import {
 } from "@/lib/board-touch-drag";
 import { usePeople } from "@/lib/chats/people";
 import { assigneeOf, creatorOf, formatDeadline, freshComments, isOverdue } from "@/lib/tasks/logic";
-import { STAGE_COLORS, stageColorHex, type ColumnAction } from "@/lib/tasks/board";
+import { stageColorHex, type ColumnAction } from "@/lib/tasks/board";
 import type { TaskRow } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -274,42 +275,14 @@ function ColumnMenu({
             <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
               Изменить цвет этапа
             </p>
-            <div className="grid grid-cols-5 gap-1.5 px-2.5 pb-1.5">
-              {STAGE_COLORS.map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  title={c.label}
-                  aria-label={`Цвет: ${c.label}`}
-                  aria-pressed={color === c.key}
-                  onClick={() => {
-                    setOpen(false);
-                    onColor(c.key);
-                  }}
-                  className={cn(
-                    "flex h-7 items-center justify-center rounded-md text-white transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                    color === c.key &&
-                      "ring-2 ring-foreground/70 ring-offset-1 ring-offset-popover",
-                  )}
-                  style={{ background: c.hex }}
-                >
-                  {color === c.key && <Check className="size-4" />}
-                </button>
-              ))}
-            </div>
-            <div className="px-2.5 pb-1.5">
-              <button
-                type="button"
-                disabled={!color}
-                onClick={() => {
-                  setOpen(false);
-                  onColor(null);
-                }}
-                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-muted text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
-              >
-                <X className="size-3.5" /> Без цвета
-              </button>
-            </div>
+            <ColorGrid
+              className="px-2.5 pb-1.5"
+              value={color ?? null}
+              onChange={(c) => {
+                setOpen(false);
+                onColor(c);
+              }}
+            />
           </>
         )}
         <MenuRows items={tail} onPick={() => setOpen(false)} />

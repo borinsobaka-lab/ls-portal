@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { ChatPhotoDraft } from "@/components/chats/chat-photo";
 import { PeoplePicker } from "@/components/people/people-picker";
@@ -483,7 +484,7 @@ export function FolderDialog({
   onCreated,
 }: {
   /** null — закрыто, {} — новая папка. */
-  folder: { id?: string; title?: string; chat_ids?: string[] } | null;
+  folder: { id?: string; title?: string; chat_ids?: string[]; color?: string | null } | null;
   onClose: () => void;
   /** Новая папка создана — меню открывает её. */
   onCreated?: (id: string) => void;
@@ -509,7 +510,7 @@ function FolderForm({
   onClose,
   onCreated,
 }: {
-  folder: { id?: string; title?: string; chat_ids?: string[] };
+  folder: { id?: string; title?: string; chat_ids?: string[]; color?: string | null };
   onClose: () => void;
   onCreated?: (id: string) => void;
 }) {
@@ -518,6 +519,7 @@ function FolderForm({
   const { name } = usePeople();
   const [title, setTitle] = useState(folder.title ?? "");
   const [ids, setIds] = useState<string[]>(folder.chat_ids ?? []);
+  const [color, setColor] = useState<string | null>(folder.color ?? null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [titleError, setTitleError] = useState("");
@@ -534,6 +536,7 @@ function FolderForm({
         p_id: folder.id ?? null,
         p_title: title.trim(),
         p_chat_ids: ids,
+        p_color: color ?? "",
       });
       await qc.invalidateQueries({ queryKey: ["chat_folders"] });
       toast.success(folder.id ? "Папка сохранена" : `Папка «${title.trim()}» создана`);
@@ -550,7 +553,9 @@ function FolderForm({
     <>
       <DialogHeader>
         <DialogTitle>{folder.id ? "Папка" : "Новая папка"}</DialogTitle>
-        <DialogDescription>Название и чаты, которые в неё входят.</DialogDescription>
+        <DialogDescription>
+          Порядок папок — в меню слева: нажмите на папку, удерживайте и перетащите.
+        </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
         <FormField label="Название" required error={titleError || undefined}>
@@ -564,6 +569,9 @@ function FolderForm({
             placeholder="Например, Партнёры"
             autoFocus
           />
+        </FormField>
+        <FormField label="Цвет" htmlFor={null}>
+          <ColorGrid value={color} onChange={setColor} />
         </FormField>
         <FormField label={`Чаты${ids.length ? ` · ${ids.length}` : ""}`} htmlFor={null}>
           <div className="space-y-2">

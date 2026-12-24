@@ -2,19 +2,19 @@
  * Плеер голосового сообщения: круглая «Слушать / Пауза», волна (сыгранное —
  * цветом чата, нажатие или протяжка по волне — перемотка), время и
  * скорость 1× / 1,5× / 2× (помнится в браузере). Одновременно играет одно
- * голосовое: новое ставит прежнее на паузу. Ссылка — подписанная (chat-files).
+ * голосовое или кружочек: новое ставит прежнее на паузу (lib/chats/playback.ts). Ссылка — подписанная (chat-files).
  */
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
 
 import { useChatFileUrl } from "@/lib/chats/files";
+import { claimPlayback, releasePlayback } from "@/lib/chats/playback";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { formatVoiceTime, nextVoiceRate, resampleWaveform } from "@/lib/chats/voice";
 import { cn } from "@/lib/utils";
 
 const BARS = 40;
 const RATE_KEY = "chat_voice_rate";
-let playing: HTMLAudioElement | null = null;
 
 function readRate(): number {
   try {
@@ -42,10 +42,7 @@ export function VoicePlayer({ file, mine = false }: { file: ChatAttachment; mine
   useEffect(() => {
     const el = audio.current;
     return () => {
-      if (el && playing === el) {
-        el.pause();
-        playing = null;
-      }
+      if (el) releasePlayback(el, true);
     };
   }, []);
 
@@ -56,8 +53,7 @@ export function VoicePlayer({ file, mine = false }: { file: ChatAttachment; mine
       el.pause();
       return;
     }
-    if (playing && playing !== el) playing.pause();
-    playing = el;
+    claimPlayback(el);
     el.playbackRate = rate;
     setState("loading");
     try {
@@ -105,7 +101,7 @@ export function VoicePlayer({ file, mine = false }: { file: ChatAttachment; mine
             setState("idle");
             setTime(0);
             e.currentTarget.currentTime = 0;
-            if (playing === e.currentTarget) playing = null;
+            releasePlayback(e.currentTarget);
           }}
         />
       )}

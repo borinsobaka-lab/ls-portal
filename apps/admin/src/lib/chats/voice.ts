@@ -4,6 +4,7 @@
  * `voice`, длительностью и волной (db/migrations/2026-11-08_zzzzzzzzzzzzzz_chat_voice.sql).
  * Здесь — без браузера: формат записи, волна, подписи, жесты.
  */
+import { isRound } from "./round";
 import type { ChatAttachment } from "./types";
 
 /** Сколько полосок волны хранит сообщение (база принимает до 100). */
@@ -88,10 +89,13 @@ export const isVoice = (a: Pick<ChatAttachment, "voice" | "mime">) =>
   !!a.voice && /^audio\//.test(a.mime);
 
 /** Подпись вложений вместо текста (ответ, закреп, превью). */
-export function attachmentsLabel(files: Pick<ChatAttachment, "voice" | "mime">[]): string {
+export function attachmentsLabel(
+  files: Pick<ChatAttachment, "voice" | "round" | "mime">[],
+): string {
   if (files.length === 0) return "";
   const f = files[0];
   if (isVoice(f)) return "Голосовое сообщение";
+  if (isRound(f)) return "Видеосообщение";
   if (/^image\//.test(f.mime)) return "Фото";
   if (/^video\//.test(f.mime)) return "Видео";
   return "Файл";

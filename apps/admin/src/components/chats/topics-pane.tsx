@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { BellOffSolid, LockKeyholeSolid } from "@/components/chats/solid-icons";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -234,12 +235,14 @@ function TopicRow({
               {label}
             </span>
             {chat.settings?.closed && (
-              <LockKeyhole
-                className="size-3.5 shrink-0 text-muted-foreground"
+              <LockKeyholeSolid
+                className="size-[18px] shrink-0 text-foreground/60"
                 aria-label="Закрыта"
               />
             )}
-            {muted && !general && <BellOff className="size-3.5 shrink-0 text-muted-foreground" />}
+            {muted && !general && (
+              <BellOffSolid className="size-[18px] shrink-0 text-foreground/60" />
+            )}
             <span className="shrink-0 text-xs text-muted-foreground">
               {chatTime(chat.last_message_at ?? chat.created_at)}
             </span>

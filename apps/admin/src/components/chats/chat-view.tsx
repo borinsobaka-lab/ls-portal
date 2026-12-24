@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { BellOffSolid, PinSolid } from "@/components/chats/solid-icons";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { PollDialog, ScheduledBar } from "@/components/chats/chat-extras";
 import { AckDialog } from "@/components/chats/chat-sources";
@@ -626,8 +627,8 @@ export function ChatView({
                 {title}
               </span>
               {muted && (
-                <BellOff
-                  className="size-3.5 shrink-0 text-muted-foreground"
+                <BellOffSolid
+                  className="size-[18px] shrink-0 text-foreground/60"
                   aria-label="Без звука"
                 />
               )}
@@ -778,7 +779,7 @@ export function ChatView({
           }}
           className="flex shrink-0 items-center gap-3 border-b bg-background px-4 py-2 text-left hover:bg-muted/50"
         >
-          <Pin className="size-4 shrink-0 text-chat-accent" />
+          <PinSolid className="size-5 shrink-0 text-chat-accent" />
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-medium text-chat-accent">
               Закреплённое

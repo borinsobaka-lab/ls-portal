@@ -28,6 +28,7 @@ import {
   Video,
 } from "lucide-react";
 
+import { PinSolid } from "@/components/chats/solid-icons";
 import { Attachments } from "@/components/chats/attachments";
 import { PollView } from "@/components/chats/chat-extras";
 import { AckBar } from "@/components/chats/chat-sources";
@@ -44,6 +45,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isEmojiOnly, QUICK_REACTIONS, systemText, tasksWord, timeOf } from "@/lib/chats/content";
 import { isLocal } from "@/lib/chats/data";
+import { isRound } from "@/lib/chats/round";
 import type { ChatDoc, ChatMessage, ChatSystem } from "@/lib/chats/types";
 import { cn } from "@/lib/utils";
 import { TaskLink } from "@/components/tasks/task-link";
@@ -240,13 +242,16 @@ export const MessageItem = memo(function MessageItem(p: Props) {
   const items = menuItems(p);
   const local = isLocal(m) ? m.local : null;
 
+  // Кружочек без текста — сам по себе, без пузыря вокруг.
+  const bare = !m.deleted && !m.text && m.attachments.length === 1 && isRound(m.attachments[0]);
+
   const bubble = (
     <div
       className={cn(
         // Входящие и исходящие — одинаковые отступы и радиус 16 px, без теней
         // и «хвостиков»: их различает цвет (решение владельца 2026-11-08).
-        "chat-touch-menu group/msg relative max-w-full rounded-2xl px-3.5 py-2.5",
-        mine ? "bg-chat-mine" : "bg-background",
+        "chat-touch-menu group/msg relative max-w-full rounded-2xl",
+        bare ? "py-1" : mine ? "bg-chat-mine px-3.5 py-2.5" : "bg-background px-3.5 py-2.5",
         highlighted && "ring-2 ring-chat-accent ring-offset-2 ring-offset-chat-bg",
         local === "failed" && "ring-1 ring-destructive",
       )}
@@ -310,8 +315,13 @@ export const MessageItem = memo(function MessageItem(p: Props) {
           )}
         </>
       )}
-      <div className="mt-1 flex items-center justify-end gap-1 text-xs leading-none text-chat-meta">
-        {m.pinned && <Pin className="size-3" aria-label="Закреплено" />}
+      <div
+        className={cn(
+          "mt-1 flex items-center justify-end gap-1 text-xs leading-none text-chat-meta",
+          bare && "ml-auto w-fit rounded-full bg-background/85 px-2 py-1",
+        )}
+      >
+        {m.pinned && <PinSolid className="size-3.5" aria-label="Закреплено" />}
         {m.edited_at && !m.deleted && <span>изменено</span>}
         <span>{timeOf(m.created_at)}</span>
         {mine && !m.deleted && (

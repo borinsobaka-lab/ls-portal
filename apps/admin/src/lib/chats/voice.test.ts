@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { EMOJI_GROUPS } from "./emoji-data";
 import { parseEmojiGroups, pushRecent, searchEmoji } from "./emoji";
+import { isRound, pickRoundMime, roundFileName } from "./round";
 import {
   attachmentsLabel,
   buildWaveform,
@@ -91,5 +92,25 @@ describe("эмодзи", () => {
   test("недавние — свежие сверху, без повторов", () => {
     expect(pushRecent(["👍", "🔥"], "🔥")).toEqual(["🔥", "👍"]);
     expect(pushRecent(["a", "b", "c"], "d", 3)).toEqual(["d", "a", "b"]);
+  });
+});
+
+describe("кружочки", () => {
+  test("формат: MP4 — если браузер умеет, иначе WebM; VP9 не берём", () => {
+    expect(pickRoundMime(() => true)).toStartWith("video/mp4");
+    expect(pickRoundMime((m) => m.startsWith("video/webm") && !m.includes("h264"))).toBe(
+      "video/webm;codecs=vp8,opus",
+    );
+    expect(pickRoundMime(() => false)).toBe("");
+  });
+
+  test("имя файла, признак и подпись", () => {
+    const at = new Date(2026, 11, 24, 9, 5);
+    expect(roundFileName(at, "video/mp4")).toBe("Кружочек 2026-12-24 09-05.mp4");
+    expect(roundFileName(at, "video/webm")).toEndWith(".webm");
+    expect(isRound({ round: true, mime: "video/mp4" })).toBe(true);
+    expect(isRound({ round: true, mime: "image/png" })).toBe(false);
+    expect(attachmentsLabel([{ round: true, mime: "video/mp4" }])).toBe("Видеосообщение");
+    expect(attachmentsLabel([{ mime: "video/mp4" }])).toBe("Видео");
   });
 });

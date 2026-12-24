@@ -240,6 +240,8 @@ export type PushTarget = { endpoint: string; p256dh: string; auth: string };
 export type SendOptions = {
   /** Сколько служба держит пуш для выключенного телефона, с. */
   ttl?: number;
+  /** `high` — будит спящий телефон сразу (звонок); обычные ждут удобного момента. */
+  urgency?: "normal" | "high";
   timeoutMs?: number;
   fetch?: typeof fetch;
 };
@@ -271,7 +273,7 @@ export async function sendWebPush(
         "Content-Encoding": "aes128gcm",
         "Content-Type": "application/octet-stream",
         TTL: String(options.ttl ?? 2 * 24 * 60 * 60),
-        Urgency: "normal",
+        Urgency: options.urgency ?? "normal",
       },
       body,
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),

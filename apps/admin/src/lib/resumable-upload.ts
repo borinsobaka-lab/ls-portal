@@ -50,6 +50,8 @@ export type UploadedFile = {
 export type UploadOptions = {
   /** Как поступить с картинкой (lib/image-shrink.ts); по умолчанию — `file`. */
   image?: ImageMode;
+  /** Готовая миниатюра (первый кадр кружочка) — для файла, который не картинка. */
+  thumb?: Blob | null;
   /**
    * Файл подготовлен (до начала загрузки): что уйдёт в хранилище и
    * миниатюра — для превью и подписи у файла.
@@ -119,13 +121,14 @@ export function startResumableUpload(
         : prepareImage(original, options.image ?? "file"),
     ]);
     const file = prepared.file;
+    const thumb = prepared.thumb ?? options.thumb ?? null;
     if (file.size > MAX_FILE_BYTES) {
       throw new FileTooLarge(
         `Файл «${file.name}» — ${formatFileSize(file.size)}, а можно до ${formatFileSize(MAX_FILE_BYTES)}.`,
       );
     }
     if (stopped) return;
-    options.onPrepared?.({ file, thumb: prepared.thumb });
+    options.onPrepared?.({ file, thumb });
     const contentType = file.type || "application/octet-stream";
 
     // Миниатюра — одним запросом, параллельно с файлом. Не ушла (сеть) —
@@ -133,9 +136,9 @@ export function startResumableUpload(
     let thumbName = "";
     let thumbSent: Promise<boolean> = Promise.resolve(false);
     const sendThumb = async (): Promise<boolean> => {
-      if (!prepared.thumb || !thumbName) return false;
+      if (!thumb || !thumbName) return false;
       try {
-        const blob = new File([prepared.thumb], "thumb", { type: prepared.thumb.type });
+        const blob = new File([thumb], "thumb", { type: thumb.type });
         await uploadWhole(bucket, thumbName, blob, () => {});
         return true;
       } catch (e) {
@@ -144,8 +147,8 @@ export function startResumableUpload(
       }
     };
     const startThumb = () => {
-      if (!prepared.thumb) return;
-      thumbName = thumbPath(path, prepared.thumb.type);
+      if (!thumb) return;
+      thumbName = thumbPath(path, thumb.type);
       thumbSent = sendThumb();
     };
     const done = async () => {

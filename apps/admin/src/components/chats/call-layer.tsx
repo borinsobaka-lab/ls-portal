@@ -3,7 +3,9 @@
  * routes/_authenticated/route.tsx):
  *
  * - входящий звонок — окно «Принять / Отклонить» со звуком, пока у
- *   человека открыта вкладка портала (заголовок вкладки мигает);
+ *   человека открыта вкладка портала (заголовок вкладки мигает); мелодия —
+ *   в одной из вкладок (`ringOnce`), «Ответить» в уведомлении принимает
+ *   звонок сразу (`#answer=<id>`, public/sw.js);
  * - мой звонок — окно с конференцией Kinescope Speak (iframe по ссылке
  *   комнаты): во весь экран или свёрнуто в угол, «Открыть в новой вкладке»,
  *   «Закрыть звонок». Пока никто не ответил — гудки. Раз в 20 с — «я в звонке»
@@ -13,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ExternalLink, Loader2, Maximize, Minimize, PhoneOff, Video } from "lucide-react";
 import { toast } from "sonner";
 
@@ -24,6 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { answerCallId, showCallNotice } from "@/lib/chats/call-notice";
 import { callEndedNotice, callErrorText } from "@/lib/chats/call-logic";
 import {
   acceptCall,
@@ -36,6 +39,7 @@ import {
   myCallQuery,
   patchActiveCall,
   setActiveCall,
+  ringOnce,
   startCallTone,
   prepareCallAudio,
   unlockCallAudio,
@@ -120,34 +124,64 @@ function IncomingCall({ me }: { me: string }) {
   const ringing = call?.id ?? null;
   useEffect(() => {
     if (!ringing) return;
-    const stop = startCallTone("incoming");
+    const stop = ringOnce(ringing);
+    const hideNotice = showCallNotice(ringing);
     const title = document.title;
     let on = false;
     const blink = window.setInterval(() => {
       on = !on;
       document.title = on ? "📞 Входящий видеозвонок" : title;
     }, 1000);
-    navigator.vibrate?.([400, 200, 400]);
+    const buzz = () => navigator.vibrate?.([400, 200, 400, 200, 400]);
+    buzz();
+    const buzzer = window.setInterval(buzz, 3000);
     return () => {
       stop();
+      hideNotice();
+      window.clearInterval(buzzer);
+      navigator.vibrate?.(0);
       window.clearInterval(blink);
       document.title = title;
     };
   }, [ringing]);
 
-  if (!call) return null;
+  // «Ответить» в уведомлении (public/sw.js) открывает портал с #answer=<id>:
+  // звонок принимаем сразу, без второго нажатия.
+  const answerId = useRouterState({ select: (s) => answerCallId(s.location.hash) });
+  const router = useRouter();
+  const acceptRef = useRef<((c: CallJson) => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (!answerId) return;
+    const { pathname, searchStr } = router.state.location;
+    router.history.replace(pathname + searchStr);
+    // Телефон мог разбудить портал только что — спрашиваем базу заново.
+    void qc
+      .fetchQuery({ ...incomingCallsQuery, staleTime: 0 })
+      .then((list) => {
+        const target = list.find((c) => c.id === answerId);
+        if (target) return acceptRef.current?.(target);
+        if (getActiveCall()?.callId !== answerId) toast.info("Звонок уже закончился");
+      })
+      .catch((e: unknown) => toast.error(callErrorText(e)));
+  }, [answerId, router, qc]);
 
-  const accept = async () => {
+  const accept = async (c: CallJson) => {
     setBusy("accept");
     try {
-      await acceptCall(qc, call);
+      await acceptCall(qc, c);
     } catch (e) {
       toast.error(callErrorText(e));
-      invalidateCalls(qc, call.chat_id);
+      invalidateCalls(qc, c.chat_id);
     } finally {
       setBusy(null);
     }
   };
+  useEffect(() => {
+    acceptRef.current = accept;
+  });
+
+  if (!call) return null;
+
   const decline = async () => {
     setBusy("decline");
     qc.setQueryData<CallJson[]>(incomingCallsQuery.queryKey, (list) =>
@@ -176,7 +210,13 @@ function IncomingCall({ me }: { me: string }) {
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
       >
-        <IncomingBody call={call} me={me} busy={busy} onAccept={accept} onDecline={decline} />
+        <IncomingBody
+          call={call}
+          me={me}
+          busy={busy}
+          onAccept={() => void accept(call)}
+          onDecline={decline}
+        />
       </DialogContent>
     </Dialog>
   );

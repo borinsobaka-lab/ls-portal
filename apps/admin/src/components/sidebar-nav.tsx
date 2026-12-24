@@ -183,6 +183,7 @@ export function SidebarNavButton({
 export function SidebarNavContent({
   icon: Icon,
   marker,
+  color,
   active,
   title,
   badge,
@@ -192,6 +193,8 @@ export function SidebarNavContent({
   icon?: NavIcon;
   /** Вместо иконки — цветная точка (проект). */
   marker?: string;
+  /** Свой цвет иконки (папка чатов): залитая всегда, не только у активного. */
+  color?: string;
   active: boolean;
   title: ReactNode;
   badge?: number;
@@ -201,9 +204,9 @@ export function SidebarNavContent({
 }) {
   return (
     <>
-      <NavIconGlow active={active} color={marker}>
+      <NavIconGlow active={active} color={marker ?? color}>
         {Icon ? (
-          <Icon active={active} className="size-[18px]" />
+          <Icon active={active || !!color} className="size-[18px]" />
         ) : (
           <span className="size-2.5 rounded-full bg-current" />
         )}

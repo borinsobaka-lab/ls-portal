@@ -7728,6 +7728,20 @@
     "definer": true
    }
   ],
+  "chat_call_decline_push": [
+   {
+    "args": [
+     {
+      "name": "p_delivery",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "chat_call_fail": [
    {
     "args": [
@@ -7825,6 +7839,22 @@
     "definer": true
    }
   ],
+  "chat_call_missed_push": [
+   {
+    "args": [
+     {
+      "name": "p_call",
+      "required": true
+     },
+     {
+      "name": "p_users",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "chat_call_notify": [
    {
     "args": [
@@ -7860,6 +7890,15 @@
      }
     ],
     "roles": [],
+    "definer": true
+   }
+  ],
+  "chat_call_ring_again": [
+   {
+    "args": [],
+    "roles": [
+     "service_role"
+    ],
     "definer": true
    }
   ],
@@ -8216,6 +8255,10 @@
      {
       "name": "p_sort_order",
       "required": false
+     },
+     {
+      "name": "p_color",
+      "required": false
      }
     ],
     "roles": [
@@ -8227,6 +8270,20 @@
   "chat_folders_list": [
    {
     "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_folders_reorder": [
+   {
+    "args": [
+     {
+      "name": "p_ids",
+      "required": true
+     }
+    ],
     "roles": [
      "authenticated"
     ],
@@ -19868,7 +19925,8 @@
     "end_reason",
     "room_deleted_at",
     "message_seq",
-    "error"
+    "error",
+    "ring_pushed_at"
    ]
   },
   "chat_chats": {
@@ -19897,7 +19955,8 @@
     "title",
     "sort_order",
     "chat_ids",
-    "created_at"
+    "created_at",
+    "color"
    ]
   },
   "chat_member_sources": {

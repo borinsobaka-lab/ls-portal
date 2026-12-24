@@ -19,7 +19,13 @@ export type PortalPushRow = {
   /** Кто написал или сделал: строка «кто» в тексте и аватарка значком. */
   actor_name?: string | null;
   actor_avatar?: string | null;
+  /** Доставка этому устройству: по ней звонок отклоняют из уведомления. */
+  delivery_id?: string;
 };
+
+/** Пуш «вам звонят» (не «Пропущенный видеозвонок»): в ссылке — сам звонок. */
+export const isRinging = (row: Pick<PortalPushRow, "kind" | "url">) =>
+  row.kind === "chat.call" && /[?&]call=/.test(row.url ?? "");
 
 export type PortalPushPayload = {
   /** Заголовок. */
@@ -38,6 +44,8 @@ export type PortalPushPayload = {
   i?: string;
   /** Вид уведомления: звонок держится на экране, пока не ответят (sw.js). */
   k?: string;
+  /** Звонят сейчас: id доставки — кнопки «Ответить» и «Отклонить» (sw.js). */
+  d?: string;
 };
 
 const MAX_TITLE = 150;
@@ -82,6 +90,7 @@ export function buildPortalPushPayload(
     c: Math.max(0, Math.floor(row.unread || 0)),
     ...(icon && icon.length <= 500 ? { i: icon } : {}),
     ...(row.kind && row.kind.length <= 60 ? { k: row.kind } : {}),
+    ...(isRinging(row) && row.delivery_id ? { d: row.delivery_id } : {}),
   };
   let json = JSON.stringify(payload);
   while (bytes(json) > MAX_PAYLOAD_BYTES && payload.b.length > 0) {
