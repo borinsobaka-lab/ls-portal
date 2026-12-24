@@ -1596,8 +1596,8 @@ body[data-sidebar-resizing] {
    Где: страница входа и её болванка (белая основа); на всех ширинах (с
    2026-12-19 — и на телефоне) — фон рабочей области разделов (основа —
    канва, WORKSPACE_BACKDROP в lib/backdrop.ts: AdminShell, ShellSkeleton)
-   и базы знаний (текст там — на белых плашках KB_PLAQUE), лента и пустой
-   экран чатов (CHAT_BACKDROP, основа — --chat-bg). В тёмной теме
+   и базы знаний (текст там — на белых плашках KB_PLAQUE), пустой экран
+   чатов (CHAT_BACKDROP, основа — --chat-bg; в самой переписке фон ровный). В тёмной теме
    градиента нет. */
 @utility soft-backdrop {
   background-color: var(--backdrop-base, #ffffff);
