@@ -277,8 +277,8 @@ export function ShellSkeleton({
             </div>
           )}
           <span className={BUG_BUTTON_CLASS} aria-hidden="true">
-            <Bug className="size-5 sm:size-4" />
-            <span className="max-sm:sr-only">Сообщить об ошибке</span>
+            <Bug className="size-4" />
+            <span>Сообщить об ошибке</span>
           </span>
         </div>
       </main>

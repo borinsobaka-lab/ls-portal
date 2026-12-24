@@ -891,7 +891,7 @@ input[type="number"]::-webkit-outer-spin-button {
   border-color: var(--border);
 }
 /* Запас снизу у рабочей области под плавающий угол: «Сообщить об ошибке»
-   есть всегда (решение владельца 2026-11-01), над ней — действия страницы.
+   с md есть всегда (решение владельца 2026-11-01), над ней — действия страницы.
    Конец статьи, таблицы и пагинация прокручиваются из-под кнопок. */
 /* Полоса «Раздел в разработке» под шапкой (components/preview-mark.tsx,
    h-9): её высоту вычитают страницы с высотой по экрану (календарь). */
@@ -970,11 +970,14 @@ input[type="number"]::-webkit-outer-spin-button {
    владельца 2026-12-23). Своя прокрутка до края (.page-to-edge) берёт этот
    же запас. */
 .admin-main {
+  --fab-clear: calc(var(--fab-stack-h, 0px) + 2rem + var(--mobile-tabbar-h, 0px));
+  padding-bottom: var(--fab-clear);
+}
+.admin-main:has(.fab-actions) {
   --fab-clear: max(
     5.5rem + var(--mobile-tabbar-h, 0px),
-    var(--fab-stack-h, 0px) + 2rem + var(--mobile-tabbar-h, 0px)
+    var(--fab-stack-h, 0px) + 2.5rem + var(--mobile-tabbar-h, 0px)
   );
-  padding-bottom: var(--fab-clear);
 }
 /* Каркас портала не пружинит (решение владельца 2026-12-17: на телефоне
    при оттягивании ехали шапка, нижняя панель и фильтры — «как веб-страница»).
@@ -997,21 +1000,15 @@ html:has([data-app-shell]) body {
     overscroll-behavior-y: none;
   }
 }
-/* На телефоне действия и «Сообщить об ошибке» — в одну строку
-   (FLOATING_STACK_CLASS), с sm — колонкой. Нижняя панель телефона плавает
-   поверх рабочей области — её высота входит в запас (с md она 0). */
-@media (min-width: 640px) {
+/* На телефоне (до md) в углу только действия страницы: «Сообщить об
+   ошибке» — в меню разделов (решение владельца 2026-12-24), без действий
+   остаётся запас под нижнюю панель. С md под действиями — кнопка ошибки. */
+@media (min-width: 768px) {
   .admin-main {
-    --fab-clear: max(
-      5rem + var(--mobile-tabbar-h, 0px),
-      var(--fab-stack-h, 0px) + 2.5rem + var(--mobile-tabbar-h, 0px)
-    );
+    --fab-clear: max(5rem, var(--fab-stack-h, 0px) + 2.5rem);
   }
   .admin-main:has(.fab-actions) {
-    --fab-clear: max(
-      9.5rem + var(--mobile-tabbar-h, 0px),
-      var(--fab-stack-h, 0px) + 2.5rem + var(--mobile-tabbar-h, 0px)
-    );
+    --fab-clear: max(9.5rem, var(--fab-stack-h, 0px) + 2.5rem);
   }
 }
 @media (min-width: 1024px) {
