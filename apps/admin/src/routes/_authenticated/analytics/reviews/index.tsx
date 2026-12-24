@@ -127,7 +127,7 @@ function AnalyticsReviewsPage() {
         ) : isPending ? (
           <AnalyticsReviewsBodySkeleton />
         ) : !report || !report.total ? (
-          <div className="space-y-2 rounded-lg border bg-background p-6">
+          <div className="space-y-2 rounded-lg border bg-background p-4 sm:p-6">
             <h2 className="font-semibold">Оценки по городам</h2>
             <p className="text-sm text-muted-foreground">
               По умолчанию показан текущий месяц. Выберите один день или любой период, чтобы
@@ -141,9 +141,7 @@ function AnalyticsReviewsPage() {
           </div>
         ) : (
           <div className={cn("space-y-4", isFetching && "opacity-60 transition-opacity")}>
-            <p className="text-xs font-semibold tracking-wide text-brand-on-light uppercase">
-              Отзывы · {city}
-            </p>
+            <p className="text-xs font-semibold text-brand-on-light">Отзывы · {city}</p>
             <Overview report={report} />
             <Trainers report={report} />
             <Comments key={`${city}|${from}|${to}`} comments={report.comments} />
@@ -158,7 +156,7 @@ function AnalyticsReviewsPage() {
 function Overview({ report }: { report: RvReport }) {
   const bars = ratingBars(report.ratings);
   return (
-    <section className="grid gap-6 rounded-lg border bg-background p-5 md:grid-cols-[1fr_1.6fr_1fr]">
+    <section className="grid gap-6 rounded-lg border bg-background p-4 sm:p-5 md:grid-cols-[1fr_1.6fr_1fr]">
       <div>
         <div className="text-4xl font-semibold tabular-nums">{pyFixed(report.average, 1)}</div>
         <div className="mt-1 text-lg tracking-widest text-amber-400" aria-hidden>

@@ -500,7 +500,7 @@ function ReactionTab({
   const s = opsReactionStats(rows);
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stat-grid lg:grid-cols-4">
         <StatTile label="Создано сделок" value={s.created} note="Включая дубли" />
         <StatTile
           label="Среднее до действия CRM"
@@ -582,7 +582,7 @@ function TasksTab({
   const unknown = ts.filter((t) => t.status.startsWith("unknown")).length;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stat-grid lg:grid-cols-4">
         <StatTile
           label="Задач в выборке"
           value={ts.length}

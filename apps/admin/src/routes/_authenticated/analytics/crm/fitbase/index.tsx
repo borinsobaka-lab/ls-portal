@@ -94,7 +94,7 @@ function AnalyticsFitbasePage() {
                   ))}
                 </div>
               ) : connections.length === 0 ? (
-                <div className="rounded-lg border bg-background p-6 text-center">
+                <div className="rounded-lg border bg-background p-4 sm:p-6 text-center">
                   <h3 className="font-semibold">Подключений пока нет</h3>
                   <p className="text-sm text-muted-foreground">
                     Добавьте первую студию, проверьте доступ и настройте этапы.

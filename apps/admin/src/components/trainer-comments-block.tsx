@@ -36,9 +36,7 @@ export function TrainerCommentsBlock({ clientId }: { clientId: string }) {
   return (
     <div className="rounded-lg border bg-background p-3">
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <div className="text-xs font-medium uppercase text-muted-foreground">
-          Комментарии тренеров
-        </div>
+        <div className="text-xs font-medium text-muted-foreground">Комментарии тренеров</div>
         {data && data.length > 0 && (
           <div className="text-xs text-muted-foreground">{commentsCountText(data.length)}</div>
         )}

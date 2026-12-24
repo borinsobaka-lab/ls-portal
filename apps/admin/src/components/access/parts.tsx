@@ -133,7 +133,7 @@ export function PageIntro({ id, children }: { id: string; children: React.ReactN
       <button
         type="button"
         onClick={() => set(false)}
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="tap-area relative inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
         <HelpCircle className="size-3.5" /> Как это устроено?
       </button>
@@ -146,7 +146,7 @@ export function PageIntro({ id, children }: { id: string; children: React.ReactN
           type="button"
           aria-label="Скрыть подсказку"
           onClick={() => set(true)}
-          className="shrink-0 rounded-full p-0.5 opacity-60 hover:opacity-100"
+          className="tap-area relative shrink-0 rounded-full p-0.5 opacity-60 hover:opacity-100"
         >
           <X className="size-4" />
         </button>

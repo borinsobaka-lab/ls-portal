@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
  * когда: обычно при значении больше нуля). loading — болванка вместо числа при
  * настоящей подписи (system.md, «Скелетоны»). note — строка пояснения под
  * числом («80% от всех лидов»).
+ *
+ * Ряд плиток — в контейнере `stat-grid` (styles.css): на телефоне по две;
+ * одна под другой они занимали весь первый экран.
  */
 export function StatTile({
   label,
@@ -32,10 +35,10 @@ export function StatTile({
   className?: string;
 }) {
   return (
-    <div className={cn("min-w-0 rounded-lg border bg-background p-4", className)}>
+    <div className={cn("min-w-0 rounded-lg border bg-background p-3 sm:p-4", className)}>
       <p className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
         {icon}
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 lg:truncate">{label}</span>
       </p>
       {loading ? (
         <Skeleton className="mt-1 h-8 w-20" />

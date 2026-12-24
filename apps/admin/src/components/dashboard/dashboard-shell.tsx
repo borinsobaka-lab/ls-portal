@@ -71,7 +71,7 @@ export function DashboardShell({
   if (clubs.length === 0)
     return (
       <AdminShell title={title}>
-        <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
           Нет клубов, где вам открыт дашборд.
         </div>
       </AdminShell>

@@ -163,7 +163,7 @@ function AnalyticsVkRegisterPage() {
               </span>
             </div>
             {view.groups.length === 0 ? (
-              <section className="rounded-lg border bg-background p-6 text-sm text-muted-foreground">
+              <section className="rounded-lg border bg-background p-4 sm:p-6 text-sm text-muted-foreground">
                 За выбранный период нет данных по назначенным городам.
               </section>
             ) : (

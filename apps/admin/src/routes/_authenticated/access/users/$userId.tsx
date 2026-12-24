@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft,
   Ban,
   Loader2,
   Pencil,
@@ -25,6 +24,7 @@ import { EditUserDialog } from "@/components/access/user-dialogs";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StaffAvatar } from "@/components/employee-photo";
 import { AccessUserPageSkeleton } from "@/components/page-skeletons";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -188,12 +188,7 @@ function UserCard({ user }: { user: PortalUserCard }) {
   return (
     <AdminShell title={user.full_name ?? realEmail(user.email) ?? "Пользователь"}>
       <div className="mx-auto max-w-5xl space-y-4">
-        <Link
-          to="/access"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" /> Все пользователи
-        </Link>
+        <BackLink to="/access">Все пользователи</BackLink>
 
         <section className="flex flex-wrap items-start gap-4 rounded-lg border bg-background p-4">
           <StaffAvatar

@@ -96,7 +96,7 @@ function AnalyticsVkAlertsPage() {
             ) : (
               <Skeleton className="h-40 w-full rounded-lg" />
             )}
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="stat-grid sm:grid-cols-3">
               <StatTile
                 label="Предупреждение"
                 loading={isPending}

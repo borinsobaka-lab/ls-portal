@@ -6,6 +6,19 @@ import { FieldHint } from "@/components/ui/field-hint";
 import type { SortDir } from "@/lib/table-sort";
 import { cn } from "@/lib/utils";
 
+function mark(cell: HTMLElement, name: string, on: boolean) {
+  if (on === (cell.dataset[name] !== undefined)) return;
+  if (on) cell.dataset[name] = "";
+  else delete cell.dataset[name];
+}
+
+/** В ячейке только прочерк или пусто — ни значка, ни поля, ни кнопки. */
+function isBlank(cell: HTMLElement) {
+  const text = cell.textContent?.trim() ?? "";
+  if (text === "") return cell.childElementCount === 0;
+  return text === "—" && !cell.querySelector("img, svg, input, button, a, [role]");
+}
+
 /**
  * Подписи колонок для карточного вида на телефоне. На узком экране таблица
  * перестраивается в стопку карточек (styles.css, `table[data-mobile-cards]`):
@@ -19,8 +32,10 @@ function labelCells(table: HTMLTableElement) {
   const heads = table.tHead?.rows[0]?.cells;
   if (!heads) return;
   const labels: string[] = [];
+  let title = -1;
   for (const th of Array.from(heads)) {
     const text = th.textContent?.trim() ?? "";
+    if (th.dataset.cardTitle !== undefined) title = labels.length;
     for (let i = 0; i < th.colSpan; i++) labels.push(text);
   }
   for (const body of Array.from(table.tBodies)) {
@@ -33,6 +48,8 @@ function labelCells(table: HTMLTableElement) {
         if (cell.dataset.label !== label) cell.dataset.label = label;
         if (full) cell.dataset.full = "";
         else delete cell.dataset.full;
+        mark(cell, "title", !full && col === title);
+        mark(cell, "blank", !full && isBlank(cell));
         col += cell.colSpan;
       }
     }
@@ -99,6 +116,7 @@ const Table = React.forwardRef<
       <div
         aria-hidden
         className={cn(
+          mobileCards && "max-md:hidden",
           "table-edge-shadow pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-foreground/[0.12] to-transparent transition-opacity duration-150",
           edges.left ? "opacity-100" : "opacity-0",
         )}
@@ -106,6 +124,7 @@ const Table = React.forwardRef<
       <div
         aria-hidden
         className={cn(
+          mobileCards && "max-md:hidden",
           "table-edge-shadow pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-foreground/[0.12] to-transparent transition-opacity duration-150",
           edges.right ? "opacity-100" : "opacity-0",
         )}
@@ -174,6 +193,9 @@ TableRow.displayName = "TableRow";
  * onSort — колонка сортируется по клику на подпись (hooks/use-table-sort.ts:
  * `{...sort.head("key")}`); sortDir — текущее направление, null — по этой
  * колонке не сортируется. Стрелки — тоже без текста.
+ *
+ * cardTitle — в этой колонке название строки, хотя она не первая (перед ней
+ * фото, цвет, ручка порядка): на телефоне оно станет заголовком карточки.
  */
 const TableHead = React.forwardRef<
   HTMLTableCellElement,
@@ -181,8 +203,9 @@ const TableHead = React.forwardRef<
     tip?: React.ReactNode;
     sortDir?: SortDir | null;
     onSort?: () => void;
+    cardTitle?: boolean;
   }
->(({ className, tip, sortDir, onSort, children, ...props }, ref) => {
+>(({ className, tip, sortDir, onSort, cardTitle, children, ...props }, ref) => {
   const SortIcon = sortDir === "asc" ? ArrowUp : sortDir === "desc" ? ArrowDown : ArrowUpDown;
   const label = onSort ? (
     <button
@@ -212,6 +235,7 @@ const TableHead = React.forwardRef<
   return (
     <th
       ref={ref}
+      data-card-title={cardTitle ? "" : undefined}
       aria-sort={sortDir === "asc" ? "ascending" : sortDir === "desc" ? "descending" : undefined}
       className={cn(
         "h-10 whitespace-nowrap px-2 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",

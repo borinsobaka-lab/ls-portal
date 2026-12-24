@@ -640,7 +640,7 @@ input[type="number"]::-webkit-outer-spin-button {
     padding: 0.75rem;
   }
   table[data-mobile-cards] > tbody > tr > td {
-    display: block;
+    display: flow-root;
     position: relative;
     width: auto;
     max-width: none;
@@ -650,22 +650,44 @@ input[type="number"]::-webkit-outer-spin-button {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* Подпись — в своей колонке слева. Длинная переносится, а не обрезается:
+     float внутри flow-root растит строку вместе с ней. */
   table[data-mobile-cards] > tbody > tr > td::before {
     content: attr(data-label);
-    position: absolute;
-    left: 0;
-    top: 0.125rem;
+    float: left;
     width: 7rem;
-    overflow: hidden;
+    margin-left: -7.5rem;
     color: var(--muted-foreground);
     font-size: var(--text-xs);
     font-weight: 400;
     line-height: 1.25rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
   }
-  /* Пустая ячейка («—» не пишут, ячейки нет смысла показывать). */
-  table[data-mobile-cards] > tbody > tr > td:empty {
+  /* В ячейке поле или список (36px) — подпись по их середине. */
+  table[data-mobile-cards]
+    > tbody
+    > tr
+    > td:has(
+      input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+      [role="combobox"]
+    )::before {
+    padding-top: 0.5rem;
+  }
+  /* Сегменты рядом с подписью не помещаются — подпись над ними. */
+  table[data-mobile-cards] > tbody > tr > td:has([role="radiogroup"]) {
+    padding-left: 0;
+  }
+  table[data-mobile-cards] > tbody > tr > td:has([role="radiogroup"])::before {
+    float: none;
+    display: block;
+    width: auto;
+    margin-left: 0;
+    padding-block: 0.25rem;
+  }
+  /* Нечего показывать: ячейка пустая или только с прочерком (data-blank
+     ставит Table). Полкарточки «—» прятали то, что заполнено. */
+  table[data-mobile-cards] > tbody > tr > td:empty,
+  table[data-mobile-cards] > tbody > tr > td[data-blank]:not(:first-child) {
     display: none;
   }
   /* Колонка без заголовка (обложка, порядок) и заголовок карточки. */
@@ -681,6 +703,32 @@ input[type="number"]::-webkit-outer-spin-button {
     padding-right: 2rem;
     padding-bottom: 0.25rem;
     font-size: var(--text-base);
+  }
+  /* Первая колонка служебная (фото, цвет, ручка порядка), а название — в
+     другой (<TableHead cardTitle>): они одной строкой, как заголовок. */
+  table[data-mobile-cards] > tbody > tr:has(> td[data-title]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  table[data-mobile-cards] > tbody > tr:has(> td[data-title]) > td {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  table[data-mobile-cards] > tbody > tr:has(> td[data-title]) > td:first-child {
+    flex: 0 0 auto;
+    order: -2;
+    padding: 0 0.75rem 0.25rem 0;
+  }
+  table[data-mobile-cards] > tbody > tr:has(> td[data-title]) > td[data-title] {
+    flex: 1 1 0;
+    order: -1;
+    padding: 0 2rem 0.25rem 0;
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+  table[data-mobile-cards] > tbody > tr > td[data-title]::before {
+    display: none;
   }
   table[data-mobile-cards] > tbody > tr > td[data-full] {
     padding: 1.5rem 0;
@@ -721,6 +769,35 @@ input[type="number"]::-webkit-outer-spin-button {
   }
 }
 
+/* Касание мимо мелкого: видимый размер прежний (значок «?», крестик,
+   флажок, переключатель), а нажимается зона не меньше 36×36 вокруг него.
+   Элемент должен быть позиционирован (relative / absolute). */
+@utility tap-area {
+  @media (width < 48rem), (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - 2.25rem) / 2));
+      border-radius: inherit;
+    }
+  }
+}
+/* Ряд плиток с числами (StatTile): на телефоне — по две, нечётная последняя
+   во всю ширину. Сколько колонок шире — классами на месте (sm:grid-cols-3). */
+@utility stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  @media (width >= 40rem) {
+    gap: 0.75rem;
+  }
+  @media (width < 40rem) {
+    & > :last-child:nth-child(odd) {
+      grid-column: span 2;
+    }
+  }
+}
+
 /* Плашка фильтров на телефоне: поиск во всю ширину, остальные контролы —
    по два в строку поровну. Фиксированные w-40/w-48 у селектов здесь
    снимаются (правило вне слоёв Tailwind перебивает утилиты). */
@@ -736,10 +813,11 @@ input[type="number"]::-webkit-outer-spin-button {
   .table-toolbar > [role="radiogroup"] {
     flex-basis: 100%;
   }
-  /* Фильтры за кнопкой (TableToolbar, data-collapsible): поиск и кнопка
-     «Фильтры» — одной строкой, остальное — по нажатию. Табы (toolbar-full)
+  /* Фильтры за кнопкой (TableToolbar, data-collapsible): поиск (без него —
+     первый фильтр) и кнопка «Фильтры» — одной строкой, остальное — по
+     нажатию. Табы (toolbar-full)
      видны всегда. */
-  .table-toolbar[data-collapsible] > .toolbar-search {
+  .table-toolbar[data-collapsible] > :has(+ .toolbar-filters-toggle) {
     flex-basis: calc(100% - 2.75rem);
   }
   .table-toolbar[data-collapsible] > .toolbar-filters-toggle {
@@ -747,7 +825,7 @@ input[type="number"]::-webkit-outer-spin-button {
     width: 2.25rem;
   }
   .table-toolbar[data-collapsible]:not([data-open])
-    > :not(.toolbar-search, .toolbar-filters-toggle, .toolbar-full) {
+    > :not(.toolbar-filters-toggle, .toolbar-full):not(:has(+ .toolbar-filters-toggle)) {
     display: none;
   }
   /* Сегменты (SegmentedControl) на всю строку делят её поровну. */
@@ -869,6 +947,12 @@ input[type="number"]::-webkit-outer-spin-button {
     margin-inline: calc(-1 * var(--main-pad, 0.75rem));
     border-width: 0 0 1px;
     border-radius: 0;
+  }
+  /* Плашка во всю ширину — её поля вровень с содержимым под ней. */
+  .mobile-sticky-bar.table-toolbar,
+  .mobile-sticky-bar > .table-toolbar,
+  .mobile-sticky-bar > .toolbar-tabs {
+    padding-inline: var(--main-pad, 0.75rem);
   }
   .admin-main {
     --main-pad: 0.75rem;

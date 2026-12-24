@@ -146,7 +146,7 @@ export function CopyStatsTab({ toolbarTabs }: { toolbarTabs?: ReactNode } = {}) 
       </TableToolbar>
 
       <div className={cn("space-y-3 transition-opacity", isFetching && !isPending && "opacity-60")}>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="stat-grid lg:grid-cols-4">
           <StatTile
             label={`Копирований${userName ? ` · ${userName}` : ""}`}
             value={isPending ? <Skeleton className="h-8 w-16" /> : (data?.totals.total ?? 0)}

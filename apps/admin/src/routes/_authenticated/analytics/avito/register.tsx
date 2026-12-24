@@ -103,7 +103,7 @@ function AnalyticsAvitoRegisterPage() {
           <div
             className={cn("space-y-4", isFetching && !isPending && "opacity-60 transition-opacity")}
           >
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="stat-grid sm:grid-cols-3">
               <StatTile label="Расход" value={view.spent} />
               <StatTile label="Клики" value={view.clicks} />
               <StatTile label="Заявки AmoCRM" value={view.leads} note={`CPL: ${view.cpl}`} />

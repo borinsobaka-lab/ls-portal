@@ -178,7 +178,7 @@ function PayRatesPage() {
                 pg.paged.map((e) => (
                   <TableRow key={e.id}>
                     <TableCell>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <EmployeePhoto value={e.photo_url} name={e.full_name} className="size-8" />
                         <div className="min-w-0">
                           <div className="truncate font-medium">{e.full_name}</div>
@@ -219,7 +219,7 @@ function PayRatesPage() {
                     </TableCell>
                     <TableCell>
                       {e.role === "trainer" ? (
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <Button size="sm" variant="outline" onClick={() => setSchemesFor(e.id)}>
                             Настроить
                           </Button>

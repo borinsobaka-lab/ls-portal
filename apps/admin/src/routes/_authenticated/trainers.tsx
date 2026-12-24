@@ -246,7 +246,7 @@ function EmployeesTable({
         <TableHeader>
           <TableRow>
             <TableHead className="w-[80px]">Фото</TableHead>
-            <TableHead tip={TIPS.name} {...sort.head("name")}>
+            <TableHead cardTitle tip={TIPS.name} {...sort.head("name")}>
               Имя
             </TableHead>
             <TableHead tip={TIPS.role} {...sort.head("role")}>

@@ -235,7 +235,9 @@ export function ShowcasePage({ config }: { config: ShowcaseConfig }) {
                 <TableHead className="w-[140px]" tip={TIPS.banner} {...sort.head("banner")}>
                   Баннер
                 </TableHead>
-                <TableHead {...sort.head("title")}>Заголовок</TableHead>
+                <TableHead cardTitle {...sort.head("title")}>
+                  Заголовок
+                </TableHead>
                 <TableHead className="w-[180px]" tip={TIPS.studios}>
                   Клубы
                 </TableHead>
@@ -517,9 +519,7 @@ function ShowcaseForm({ config, onOpenChange, item, nextPosition, onSaved }: Dia
 
             <div className="space-y-3 rounded-md border p-3">
               <div className="space-y-1">
-                <div className="text-xs font-medium uppercase text-muted-foreground">
-                  Кнопка перехода
-                </div>
+                <div className="text-xs font-medium text-muted-foreground">Кнопка перехода</div>
                 <p className="text-xs text-muted-foreground">
                   {texts.buttonHint} Если пусто — кнопки не будет.
                 </p>

@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowLeft, Loader2, Save } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -9,6 +9,7 @@ import {
   AnalyticsPartnerBodySkeleton,
   AnalyticsPartnerPageSkeleton,
 } from "@/components/page-skeletons";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { FormField, InfoNote } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -66,12 +67,7 @@ function AnalyticsPartnerPage() {
       }
     >
       <div className="max-w-5xl space-y-4">
-        <Link
-          to="/analytics/admin/partners"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" /> К списку партнёров
-        </Link>
+        <BackLink to="/analytics/admin/partners">К списку партнёров</BackLink>
         {error ? (
           <InfoNote variant="warning">{(error as Error).message}</InfoNote>
         ) : isPending || !card ? (
@@ -135,7 +131,7 @@ function PartnerCardForm({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <h2 className="text-lg font-semibold">Реквизиты и контакты</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <FormField label="ИП">
@@ -177,7 +173,7 @@ function PartnerCardForm({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-background p-6">
+      <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
         <div>
           <h2 className="text-lg font-semibold">Города, студии и условия</h2>
           <p className="text-sm text-muted-foreground">Города меняются в разделе «Партнёры».</p>

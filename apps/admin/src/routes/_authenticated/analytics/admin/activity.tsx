@@ -108,7 +108,7 @@ function AnalyticsActivityPage() {
           <InfoNote variant="warning">{(error as Error).message}</InfoNote>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="stat-grid sm:grid-cols-3">
               <StatTile label="Визитов за период" value={totals.visits} loading={isPending} />
               <StatTile
                 label="Активное время команды"

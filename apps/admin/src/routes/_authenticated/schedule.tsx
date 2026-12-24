@@ -1836,7 +1836,7 @@ function TrainerAssignments({
           return (
             <li key={id} className="space-y-2 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 max-sm:basis-full">
                   <StaffOption name={t?.full_name ?? "Тренер"} photo={t?.photo_url ?? null} />
                   {sub && (
                     <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-700">
@@ -2419,7 +2419,7 @@ function EntryForm({
                               onClick={() =>
                                 setPending((prev) => prev.filter((x) => x.id !== c.id))
                               }
-                              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                              className="tap-area relative rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -3313,7 +3313,7 @@ function BookingsPanel({
     <div className="min-w-0 space-y-4 max-lg:border-t max-lg:pt-4 lg:border-l lg:pl-6">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-medium uppercase text-muted-foreground">
+          <div className="text-xs font-medium text-muted-foreground">
             Записанные клиенты{" "}
             <span className="tabular-nums normal-case">
               · {booked.length}
@@ -3361,8 +3361,13 @@ function BookingsPanel({
               // предупреждаем заранее.
               const { noBalance, uncovered } = attendanceBlock(b, data?.coverage.get(b.id));
               return (
-                <li key={b.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                  <div className="min-w-0 flex-1">
+                <li
+                  key={b.id}
+                  // На телефоне кнопки — под клиентом: рядом имя и абонемент
+                  // сжимались до пары слов.
+                  className="flex items-center gap-2 px-3 py-1.5 text-sm max-sm:flex-wrap max-sm:py-2"
+                >
+                  <div className="min-w-0 flex-1 max-sm:basis-full">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <BookingClientName client={c} />
                       {c?.club_status && <ClubStatusBadge status={c.club_status} size="sm" />}
@@ -3493,7 +3498,7 @@ function BookingsPanel({
       {waitlisted.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-xs font-medium uppercase text-muted-foreground">Лист ожидания</div>
+            <div className="text-xs font-medium text-muted-foreground">Лист ожидания</div>
             <span
               className="text-xs text-muted-foreground"
               title="Записались, когда свободных мест уже не было"

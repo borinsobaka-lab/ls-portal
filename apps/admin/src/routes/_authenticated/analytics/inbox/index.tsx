@@ -469,7 +469,7 @@ function EmptyThread({ filters, total }: { filters: InboxFilters; total: number 
               "После первого сообщения клиента в подключённую группу VK диалог появится здесь автоматически.",
             ];
   return (
-    <div className="flex flex-1 flex-col items-center justify-center rounded-lg border bg-background p-8 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center rounded-lg border bg-background p-6 sm:p-8 text-center">
       <h2 className="text-lg font-semibold">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">{text}</p>
     </div>

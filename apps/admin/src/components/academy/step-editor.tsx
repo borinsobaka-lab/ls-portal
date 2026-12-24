@@ -1,9 +1,7 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
-import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ArrowLeft,
   Check,
   CloudOff,
   GripVertical,
@@ -19,6 +17,7 @@ import { AcadQuestionForm } from "@/components/academy/question-form";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DropIndicator } from "@/components/kb/drop-indicator";
 import { useAutosave, type AutosaveResult } from "@/components/kb/use-autosave";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FormField, InfoNote } from "@/components/ui/form-field";
@@ -81,13 +80,9 @@ export function StepEditor({
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to="/academy/courses/$courseId"
-          params={{ courseId }}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-on-light hover:underline"
-        >
-          <ArrowLeft className="size-3.5" /> {course?.title ?? "Курс"}
-        </Link>
+        <BackLink to="/academy/courses/$courseId" params={{ courseId }}>
+          {course?.title ?? "Курс"}
+        </BackLink>
       </div>
       {course?.status === "published" && canEdit && <PublishedNote />}
       <TitleField

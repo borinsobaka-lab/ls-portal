@@ -372,7 +372,7 @@ function AccessGate() {
   if (fallback && fallback !== pathname) return <Navigate to={fallback} replace />;
   return (
     <AdminShell title="Нет доступа">
-      <div className="rounded-lg border bg-background p-8 text-center text-sm text-muted-foreground">
+      <div className="rounded-lg border bg-background p-6 sm:p-8 text-center text-sm text-muted-foreground">
         Нет доступных разделов. Попросите администратора выдать роль в «Пользователях и ролях».
       </div>
     </AdminShell>

@@ -190,7 +190,7 @@ export function CallStatsTab({ toolbarTabs }: { toolbarTabs?: ReactNode } = {}) 
             />
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="stat-grid sm:grid-cols-3">
                 <StatTile label="Звонков за период" value={data.totals.runs} />
                 <StatTile
                   label={`Дошли до конца сценария · ${data.totals.completed}`}

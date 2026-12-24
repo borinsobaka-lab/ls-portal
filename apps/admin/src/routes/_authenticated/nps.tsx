@@ -490,7 +490,7 @@ function NpsPage() {
               const st = npsStats(statRows.filter((r) => r.survey_type === s.type));
               const shows = promptStats.find((p) => p.survey_type === s.type);
               return (
-                <div key={s.type} className="rounded-lg border bg-background p-5">
+                <div key={s.type} className="rounded-lg border bg-background p-4 sm:p-5">
                   <h3 className="text-sm font-semibold">{s.label}</h3>
                   <p className="mb-4 text-xs text-muted-foreground">{s.hint}</p>
                   <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -525,7 +525,7 @@ function NpsPage() {
             </div>
 
             <div className="grid gap-3 lg:grid-cols-2">
-              <div className="rounded-lg border bg-background p-5">
+              <div className="rounded-lg border bg-background p-4 sm:p-5">
                 <h3 className="mb-4 text-sm font-semibold">Динамика NPS по месяцам</h3>
                 <ResponsiveContainer width="100%" height={240}>
                   <LineChart data={monthly}>
@@ -544,7 +544,7 @@ function NpsPage() {
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <div className="rounded-lg border bg-background p-5">
+              <div className="rounded-lg border bg-background p-4 sm:p-5">
                 <h3 className="mb-4 text-sm font-semibold">Распределение</h3>
                 <ResponsiveContainer width="100%" height={240}>
                   <BarChart data={distribution} layout="vertical">
@@ -563,7 +563,7 @@ function NpsPage() {
             </div>
 
             {unhandled.length > 0 && (
-              <div className="rounded-lg border bg-background p-5">
+              <div className="rounded-lg border bg-background p-4 sm:p-5">
                 <div className="mb-3 flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-destructive" />
                   <h3 className="text-sm font-semibold">

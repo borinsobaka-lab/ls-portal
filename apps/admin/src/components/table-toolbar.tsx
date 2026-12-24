@@ -1,7 +1,9 @@
 import { Children, Fragment, isValidElement, useState, type ReactNode } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
+import { PeriodStepper } from "@/components/period-stepper";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
+import { Tabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 // Единая плашка поиска и фильтров над таблицей — один вид во всех разделах.
@@ -17,7 +19,8 @@ import { cn } from "@/lib/utils";
 //    помещались парой и вставали по одному в неровную колонку).
 //  - на телефоне при поиске и двух и больше фильтрах фильтры прячутся за
 //    кнопку «Фильтры» рядом с поиском (точка на ней — фильтр применён):
-//    в «Абонементах» восемь фильтров занимали весь первый экран;
+//    в «Абонементах» восемь фильтров занимали весь первый экран. Поиска нет,
+//    а фильтров три и больше — так же, на виду остаётся первый;
 //  - табы первого уровня (разделы, роли, вкладки страницы) — проп `tabs`:
 //    своя строка сверху плашки, фильтры — второй строкой под линией. Табы
 //    и сегменты-переключатели страницы прямо на канве не ставим;
@@ -51,10 +54,22 @@ export function TableToolbar({
   );
 }
 
+/** Поле-фильтр. Не в счёт — табы, листание периода и сводка в плашке. */
+function isFilter(c: ReactNode) {
+  if (!isValidElement<{ className?: string }>(c) || typeof c.type === "string") return false;
+  if (c.type === ToolbarReset || c.type === Tabs || c.type === PeriodStepper) return false;
+  return !c.props.className?.includes("toolbar-full");
+}
+
 function ToolbarRow({ items, className }: { items: ReactNode[]; className?: string }) {
   const [open, setOpen] = useState(false);
   const isSearch = (c: ReactNode) => isValidElement(c) && c.type === ToolbarSearch;
-  const collapsible = items.some(isSearch) && items.filter((c) => !isSearch(c)).length >= 2;
+  // Что остаётся на виду, когда фильтры спрятаны: поиск, а без него — первый
+  // фильтр (при трёх и больше: два и так встают одной строкой).
+  const anchor =
+    items.find(isSearch) ?? (items.filter(isFilter).length >= 3 ? items.find(isFilter) : undefined);
+  const collapsible =
+    anchor !== undefined && (!isSearch(anchor) || items.filter((c) => !isSearch(c)).length >= 2);
   const applied = items.some(
     (c) => isValidElement<{ active?: boolean }>(c) && c.type === ToolbarReset && !!c.props.active,
   );
@@ -65,8 +80,8 @@ function ToolbarRow({ items, className }: { items: ReactNode[]; className?: stri
       data-open={open ? "" : undefined}
     >
       {items.map((c) =>
-        isSearch(c) && collapsible ? (
-          <Fragment key="search">
+        c === anchor && collapsible ? (
+          <Fragment key="anchor">
             {c}
             <Button
               variant={open ? "default" : "outline"}

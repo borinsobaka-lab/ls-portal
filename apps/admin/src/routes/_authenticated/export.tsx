@@ -462,8 +462,8 @@ function ExportPage() {
 
   return (
     <AdminShell title="Экспорт">
-      <div className="max-w-4xl space-y-8">
-        <section className="space-y-4 rounded-lg border bg-background p-6">
+      <div className="max-w-4xl space-y-4 sm:space-y-8">
+        <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
           <FormField
             label="Клубы"
             required
@@ -487,7 +487,7 @@ function ExportPage() {
           </InfoNote>
         </section>
 
-        <section className="space-y-4 rounded-lg border bg-background p-6">
+        <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">База для прозвона</h2>
             <p className="text-sm text-muted-foreground">
@@ -511,7 +511,7 @@ function ExportPage() {
           </Button>
         </section>
 
-        <section className="space-y-4 rounded-lg border bg-background p-6">
+        <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">Почты и телефоны для рассылок</h2>
             <p className="text-sm text-muted-foreground">
@@ -555,7 +555,7 @@ function ExportPage() {
           </div>
         </section>
 
-        <section className="space-y-4 rounded-lg border bg-background p-6">
+        <section className="space-y-4 rounded-lg border bg-background p-4 sm:p-6">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold">Абонементы клиентов</h2>
             <p className="text-sm text-muted-foreground">

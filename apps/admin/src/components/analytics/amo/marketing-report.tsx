@@ -155,13 +155,13 @@ export function MarketingReport({
           <div
             className={cn("space-y-4", isFetching && !isPending && "opacity-60 transition-opacity")}
           >
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            <div className="stat-grid md:grid-cols-3 xl:grid-cols-5">
               {kpis.map((k) => (
                 <StatTile key={k.label} label={k.label} value={k.value} note={k.note} />
               ))}
             </div>
             {groups.length === 0 ? (
-              <section className="rounded-lg border bg-background p-6 text-sm text-muted-foreground">
+              <section className="rounded-lg border bg-background p-4 sm:p-6 text-sm text-muted-foreground">
                 {MKT_TEXT.empty}
               </section>
             ) : (

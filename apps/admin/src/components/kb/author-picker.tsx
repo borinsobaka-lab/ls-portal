@@ -83,7 +83,7 @@ export function KbAuthorPicker({
           type="button"
           title="Сменить автора"
           aria-label="Сменить автора"
-          className="ml-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-full align-middle text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="tap-area relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <Pencil className="size-3.5" />
         </button>

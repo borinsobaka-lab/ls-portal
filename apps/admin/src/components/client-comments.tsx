@@ -245,7 +245,7 @@ export function ClientCommentsCard({
   return (
     <div className="mb-4 space-y-2">
       <div className="flex min-h-8 items-center justify-between gap-2">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="text-xs font-medium text-muted-foreground">
           Комментарии{comments?.length ? ` · ${comments.length}` : ""}
         </div>
         <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>

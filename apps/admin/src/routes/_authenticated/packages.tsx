@@ -375,7 +375,9 @@ function PackagesPage() {
                   <TableHead className="w-10" tip={TIPS.order}>
                     <span className="sr-only">Порядок</span>
                   </TableHead>
-                  <TableHead {...sort.head("name")}>Название</TableHead>
+                  <TableHead cardTitle {...sort.head("name")}>
+                    Название
+                  </TableHead>
                   <TableHead tip={TIPS.kind} {...sort.head("kind")}>
                     Тип
                   </TableHead>
@@ -765,12 +767,8 @@ function PackageForm({ onOpenChange, studioId, item, draft, nextSortOrder, onSav
       <DialogHeader>
         <DialogTitle>{item ? "Редактировать номенклатуру" : "Новая номенклатура"}</DialogTitle>
         <DialogDescription>
-          Пакет — несколько тренировок за фиксированную цену на ограниченный срок: групповых (пакет
-          тренировок) или персональных с тренером (пакет персональных). Разовое посещение — одна
-          групповая тренировка, продаёт администратор, в приложении его нет. Пробное посещение
-          продаётся типом «Оплата пробного» в «Абонементах». Абонемент переноса — для клиентов
-          купленной студии, выдаётся типом «Перенос». Номенклатура общая для всех клубов с пакетами
-          тренировок: изменения сразу видны во всех клубах.
+          Пакет тренировок, разовое или пробное посещение. Номенклатура общая для всех клубов с
+          пакетами тренировок: изменения сразу видны во всех.
         </DialogDescription>
       </DialogHeader>
       <DialogForm onSubmit={handleSave}>

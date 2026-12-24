@@ -81,7 +81,7 @@ export function ClientDiagnosticsTab({ clientId }: { clientId: string }) {
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <div className="text-xs font-medium uppercase text-muted-foreground">{children}</div>;
+  return <div className="text-xs font-medium text-muted-foreground">{children}</div>;
 }
 
 const TREND_TONE: Record<NonNullable<DynamicsRow["trend"]>, "positive" | "warning" | "neutral"> = {

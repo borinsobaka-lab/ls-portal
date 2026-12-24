@@ -309,7 +309,7 @@ function Report({ view }: { view: InboxStatsView }) {
           менеджеров.
         </InfoNote>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+      <div className="stat-grid lg:grid-cols-3 2xl:grid-cols-6">
         <StatTile label="Новые лиды" value={view.kpi.leads} />
         <StatTile label="Впервые написали" value={view.kpi.writers} />
         <StatTile label="Из новых лидов" value={view.kpi.fresh} />
