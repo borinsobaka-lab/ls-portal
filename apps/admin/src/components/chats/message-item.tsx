@@ -46,6 +46,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { isEmojiOnly, QUICK_REACTIONS, systemText, tasksWord, timeOf } from "@/lib/chats/content";
 import { isLocal } from "@/lib/chats/data";
 import { isRound } from "@/lib/chats/round";
+import { formatFileSize } from "@/lib/kb/files";
 import type { ChatDoc, ChatMessage, ChatSystem } from "@/lib/chats/types";
 import { cn } from "@/lib/utils";
 import { TaskLink } from "@/components/tasks/task-link";
@@ -113,6 +114,20 @@ function menuItems(p: Props): MenuItem[] {
   if (p.canDelete)
     items.push({ label: "Удалить", icon: Trash2, run: () => actions.remove(m), destructive: true });
   return items;
+}
+
+/**
+ * Размер кружочка последней строкой меню — временно, пока владелец сверяет
+ * сжатие на своих телефонах (2026-12-24); потом убрать.
+ */
+function RoundSize({ m }: { m: ChatMessage }) {
+  const round = m.attachments.find(isRound);
+  if (!round?.size) return null;
+  return (
+    <p className="mt-1 border-t px-2 pt-2 pb-1 text-xs text-muted-foreground">
+      Размер: {formatFileSize(round.size)}
+    </p>
+  );
 }
 
 function ReactionsRow({
@@ -402,6 +417,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
                 {it.label}
               </button>
             ))}
+            <RoundSize m={m} />
           </PopoverContent>
         </Popover>
       )}
@@ -477,6 +493,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
                   </ContextMenuItem>
                 </div>
               ))}
+              <RoundSize m={m} />
             </ContextMenuContent>
           </ContextMenu>
         ) : (
