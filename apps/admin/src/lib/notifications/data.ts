@@ -71,8 +71,8 @@ export function useNotifUnread(): number {
 const PAGE = 30;
 
 /**
- * Лента: `kind` — фильтр по видам (lib/notifications/filter.ts: раздел
- * `task` или вид `task.overdue`; пусто — все).
+ * Лента: `kind` — фильтр по разделу (lib/notifications/filter.ts: `task`;
+ * пусто — все).
  */
 export function useNotifFeed(unreadOnly: boolean, kind = "", enabled = true) {
   return useInfiniteQuery({

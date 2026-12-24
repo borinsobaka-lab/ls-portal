@@ -10,10 +10,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -25,15 +22,15 @@ import {
   type NotifItem,
 } from "@/lib/notifications/data";
 import { groupByDay } from "@/lib/notifications/present";
-import { normalizeNotifKindFilter, notifKindFilterGroups } from "@/lib/notifications/filter";
+import { normalizeNotifFilter, notifSectionFilters } from "@/lib/notifications/filter";
 import { NOTIFICATIONS_SETTINGS_URL, NOTIFICATIONS_URL } from "@/lib/nav-sections";
 import { openTaskLink } from "@/lib/tasks/task-window";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
 /**
  * Все уведомления человека (TASKS_CHATS_PLAN.md, «Уведомления»): лента за 90
- * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», фильтр по видам
- * (раздел или один вид — lib/notifications/filter.ts), «Прочитать все».
+ * дней по дням («Сегодня», «Вчера»…), «Непрочитанные», фильтр по
+ * разделам (lib/notifications/filter.ts), «Прочитать все».
  * Уведомление — строка списка (NotifRow) с кнопками «Прочитано» и «Перейти»;
  * нажатие на строку — то же, что «Перейти».
  */
@@ -47,12 +44,12 @@ type Filter = "all" | "unread";
 
 /** У пункта Select не бывает пустого значения — «все виды» так. */
 const ALL_KINDS = "all";
-const KIND_GROUPS = notifKindFilterGroups();
+const SECTIONS = notifSectionFilters();
 
 function NotificationsPage() {
   const [filter, setFilter] = useRememberedState<Filter>("notifications", "filter", "all");
   const [savedKind, setKind] = useRememberedState<string>("notifications", "kind", "");
-  const kind = normalizeNotifKindFilter(savedKind, KIND_GROUPS);
+  const kind = normalizeNotifFilter(savedKind, SECTIONS);
   const feed = useNotifFeed(filter === "unread", kind);
   const unread = useNotifUnread();
   const markRead = useMarkNotifRead();
@@ -97,19 +94,10 @@ function NotificationsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL_KINDS}>Все виды</SelectItem>
-                  {KIND_GROUPS.map((g) => (
-                    <SelectGroup key={g.value}>
-                      <SelectSeparator />
-                      <SelectLabel className="text-xs font-medium text-muted-foreground">
-                        {g.label}
-                      </SelectLabel>
-                      <SelectItem value={g.value}>Все: {g.label.toLowerCase()}</SelectItem>
-                      {g.kinds.map((k) => (
-                        <SelectItem key={k.value} value={k.value}>
-                          {k.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
+                  {SECTIONS.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
