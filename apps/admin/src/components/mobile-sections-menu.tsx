@@ -8,17 +8,17 @@
  * на компьютере справа от рейки (`renderMenu` из `AppSidebar`). Раздел, где
  * стоишь, раскрыт сразу. Открывают меню круглая кнопка «Меню» и повторное
  * нажатие на раздел в нижней панели, кнопка меню в шапке (`MobileSidebar` в
- * ui/sidebar.tsx). Внизу — «Выйти из аккаунта».
+ * ui/sidebar.tsx). «Уведомлений» в списке нет — они в полоске; выход — в окне
+ * «Мой аккаунт» по нажатию на профиль (решения владельца 2026-12-24).
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bell, ChevronDown, LogOut } from "lucide-react";
+import { Bell, ChevronDown } from "lucide-react";
 
 import { BugReportButton } from "@/components/bug-report";
 import { PreviewDot } from "@/components/preview-mark";
 import { CountBadge } from "@/components/ui/status-chip";
 import { AccountAvatar, useAccountDialog } from "@/components/rail-account";
-import { useAccountSignOut } from "@/hooks/use-account-sign-out";
 import { railBadgeLabel, useRailEntries } from "@/hooks/use-rail-entries";
 import { NOTIFICATIONS_URL, isPreviewSection, type RailSectionKey } from "@/lib/nav-sections";
 import { useNotifUnread } from "@/lib/notifications/data";
@@ -42,7 +42,6 @@ export function MobileSectionsMenu({
 }) {
   const { main, admin } = useRailEntries();
   const unread = useNotifUnread();
-  const { handleSignOut, confirmDialog } = useAccountSignOut();
   const { name, src, open: openAccount, dialog } = useAccountDialog();
   const [expanded, setExpanded] = useState<Set<RailSectionKey>>(() => new Set([currentKey]));
   // Перешли в другой раздел — раскрыт он, остальные свёрнуты.
@@ -56,7 +55,8 @@ export function MobileSectionsMenu({
       return next;
     });
 
-  const entries = main && admin ? [...main, ...admin] : null;
+  const entries =
+    main && admin ? [...main, ...admin].filter((e) => e.section.key !== "notifications") : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -83,7 +83,8 @@ export function MobileSectionsMenu({
             to={NOTIFICATIONS_URL}
             onClick={onNavigate}
             aria-label={unread > 0 ? `Уведомления, непрочитанных: ${unread}` : "Уведомления"}
-            className={QUICK_CLASS}
+            aria-current={currentKey === "notifications" ? "page" : undefined}
+            className={cn(QUICK_CLASS, currentKey === "notifications" && "bg-white/10 text-white")}
           >
             <Bell aria-hidden className="size-5 shrink-0" />
             <span className="min-w-0 truncate">Уведомления</span>
@@ -156,20 +157,6 @@ export function MobileSectionsMenu({
           );
         })}
       </nav>
-
-      <div className="shrink-0 border-t border-white/10 px-2 pt-2">
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left text-base font-medium text-white/85 outline-none select-none focus-visible:ring-2 focus-visible:ring-white/40 active:bg-white/10 [-webkit-tap-highlight-color:transparent]"
-        >
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.08]">
-            <LogOut aria-hidden className="size-5" />
-          </span>
-          Выйти из аккаунта
-        </button>
-      </div>
-      {confirmDialog}
     </div>
   );
 }
