@@ -42,7 +42,7 @@ import {
   useWorkCalendar,
 } from "@/lib/tasks/data";
 import type { ColumnAction } from "@/lib/tasks/board";
-import { assigneeOf, formatMoment, memberIds, taskPerms } from "@/lib/tasks/logic";
+import { assigneeOf, formatMoment, headOf, memberIds, taskPerms } from "@/lib/tasks/logic";
 import type { TaskRow } from "@/lib/tasks/types";
 import { openTaskCopy } from "@/lib/tasks/task-window";
 import { cn } from "@/lib/utils";
@@ -183,6 +183,8 @@ export function CardQuickEdit({
     void updateTask(qc, row, { deadline: iso }).catch(fail);
   };
   const assignee = assigneeOf(t);
+  const head = headOf(t);
+  const lead = head ? [head] : [];
   const co = memberIds(t, "coassignee");
   const watchers = memberIds(t, "watcher");
   const setMembers = (next: { assignee?: string; co?: string[]; watchers?: string[] }) =>
@@ -275,13 +277,28 @@ export function CardQuickEdit({
                 onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
               />
             </PanelRow>
+            <PanelRow label="Руководитель задачи">
+              <PeopleField
+                single
+                reach="task"
+                title="Руководитель задачи"
+                value={lead}
+                onChange={(ids) =>
+                  void taskAction(qc, "task_set_head", {
+                    p_task: row.id,
+                    p_user: ids[0] ?? null,
+                  }).catch(fail)
+                }
+                exclude={assignee ? [assignee] : []}
+              />
+            </PanelRow>
             <PanelRow label="Соисполнители">
               <PeopleField
                 reach="task"
                 title="Соисполнители"
                 value={co}
                 onChange={(ids) => setMembers({ co: ids })}
-                exclude={assignee ? [assignee] : []}
+                exclude={[...(assignee ? [assignee] : []), ...lead]}
               />
             </PanelRow>
             <PanelRow label="Наблюдатели">
@@ -290,7 +307,7 @@ export function CardQuickEdit({
                 title="Наблюдатели"
                 value={watchers}
                 onChange={(ids) => setMembers({ watchers: ids })}
-                exclude={[...(assignee ? [assignee] : []), ...co]}
+                exclude={[...(assignee ? [assignee] : []), ...lead, ...co]}
               />
             </PanelRow>
           </div>

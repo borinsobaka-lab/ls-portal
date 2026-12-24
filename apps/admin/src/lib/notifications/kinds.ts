@@ -83,6 +83,14 @@ export const NOTIF_KINDS: NotifKind[] = [
     key: "task.review",
     group: "Задачи",
     label: "Моя задача ждёт проверки",
+    hint: "Поставленная мной или та, где я руководитель",
+    defaultPush: true,
+  },
+  {
+    key: "task.status",
+    group: "Задачи",
+    label: "Статус задачи с руководителем изменился",
+    hint: "Взяли в работу, отложили, отменили, возобновили — руководителю задачи и исполнителю",
     defaultPush: true,
   },
   {

@@ -32085,6 +32085,9 @@ begin
     when 'task-files' then
       return exists (select 1 from public.task_files f where f.path = p_name)
           or exists (select 1 from public.task_files f where f.thumb_path = p_name)
+          or exists (select 1 from public.task_templates tp
+                      where tp.task->'files' @> jsonb_build_array(jsonb_build_object('path', p_name))
+                         or tp.task->'files' @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
           or exists (select 1 from public.task_comments c
                       where c.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
           or exists (select 1 from public.task_comments c
@@ -32685,7 +32688,7 @@ begin
   end if;
   if p_assignee is not null
      and not exists (select 1 from public.task_members
-                      where task_id = v_task and user_id = p_assignee and role in ('assignee', 'coassignee'))
+                      where task_id = v_task and user_id = p_assignee and role in ('assignee', 'coassignee', 'head'))
      and p_assignee is distinct from (select assignee_id from public.task_checklist_items where id = v_id) then
     perform public.access_reach_require(r.uid, 'task', array[p_assignee]);
   end if;
@@ -33189,8 +33192,10 @@ AS $function$
   flags as (
     select mine.id,
            bool_or(role = 'assignee' and status in ('new', 'in_progress', 'deferred') and deadline < now()) as overdue,
-           bool_or(role = 'creator' and status = 'review') as review,
-           bool_or(role in ('assignee', 'coassignee') and status not in ('done', 'cancelled')
+           bool_or(role in ('creator', 'head') and status = 'review') as review,
+           bool_or(role = 'creator' and status = 'review') as review_own,
+           bool_or(role = 'head' and status = 'review') as review_lead,
+           bool_or(role in ('assignee', 'coassignee', 'head') and status not in ('done', 'cancelled')
                    and not exists (select 1 from public.task_user_state s
                                     where s.task_id = mine.id and s.user_id = auth.uid()
                                       and s.seen_at >= mine.activity_at)) as unseen
@@ -33199,6 +33204,8 @@ AS $function$
   select jsonb_build_object(
     'overdue', count(*) filter (where overdue),
     'review', count(*) filter (where review),
+    'review_own', count(*) filter (where review_own),
+    'review_lead', count(*) filter (where review_lead),
     'unseen', count(*) filter (where unseen),
     'badge', count(*) filter (where overdue or review or unseen),
     'checklist', (select count(distinct i.task_id)
@@ -33215,11 +33222,37 @@ $function$;
 -- task_create(p jsonb) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_create(p jsonb)
  RETURNS jsonb
- LANGUAGE sql
+ LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select public.task_create_as(public.chat_require_portal(), p)
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_template uuid := nullif(p->>'template_id', '')::uuid;
+  tp public.task_templates;
+  v_missing text[];
+  v_out jsonb;
+begin
+  if v_template is not null then
+    select * into tp from public.task_templates where id = v_template;
+    if not found or not public.task_template_available(tp, v_uid) then
+      raise exception 'template_unavailable' using errcode = '42501';
+    end if;
+    v_missing := public.task_template_missing(tp.required, p);
+    if cardinality(v_missing) > 0 then
+      raise exception 'template_required' using errcode = '22023', detail = array_to_string(v_missing, ',');
+    end if;
+  end if;
+  v_out := public.task_create_as(v_uid, p);
+  -- Теги — сразу; удалённые к этому времени пропускаются.
+  insert into public.task_tag_links (task_id, tag_id, added_by)
+  select (x->>'id')::uuid, g.id, v_uid
+    from jsonb_array_elements(v_out->'tasks') x
+    cross join (select id from public.task_tags
+                 where id = any (public.task_uuid_array(p->'tags')) order by id limit 10) g
+  on conflict do nothing;
+  return v_out;
+end;
 $function$;
 
 -- task_create_as(p_uid uuid, p jsonb) — выдана: service_role
@@ -33256,13 +33289,17 @@ declare
   v_src_seq bigint := case when jsonb_typeof(p->'source') = 'object'
                            then nullif(p->'source'->>'seq', '')::bigint end;
   v_numbers jsonb := '[]'::jsonb;
+  v_head uuid := nullif(p->>'head', '')::uuid;
+  -- Поля шаблона «для всех» или «выбранным»: его люди и проект доступны.
+  v_pass jsonb := public.task_template_pass(p_uid, nullif(p->>'template_id', '')::uuid);
 begin
   if v_uid is null or not public.is_portal_user(v_uid) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if v_project is not null then
     if public.task_project_role(v_project, v_uid) is null
-       and not public.access_has_right(v_uid, 'tasks.admin') then
+       and not public.access_has_right(v_uid, 'tasks.admin')
+       and v_project::text is distinct from v_pass->>'project_id' then
       raise exception 'project_forbidden' using errcode = '42501';
     end if;
     select id into v_stage from public.task_stages where project_id = v_project
@@ -33298,12 +33335,19 @@ begin
   if cardinality(v_assignees) > 300 then
     raise exception 'task_too_many_assignees' using errcode = '22023';
   end if;
-  perform public.access_reach_require(v_uid, 'task', v_assignees || v_co || array(
-    select nullif(i->>'assignee_id', '')::uuid
-      from jsonb_array_elements(case when jsonb_typeof(v_lists) = 'array' then v_lists else '[]' end) l
-      cross join lateral jsonb_array_elements(
-        case when jsonb_typeof(l->'items') = 'array' then l->'items' else '[]' end) i));
-  perform public.access_reach_require(v_uid, 'watch', v_watch);
+  if v_head is not null and not public.is_portal_user(v_head) then
+    raise exception 'task_bad_head' using errcode = '22023';
+  end if;
+  -- Руководитель — не ещё и соисполнитель или наблюдатель.
+  v_co := array_remove(v_co, v_head);
+  v_watch := array_remove(v_watch, v_head);
+  perform public.access_reach_require(v_uid, 'task', array(
+    select unnest(v_assignees || v_co || v_head || public.task_draft_people(jsonb_build_object('checklists', v_lists)))
+    except select unnest(public.task_draft_people(coalesce(v_pass, '{}')))));
+  perform public.access_reach_require(v_uid, 'watch', array(
+    select unnest(v_watch)
+    except select unnest(public.task_draft_people(coalesce(v_pass, '{}'))
+                         || public.task_uuid_array(v_pass->'watchers'))));
   if v_separate and cardinality(v_assignees) > 1 then
     v_batch := gen_random_uuid();
   end if;
@@ -33319,10 +33363,13 @@ begin
             coalesce((p->>'result_required')::boolean, false))
     returning id, number into v_task, v_number;
     insert into public.task_members (task_id, user_id, role, added_by) values (v_task, v_uid, 'creator', v_uid);
+    if v_head is not null and v_head <> a then
+      insert into public.task_members (task_id, user_id, role, added_by) values (v_task, v_head, 'head', v_uid);
+    end if;
     if v_separate then
       perform public.task_put_members(v_task, v_uid, a, v_co, v_watch);
     else
-      perform public.task_put_members(v_task, v_uid, a, v_assignees[2:] || v_co, v_watch);
+      perform public.task_put_members(v_task, v_uid, a, array_remove(v_assignees[2:], v_head) || v_co, v_watch);
     end if;
     perform public.task_put_checklists(v_task, v_uid, v_lists);
     -- Общая задача на нескольких: пункт на каждого исполнителя.
@@ -33344,10 +33391,12 @@ begin
       jsonb_build_object('batch_id', v_batch, 'deadline', v_deadline));
     perform public.task_notify(v_task, m.user_id,
               'task.assigned',
-              case m.role when 'assignee' then 'Вам поставили задачу' else 'Вы соисполнитель задачи' end,
+              case m.role when 'assignee' then 'Вам поставили задачу'
+                          when 'head' then 'Вы руководитель задачи'
+                          else 'Вы соисполнитель задачи' end,
               v_uid, 'mine')
        from public.task_members m
-      where m.task_id = v_task and m.role in ('assignee', 'coassignee');
+      where m.task_id = v_task and m.role in ('assignee', 'coassignee', 'head');
     perform public.task_broadcast(v_task);
     if v_parent is not null then
       perform public.task_event(v_parent, v_uid, 'subtask',
@@ -33451,6 +33500,22 @@ begin
 end;
 $function$;
 
+-- task_draft_people(p_task jsonb) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_draft_people(p_task jsonb)
+ RETURNS uuid[]
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select array_remove(public.task_uuid_array(p_task->'assignees') || public.task_uuid_array(p_task->'coassignees')
+    || nullif(p_task->>'head', '')::uuid
+    || array(select nullif(i->>'assignee_id', '')::uuid
+               from jsonb_array_elements(case when jsonb_typeof(p_task->'checklists') = 'array'
+                                              then p_task->'checklists' else '[]' end) l
+               cross join lateral jsonb_array_elements(
+                 case when jsonb_typeof(l->'items') = 'array' then l->'items' else '[]' end) i), null)
+$function$;
+
 -- task_event(p_task uuid, p_actor uuid, p_kind text, p_data jsonb, p_reason text) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.task_event(p_task uuid, p_actor uuid, p_kind text, p_data jsonb DEFAULT '{}'::jsonb, p_reason text DEFAULT NULL::text)
  RETURNS void
@@ -33506,7 +33571,8 @@ begin
         or (not p_write and exists (
               select 1 from public.task_files f
                where (f.path = p_name or f.thumb_path = p_name)
-                 and cardinality(public.task_roles(f.task_id, v_uid)) > 0));
+                 and cardinality(public.task_roles(f.task_id, v_uid)) > 0))
+        or (not p_write and public.task_template_file(p_name, v_uid));
   end if;
   if v_folder !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
@@ -33520,7 +33586,13 @@ begin
     return coalesce(public.task_roles(v_folder::uuid, v_uid)
                     && array['creator', 'manager', 'assignee', 'coassignee'], false);
   end if;
-  return coalesce(cardinality(public.task_roles(v_folder::uuid, v_uid)) > 0, false);
+  -- Файл задачи, оставшийся в шаблоне или в задачах по нему.
+  return coalesce(cardinality(public.task_roles(v_folder::uuid, v_uid)) > 0, false)
+      or public.task_template_file(p_name, v_uid)
+      or exists (select 1 from public.task_files f
+                  where (f.path = p_name or f.thumb_path = p_name)
+                    and f.task_id <> v_folder::uuid
+                    and cardinality(public.task_roles(f.task_id, v_uid)) > 0);
 end;
 $function$;
 
@@ -33666,6 +33738,8 @@ CREATE OR REPLACE FUNCTION public.task_is_manager(p_task uuid, p_uid uuid)
  SET search_path TO 'public'
 AS $function$
   select public.access_has_right(p_uid, 'tasks.admin')
+      or exists (select 1 from public.task_members h
+                  where h.task_id = p_task and h.user_id = p_uid and h.role = 'head')
       or exists (select 1 from public.task_members m
                   where m.task_id = p_task and m.user_id <> p_uid
                     and m.user_id = any (public.task_led_user_ids(p_uid)))
@@ -33927,6 +34001,7 @@ begin
             or v_role = 'do' and 'assignee' = any (base.roles)
             or v_role = 'help' and 'coassignee' = any (base.roles)
             or v_role = 'assigned' and 'creator' = any (base.roles) and not 'assignee' = any (base.roles)
+            or v_role = 'lead' and 'head' = any (base.roles)
             or v_role = 'watch' and 'watcher' = any (base.roles))
        and (v_show_done or v_statuses is not null or v_done_from is not null or v_done_to is not null
             or t.status not in ('done', 'cancelled')
@@ -34853,8 +34928,10 @@ begin
   for f in select * from jsonb_array_elements(case when jsonb_typeof(p_files) = 'array' then p_files else '[]' end)
   loop
     v_path := coalesce(f->>'path', '');
-    if not (v_path like p_task::text || '/%' or v_path like 'new/' || p_actor::text || '/%')
-       or v_path like '%..%' then
+    if v_path like '%..%'
+       or not (v_path like p_task::text || '/%' or v_path like 'new/' || p_actor::text || '/%'
+               -- Файл доступного шаблона — ссылкой, без копии.
+               or public.task_template_file(v_path, p_actor)) then
       raise exception 'task_bad_file' using errcode = '22023';
     end if;
     n := n + 1;
@@ -35120,7 +35197,9 @@ begin
   end if;
   if nullif(v_task->>'project_id', '') is not null
      and public.task_project_role((v_task->>'project_id')::uuid, v_uid) is null
-     and not public.access_has_right(v_uid, 'tasks.admin') then
+     and not public.access_has_right(v_uid, 'tasks.admin')
+     and v_task->>'project_id' is distinct from
+         public.task_template_pass(v_uid, nullif(v_task->>'template_id', '')::uuid)->>'project_id' then
     raise exception 'project_forbidden' using errcode = '42501';
   end if;
   if v_rule is null or not public.task_rec_valid(v_rule) then
@@ -35249,7 +35328,8 @@ begin
     select jsonb_agg(jsonb_build_object(
              'id', r.id, 'task', r.task, 'title', r.task->>'title',
              'owner_id', r.owner_id, 'mine', r.owner_id = v_uid,
-             'my_role', case when coalesce(r.task->'assignees' ? v_uid::text, false) then 'assignee'
+             'my_role', case when r.task->>'head' = v_uid::text then 'head'
+                             when coalesce(r.task->'assignees' ? v_uid::text, false) then 'assignee'
                              when coalesce(r.task->'coassignees' ? v_uid::text, false) then 'coassignee'
                              when coalesce(r.task->'watchers' ? v_uid::text, false) then 'watcher' end,
              'project', case when nullif(r.task->>'project_id', '') is not null
@@ -35271,6 +35351,7 @@ begin
       from public.task_recurrences r
      where r.owner_id = v_uid
         or (r.active and (r.task->'assignees' ? v_uid::text
+                       or r.task->>'head' = v_uid::text
                        or r.task->'coassignees' ? v_uid::text
                        or r.task->'watchers' ? v_uid::text))), '[]');
 end;
@@ -35343,8 +35424,59 @@ AS $function$
                 select 1 from public.tasks t
                   join public.task_members pm on pm.task_id = t.parent_id
                  where t.id = p_task and pm.user_id = p_uid
-                   and pm.role in ('creator', 'assignee', 'coassignee'))
+                   and pm.role in ('creator', 'head', 'assignee', 'coassignee'))
               then array['parent'] else '{}'::text[] end
+$function$;
+
+-- task_set_head(p_task uuid, p_user uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.task_set_head(p_task uuid, p_user uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r record;
+  v_old uuid;
+  v_removed jsonb;
+begin
+  select * into r from public.task_require(p_task, 'boss');
+  perform 1 from public.tasks where id = p_task for update;
+  select user_id into v_old from public.task_members where task_id = p_task and role = 'head';
+  if v_old is not distinct from p_user then
+    return;
+  end if;
+  if p_user is not null then
+    if not public.is_portal_user(p_user)
+       or exists (select 1 from public.task_members
+                   where task_id = p_task and user_id = p_user and role = 'assignee') then
+      raise exception 'task_bad_head' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.task_members
+                    where task_id = p_task and user_id = p_user and role in ('creator', 'coassignee')) then
+      perform public.access_reach_require(r.uid, 'task', array[p_user]);
+    end if;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'role', m.role)), '[]') into v_removed
+    from public.task_members m
+   where m.task_id = p_task
+     and (m.role = 'head' or m.user_id = p_user and m.role in ('coassignee', 'watcher'));
+  delete from public.task_members m
+   where m.task_id = p_task
+     and (m.role = 'head' or m.user_id = p_user and m.role in ('coassignee', 'watcher'));
+  if p_user is not null then
+    insert into public.task_members (task_id, user_id, role, added_by) values (p_task, p_user, 'head', r.uid);
+  end if;
+  perform public.task_event(p_task, r.uid, 'members', jsonb_build_object(
+    'added', case when p_user is null then '[]'::jsonb
+                  else jsonb_build_array(jsonb_build_object('user_id', p_user, 'role', 'head')) end,
+    'removed', v_removed));
+  if p_user is not null then
+    perform public.task_notify(p_task, p_user, 'task.assigned', 'Вы руководитель задачи', r.uid, 'mine');
+  end if;
+  perform public.task_touch(p_task, r.uid);
+  perform public.task_broadcast(p_task, array_remove(array[v_old], null));
+end;
 $function$;
 
 -- task_set_members(p_task uuid, p_assignee uuid, p_coassignees uuid[], p_watchers uuid[]) — выдана: authenticated
@@ -35361,6 +35493,7 @@ declare
   v_added jsonb;
   v_removed jsonb;
   x record;
+  v_head uuid;
 begin
   select * into r from public.task_require(p_task, 'boss');
   select coalesce(jsonb_agg(jsonb_build_object('user_id', user_id, 'role', role)), '[]') into v_before
@@ -35373,8 +35506,12 @@ begin
   perform public.access_reach_require(r.uid, 'watch', array(
     select u from unnest(p_watchers) u
      where not exists (select 1 from public.task_members m where m.task_id = p_task and m.user_id = u)));
-  delete from public.task_members where task_id = p_task and role <> 'creator';
-  perform public.task_put_members(p_task, r.uid, p_assignee, p_coassignees, p_watchers);
+  -- Руководителя меняет task_set_head; стал исполнителем — больше не руководитель.
+  select user_id into v_head from public.task_members where task_id = p_task and role = 'head';
+  delete from public.task_members
+   where task_id = p_task and role <> 'creator' and (role <> 'head' or user_id = p_assignee);
+  perform public.task_put_members(p_task, r.uid, p_assignee,
+    array_remove(p_coassignees, v_head), array_remove(p_watchers, v_head));
   select coalesce(jsonb_agg(jsonb_build_object('user_id', user_id, 'role', role)), '[]') into v_after
     from public.task_members where task_id = p_task and role <> 'creator';
   select coalesce(jsonb_agg(e), '[]') into v_added
@@ -35447,7 +35584,8 @@ begin
     -- результат и так придёт в «Задача завершена» / «ждёт проверки»).
     if v_text is not null and t.status in ('new', 'in_progress', 'deferred') then
       perform public.task_notify(p_task, m.user_id, 'task.result', 'Исполнитель записал результат', r.uid, 'all')
-         from public.task_members m where m.task_id = p_task and m.role = 'creator';
+         from (select distinct x.user_id from public.task_members x
+                where x.task_id = p_task and x.role in ('creator', 'head')) m;
     end if;
     perform public.task_touch(p_task, r.uid);
   end if;
@@ -35507,6 +35645,11 @@ declare
   v_worker boolean;
   v_to text;
   v_who uuid;
+  v_led boolean;
+  v_kind text;
+  v_title text;
+  v_level text := 'all';
+  v_tell text[] := '{}';
 begin
   select * into r from public.task_require(p_task, 'view');
   select * into t from public.tasks where id = p_task for update;
@@ -35546,23 +35689,34 @@ begin
   perform public.task_event(p_task, r.uid, 'status',
     jsonb_build_object('from', t.status, 'to', v_to, 'action', p_action), p_comment);
 
+  -- Есть руководитель — о каждой смене статуса узнают и он, и исполнитель;
+  -- «Принята» и «Отменена» не постановщиком — и постановщик.
+  v_led := exists (select 1 from public.task_members where task_id = p_task and role = 'head');
   if v_to = 'review' then
-    for v_who in select user_id from public.task_members where task_id = p_task and role = 'creator' loop
-      perform public.task_notify(p_task, v_who, 'task.review', 'Задача ждёт проверки', r.uid, 'mine');
-    end loop;
+    v_kind := 'task.review'; v_title := 'Задача ждёт проверки'; v_level := 'mine';
+    v_tell := array['creator', 'head'];
   elsif v_to = 'done' and p_action = 'accept' then
-    for v_who in select user_id from public.task_members where task_id = p_task and role = 'assignee' loop
-      perform public.task_notify(p_task, v_who, 'task.accepted', 'Задача принята', r.uid, 'all');
-    end loop;
+    v_kind := 'task.accepted'; v_title := 'Задача принята';
+    v_tell := case when v_led then array['assignee', 'head', 'creator'] else array['assignee'] end;
   elsif v_to = 'done' then
-    for v_who in select user_id from public.task_members where task_id = p_task and role = 'creator' loop
-      perform public.task_notify(p_task, v_who, 'task.done', 'Задача завершена', r.uid, 'all');
-    end loop;
+    v_kind := 'task.done'; v_title := 'Задача завершена';
+    v_tell := case when v_led then array['creator', 'head', 'assignee'] else array['creator'] end;
   elsif p_action = 'return' then
-    for v_who in select user_id from public.task_members where task_id = p_task and role in ('assignee', 'coassignee') loop
-      perform public.task_notify(p_task, v_who, 'task.returned', 'Задачу вернули на доработку', r.uid, 'mine');
-    end loop;
+    v_kind := 'task.returned'; v_title := 'Задачу вернули на доработку'; v_level := 'mine';
+    v_tell := array['assignee', 'coassignee', 'head'];
+  elsif v_led then
+    v_kind := 'task.status';
+    v_title := case p_action when 'start' then 'Задачу взяли в работу'
+                             when 'defer' then 'Задачу отложили'
+                             when 'cancel' then 'Задачу отменили'
+                             else 'Задачу возобновили' end;
+    v_tell := case when p_action = 'cancel' then array['assignee', 'head', 'creator']
+                   else array['assignee', 'head'] end;
   end if;
+  for v_who in select distinct user_id from public.task_members
+                where task_id = p_task and role = any (v_tell) loop
+    perform public.task_notify(p_task, v_who, v_kind, v_title, r.uid, v_level);
+  end loop;
 
   -- Родительской задаче — строка истории о завершённой подзадаче.
   if t.parent_id is not null and v_to in ('done', 'cancelled') then
@@ -35977,6 +36131,26 @@ begin
 end;
 $function$;
 
+-- task_template_available(tp task_templates, p_uid uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_template_available(tp task_templates, p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case tp.scope
+    when 'personal' then tp.owner_id is not distinct from p_uid
+    when 'project' then public.task_project_role(tp.project_id, p_uid) is not null
+    when 'shared' then true
+    else coalesce(tp.created_by = p_uid and public.task_templates_admin(p_uid), false)
+      or exists (
+        select 1 from public.task_template_targets t
+         where t.template_id = tp.id
+           and coalesce(t.target_role_id, t.target_unit_id, t.target_user_id)
+               = any (coalesce((select r.keys from public.access_reach_rights r where r.user_id = p_uid),
+                               array[p_uid]))) end
+$function$;
+
 -- task_template_delete(p_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_template_delete(p_id uuid)
  RETURNS void
@@ -36010,7 +36184,94 @@ AS $function$
     when 'personal' then tp.owner_id is not distinct from p_uid
     when 'project' then coalesce(public.task_project_manages(tp.project_id, p_uid), false)
                      or public.access_has_right(p_uid, 'tasks.admin')
-    else public.access_has_right(p_uid, 'tasks.admin') end
+    else public.task_templates_admin(p_uid) end
+$function$;
+
+-- task_template_file(p_name text, p_uid uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_template_file(p_name text, p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (
+    select 1 from public.task_templates tp
+     where (tp.task->'files' @> jsonb_build_array(jsonb_build_object('path', p_name))
+            or tp.task->'files' @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
+       and (public.task_template_available(tp, p_uid) or public.task_template_editable(tp, p_uid)))
+$function$;
+
+-- task_template_missing(p_required text[], p jsonb) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_template_missing(p_required text[], p jsonb)
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select array(
+    select k from unnest(p_required) with ordinality as z(k, o)
+     where not coalesce(case k
+       when 'assignee' then cardinality(public.task_uuid_array(p->'assignees')) > 0
+       when 'head' then nullif(p->>'head', '') is not null
+       when 'coassignees' then cardinality(public.task_uuid_array(p->'coassignees')) > 0
+       when 'watchers' then cardinality(public.task_uuid_array(p->'watchers')) > 0
+       when 'deadline' then nullif(p->>'deadline', '') is not null
+       when 'project' then nullif(p->>'project_id', '') is not null
+       when 'tags' then cardinality(public.task_uuid_array(p->'tags')) > 0
+       -- Картинки описания грузятся после постановки: `has_images` — они есть.
+       when 'description' then coalesce((p->>'has_images')::boolean, false)
+         or jsonb_typeof(p->'description') = 'array' and jsonb_array_length(p->'description') > 0
+       when 'checklists' then exists (
+         select 1 from jsonb_array_elements(case when jsonb_typeof(p->'checklists') = 'array'
+                                                 then p->'checklists' else '[]' end) l
+           cross join lateral jsonb_array_elements(
+             case when jsonb_typeof(l->'items') = 'array' then l->'items' else '[]' end) i
+          where btrim(coalesce(i->>'text', '')) <> '')
+       when 'files' then jsonb_typeof(p->'files') = 'array' and jsonb_array_length(p->'files') > 0
+       else true end, false)
+     order by o)
+$function$;
+
+-- task_template_pass(p_uid uuid, p_template uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_template_pass(p_uid uuid, p_template uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select tp.task from public.task_templates tp
+   where tp.id = p_template and tp.scope in ('shared', 'custom')
+     and public.task_template_available(tp, p_uid)
+$function$;
+
+-- task_template_people() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.task_template_people()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  if not public.task_templates_admin(v_uid) then
+    raise exception 'template_forbidden' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'user_id', r.user_id, 'portal', true,
+             'full_name', coalesce(nullif(btrim(pr.full_name), ''), 'Без имени'),
+             'avatar_url', pr.avatar_url,
+             'units', coalesce((select jsonb_agg(jsonb_build_object('unit_id', m.unit_id))
+                                  from public.org_unit_members m where m.user_id = r.user_id), '[]'),
+             'roles', coalesce((select jsonb_agg(jsonb_build_object('role_id', ro.id, 'personal', false))
+                                  from public.access_roles ro
+                                 where ro.id = any (r.keys) and ro.personal_user_id is null), '[]'))
+           order by pr.full_name)
+      from public.access_reach_rights r
+      left join public.profiles pr on pr.id = r.user_id
+     where public.is_portal_user(r.user_id)), '[]');
+end;
 $function$;
 
 -- task_template_save(p_id uuid, p jsonb) — выдана: authenticated
@@ -36026,6 +36287,10 @@ declare
   v_project uuid;
   v_task jsonb := case when jsonb_typeof(p->'task') = 'object' then p->'task' else '{}'::jsonb end;
   v_id uuid := p_id;
+  v_old jsonb;
+  v_files jsonb;
+  v_required text[];
+  v_targets integer;
   tp public.task_templates;
 begin
   if char_length(btrim(coalesce(p->>'name', ''))) not between 1 and 120 then
@@ -36034,10 +36299,10 @@ begin
   if char_length(btrim(coalesce(v_task->>'title', ''))) not between 1 and 300 then
     raise exception 'task_title_invalid' using errcode = '22023';
   end if;
-  if octet_length(v_task::text) > 200000 then
-    raise exception 'task_too_large' using errcode = '22023';
+  if char_length(coalesce(p->>'description', '')) > 5000 then
+    raise exception 'template_description_invalid' using errcode = '22023';
   end if;
-  if v_scope not in ('personal', 'project', 'shared') then
+  if v_scope not in ('personal', 'project', 'shared', 'custom') then
     raise exception 'template_forbidden' using errcode = '42501';
   end if;
   if v_scope = 'project' then
@@ -36045,18 +36310,47 @@ begin
     -- Задачи шаблона проекта — в этом проекте.
     v_task := v_task || jsonb_build_object('project_id', v_project);
   end if;
-  v_task := v_task - 'recurrence_id' - 'deadline' - 'source' - 'parent_id' - 'files';
   if v_id is not null then
     select * into tp from public.task_templates where id = v_id for update;
     if not found or not public.task_template_editable(tp, v_uid) then
       raise exception 'template_forbidden' using errcode = '42501';
     end if;
+    -- Что уже открыто всем этим шаблоном, заново не проверяется.
+    v_old := case when tp.scope in ('shared', 'custom') then tp.task end;
   elsif (select count(*) from public.task_templates x
           where case v_scope when 'personal' then x.owner_id = v_uid
                              when 'project' then x.project_id = v_project
-                             else x.scope = 'shared' end) >= 200 then
+                             else x.scope in ('shared', 'custom') end) >= 200 then
     raise exception 'too_many_templates' using errcode = '22023';
   end if;
+
+  -- Файлы — только те, что человек сам может открыть.
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'path', f->>'path', 'name', left(coalesce(nullif(f->>'name', ''), 'файл'), 300),
+           'mime', left(coalesce(nullif(f->>'mime', ''), 'application/octet-stream'), 200),
+           'size', case when coalesce(f->>'size', '') ~ '^\d{1,15}$' then (f->>'size')::bigint else 0 end,
+           'width', case when coalesce(f->>'width', '') ~ '^\d{1,5}$' then (f->>'width')::int end,
+           'height', case when coalesce(f->>'height', '') ~ '^\d{1,5}$' then (f->>'height')::int end,
+           'thumb', case when public.storage_thumb_ok(f->>'path', f->>'thumb') then f->>'thumb' end)))
+    into v_files
+    from jsonb_array_elements(case when jsonb_typeof(v_task->'files') = 'array'
+                                   then v_task->'files' else '[]' end) f;
+  if jsonb_array_length(coalesce(v_files, '[]')) > 20 then
+    raise exception 'template_files_limit' using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_array_elements(coalesce(v_files, '[]')) f
+              where coalesce(f->>'path', '') like '%..%' or char_length(coalesce(f->>'path', '')) > 500
+                 or not public.task_file_allowed(f->>'path', false)) then
+    raise exception 'task_bad_file' using errcode = '22023';
+  end if;
+  v_task := v_task - 'recurrence_id' - 'deadline' - 'source' - 'parent_id' - 'files' - 'template_id';
+  if v_files is not null then
+    v_task := v_task || jsonb_build_object('files', v_files);
+  end if;
+  if octet_length(v_task::text) > 200000 then
+    raise exception 'task_too_large' using errcode = '22023';
+  end if;
+
   -- Куда кладут — тоже по правам: личный становится личным того, кто сохранил.
   tp.scope := v_scope;
   tp.project_id := v_project;
@@ -36067,17 +36361,97 @@ begin
   if not public.task_template_editable(tp, v_uid) then
     raise exception 'template_forbidden' using errcode = '42501';
   end if;
+
+  if v_scope in ('shared', 'custom') then
+    -- Этих людей и проект шаблон откроет всем, кому доступен: добавить можно
+    -- только тех, кому человек сам может ставить задачи, и свой проект.
+    perform public.access_reach_require(v_uid, 'task', array(
+      select unnest(public.task_draft_people(v_task))
+      except select unnest(public.task_draft_people(coalesce(v_old, '{}')))));
+    perform public.access_reach_require(v_uid, 'watch', array(
+      select unnest(public.task_uuid_array(v_task->'watchers'))
+      except select unnest(public.task_draft_people(coalesce(v_old, '{}'))
+                           || public.task_uuid_array(v_old->'watchers'))));
+    if nullif(v_task->>'project_id', '') is not null
+       and v_task->>'project_id' is distinct from v_old->>'project_id'
+       and public.task_project_role((v_task->>'project_id')::uuid, v_uid) is null
+       and not public.access_has_right(v_uid, 'tasks.admin') then
+      raise exception 'project_forbidden' using errcode = '42501';
+    end if;
+  end if;
+
+  select coalesce(array_agg(distinct x order by x), '{}') into v_required
+    from jsonb_array_elements_text(case when jsonb_typeof(p->'required') = 'array'
+                                        then p->'required' else '[]' end) x
+   where x in ('assignee', 'head', 'coassignees', 'watchers', 'deadline', 'project',
+               'tags', 'description', 'checklists', 'files');
+
   if v_id is not null then
     update public.task_templates
        set name = btrim(p->>'name'), scope = v_scope, project_id = v_project, task = v_task,
-           owner_id = tp.owner_id, updated_at = now()
+           description = nullif(btrim(coalesce(p->>'description', '')), ''), required = v_required,
+           owner_id = tp.owner_id, updated_at = now(),
+           created_by = case when v_scope = 'personal' then v_uid else created_by end
      where id = v_id;
   else
-    insert into public.task_templates (owner_id, scope, project_id, name, task)
-    values (tp.owner_id, v_scope, v_project, btrim(p->>'name'), v_task)
+    insert into public.task_templates (owner_id, scope, project_id, name, task, description, required, created_by)
+    values (tp.owner_id, v_scope, v_project, btrim(p->>'name'), v_task,
+            nullif(btrim(coalesce(p->>'description', '')), ''), v_required, v_uid)
     returning id into v_id;
   end if;
+
+  delete from public.task_template_targets where template_id = v_id;
+  if v_scope = 'custom' then
+    insert into public.task_template_targets (template_id, target_role_id, target_unit_id, target_user_id)
+    select v_id,
+           case when x->>'type' = 'role' then (x->>'id')::uuid end,
+           case when x->>'type' = 'unit' then (x->>'id')::uuid end,
+           case when x->>'type' = 'user' then (x->>'id')::uuid end
+      from (select distinct e as x
+              from jsonb_array_elements(case when jsonb_typeof(p->'targets') = 'array'
+                                             then p->'targets' else '[]' end) e) z
+     where x->>'type' = 'role' and exists (select 1 from public.access_roles r
+                                            where r.id = (x->>'id')::uuid and r.personal_user_id is null)
+        or x->>'type' = 'unit' and exists (select 1 from public.org_units u where u.id = (x->>'id')::uuid)
+        or x->>'type' = 'user' and public.is_portal_user((x->>'id')::uuid)
+    on conflict do nothing;
+    get diagnostics v_targets = row_count;
+    if v_targets = 0 then
+      raise exception 'template_targets_required' using errcode = '22023';
+    elsif v_targets > 500 then
+      raise exception 'reach_too_many' using errcode = '22023';
+    end if;
+  end if;
   return v_id;
+end;
+$function$;
+
+-- task_templates_admin(p_uid uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.task_templates_admin(p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select public.access_has_right(p_uid, 'tasks.templates') or public.access_has_right(p_uid, 'portal.admin')
+$function$;
+
+-- task_templates_files_aud() — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.task_templates_files_aud()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.storage_purge_enqueue('task-files', array(
+    select n from (
+      select unnest(array[f->>'path', f->>'thumb']) as n
+        from jsonb_array_elements(case when jsonb_typeof(old.task->'files') = 'array'
+                                       then old.task->'files' else '[]' end) f) x
+     where n is not null
+       and (tg_op = 'DELETE' or strpos(coalesce(new.task->'files', '[]')::text, to_jsonb(n)::text) = 0)));
+  return null;
 end;
 $function$;
 
@@ -36090,18 +36464,32 @@ CREATE OR REPLACE FUNCTION public.task_templates_list()
 AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
+  v_admin boolean := public.task_templates_admin(v_uid);
 begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-             'id', tp.id, 'name', tp.name, 'scope', tp.scope, 'project_id', tp.project_id,
-             'project', case when tp.project_id is not null then public.task_project_brief(tp.project_id) end,
-             'owner_id', tp.owner_id, 'task', tp.task, 'updated_at', tp.updated_at,
-             'can_edit', public.task_template_editable(tp, v_uid))
-           order by case tp.scope when 'personal' then 0 when 'project' then 1 else 2 end, lower(tp.name))
-      from public.task_templates tp
-     where tp.scope = 'shared'
-        or (tp.scope = 'personal' and tp.owner_id = v_uid)
-        or (tp.scope = 'project' and public.task_project_role(tp.project_id, v_uid) is not null)), '[]');
+             'id', x.id, 'name', x.name, 'scope', x.scope, 'project_id', x.project_id,
+             'project', case when x.project_id is not null then public.task_project_brief(x.project_id) end,
+             'task_project', case when nullif(x.task->>'project_id', '') is not null
+                                  then public.task_project_brief((x.task->>'project_id')::uuid) end,
+             'owner_id', x.owner_id, 'created_by', x.created_by, 'description', x.description,
+             'required', to_jsonb(x.required),
+             'targets', coalesce((select jsonb_agg(jsonb_build_object(
+                                           'type', case when t.target_role_id is not null then 'role'
+                                                        when t.target_unit_id is not null then 'unit'
+                                                        else 'user' end,
+                                           'id', coalesce(t.target_role_id, t.target_unit_id, t.target_user_id))
+                                         order by t.target_unit_id nulls last, t.target_role_id nulls last)
+                                    from public.task_template_targets t where t.template_id = x.id), '[]'),
+             'task', x.task, 'updated_at', x.updated_at,
+             'available', x.available,
+             'can_edit', x.can_edit)
+           order by case x.scope when 'personal' then 0 when 'project' then 1 else 2 end, lower(x.name))
+      from (select tp.*, public.task_template_available(tp, v_uid) as available,
+                   public.task_template_editable(tp, v_uid) as can_edit
+              from public.task_templates tp
+             where tp.scope <> 'personal' or tp.owner_id = v_uid) x
+     where x.available or (v_admin and x.scope = 'custom')), '[]');
 end;
 $function$;
 
@@ -36135,7 +36523,7 @@ begin
     v_soon := v_soon + 1;
   end loop;
 
-  -- Просрочена — один раз, исполнителю и соисполнителям.
+  -- Просрочена — один раз, исполнителю, соисполнителям и руководителю задачи.
   for r in
     update public.tasks t set overdue_notified_at = p_now
      where t.id in (select id from public.tasks
@@ -36146,7 +36534,7 @@ begin
   loop
     if r.status in ('new', 'in_progress', 'deferred') then
       perform public.task_notify(r.id, m.user_id, 'task.overdue', 'Задача просрочена', null, 'mine')
-         from public.task_members m where m.task_id = r.id and m.role in ('assignee', 'coassignee');
+         from public.task_members m where m.task_id = r.id and m.role in ('assignee', 'coassignee', 'head');
       perform public.task_broadcast(r.id);
       v_overdue := v_overdue + 1;
     end if;
@@ -36166,16 +36554,16 @@ begin
     end if;
   end loop;
 
-  -- Сводка постановщику: просроченное у исполнителей, раз в день с 9:00 его
+  -- Сводка постановщику и руководителю задачи: просроченное у исполнителей, раз в день с 9:00 его
   -- времени.
   for r in
-    select m.user_id, count(*) as n,
+    select m.user_id, count(distinct t.id) as n, bool_or(m.role = 'creator') as own,
            coalesce(max(s.timezone), 'Europe/Moscow') as tz
       from public.task_members m
       join public.tasks t on t.id = m.task_id
       left join public.portal_user_settings s on s.user_id = m.user_id
       left join public.task_user_state st on st.task_id = t.id and st.user_id = m.user_id
-     where m.role = 'creator'
+     where m.role in ('creator', 'head')
        and t.status in ('new', 'in_progress', 'deferred') and t.deadline < p_now
        and coalesce(st.notify, 'all') = 'all'
        and not exists (select 1 from public.task_members a
@@ -36192,7 +36580,7 @@ begin
                          when r.n % 10 between 2 and 4 and r.n % 100 not between 12 and 14
                               then 'задачи просрочены'
                          else 'задач просрочено' end,
-      '/tasks?role=assigned&deadline=overdue', null, 'taskdigest');
+      '/tasks?role=' || case when r.own then 'assigned' else 'lead' end || '&deadline=overdue', null, 'taskdigest');
     v_digests := v_digests + 1;
   end loop;
   delete from public.task_digest_log where day < (p_now - interval '30 days')::date;
@@ -36236,6 +36624,7 @@ declare
   v_assignee integer := 0;
   v_creator integer := 0;
   v_co integer := 0;
+  v_head integer := 0;
   v_added jsonb;
   v_name text;
 begin
@@ -36245,7 +36634,7 @@ begin
   if p_to is null or p_to = p_from or not public.is_portal_user(p_to) then
     raise exception 'task_bad_assignee' using errcode = '22023';
   end if;
-  if cardinality(v_roles) = 0 or not v_roles <@ array['assignee', 'creator', 'coassignee'] then
+  if cardinality(v_roles) = 0 or not v_roles <@ array['assignee', 'creator', 'coassignee', 'head'] then
     raise exception 'task_transfer_invalid' using errcode = '22023';
   end if;
 
@@ -36293,6 +36682,30 @@ begin
     end loop;
   end if;
 
+  if 'head' = any (v_roles) then
+    for v_task in
+      select t.id from public.task_members m join public.tasks t on t.id = m.task_id
+       where m.user_id = p_from and m.role = 'head' and t.status not in ('done', 'cancelled')
+       order by t.number for update of t
+    loop
+      delete from public.task_members where task_id = v_task and user_id = p_from and role = 'head';
+      v_added := '[]'::jsonb;
+      if not exists (select 1 from public.task_members
+                      where task_id = v_task and user_id = p_to and role = 'assignee') then
+        delete from public.task_members
+         where task_id = v_task and user_id = p_to and role in ('coassignee', 'watcher');
+        insert into public.task_members (task_id, user_id, role, added_by) values (v_task, p_to, 'head', v_uid);
+        v_added := jsonb_build_array(jsonb_build_object('user_id', p_to, 'role', 'head'));
+      end if;
+      perform public.task_event(v_task, v_uid, 'members',
+        jsonb_build_object('added', v_added,
+          'removed', jsonb_build_array(jsonb_build_object('user_id', p_from, 'role', 'head'))),
+        v_reason);
+      v_head := v_head + 1;
+      v_touched := v_touched || v_task;
+    end loop;
+  end if;
+
   if 'creator' = any (v_roles) then
     for v_task in
       select t.id from public.task_members m join public.tasks t on t.id = m.task_id
@@ -36318,17 +36731,19 @@ begin
     perform public.task_broadcast(v_task, array[p_from]);
   end loop;
 
-  if v_assignee + v_co + v_creator > 0 then
+  if v_assignee + v_co + v_creator + v_head > 0 then
     select coalesce(nullif(btrim(pr.full_name), ''), 'сотрудника') into v_name
       from public.profiles pr where pr.id = p_from;
     perform public.notif_send(p_to, 'task.assigned', 'Вам передали задачи',
       'Задачи ' || coalesce(v_name, 'сотрудника') || ': исполнитель — ' || v_assignee
-        || ', соисполнитель — ' || v_co || ', постановщик — ' || v_creator,
+        || ', соисполнитель — ' || v_co || ', постановщик — ' || v_creator
+        || case when v_head > 0 then ', руководитель — ' || v_head else '' end,
       case when v_assignee > 0 then '/tasks?role=do'
-           when v_creator > 0 then '/tasks?role=assigned' else '/tasks?role=help' end,
+           when v_creator > 0 then '/tasks?role=assigned'
+           when v_head > 0 then '/tasks?role=lead' else '/tasks?role=help' end,
       v_uid);
   end if;
-  return jsonb_build_object('assignee', v_assignee, 'creator', v_creator, 'coassignee', v_co);
+  return jsonb_build_object('assignee', v_assignee, 'creator', v_creator, 'coassignee', v_co, 'head', v_head);
 end;
 $function$;
 
@@ -36361,7 +36776,8 @@ begin
     select jsonb_build_object(
              'assignee', count(*) filter (where m.role = 'assignee'),
              'creator', count(*) filter (where m.role = 'creator'),
-             'coassignee', count(*) filter (where m.role = 'coassignee'))
+             'coassignee', count(*) filter (where m.role = 'coassignee'),
+             'head', count(*) filter (where m.role = 'head'))
       from public.task_members m join public.tasks t on t.id = m.task_id
      where m.user_id = p_from and t.status not in ('done', 'cancelled'));
 end;
@@ -36389,7 +36805,7 @@ begin
           from public.task_members m
           join public.tasks t on t.id = m.task_id
           left join public.profiles pr on pr.id = m.user_id
-         where m.role in ('assignee', 'creator', 'coassignee')
+         where m.role in ('assignee', 'creator', 'coassignee', 'head')
            and t.status not in ('done', 'cancelled')
            and (v_admin or m.user_id = any (v_led))
            and not public.is_portal_user(m.user_id)
@@ -36545,13 +36961,19 @@ begin
          where task_id = p_task and before_minutes is not null;
       end if;
       if not v_boss then
-        for v_creator in select user_id from public.task_members where task_id = p_task and role = 'creator' loop
+        for v_creator in select distinct user_id from public.task_members
+                          where task_id = p_task and role in ('creator', 'head') loop
           perform public.task_notify(p_task, v_creator, 'task.deadline',
             case when t.deadline is null then 'Исполнитель поставил срок' else 'Исполнитель перенёс срок' end, r.uid, 'all');
         end loop;
       else
         perform public.task_notify(p_task, m.user_id, 'task.deadline', 'Срок задачи изменён', r.uid, 'all')
-           from public.task_members m where m.task_id = p_task and m.role = 'assignee';
+           from (select distinct on (x.user_id) x.* from public.task_members x
+                  where x.task_id = p_task and x.role in ('assignee', 'head', 'creator')
+                  order by x.user_id, x.role <> 'assignee', x.role <> 'head') m where m.task_id = p_task
+            and (m.role in ('assignee', 'head')
+                 or m.role = 'creator' and exists (select 1 from public.task_members h
+                                                    where h.task_id = p_task and h.role = 'head'));
       end if;
       v_changed := true;
     end if;
@@ -36586,7 +37008,7 @@ declare
 begin
   select * into r from public.task_require(p_task, 'view');
   if p_on then
-    if not r.roles && array['assignee', 'coassignee', 'watcher'] then
+    if not r.roles && array['assignee', 'coassignee', 'watcher', 'head'] then
       insert into public.task_members (task_id, user_id, role, added_by) values (p_task, r.uid, 'watcher', r.uid);
     end if;
   else
@@ -36651,7 +37073,7 @@ begin
   end if;
   if public.access_has_right(v_uid, 'tasks.admin')
      or exists (select 1 from public.task_members m
-                 where m.task_id = new.id and m.user_id = v_uid and m.role = 'creator')
+                 where m.task_id = new.id and m.user_id = v_uid and m.role in ('creator', 'head'))
      or (old.project_id is not null and public.task_project_manages(old.project_id, v_uid)) then
     return new;
   end if;

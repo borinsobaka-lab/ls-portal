@@ -40,7 +40,7 @@ export const SORT_OPTIONS: { key: TaskSort; title: string; column?: true }[] = [
 ];
 const GROUP_KEYS = new Set<TaskGroupBy>(GROUP_OPTIONS.map((g) => g.key));
 
-const ROLE_KEYS = new Set<RoleTab>(["do", "help", "assigned", "watch", "all"]);
+const ROLE_KEYS = new Set<RoleTab>(["do", "help", "assigned", "lead", "watch", "all"]);
 const STATUS_KEYS = new Set<TaskStatus>(STATUS_ORDER);
 const DEADLINE_KEYS = new Set(DEADLINE_FILTERS.map((f) => f.key));
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;

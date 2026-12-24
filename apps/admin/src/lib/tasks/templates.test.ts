@@ -2,8 +2,15 @@ import { describe, expect, test } from "bun:test";
 
 import {
   deadlineOffset,
+  filledFields,
+  filterTemplates,
+  missingFields,
+  NO_TEMPLATE_FILTERS,
+  plainText,
   templateDeadline,
+  templateFiles,
   templateFromTask,
+  visibleFields,
   matchTemplate,
   whoText,
 } from "./templates";
@@ -87,4 +94,81 @@ test("срок → «через N рабочих дней»: обратно к t
   expect(templateDeadline(back("2026-12-09T07:30:00Z"), now, tz, "18:00", cal)).toBe(
     "2026-12-09T07:30:00.000Z",
   );
+});
+
+describe("обязательные поля и «Показать больше»", () => {
+  const tpl = {
+    task: { title: "Счёт", assignees: ["a"], tags: [], deadline_days: 0 },
+    required: ["files", "project", "head"],
+  } as unknown as TaskTemplate;
+
+  test("заполнено — как считает база: пустой чек-лист не в счёт, «в тот же день» — срок", () => {
+    expect([...filledFields({ checklists: [{ title: "x", items: [{ text: " " }] }] })]).toEqual([]);
+    expect([...filledFields({ deadline: 0, files: 1, head: "a" })]).toEqual([
+      "head",
+      "deadline",
+      "files",
+    ]);
+  });
+
+  test("видны заполненные в шаблоне, обязательные и те, где уже что-то стоит", () => {
+    const seen = visibleFields(tpl, filledFields({ watchers: ["b"] }));
+    expect([...seen].sort()).toEqual([
+      "assignee",
+      "deadline",
+      "files",
+      "head",
+      "project",
+      "watchers",
+    ]);
+  });
+
+  test("не заполнены — в порядке формы", () => {
+    expect(missingFields(tpl.required, filledFields({ project_id: "p" }))).toEqual([
+      "head",
+      "files",
+    ]);
+  });
+});
+
+test("файлы задачи — в шаблон: до 20, без лишних полей", () => {
+  const f = {
+    id: "1",
+    path: "t/a.png",
+    name: "a",
+    mime: "image/png",
+    size: 5,
+    thumb: "t/a_t.webp",
+  };
+  const files = Array.from({ length: 25 }, () => ({ ...f, width: 10, height: 20 }));
+  const out = templateFiles({ files } as unknown as TaskFull)!;
+  expect(out.length).toBe(20);
+  expect(out[0]).toEqual({
+    path: "t/a.png",
+    name: "a",
+    mime: "image/png",
+    size: 5,
+    width: 10,
+    height: 20,
+    thumb: "t/a_t.webp",
+  });
+});
+
+test("фильтры списка: область, проект, тег, отдел, автор; поиск — и по описанию", () => {
+  const make = (id: string, p: object) =>
+    ({ id, name: id, scope: "shared", targets: [], task: { title: id }, ...p }) as TaskTemplate;
+  const list = [
+    make("a", { scope: "custom", targets: [{ type: "unit", id: "u" }], created_by: "x" }),
+    make("b", { task_project: { id: "p" }, task: { title: "b", tags: ["t"] } }),
+    make("c", { scope: "project", project: { id: "p" }, description: "Для **бухгалтерии**" }),
+  ];
+  const ids = (f: object, q = "") =>
+    filterTemplates(list, { ...NO_TEMPLATE_FILTERS, ...f }, q).map((t) => t.id);
+  expect(ids({})).toEqual(["a", "b", "c"]);
+  expect(ids({ scope: "custom" })).toEqual(["a"]);
+  expect(ids({ project: "p" })).toEqual(["b", "c"]);
+  expect(ids({ tag: "t" })).toEqual(["b"]);
+  expect(ids({ target: "unit:u", author: "x" })).toEqual(["a"]);
+  expect(ids({}, "бухгалт")).toEqual(["c"]);
+  expect(plainText("## Для **всех**\n- [сайт](https://a.b)")).toBe("Для всех - сайт");
 });

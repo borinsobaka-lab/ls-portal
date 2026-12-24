@@ -28,6 +28,7 @@ import { effectiveTimezone } from "@/lib/notifications/settings-logic";
 import { unwrap } from "@/lib/query";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { refreshShellSoon, useShellPart } from "@/lib/shell/counts";
+import type { PortalUserRow } from "@/lib/access/types";
 import { addDays, localDay, filtersToParams, type WorkCalendar } from "./logic";
 import type { TeamReport } from "./team-report";
 import type {
@@ -413,6 +414,18 @@ export const templatesQuery = queryOptions({
   meta: { errorMessage: "Не удалось загрузить шаблоны задач" },
 });
 
+/** Люди с отделами и ролями — итог «Кому доступен» (право «Шаблоны задач для всех»). */
+export type TemplatePerson = Pick<
+  PortalUserRow,
+  "user_id" | "full_name" | "avatar_url" | "portal" | "units" | "roles"
+>;
+export const templatePeopleQuery = queryOptions({
+  queryKey: [REFS, "template-people"],
+  queryFn: async () => (await taskRpc<TemplatePerson[] | null>("task_template_people")) ?? [],
+  staleTime: 60_000,
+  meta: { errorMessage: "Не удалось загрузить список сотрудников" },
+});
+
 /** «Сохранить как шаблон» — личный, под названием задачи. */
 export const saveAsTemplate = (qc: QueryClient, task: RecurrenceTask) =>
   taskAction(qc, "task_template_save", {
@@ -602,6 +615,12 @@ export function taskErrorText(e: unknown): string {
     too_many_recurrences: "Не больше 100 регулярных задач",
     template_name_invalid: "Название шаблона — от 1 до 120 символов",
     template_forbidden: "Этот шаблон может менять только тот, кто его ведёт",
+    template_unavailable: "Этот шаблон вам больше недоступен — уберите его или выберите другой",
+    template_required: "Заполните обязательные поля шаблона",
+    template_targets_required: "Выберите, кому доступен шаблон: отделы, роли или сотрудников",
+    template_description_invalid: "Описание шаблона — до 5000 символов",
+    template_files_limit: "В шаблоне — не больше 20 файлов",
+    task_bad_head: "Руководителем задачи может быть только действующий сотрудник, не исполнитель",
     too_many_templates: "Не больше 200 шаблонов",
   };
   for (const [k, v] of Object.entries(map)) if (msg.includes(k)) return v;
@@ -617,6 +636,8 @@ export type NewTask = {
   urgent?: boolean;
   requires_review?: boolean;
   assignees: string[];
+  /** Руководитель задачи: права постановщика и все уведомления о ней. */
+  head?: string | null;
   mode?: "shared" | "separate";
   coassignees?: string[];
   watchers?: string[];
@@ -628,16 +649,21 @@ export type NewTask = {
     size: number;
     width?: number;
     height?: number;
+    thumb?: string;
   }[];
   reminder?: { remind_at?: string; before_minutes?: number } | null;
   project_id?: string | null;
-  /** Теги — ставятся сразу после постановки. */
+  /** Теги — ставит сама `task_create`. */
   tags?: string[];
   /** Подзадача к задаче. */
   parent_id?: string | null;
   /** Задача из сообщения чата. */
   source?: { chat_id: string; seq: number } | null;
   result_required?: boolean;
+  /** По шаблону: база проверит обязательные поля и откроет его людей и проект. */
+  template_id?: string | null;
+  /** В описании есть картинки — догрузятся следом (для обязательного описания). */
+  has_images?: boolean;
 };
 
 export async function createTask(qc: QueryClient, t: NewTask) {
@@ -645,18 +671,9 @@ export async function createTask(qc: QueryClient, t: NewTask) {
     "task_create",
     { p: t },
   );
-  // Задача уже поставлена: сбой тегов не ошибка постановки (иначе окно не
-  // закрывалось и повторное «Поставить» заводило дубль) — форма предупредит.
-  let tagsFailed = false;
-  if (t.tags?.length) {
-    const res = await Promise.allSettled(
-      r.tasks.map((x) => taskRpc("task_set_tags", { p_task: x.id, p_tags: t.tags })),
-    );
-    tagsFailed = res.some((x) => x.status === "rejected");
-    void qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
-  }
+  if (t.tags?.length) void qc.invalidateQueries({ queryKey: tagsQuery.queryKey });
   void invalidateTasks(qc);
-  return { ...r, tagsFailed, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
+  return { ...r, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
 }
 
 /** Удалить задачу навсегда (меню карточки на досках; постановщик). */

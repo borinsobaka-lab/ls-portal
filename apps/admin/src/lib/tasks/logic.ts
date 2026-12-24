@@ -50,10 +50,11 @@ export const STATUS_TONE: Record<TaskStatus, StatusTone> = {
 
 const ROLE_LABEL: Record<TaskRole, string> = {
   creator: "Постановщик",
+  head: "Руководитель задачи",
   assignee: "Исполнитель",
   coassignee: "Соисполнитель",
   watcher: "Наблюдатель",
-  manager: "Руководитель",
+  manager: "Руководитель участника",
   project: "Участник проекта",
   parent: "Участник родительской задачи",
 };
@@ -125,6 +126,7 @@ export const ROLE_TABS: { key: RoleTab; title: string; hint: string }[] = [
   { key: "do", title: "Делаю", hint: "Я исполнитель" },
   { key: "help", title: "Помогаю", hint: "Я соисполнитель" },
   { key: "assigned", title: "Поручил", hint: "Я постановщик, исполнитель — другой" },
+  { key: "lead", title: "Руковожу", hint: "Я руководитель задачи" },
   { key: "watch", title: "Наблюдаю", hint: "Я наблюдатель" },
 ];
 
@@ -153,7 +155,8 @@ export function plural(n: number, one: string, few: string, many: string) {
  */
 export function freshComments(t: Pick<TaskRow, "my_roles" | "comments_new">): number {
   const mine = t.my_roles.some(
-    (r) => r === "creator" || r === "assignee" || r === "coassignee" || r === "watcher",
+    (r) =>
+      r === "creator" || r === "head" || r === "assignee" || r === "coassignee" || r === "watcher",
   );
   return mine ? (t.comments_new ?? 0) : 0;
 }
@@ -191,7 +194,7 @@ export function taskPerms(
   },
 ): TaskPerms {
   const r = new Set(t.my_roles);
-  const boss = r.has("creator") || r.has("manager");
+  const boss = r.has("creator") || r.has("head") || r.has("manager");
   const assignee = r.has("assignee");
   const worker = boss || assignee || r.has("coassignee");
   const open = t.status === "new" || t.status === "in_progress" || t.status === "deferred";
@@ -234,7 +237,12 @@ export function taskPerms(
         : null,
     work: worker,
     delegate: boss || assignee,
-    member: r.has("creator") || r.has("assignee") || r.has("coassignee") || r.has("watcher"),
+    member:
+      r.has("creator") ||
+      r.has("head") ||
+      r.has("assignee") ||
+      r.has("coassignee") ||
+      r.has("watcher"),
     actions,
   };
 }
@@ -318,6 +326,8 @@ export function memberIds(t: Pick<TaskRow, "members">, role: TaskRow["members"][
 
 export const assigneeOf = (t: Pick<TaskRow, "members">) => memberIds(t, "assignee")[0] ?? null;
 export const creatorOf = (t: Pick<TaskRow, "members">) => memberIds(t, "creator")[0] ?? null;
+/** «Руководитель задачи» — его может не быть. */
+export const headOf = (t: Pick<TaskRow, "members">) => memberIds(t, "head")[0] ?? null;
 
 /** «86 задач: 60 готово, 20 в работе, 6 просрочено». */
 export function batchText(b: NonNullable<TaskRow["batch"]>): string {
@@ -844,6 +854,7 @@ export function taskCopyDraft(t: TaskFull, me: string): NewTask {
     requires_review: t.requires_review,
     result_required: t.result_required,
     assignees: [assignee],
+    head: of("head")[0] ?? null,
     coassignees: of("coassignee").filter((x) => x !== assignee),
     watchers: of("watcher").filter((x) => x !== assignee),
     checklists: t.checklists.map((c) => ({
