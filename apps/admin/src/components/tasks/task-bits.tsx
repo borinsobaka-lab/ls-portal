@@ -5,7 +5,7 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { AlertTriangle, CalendarOff, MessageSquare, Pencil, Plus, X } from "lucide-react";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
 import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,6 +16,7 @@ import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
 import { formatDeadline, isOverdue, plural, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
 import type { TaskRow, TaskStatus } from "@/lib/tasks/types";
 import type { PickPerson } from "@/lib/people-pick";
+import type { Reach } from "@/lib/people-reach";
 import { cn } from "@/lib/utils";
 
 /**
@@ -191,7 +192,7 @@ export function PersonLine({
   );
 }
 
-/** Выбор людей: чипы и «Добавить» (окно со справочником «Компании»). */
+/** Выбор людей: чипы и «Добавить» — общее окно выбора (people-dialog.tsx). */
 export function PeopleField({
   value,
   onChange,
@@ -202,12 +203,21 @@ export function PeopleField({
   id,
   people,
   loading,
+  reach,
+  title,
+  lists,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
   /** Свой список людей вместо справочника «Компании» (доступы, аналитика). */
   people?: PickPerson[];
   loading?: boolean;
+  /** Для чего выбирают: только те, кому это можно (lib/people-reach.ts). */
+  reach?: Reach;
+  /** Заголовок окна: «Исполнители», «Участники». */
+  title?: string;
+  /** Свои списки и при своём списке кандидатов. */
+  lists?: boolean;
   single?: boolean;
   exclude?: string[];
   addLabel?: string;
@@ -246,48 +256,50 @@ export function PeopleField({
           )}
         </span>
       ))}
-      {/* modal: в окне (событие, задача) иначе блокировка прокрутки окна
-          не даёт листать список людей — он в портале вне окна. */}
       {!disabled && (
-        <Popover open={open} onOpenChange={setOpen} modal>
-          <PopoverTrigger asChild>
-            {single && value.length ? (
-              <Button
-                id={id}
-                variant="outline"
-                size="icon-sm"
-                title="Сменить"
-                aria-label="Сменить"
-                className="shrink-0"
-              >
-                <Pencil />
-              </Button>
-            ) : (
-              <Button id={id} variant="outline" size="sm">
-                <Plus />
-                {addLabel}
-              </Button>
-            )}
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-3">
-            <PeoplePicker
-              selected={value}
-              exclude={exclude}
-              people={people}
-              loading={loading}
-              single={single}
-              onAddMany={(ids) => onChange([...value, ...ids.filter((x) => !value.includes(x))])}
-              onToggle={(uid) => {
-                if (single) {
-                  onChange([uid]);
-                  setOpen(false);
-                } else {
-                  onChange(value.includes(uid) ? value.filter((x) => x !== uid) : [...value, uid]);
-                }
-              }}
-            />
-          </PopoverContent>
-        </Popover>
+        <>
+          {single && value.length ? (
+            <Button
+              id={id}
+              variant="outline"
+              size="icon-sm"
+              title="Сменить"
+              aria-label="Сменить"
+              aria-haspopup="dialog"
+              className="shrink-0"
+              onClick={() => setOpen(true)}
+            >
+              <Pencil />
+            </Button>
+          ) : (
+            <Button
+              id={id}
+              variant="outline"
+              size="sm"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
+              <Plus />
+              {addLabel}
+            </Button>
+          )}
+          <PeopleDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            title={title}
+            value={value}
+            exclude={exclude}
+            people={people}
+            lists={lists}
+            loading={loading}
+            reach={reach}
+            single={single}
+            onSubmit={(ids) => {
+              setOpen(false);
+              onChange(ids);
+            }}
+          />
+        </>
       )}
     </div>
   );

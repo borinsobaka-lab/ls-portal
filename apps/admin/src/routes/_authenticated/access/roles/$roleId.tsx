@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AdminShell, FloatingActions } from "@/components/admin-shell";
 import { AssignDialog } from "@/components/access/assign-dialog";
 import { AccessSection, RoleChip } from "@/components/access/parts";
+import { RoleReachSection } from "@/components/access/role-reach";
 import { RoleMatrix } from "@/components/access/role-matrix";
 import { useConfirm } from "@/components/confirm-dialog";
 import { AccessRolePageSkeleton } from "@/components/page-skeletons";
@@ -22,12 +23,14 @@ import { hasRight } from "@/lib/admin-access";
 import {
   ACCESS_KEY,
   accessCatalogQuery,
+  accessRoleReachQuery,
   accessRolesQuery,
   accessRpc,
   invalidateAccess,
 } from "@/lib/access/data";
 import { roleProblem, scopeText, subjectText, validityText } from "@/lib/access/logic";
 import type { AccessRole, Assignment, RolePerm } from "@/lib/access/types";
+import { EMPTY_REACH, sameReach, type RoleReach } from "@/lib/people-reach";
 import { unwrap } from "@/lib/query";
 import { useAccessNames } from "@/hooks/use-access-names";
 
@@ -46,6 +49,12 @@ function RolePage() {
   const { copy } = Route.useSearch();
   const { data: roles, error } = useQuery(accessRolesQuery);
   const { data: catalog } = useQuery(accessCatalogQuery);
+  // «Кому можно» — роли или той, которую копируют.
+  const reachOf = roleId === "new" ? copy : roleId;
+  const { data: reach, error: reachError } = useQuery({
+    ...accessRoleReachQuery(reachOf ?? ""),
+    enabled: !!reachOf,
+  });
   if (error && !roles) {
     return (
       <AdminShell title="Роль">
@@ -53,7 +62,7 @@ function RolePage() {
       </AdminShell>
     );
   }
-  if (!roles || !catalog) return <AccessRolePageSkeleton />;
+  if (!roles || !catalog || (reachOf && !reach && !reachError)) return <AccessRolePageSkeleton />;
   const isNew = roleId === "new";
   const role = isNew ? null : (roles.find((r) => r.id === roleId) ?? null);
   if (!isNew && !role) {
@@ -64,10 +73,26 @@ function RolePage() {
     );
   }
   const source = isNew && copy ? (roles.find((r) => r.id === copy) ?? null) : null;
-  return <RoleEditor key={roleId + (copy ?? "")} role={role} source={source} />;
+  return (
+    <RoleEditor
+      key={roleId + (copy ?? "")}
+      role={role}
+      source={source}
+      reach={reach ?? (reachOf ? null : EMPTY_REACH)}
+    />
+  );
 }
 
-function RoleEditor({ role, source }: { role: AccessRole | null; source: AccessRole | null }) {
+function RoleEditor({
+  role,
+  source,
+  reach: savedReach,
+}: {
+  role: AccessRole | null;
+  source: AccessRole | null;
+  /** null — не загрузилось: настройку не показываем и не сохраняем. */
+  reach: RoleReach | null;
+}) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const access = useAdminAccess();
@@ -80,6 +105,7 @@ function RoleEditor({ role, source }: { role: AccessRole | null; source: AccessR
   const [description, setDescription] = useState(base?.description ?? "");
   const [color, setColor] = useState(base?.color ?? DEFAULT_COLOR);
   const [perms, setPerms] = useState<RolePerm[]>(base?.permissions ?? []);
+  const [reach, setReach] = useState<RoleReach | null>(savedReach);
   const [saving, setSaving] = useState(false);
   const superOnly =
     !!role && (role.locked || role.permissions.some((p) => p.perm_key === "portal.admin"));
@@ -91,7 +117,8 @@ function RoleEditor({ role, source }: { role: AccessRole | null; source: AccessR
     name !== role.name ||
     (description || null) !== (role.description || null) ||
     color !== (role.color ?? DEFAULT_COLOR) ||
-    JSON.stringify(sortPerms(perms)) !== JSON.stringify(sortPerms(role.permissions));
+    JSON.stringify(sortPerms(perms)) !== JSON.stringify(sortPerms(role.permissions)) ||
+    (!!reach && !!savedReach && !sameReach(reach, savedReach));
 
   const save = async () => {
     if (!name.trim()) {
@@ -105,7 +132,14 @@ function RoleEditor({ role, source }: { role: AccessRole | null; source: AccessR
     setSaving(true);
     try {
       const id = await accessRpc<string>("access_role_save", {
-        p: { id: role?.id ?? null, name: name.trim(), description, color, permissions: perms },
+        p: {
+          id: role?.id ?? null,
+          name: name.trim(),
+          description,
+          color,
+          permissions: perms,
+          ...(reach ? { reach } : {}),
+        },
       });
       toast.success(role ? "Роль сохранена — права людей уже пересчитаны" : "Роль создана");
       await invalidateAccess(qc);
@@ -185,6 +219,15 @@ function RoleEditor({ role, source }: { role: AccessRole | null; source: AccessR
 
         {/* «Кому выдана» — над длинным списком прав (замечание тестирования 2026-10-27). */}
         {role && <RoleAssignments role={role} canAssign={hasRight(access, "users.manage")} />}
+
+        {reach && !superOnly && (
+          <RoleReachSection
+            value={reach}
+            onChange={setReach}
+            disabled={readOnly}
+            roleName={name.trim()}
+          />
+        )}
 
         {problem && <InfoNote variant="warning">{problem}</InfoNote>}
         <h2 className="pt-2 font-semibold">Права роли</h2>

@@ -1,6 +1,8 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { reachErrorText } from "@/lib/people-reach";
+
 /**
  * Слой данных админки — React Query.
  *
@@ -76,14 +78,15 @@ export function createQueryClient() {
 
 type SupabaseResult = {
   data: unknown;
-  error: { message: string } | null;
+  error: { message: string; details?: string | null } | null;
   count?: number | null;
 };
 
 /** Результат запроса Supabase -> данные; ошибка -> исключение (для queryFn). */
 export async function unwrap<T>(query: PromiseLike<SupabaseResult>): Promise<T> {
   const { data, error } = await query;
-  if (error) throw new Error(error.message);
+  // «Кому можно»: имена тех, кого нельзя, база кладёт в details.
+  if (error) throw new Error(reachErrorText(error.message, error.details) ?? error.message);
   return data as T;
 }
 

@@ -115,17 +115,31 @@ export function TaskDraftMain({
             </PropRow>
             <PropRow icon={UserRound} label="Исполнитель">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <PeopleField value={assignees} onChange={setAssignees} addLabel="Выбрать" />
+                <PeopleField
+                  reach="task"
+                  title="Исполнители"
+                  value={assignees}
+                  onChange={setAssignees}
+                  addLabel="Выбрать"
+                />
                 {assignees.length === 0 && (
                   <span className="text-xs text-muted-foreground">не выбран — вам</span>
                 )}
               </div>
             </PropRow>
             <PropRow icon={Users} label="Соисполнители">
-              <PeopleField value={coassignees} onChange={setCoassignees} exclude={assignees} />
+              <PeopleField
+                reach="task"
+                title="Соисполнители"
+                value={coassignees}
+                onChange={setCoassignees}
+                exclude={assignees}
+              />
             </PropRow>
             <PropRow icon={Eye} label="Наблюдатели">
               <PeopleField
+                reach="watch"
+                title="Наблюдатели"
                 value={watchers}
                 onChange={setWatchers}
                 exclude={[...assignees, ...coassignees]}

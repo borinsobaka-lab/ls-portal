@@ -215,7 +215,12 @@ function ProjectFields({
       )}
       {isNew && (
         <FormField label="Участники" hint="Вы — владелец проекта" htmlFor={null}>
-          <PeopleField value={v.members} onChange={(members) => set({ members })} />
+          <PeopleField
+            reach="watch"
+            title="Участники проекта"
+            value={v.members}
+            onChange={(members) => set({ members })}
+          />
         </FormField>
       )}
       <FormField label="Перенос срока" tip={TIPS.rule}>

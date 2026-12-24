@@ -2191,6 +2191,18 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   должность, подразделение с подразделениями ниже, тип, «в сети»; строка —
   карточка сотрудника) и оргструктура деревом (`company_structure`, только
   просмотр). Логика — `lib/company.ts` (+ тест).
+- **«Кому можно» и выбор людей** (2026-12-24, ACCESS.md, «Кому можно»):
+  справочник `company_people` отдаёт всех, но у невидимых (`visible = false`)
+  — только имя и аватарку: в списках «Компании» показывать `visible`, «был в
+  сети» — `personSeenLabel`. Отметки `can_message` / `can_task` / `can_watch`
+  / `can_meet` — для кнопок и окна выбора (`canReach`, `lib/people-reach.ts` +
+  тест); решает база, её отказ `reach_*` с именами переводит `unwrap`
+  (`lib/query.ts`). Выбор людей — одно окно `components/people/people-dialog.tsx`
+  (`PeopleDialog`; поля форм — `PeopleField`, `PersonSelect`, `PersonFilter`):
+  проп `reach` — для чего выбирают, `people` — свой список кандидатов (правила
+  не применяются). Свои списки — `lib/people-lists.ts`. Настройка — роль
+  (`components/access/role-reach.tsx`) и карточка пользователя
+  (`user-reach.tsx`).
 - **Дни рождения и отсутствия** (этап 2, 2026-11-08; схема —
   `2026-11-08_zzzzzzzz_people_birthdays_absences.sql`): «Компания» →
   «Дни рождения» (`/company/birthdays`, `components/company/birthdays-page.tsx`:

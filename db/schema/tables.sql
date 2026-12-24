@@ -406,6 +406,75 @@ create policy "access_permissions read" on access_permissions for select to auth
 -- права authenticated: select
 
 -- ======================================================================
+-- Таблица access_reach_modes
+create table access_reach_modes (
+  role_id uuid not null,
+  kind text not null,
+  mode text not null,
+  constraint access_reach_modes_kind_check CHECK (kind = ANY (ARRAY['see'::text, 'message'::text, 'task'::text, 'meet'::text])),
+  constraint access_reach_modes_mode_check CHECK (mode = ANY (ARRAY['all'::text, 'list'::text])),
+  constraint access_reach_modes_pkey PRIMARY KEY (role_id, kind),
+  constraint access_reach_modes_role_id_fkey FOREIGN KEY (role_id) REFERENCES access_roles(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица access_reach_rights
+create table access_reach_rights (
+  user_id uuid not null,
+  keys uuid[] not null,
+  see_allow uuid[],
+  see_deny uuid[],
+  message_allow uuid[],
+  message_deny uuid[],
+  task_allow uuid[],
+  task_deny uuid[],
+  meet_allow uuid[],
+  meet_deny uuid[],
+  updated_at timestamp with time zone default now() not null,
+  constraint access_reach_rights_pkey PRIMARY KEY (user_id),
+  constraint access_reach_rights_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица access_reach_targets
+create table access_reach_targets (
+  id uuid default gen_random_uuid() not null,
+  role_id uuid,
+  user_id uuid,
+  kind text not null,
+  target_role_id uuid,
+  target_unit_id uuid,
+  target_user_id uuid,
+  created_at timestamp with time zone default now() not null,
+  created_by uuid,
+  constraint access_reach_targets_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint access_reach_targets_kind_check CHECK (kind = ANY (ARRAY['see'::text, 'message'::text, 'task'::text, 'meet'::text])),
+  constraint access_reach_targets_owner_check CHECK (num_nonnulls(role_id, user_id) = 1),
+  constraint access_reach_targets_pkey PRIMARY KEY (id),
+  constraint access_reach_targets_role_id_fkey FOREIGN KEY (role_id) REFERENCES access_roles(id) ON DELETE CASCADE,
+  constraint access_reach_targets_target_check CHECK (num_nonnulls(target_role_id, target_unit_id, target_user_id) = 1),
+  constraint access_reach_targets_target_role_id_fkey FOREIGN KEY (target_role_id) REFERENCES access_roles(id) ON DELETE CASCADE,
+  constraint access_reach_targets_target_unit_id_fkey FOREIGN KEY (target_unit_id) REFERENCES org_units(id) ON DELETE CASCADE,
+  constraint access_reach_targets_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES portal_users(user_id) ON DELETE CASCADE,
+  constraint access_reach_targets_user_id_fkey FOREIGN KEY (user_id) REFERENCES portal_users(user_id) ON DELETE CASCADE
+);
+CREATE INDEX access_reach_targets_role_idx ON public.access_reach_targets USING btree (role_id) WHERE (role_id IS NOT NULL);
+CREATE INDEX access_reach_targets_t_role_idx ON public.access_reach_targets USING btree (target_role_id) WHERE (target_role_id IS NOT NULL);
+CREATE INDEX access_reach_targets_t_unit_idx ON public.access_reach_targets USING btree (target_unit_id) WHERE (target_unit_id IS NOT NULL);
+CREATE INDEX access_reach_targets_t_user_idx ON public.access_reach_targets USING btree (target_user_id) WHERE (target_user_id IS NOT NULL);
+CREATE UNIQUE INDEX access_reach_targets_uidx ON public.access_reach_targets USING btree (COALESCE(role_id, user_id), kind, COALESCE(target_role_id, target_unit_id, target_user_id));
+CREATE INDEX access_reach_targets_user_idx ON public.access_reach_targets USING btree (user_id) WHERE (user_id IS NOT NULL);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица access_role_permissions
 create table access_role_permissions (
   id uuid default gen_random_uuid() not null,
@@ -5974,6 +6043,37 @@ create table people_birthdays (
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица people_list_members
+create table people_list_members (
+  list_id uuid not null,
+  user_id uuid not null,
+  constraint people_list_members_list_id_fkey FOREIGN KEY (list_id) REFERENCES people_lists(id) ON DELETE CASCADE,
+  constraint people_list_members_pkey PRIMARY KEY (list_id, user_id),
+  constraint people_list_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX people_list_members_user_idx ON public.people_list_members USING btree (user_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица people_lists
+create table people_lists (
+  id uuid default gen_random_uuid() not null,
+  owner_id uuid not null,
+  name text not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint people_lists_name_check CHECK (char_length(name) >= 1 AND char_length(name) <= 60),
+  constraint people_lists_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE,
+  constraint people_lists_pkey PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX people_lists_owner_name_uidx ON public.people_lists USING btree (owner_id, lower(name));
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица phone_login_attempts
 create table phone_login_attempts (
   id bigint default nextval('phone_login_attempts_id_seq'::regclass) not null,
@@ -6280,7 +6380,7 @@ CREATE INDEX profiles_studio_id_idx2 ON public.profiles USING btree (studio_id);
 create policy "profiles self insert" on profiles for insert to authenticated
   with check (id = auth.uid());
 create policy "profiles self or trainer select" on profiles for select to authenticated
-  using (id = (( SELECT auth.uid() AS uid)) OR (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])));
+  using (id = (( SELECT auth.uid() AS uid)) OR (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND (id <> ALL ((( SELECT auth_hidden_people_ids() AS auth_hidden_people_ids))::uuid[])));
 create policy "profiles self or trainer update" on profiles for update to authenticated
   using (id = (( SELECT auth.uid() AS uid)) OR (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])));
 CREATE TRIGGER profiles_avatar_purge_aud AFTER DELETE OR UPDATE OF avatar_url ON profiles FOR EACH ROW EXECUTE FUNCTION profiles_avatar_purge_aud();

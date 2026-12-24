@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ListChecks, Plus, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PersonLine, TASK_SECTION } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
@@ -354,44 +354,48 @@ function Item({
           </span>
         )}
       </div>
-      <Popover open={pick} onOpenChange={setPick}>
-        <PopoverTrigger asChild disabled={!canWork}>
-          <button
-            type="button"
-            className="tap-area relative shrink-0 rounded-full text-sm text-muted-foreground hover:text-foreground disabled:cursor-default"
-            aria-label={
-              item.assignee_id ? `Исполнитель пункта: ${name(item.assignee_id)}` : "Назначить пункт"
-            }
-          >
-            {item.assignee_id ? (
-              // Пункт «на имя» (общая задача на нескольких) — только аватарка.
-              item.text === name(item.assignee_id) ? (
-                <PersonLine
-                  id={item.assignee_id}
-                  size="xs"
-                  className="max-w-7 [&>span:last-child]:sr-only"
-                />
-              ) : (
-                <PersonLine id={item.assignee_id} size="xs" className="max-w-40" />
-              )
-            ) : (
-              canWork && (
-                <UserPlus className="size-4 opacity-0 group-hover:opacity-100 focus:opacity-100" />
-              )
-            )}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-3">
-          <PeoplePicker
-            single
-            selected={item.assignee_id ? [item.assignee_id] : []}
-            onToggle={(uid) => {
-              setPick(false);
-              void save(item.text, uid === item.assignee_id ? null : uid);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
+      <button
+        type="button"
+        disabled={!canWork}
+        aria-haspopup="dialog"
+        onClick={() => setPick(true)}
+        className="tap-area relative shrink-0 rounded-full text-sm text-muted-foreground hover:text-foreground disabled:cursor-default"
+        aria-label={
+          item.assignee_id ? `Исполнитель пункта: ${name(item.assignee_id)}` : "Назначить пункт"
+        }
+      >
+        {item.assignee_id ? (
+          // Пункт «на имя» (общая задача на нескольких) — только аватарка.
+          item.text === name(item.assignee_id) ? (
+            <PersonLine
+              id={item.assignee_id}
+              size="xs"
+              className="max-w-7 [&>span:last-child]:sr-only"
+            />
+          ) : (
+            <PersonLine id={item.assignee_id} size="xs" className="max-w-40" />
+          )
+        ) : (
+          canWork && (
+            <UserPlus className="size-4 opacity-0 group-hover:opacity-100 focus:opacity-100" />
+          )
+        )}
+      </button>
+      <PeopleDialog
+        open={pick}
+        onClose={() => setPick(false)}
+        single
+        reach="task"
+        title="Кто делает этот пункт"
+        description={
+          item.assignee_id ? "Нажмите на выбранного ещё раз — исполнитель снимется." : undefined
+        }
+        value={item.assignee_id ? [item.assignee_id] : []}
+        onSubmit={([uid]) => {
+          setPick(false);
+          void save(item.text, uid === item.assignee_id ? null : uid);
+        }}
+      />
       {canWork && (
         <button
           type="button"

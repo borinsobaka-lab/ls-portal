@@ -1556,6 +1556,7 @@ declare
   v_old jsonb;
   v_all_network text[];
 begin
+  perform public.access_reach_compile(array[_user_id]);
   select * into v_pu from public.portal_users where user_id = _user_id;
 
   if not found then
@@ -2234,6 +2235,288 @@ begin
 end;
 $function$;
 
+-- access_reach_blocked(p_viewer uuid, p_kind text, p_users uuid[]) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_blocked(p_viewer uuid, p_kind text, p_users uuid[])
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r public.access_reach_rights;
+begin
+  if p_kind is null or p_kind not in ('see', 'message', 'task', 'meet', 'watch') then
+    raise exception 'reach_bad_kind' using errcode = '22023';
+  end if;
+  select * into r from public.access_reach_rights where user_id = p_viewer;
+  if not found then
+    return '{}';
+  end if;
+  if (case p_kind
+       when 'see' then r.see_allow is null and r.see_deny is null
+       when 'message' then r.message_allow is null and r.message_deny is null
+       when 'meet' then r.meet_allow is null and r.meet_deny is null
+       else r.task_allow is null and r.task_deny is null end) then
+    return '{}';
+  end if;
+  return array(
+    select distinct u.id
+      from unnest(p_users) u(id)
+      left join public.access_reach_rights t on t.user_id = u.id
+      cross join lateral (select coalesce(t.keys, array[u.id]) as ids) k
+     where u.id is not null and u.id <> p_viewer
+       and not case p_kind
+         when 'see' then public.access_reach_pass(r.see_allow, r.see_deny, k.ids)
+         when 'message' then public.access_reach_pass(r.message_allow, r.message_deny, k.ids)
+         when 'meet' then public.access_reach_pass(r.meet_allow, r.meet_deny, k.ids)
+         when 'task' then public.access_reach_pass(r.task_allow, r.task_deny, k.ids)
+         else public.access_reach_pass(r.task_allow, r.task_deny, k.ids)
+              or (public.access_reach_pass(r.message_allow, r.message_deny, k.ids)
+                  and public.access_reach_pass(null, r.task_deny, k.ids))
+       end);
+end;
+$function$;
+
+-- access_reach_compile(_users uuid[]) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_compile(_users uuid[])
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  delete from public.access_reach_rights r
+   where r.user_id = any (_users)
+     and not exists (select 1 from public.portal_users pu where pu.user_id = r.user_id);
+
+  with people as (
+    select pu.user_id,
+           pu.status = 'active'
+             and (pu.access_until is null or pu.access_until >= public.access_today()) as active
+      from public.portal_users pu
+     where pu.user_id = any (_users)
+  ),
+  roles as materialized (
+    select distinct p.user_id, a.role_id
+      from people p cross join lateral public.access_applicable(p.user_id) a
+     where p.active
+  ),
+  admins as (
+    select distinct r.user_id
+      from roles r
+      join public.access_role_permissions rp on rp.role_id = r.role_id and rp.perm_key = 'portal.admin'
+  ),
+  keys as (
+    select p.user_id,
+           array(select p.user_id
+                 union
+                 select r.role_id from roles r
+                   join public.access_roles ro on ro.id = r.role_id and ro.personal_user_id is null
+                  where r.user_id = p.user_id
+                 union
+                 select unnest(array[u.id] || u.path)
+                   from public.org_unit_members m join public.org_units u on u.id = m.unit_id
+                  where m.user_id = p.user_id) as ids
+      from people p
+  ),
+  modes as (
+    select r.user_id, m.kind, bool_or(m.mode = 'all') as everyone
+      from roles r join public.access_reach_modes m on m.role_id = r.role_id
+     where not exists (select 1 from admins a where a.user_id = r.user_id)
+     group by r.user_id, m.kind
+  ),
+  allowed as (
+    select x.user_id, x.kind,
+           array(select distinct coalesce(t.target_role_id, t.target_unit_id, t.target_user_id)
+                   from roles r
+                   join public.access_reach_modes m
+                     on m.role_id = r.role_id and m.kind = x.kind and m.mode = 'list'
+                   join public.access_reach_targets t on t.role_id = r.role_id and t.kind = x.kind
+                  where r.user_id = x.user_id
+                  order by 1) as ids
+      from modes x
+     where not x.everyone
+  ),
+  denied as (
+    select t.user_id, t.kind,
+           array_agg(coalesce(t.target_role_id, t.target_unit_id, t.target_user_id)
+                     order by coalesce(t.target_role_id, t.target_unit_id, t.target_user_id)) as ids
+      from public.access_reach_targets t
+     where t.user_id = any (_users)
+       and not exists (select 1 from admins a where a.user_id = t.user_id)
+     group by t.user_id, t.kind
+  )
+  insert into public.access_reach_rights as cur
+    (user_id, keys, see_allow, see_deny, message_allow, message_deny,
+     task_allow, task_deny, meet_allow, meet_deny)
+  select k.user_id, k.ids,
+         (select a.ids from allowed a where a.user_id = k.user_id and a.kind = 'see'),
+         (select d.ids from denied d where d.user_id = k.user_id and d.kind = 'see'),
+         (select a.ids from allowed a where a.user_id = k.user_id and a.kind = 'message'),
+         (select d.ids from denied d where d.user_id = k.user_id and d.kind = 'message'),
+         (select a.ids from allowed a where a.user_id = k.user_id and a.kind = 'task'),
+         (select d.ids from denied d where d.user_id = k.user_id and d.kind = 'task'),
+         (select a.ids from allowed a where a.user_id = k.user_id and a.kind = 'meet'),
+         (select d.ids from denied d where d.user_id = k.user_id and d.kind = 'meet')
+    from keys k
+  on conflict (user_id) do update
+     set keys = excluded.keys,
+         see_allow = excluded.see_allow, see_deny = excluded.see_deny,
+         message_allow = excluded.message_allow, message_deny = excluded.message_deny,
+         task_allow = excluded.task_allow, task_deny = excluded.task_deny,
+         meet_allow = excluded.meet_allow, meet_deny = excluded.meet_deny,
+         updated_at = now()
+   where (cur.keys, cur.see_allow, cur.see_deny, cur.message_allow, cur.message_deny,
+          cur.task_allow, cur.task_deny, cur.meet_allow, cur.meet_deny)
+         is distinct from
+         (excluded.keys, excluded.see_allow, excluded.see_deny, excluded.message_allow,
+          excluded.message_deny, excluded.task_allow, excluded.task_deny, excluded.meet_allow,
+          excluded.meet_deny);
+$function$;
+
+-- access_reach_hidden(p_viewer uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_hidden(p_viewer uuid)
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not exists (select 1 from public.access_reach_rights r
+                  where r.user_id = p_viewer and (r.see_allow is not null or r.see_deny is not null)) then
+    return '{}';
+  end if;
+  return public.access_reach_blocked(p_viewer, 'see', array(select public.portal_people_ids()));
+end;
+$function$;
+
+-- access_reach_json(p_role uuid, p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_json(p_role uuid, p_user uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_object_agg(k.kind, case when p_user is not null then coalesce(t.list, '[]'::jsonb)
+           else jsonb_build_object('mode', m.mode, 'targets', coalesce(t.list, '[]'::jsonb)) end)
+    from unnest(array['see', 'message', 'task', 'meet']) k(kind)
+    left join public.access_reach_modes m on m.role_id = p_role and m.kind = k.kind
+    left join lateral (
+      select jsonb_agg(jsonb_build_object(
+               'type', case when x.target_role_id is not null then 'role'
+                            when x.target_unit_id is not null then 'unit' else 'user' end,
+               'id', coalesce(x.target_role_id, x.target_unit_id, x.target_user_id))
+               order by x.target_role_id is null, x.target_unit_id is null,
+                        coalesce(x.target_role_id, x.target_unit_id, x.target_user_id)) as list
+        from public.access_reach_targets x
+       where x.kind = k.kind and (x.role_id = p_role or x.user_id = p_user)) t on true
+$function$;
+
+-- access_reach_ok(p_viewer uuid, p_kind text, p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_ok(p_viewer uuid, p_kind text, p_user uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select cardinality(public.access_reach_blocked(p_viewer, p_kind, array[p_user])) = 0
+$function$;
+
+-- access_reach_pass(_allow uuid[], _deny uuid[], _keys uuid[]) — выдана: anon, authenticated, service_role
+CREATE OR REPLACE FUNCTION public.access_reach_pass(_allow uuid[], _deny uuid[], _keys uuid[])
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select (_allow is null or _allow && _keys) and (_deny is null or not (_deny && _keys))
+$function$;
+
+-- access_reach_require(p_viewer uuid, p_kind text, p_users uuid[]) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_require(p_viewer uuid, p_kind text, p_users uuid[])
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_bad uuid[] := public.access_reach_blocked(p_viewer, p_kind, p_users);
+  v_names text;
+  v_n integer;
+begin
+  if cardinality(v_bad) = 0 then
+    return;
+  end if;
+  select string_agg(public.chat_display_name(x.u), ', ' order by x.n) filter (where x.n <= 5), count(*)
+    into v_names, v_n
+    from (select u, row_number() over () as n from unnest(v_bad) u
+           where public.is_portal_user(u)) x;
+  if v_n = 0 then
+    return;
+  end if;
+  raise exception '%', case p_kind when 'message' then 'reach_message' when 'meet' then 'reach_meet'
+                                   when 'see' then 'reach_see' else 'reach_task' end
+    using errcode = '42501',
+          detail = v_names || case when v_n > 5 then ' и ещё ' || (v_n - 5) else '' end;
+end;
+$function$;
+
+-- access_reach_write(p_role uuid, p_user uuid, p jsonb) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.access_reach_write(p_role uuid, p_user uuid, p jsonb)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_before jsonb := public.access_reach_json(p_role, p_user);
+  v_kind text;
+  v_mode text;
+  v_list jsonb;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then
+    raise exception 'reach_invalid' using errcode = '22023';
+  end if;
+  foreach v_kind in array array['see', 'message', 'task', 'meet'] loop
+    continue when not p ? v_kind;
+    if p_role is not null then
+      v_mode := p->v_kind->>'mode';
+      v_list := p->v_kind->'targets';
+      if v_mode is not null and v_mode not in ('all', 'list') then
+        raise exception 'reach_invalid' using errcode = '22023';
+      end if;
+      delete from public.access_reach_modes where role_id = p_role and kind = v_kind;
+      if v_mode is not null then
+        insert into public.access_reach_modes (role_id, kind, mode) values (p_role, v_kind, v_mode);
+      end if;
+    else
+      v_mode := 'list';
+      v_list := p->v_kind;
+    end if;
+    if v_mode is distinct from 'list' or v_list is null or jsonb_typeof(v_list) <> 'array' then
+      v_list := '[]'::jsonb;
+    end if;
+    if jsonb_array_length(v_list) > 1000 then
+      raise exception 'reach_too_many' using errcode = '22023';
+    end if;
+    delete from public.access_reach_targets t
+     where t.kind = v_kind and (t.role_id = p_role or t.user_id = p_user)
+       and not exists (select 1 from jsonb_array_elements(v_list) e
+                        where (e->>'id')::uuid = coalesce(t.target_role_id, t.target_unit_id, t.target_user_id));
+    insert into public.access_reach_targets
+      (role_id, user_id, kind, target_role_id, target_unit_id, target_user_id, created_by)
+    select p_role, p_user, v_kind, ro.id, un.id, pu.user_id, auth.uid()
+      from (select distinct e->>'type' as type, (e->>'id')::uuid as id
+              from jsonb_array_elements(v_list) e) x
+      left join public.access_roles ro on x.type = 'role' and ro.id = x.id and ro.personal_user_id is null
+      left join public.org_units un on x.type = 'unit' and un.id = x.id
+      left join public.portal_users pu on x.type = 'user' and pu.user_id = x.id
+                                      and pu.user_id is distinct from p_user
+     where num_nonnulls(ro.id, un.id, pu.user_id) = 1
+    on conflict do nothing;
+  end loop;
+  return v_before is distinct from public.access_reach_json(p_role, p_user);
+end;
+$function$;
+
 -- access_require(_right text) — выдана: —
 CREATE OR REPLACE FUNCTION public.access_require(_right text)
  RETURNS access_user_rights
@@ -2327,6 +2610,23 @@ begin
 end;
 $function$;
 
+-- access_role_reach_get(p_role uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.access_role_reach_get(p_role uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  me public.access_user_rights := public.access_actor();
+begin
+  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+    raise exception 'access_forbidden' using errcode = '42501';
+  end if;
+  return public.access_reach_json(p_role, null);
+end;
+$function$;
+
 -- access_role_save(p jsonb) — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.access_role_save(p jsonb)
  RETURNS uuid
@@ -2342,6 +2642,7 @@ declare
   v_perms jsonb := coalesce(p->'permissions', '[]'::jsonb);
   v_old jsonb;
   v_admin boolean := 'portal.admin' = any (me.rights);
+  v_reach jsonb;
 begin
   if v_id is not null then
     select * into v_role from public.access_roles where id = v_id and personal_user_id is null;
@@ -2413,6 +2714,15 @@ begin
       select coalesce(jsonb_agg(jsonb_build_object('perm_key', perm_key, 'target_id', target_id, 'level', level)
                                 order by perm_key, target_id), '[]')
         from public.access_role_permissions where role_id = v_role.id)));
+  -- «Кому можно»: роль суперадминистратора ограничений не знает.
+  if p ? 'reach' and not v_role.locked then
+    v_reach := public.access_reach_json(v_role.id, null);
+    if public.access_reach_write(v_role.id, null, p->'reach') then
+      perform public.access_reach_compile(public.access_role_user_ids(v_role.id));
+      perform public.access_log_add('role.reach', format('Роль «%s»: кому можно', v_role.name), null, v_role.id,
+        jsonb_build_object('before', v_reach, 'after', public.access_reach_json(v_role.id, null)));
+    end if;
+  end if;
   perform public.access_guard(v_before);
   return v_role.id;
 end;
@@ -2675,6 +2985,85 @@ AS $function$
   select coalesce(nullif(btrim(p.full_name), ''), u.email::text, 'Пользователь')
     from auth.users u left join public.profiles p on p.id = u.id
    where u.id = _user_id
+$function$;
+
+-- access_user_reach_get(p_user uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.access_user_reach_get(p_user uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  me public.access_user_rights := public.access_actor();
+  r public.access_reach_rights;
+  v_people uuid[];
+  v_total integer;
+begin
+  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+    raise exception 'access_forbidden' using errcode = '42501';
+  end if;
+  select * into r from public.access_reach_rights where user_id = p_user;
+  v_people := array(select x from public.portal_people_ids() x where x <> p_user);
+  v_total := cardinality(v_people);
+  return jsonb_build_object(
+    'can_edit', public.access_can_manage_user(me, p_user),
+    'superadmin', public.access_has_right(p_user, 'portal.admin'),
+    'deny', public.access_reach_json(null, p_user),
+    'people', v_total,
+    'result', (
+      select jsonb_object_agg(k.kind, jsonb_build_object(
+               'limited', case k.kind when 'see' then r.see_allow is not null
+                                      when 'message' then r.message_allow is not null
+                                      when 'task' then r.task_allow is not null
+                                      else r.meet_allow is not null end,
+               'count', v_total - cardinality(public.access_reach_blocked(p_user, k.kind, v_people))))
+        from unnest(array['see', 'message', 'task', 'meet']) k(kind)));
+end;
+$function$;
+
+-- access_user_reach_people(p_user uuid, p_kind text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.access_user_reach_people(p_user uuid, p_kind text)
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  me public.access_user_rights := public.access_actor();
+  v_people uuid[];
+  v_bad uuid[];
+begin
+  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+    raise exception 'access_forbidden' using errcode = '42501';
+  end if;
+  v_people := array(select x from public.portal_people_ids() x where x <> p_user);
+  v_bad := public.access_reach_blocked(p_user, p_kind, v_people);
+  return array(select x from unnest(v_people) x where x <> all (v_bad));
+end;
+$function$;
+
+-- access_user_reach_save(p_user uuid, p_deny jsonb) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.access_user_reach_save(p_user uuid, p_deny jsonb)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  me public.access_user_rights := public.access_actor();
+  v_before jsonb := public.access_reach_json(null, p_user);
+begin
+  if not public.access_can_manage_user(me, p_user)
+     or not exists (select 1 from public.portal_users where user_id = p_user) then
+    raise exception 'access_forbidden' using errcode = '42501';
+  end if;
+  if public.access_reach_write(null, p_user, p_deny) then
+    perform public.access_reach_compile(array[p_user]);
+    perform public.access_log_add('user.deny', 'Личные запреты — ' || public.access_user_name(p_user),
+      p_user, null, jsonb_build_object('before', v_before, 'after', public.access_reach_json(null, p_user)));
+  end if;
+end;
 $function$;
 
 -- access_user_remove(p_user uuid) — выдана: authenticated, service_role
@@ -12427,6 +12816,16 @@ AS $function$
    where c.user_id = auth.uid();
 $function$;
 
+-- auth_hidden_people_ids() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.auth_hidden_people_ids()
+ RETURNS uuid[]
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select public.access_reach_hidden(auth.uid())
+$function$;
+
 -- auth_kb_access_node_ids() — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.auth_kb_access_node_ids()
  RETURNS uuid[]
@@ -13230,6 +13629,9 @@ begin
         if v_user is null or not public.is_portal_user(v_user) then
           raise exception 'cal_access_invalid' using errcode = '22023';
         end if;
+        if not v_kept then
+          perform public.access_reach_require(v_uid, 'meet', array[v_user]);
+        end if;
         v_unit := null; v_project := null;
       else
         raise exception 'cal_access_invalid' using errcode = '22023';
@@ -13735,6 +14137,10 @@ begin
        where public.is_portal_user(x::uuid)
       union
       select n.organizer_id where n.organizer_id is not null);
+    perform public.access_reach_require(v_uid, 'meet', array(
+      select u from unnest(v_target) u
+       where u is distinct from n.organizer_id
+         and not exists (select 1 from public.cal_attendees a where a.event_id = n.id and a.user_id = u)));
     select coalesce(array_agg(a.user_id), '{}') into v_removed
       from public.cal_attendees a
      where a.event_id = n.id and not (a.user_id = any (v_target));
@@ -14405,7 +14811,8 @@ begin
   if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '400 days' then
     raise exception 'cal_invalid' using errcode = '22023';
   end if;
-  v_people := public.cal_colleague_ids(v_uid);
+  v_people := public.access_reach_hidden(v_uid);
+  v_people := array(select x from unnest(public.cal_colleague_ids(v_uid)) x where x <> all (v_people));
   return jsonb_build_object(
     'tasks', coalesce((
       select jsonb_agg(jsonb_build_object('number', t.number, 'title', t.title, 'deadline', t.deadline,
@@ -15708,6 +16115,11 @@ begin
   end if;
 
   if c.id is null then
+    -- Начать звонок — тому, кому можно писать; принять и вернуться — всегда.
+    if ch.kind = 'direct' then
+      perform public.access_reach_require(v_uid, 'message',
+        array(select m.user_id from public.chat_members m where m.chat_id = p_chat));
+    end if;
     insert into public.chat_calls (chat_id, started_by) values (p_chat, v_uid) returning * into c;
     insert into public.chat_call_members (call_id, user_id, state, joined_at, seen_at)
     values (c.id, v_uid, 'joined', now(), now());
@@ -15806,6 +16218,9 @@ begin
     raise exception 'chat_forbidden' using errcode = '42501';
   end if;
   select * into c from public.chat_chats where id = p_chat;
+  if c.kind = 'direct' and public.chat_direct_closed(p_chat, p_uid) then
+    raise exception 'chat_peer_closed' using errcode = '42501';
+  end if;
   if c.kind = 'group' and coalesce(c.settings->>'post', 'all') = 'admins' and v_role = 'member' then
     raise exception 'chat_post_admins_only' using errcode = '42501';
   end if;
@@ -15958,6 +16373,10 @@ begin
   if v_channel and not public.chat_can_announce(v_uid) then
     raise exception 'chat_sources_forbidden' using errcode = '42501';
   end if;
+  if jsonb_typeof(p->'members') = 'array' then
+    perform public.access_reach_require(v_uid, 'message',
+      array(select x::uuid from jsonb_array_elements_text(p->'members') x));
+  end if;
   v_sources := public.chat_sources_parse(v_uid, p->'sources');
   insert into public.chat_chats (kind, title, description, created_by, settings)
   values ('group', v_title, left(nullif(btrim(coalesce(p->>'description', '')), ''), 1000), v_uid,
@@ -15998,6 +16417,7 @@ begin
   if char_length(v_title) not between 1 and 100 then
     raise exception 'chat_title_invalid' using errcode = '22023';
   end if;
+  perform public.access_reach_require(v_uid, 'message', p_members);
   insert into public.chat_chats (kind, title, description, created_by, settings)
   values ('group', v_title, nullif(btrim(coalesce(p_description, '')), ''), v_uid,
           '{"pin": "admins", "post": "all", "add": "admins"}'::jsonb)
@@ -16092,6 +16512,59 @@ begin
     perform public.chat_refresh_preview(m.chat_id);
   end if;
   perform public.chat_broadcast(m.chat_id, jsonb_build_object('type', 'delete', 'seq', m.seq));
+end;
+$function$;
+
+-- chat_direct_closed(p_chat uuid, p_uid uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.chat_direct_closed(p_chat uuid, p_uid uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_peer uuid;
+  v_deny uuid[];
+  v_keys uuid[];
+begin
+  select o.user_id into v_peer from public.chat_members o
+   where o.chat_id = p_chat and o.user_id <> p_uid limit 1;
+  if v_peer is null or public.access_reach_ok(p_uid, 'message', v_peer) then
+    return false;
+  end if;
+  select r.message_deny into v_deny from public.access_reach_rights r where r.user_id = p_uid;
+  select r.keys into v_keys from public.access_reach_rights r where r.user_id = v_peer;
+  if not public.access_reach_pass(null, v_deny, coalesce(v_keys, array[v_peer])) then
+    return true;
+  end if;
+  return not exists (select 1 from public.chat_messages m where m.chat_id = p_chat and m.author_id = v_peer);
+end;
+$function$;
+
+-- chat_direct_state(p_chat uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.chat_direct_state(p_chat uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_kind text;
+  v_peer uuid;
+begin
+  if public.chat_role(p_chat, v_uid) is null then
+    raise exception 'chat_forbidden' using errcode = '42501';
+  end if;
+  select kind into v_kind from public.chat_chats where id = p_chat;
+  if v_kind <> 'direct' then
+    return jsonb_build_object('post', true, 'call', true);
+  end if;
+  select o.user_id into v_peer from public.chat_members o
+   where o.chat_id = p_chat and o.user_id <> v_uid limit 1;
+  return jsonb_build_object(
+    'post', not public.chat_direct_closed(p_chat, v_uid),
+    'call', v_peer is null or public.access_reach_ok(v_uid, 'message', v_peer));
 end;
 $function$;
 
@@ -16631,6 +17104,9 @@ begin
   if c.kind <> 'group' or (v_role = 'member' and coalesce(c.settings->>'add', 'admins') <> 'all') then
     raise exception 'chat_admin_only' using errcode = '42501';
   end if;
+  perform public.access_reach_require(v_uid, 'message',
+    array(select u from unnest(p_users) u
+           where not exists (select 1 from public.chat_members m where m.chat_id = p_chat and m.user_id = u)));
   with ins as (
     insert into public.chat_members (chat_id, user_id, role, joined_seq, last_read_seq)
     select p_chat, u, 'member', c.last_seq, c.last_seq
@@ -16917,6 +17393,9 @@ begin
     return new;
   end if;
   select * into t from public.chat_chats where id = new.chat_id;
+  if t.kind = 'direct' and public.chat_direct_closed(new.chat_id, new.author_id) then
+    raise exception 'chat_peer_closed' using errcode = '42501';
+  end if;
   if t.kind is distinct from 'topic' then
     return new;
   end if;
@@ -17023,6 +17502,7 @@ begin
   v_key := least(v_uid::text, p_user::text) || ':' || greatest(v_uid::text, p_user::text);
   select id into v_id from public.chat_chats where direct_key = v_key;
   if v_id is null then
+    perform public.access_reach_require(v_uid, 'message', array[p_user]);
     insert into public.chat_chats (kind, direct_key, created_by)
     values ('direct', v_key, v_uid)
     on conflict (direct_key) do nothing
@@ -19723,17 +20203,34 @@ $function$;
 
 -- company_people() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.company_people()
- RETURNS TABLE(user_id uuid, full_name text, avatar_url text, email text, phone text, user_type text, position_id uuid, position_name text, units jsonb, clubs jsonb, cities text[], last_seen_at timestamp with time zone)
+ RETURNS TABLE(user_id uuid, full_name text, avatar_url text, email text, phone text, user_type text, position_id uuid, position_name text, units jsonb, clubs jsonb, cities text[], last_seen_at timestamp with time zone, visible boolean, can_message boolean, can_task boolean, can_watch boolean, can_meet boolean)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_uid uuid := auth.uid();
+  me public.access_reach_rights;
 begin
-  if not public.is_portal_user(auth.uid()) then
+  if not public.is_portal_user(v_uid) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
+  select * into me from public.access_reach_rights r where r.user_id = v_uid;
   return query
-  with people as (select distinct x.id from public.portal_people_ids() x(id)),
+  with people as materialized (
+    select x.id, x.id = v_uid as own, coalesce(t.keys, array[x.id]) as ids
+      from (select distinct y.id from public.portal_people_ids() y(id)) x
+      left join public.access_reach_rights t on t.user_id = x.id
+  ),
+  reach as materialized (
+    select pp.id,
+           pp.own or public.access_reach_pass(me.see_allow, me.see_deny, pp.ids) as see,
+           pp.own or public.access_reach_pass(me.message_allow, me.message_deny, pp.ids) as msg,
+           pp.own or public.access_reach_pass(me.task_allow, me.task_deny, pp.ids) as task,
+           pp.own or public.access_reach_pass(null, me.task_deny, pp.ids) as task_free,
+           pp.own or public.access_reach_pass(me.meet_allow, me.meet_deny, pp.ids) as meet
+      from people pp
+  ),
   clubs as (
     select c.user_id,
            jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'role', c.role, 'city', c.city)
@@ -19762,27 +20259,31 @@ begin
      group by m.user_id
   )
   select u.id,
-         coalesce(nullif(btrim(p.full_name), ''), u.email::text),
+         -- Имени нет — почта, но не у того, кого человек не видит.
+         coalesce(nullif(btrim(p.full_name), ''), case when pp.see then u.email::text else 'Сотрудник' end),
          p.avatar_url,
-         case when u.email::text like '%@no-email.invalid' then null
+         case when not pp.see or u.email::text like '%@no-email.invalid' then null
               else coalesce(nullif(btrim(p.email), ''), u.email::text) end,
-         nullif(btrim(p.phone), ''),
-         pu.user_type,
-         pu.position_id,
-         pos.name,
+         case when pp.see then nullif(btrim(p.phone), '') end,
+         case when pp.see then pu.user_type end,
+         case when pp.see then pu.position_id end,
+         case when pp.see then pos.name end,
          coalesce(un.units, '[]'::jsonb),
          coalesce(cl.clubs, '[]'::jsonb),
-         (select array(select distinct c from unnest(coalesce(cl.cities, '{}') || coalesce(ow.cities, '{}')) c
-                        where c is not null and btrim(c) <> '' order by c)),
-         pr.last_seen_at
-    from people pp
+         case when pp.see then
+           (select array(select distinct c from unnest(coalesce(cl.cities, '{}') || coalesce(ow.cities, '{}')) c
+                          where c is not null and btrim(c) <> '' order by c))
+           else '{}'::text[] end,
+         case when pp.see then pr.last_seen_at end,
+         pp.see, pp.msg, pp.task, pp.task or (pp.msg and pp.task_free), pp.meet
+    from reach pp
     join auth.users u on u.id = pp.id
     left join public.profiles p on p.id = u.id
     left join public.portal_users pu on pu.user_id = u.id
     left join public.org_positions pos on pos.id = pu.position_id
-    left join clubs cl on cl.user_id = u.id
-    left join owned ow on ow.user_id = u.id
-    left join units un on un.user_id = u.id
+    left join clubs cl on cl.user_id = u.id and pp.see
+    left join owned ow on ow.user_id = u.id and pp.see
+    left join units un on un.user_id = u.id and pp.see
     left join public.portal_presence pr on pr.user_id = u.id
    order by 2;
 end;
@@ -19795,6 +20296,8 @@ CREATE OR REPLACE FUNCTION public.company_presence()
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_hidden uuid[] := public.access_reach_hidden(auth.uid());
 begin
   if not public.is_portal_user(auth.uid()) then
     raise exception 'forbidden' using errcode = '42501';
@@ -19803,6 +20306,7 @@ begin
   select pr.user_id, pr.last_seen_at
     from public.portal_presence pr
    where pr.last_seen_at > now() - interval '10 minutes'
+     and pr.user_id <> all (v_hidden)
      and pr.user_id in (select public.portal_people_ids());
 end;
 $function$;
@@ -19814,6 +20318,8 @@ CREATE OR REPLACE FUNCTION public.company_structure()
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_hidden uuid[] := public.access_reach_hidden(auth.uid());
 begin
   if not public.is_portal_user(auth.uid()) then
     raise exception 'forbidden' using errcode = '42501';
@@ -19826,7 +20332,8 @@ begin
                                      p.full_name)
              from public.org_unit_members m
              left join public.profiles p on p.id = m.user_id
-            where m.unit_id = ou.id and public.is_portal_user(m.user_id)
+            where m.unit_id = ou.id and m.user_id <> all (v_hidden)
+               and public.is_portal_user(m.user_id)
          ), '[]'::jsonb)
     from public.org_units ou
    order by ou.sort_order, ou.name;
@@ -21900,6 +22407,8 @@ CREATE OR REPLACE FUNCTION public.kb_mention_candidates(p_base uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_hidden uuid[] := public.access_reach_hidden(auth.uid());
 begin
   if coalesce(public.kb_base_level(auth.uid(), p_base), 'view') = 'view' then
     raise exception 'kb_forbidden';
@@ -21920,6 +22429,7 @@ begin
     left join public.profiles p on p.id = u.id
     left join public.portal_users pu on pu.user_id = u.id
     left join public.org_positions pos on pos.id = pu.position_id
+   where u.id <> all (v_hidden)
    order by 5 desc, 2;
 end;
 $function$;
@@ -26332,6 +26842,7 @@ CREATE OR REPLACE FUNCTION public.people_absences_list(p_from date, p_to date)
 AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
+  v_hidden uuid[] := public.access_reach_hidden(v_uid);
 begin
   if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 400 then
     raise exception 'people_absence_invalid' using errcode = '22023';
@@ -26345,6 +26856,7 @@ begin
            order by a.starts_on, a.ends_on, a.user_id)
       from public.people_absences a
      where a.ends_on >= p_from and a.starts_on <= p_to
+       and a.user_id <> all (v_hidden)
        and a.user_id in (select p from public.portal_people_ids() p)), '[]'::jsonb);
 end;
 $function$;
@@ -26361,7 +26873,8 @@ declare
   b public.people_birthdays;
   v_edit boolean := public.people_can_edit(v_uid, p_user);
 begin
-  select * into b from public.people_birthdays where user_id = p_user;
+  select * into b from public.people_birthdays
+   where user_id = p_user and (v_edit or public.access_reach_ok(v_uid, 'see', p_user));
   return jsonb_build_object(
     'day', case when b.user_id is not null then to_char(b.birth_date, 'MM-DD') end,
     'year', case when b.user_id is not null and (b.show_year or v_edit)
@@ -26420,6 +26933,7 @@ begin
                coalesce((select s.timezone from public.portal_user_settings s where s.user_id = cm.user_id),
                         'Europe/Moscow') as tz) c
      where public.is_portal_user(b.user_id) and public.is_portal_user(c.user_id)
+       and public.access_reach_ok(c.user_id, 'see', b.user_id)
        and (p_now at time zone c.tz)::time >= time '09:00'
        and public.people_next_birthday(b.birth_date, (p_now at time zone c.tz)::date)
            = (p_now at time zone c.tz)::date
@@ -26448,6 +26962,7 @@ CREATE OR REPLACE FUNCTION public.people_birthdays_upcoming(p_days integer DEFAU
 AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
+  v_hidden uuid[] := public.access_reach_hidden(v_uid);
   v_today date := public.people_today(v_uid);
 begin
   return coalesce((
@@ -26458,7 +26973,8 @@ begin
       from (select b.user_id, b.birth_date, b.show_year,
                    public.people_next_birthday(b.birth_date, v_today) as next_date
               from public.people_birthdays b
-             where b.user_id in (select p from public.portal_people_ids() p)) x
+             where b.user_id <> all (v_hidden)
+               and b.user_id in (select p from public.portal_people_ids() p)) x
      where x.next_date <= v_today + least(greatest(coalesce(p_days, 30), 0), 366)), '[]'::jsonb);
 end;
 $function$;
@@ -26484,6 +27000,8 @@ CREATE OR REPLACE FUNCTION public.people_cards(p_ids uuid[])
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_hidden uuid[] := public.access_reach_blocked(auth.uid(), 'see', p_ids);
 begin
   if not public.is_portal_user(auth.uid()) then
     raise exception 'forbidden';
@@ -26493,14 +27011,91 @@ begin
   end if;
   return query
   select u.id,
-         coalesce(nullif(btrim(p.full_name), ''), u.email::text),
+         coalesce(nullif(btrim(p.full_name), ''),
+                  case when u.id = any (v_hidden) then 'Сотрудник' else u.email::text end),
          p.avatar_url,
-         pos.name
+         case when u.id <> all (v_hidden) then pos.name end
     from auth.users u
     left join public.profiles p on p.id = u.id
     left join public.portal_users pu on pu.user_id = u.id
     left join public.org_positions pos on pos.id = pu.position_id
    where u.id = any (p_ids);
+end;
+$function$;
+
+-- people_list_delete(p_id uuid) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.people_list_delete(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  delete from public.people_lists where id = p_id and owner_id = public.chat_require_portal();
+end;
+$function$;
+
+-- people_list_save(p_id uuid, p_name text, p_users uuid[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.people_list_save(p_id uuid, p_name text, p_users uuid[])
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_id uuid := p_id;
+  v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
+begin
+  if char_length(v_name) not between 1 and 60 then
+    raise exception 'people_list_name' using errcode = '22023';
+  end if;
+  if (select count(distinct u) from unnest(p_users) u) > 500 then
+    raise exception 'people_list_too_long' using errcode = '22023';
+  end if;
+  if v_id is null and (select count(*) from public.people_lists where owner_id = v_uid) >= 100 then
+    raise exception 'people_lists_limit' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.people_lists l
+              where l.owner_id = v_uid and lower(l.name) = lower(v_name) and l.id is distinct from p_id) then
+    raise exception 'people_list_exists' using errcode = '23505';
+  end if;
+  if v_id is null then
+    insert into public.people_lists (owner_id, name) values (v_uid, v_name) returning id into v_id;
+  else
+    update public.people_lists set name = v_name, updated_at = now() where id = v_id and owner_id = v_uid;
+    if not found then
+      raise exception 'people_list_not_found' using errcode = 'P0002';
+    end if;
+  end if;
+  delete from public.people_list_members m
+   where m.list_id = v_id and m.user_id <> all (coalesce(p_users, '{}'));
+  insert into public.people_list_members (list_id, user_id)
+  select v_id, u from (select distinct x as u from unnest(p_users) x) s where public.is_portal_user(u)
+  on conflict do nothing;
+  return v_id;
+end;
+$function$;
+
+-- people_lists_get() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.people_lists_get()
+ RETURNS TABLE(id uuid, name text, user_ids uuid[], updated_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  return query
+  select l.id, l.name,
+         array(select m.user_id from public.people_list_members m
+                where m.list_id = l.id and public.is_portal_user(m.user_id)
+                order by m.user_id),
+         l.updated_at
+    from public.people_lists l
+   where l.owner_id = v_uid
+   order by lower(l.name);
 end;
 $function$;
 
@@ -26550,12 +27145,30 @@ AS $function$
 declare
   res jsonb;
   owned jsonb := '[]'::jsonb;
+  v_uid uuid := auth.uid();
+  v_can jsonb;
 begin
   if not public.is_portal_user(auth.uid()) then
     raise exception 'forbidden';
   end if;
   if not exists (select 1 from auth.users where id = p_user) then
     return null;
+  end if;
+  v_can := jsonb_build_object(
+    'can_message', public.access_reach_ok(v_uid, 'message', p_user),
+    'can_task', public.access_reach_ok(v_uid, 'task', p_user));
+  -- Не видит — имя и аватарка, больше ничего.
+  if not public.access_reach_ok(v_uid, 'see', p_user) then
+    select v_can || jsonb_build_object(
+             'user_id', p_user, 'limited', true,
+             'full_name', coalesce(nullif(btrim(p.full_name), ''), 'Сотрудник'),
+             'avatar_url', p.avatar_url,
+             'email', null, 'phone', null, 'position_name', null, 'user_type', null,
+             'blocked', false, 'active', public.is_portal_user(p_user),
+             'units', '[]'::jsonb, 'clubs', '[]'::jsonb, 'owned_clubs', '[]'::jsonb)
+      into res
+      from (select p_user as id) x left join public.profiles p on p.id = x.id;
+    return res;
   end if;
   -- Собственники клубов — с 2026-10-27_zz_studio_owners.sql (в копии
   -- Base40 таблицы может не быть).
@@ -26566,7 +27179,8 @@ begin
        where so.user_id = $1
     $q$ into owned using p_user;
   end if;
-  select jsonb_build_object(
+  select v_can || jsonb_build_object(
+           'limited', false,
            'user_id', u.id,
            'full_name', coalesce(nullif(btrim(p.full_name), ''), u.email::text),
            'avatar_url', p.avatar_url,
@@ -31378,6 +31992,12 @@ begin
   if p_assignee is not null and not public.is_portal_user(p_assignee) then
     raise exception 'task_bad_assignee' using errcode = '22023';
   end if;
+  if p_assignee is not null
+     and not exists (select 1 from public.task_members
+                      where task_id = v_task and user_id = p_assignee and role in ('assignee', 'coassignee'))
+     and p_assignee is distinct from (select assignee_id from public.task_checklist_items where id = v_id) then
+    perform public.access_reach_require(r.uid, 'task', array[p_assignee]);
+  end if;
   if v_id is null then
     if (select count(*) from public.task_checklist_items where checklist_id = p_checklist) >= 200 then
       raise exception 'task_too_many_items' using errcode = '22023';
@@ -31760,7 +32380,7 @@ begin
   for v_u in select distinct u from unnest(p_users) u where u is distinct from p_actor loop
     continue when not public.is_portal_user(v_u);
     if cardinality(public.task_roles(c.task_id, v_u)) = 0 then
-      continue when not p_worker;
+      continue when not p_worker or not public.access_reach_ok(p_actor, 'watch', v_u);
       insert into public.task_members (task_id, user_id, role) values (c.task_id, v_u, 'watcher')
       on conflict do nothing;
       v_added := v_added || jsonb_build_array(jsonb_build_object('user_id', v_u, 'role', 'watcher'));
@@ -31987,6 +32607,12 @@ begin
   if cardinality(v_assignees) > 300 then
     raise exception 'task_too_many_assignees' using errcode = '22023';
   end if;
+  perform public.access_reach_require(v_uid, 'task', v_assignees || v_co || array(
+    select nullif(i->>'assignee_id', '')::uuid
+      from jsonb_array_elements(case when jsonb_typeof(v_lists) = 'array' then v_lists else '[]' end) l
+      cross join lateral jsonb_array_elements(
+        case when jsonb_typeof(l->'items') = 'array' then l->'items' else '[]' end) i));
+  perform public.access_reach_require(v_uid, 'watch', v_watch);
   if v_separate and cardinality(v_assignees) > 1 then
     v_batch := gen_random_uuid();
   end if;
@@ -32098,6 +32724,10 @@ begin
   select user_id into v_old from public.task_members where task_id = p_task and role = 'assignee';
   if v_old = p_user then
     return;
+  end if;
+  if not exists (select 1 from public.task_members
+                  where task_id = p_task and user_id = p_user and role = 'coassignee') then
+    perform public.access_reach_require(r.uid, 'task', array[p_user]);
   end if;
   delete from public.task_members where task_id = p_task and role = 'assignee';
   delete from public.task_members where task_id = p_task and user_id = p_user and role <> 'creator';
@@ -33270,6 +33900,10 @@ begin
   if p_role not in ('member', 'moderator') then
     raise exception 'project_bad_role' using errcode = '22023';
   end if;
+  perform public.access_reach_require(v_uid, 'watch',
+    array(select u from unnest(p_users) u
+           where not exists (select 1 from public.task_project_members m
+                              where m.project_id = p_project and m.user_id = u)));
   insert into public.task_project_members (project_id, user_id, role)
   select p_project, u, p_role from unnest(coalesce(p_users, '{}')) u
    where public.is_portal_user(u)
@@ -33318,6 +33952,7 @@ begin
             v_uid)
     returning id into v_id;
     insert into public.task_project_members (project_id, user_id, role) values (v_id, v_uid, 'owner');
+    perform public.access_reach_require(v_uid, 'watch', public.task_uuid_array(p->'members'));
     insert into public.task_project_members (project_id, user_id, role)
     select v_id, u, 'member' from unnest(public.task_uuid_array(p->'members')) u
      where u <> v_uid and public.is_portal_user(u)
@@ -33332,6 +33967,10 @@ begin
             jsonb_build_object('pin', 'all', 'post', 'all', 'add', 'admins', 'project_id', v_id))
     returning id into v_chat;
     update public.task_projects set chat_id = v_chat where id = v_id;
+    perform public.access_reach_require(v_uid, 'watch',
+      array(select u from public.task_project_unit_users(v_id) u
+             where not exists (select 1 from public.task_project_members m
+                                where m.project_id = v_id and m.user_id = u)));
     perform public.task_project_sync_unit(v_id);
     perform public.chat_system_message(v_chat, v_uid,
       jsonb_build_object('type', 'project_created', 'title', v_title));
@@ -33360,6 +33999,11 @@ begin
     update public.chat_chats set title = left(v_title, 100) where id = v_chat;
     perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'chat'));
   end if;
+  -- Подразделение проекта: новых людей — только тех, кого можно.
+  perform public.access_reach_require(v_uid, 'watch',
+    array(select u from public.task_project_unit_users(v_id) u
+           where not exists (select 1 from public.task_project_members m
+                              where m.project_id = v_id and m.user_id = u)));
   perform public.task_project_sync_unit(v_id);
   return v_id;
 end;
@@ -34009,6 +34653,14 @@ begin
   select * into r from public.task_require(p_task, 'boss');
   select coalesce(jsonb_agg(jsonb_build_object('user_id', user_id, 'role', role)), '[]') into v_before
     from public.task_members where task_id = p_task and role <> 'creator';
+  -- Проверяются только новые: кто уже в задаче, остаётся.
+  perform public.access_reach_require(r.uid, 'task', array(
+    select u from unnest(array[p_assignee] || coalesce(p_coassignees, '{}')) u
+     where not exists (select 1 from public.task_members m
+                        where m.task_id = p_task and m.user_id = u and m.role in ('assignee', 'coassignee'))));
+  perform public.access_reach_require(r.uid, 'watch', array(
+    select u from unnest(p_watchers) u
+     where not exists (select 1 from public.task_members m where m.task_id = p_task and m.user_id = u)));
   delete from public.task_members where task_id = p_task and role <> 'creator';
   perform public.task_put_members(p_task, r.uid, p_assignee, p_coassignees, p_watchers);
   select coalesce(jsonb_agg(jsonb_build_object('user_id', user_id, 'role', role)), '[]') into v_after
@@ -34884,6 +35536,8 @@ begin
   if cardinality(v_roles) = 0 or not v_roles <@ array['assignee', 'creator', 'coassignee'] then
     raise exception 'task_transfer_invalid' using errcode = '22023';
   end if;
+
+  perform public.access_reach_require(v_uid, 'task', array[p_to]);
 
   if 'assignee' = any (v_roles) then
     for v_task in

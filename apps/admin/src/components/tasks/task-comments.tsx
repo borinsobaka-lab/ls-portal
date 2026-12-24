@@ -292,13 +292,13 @@ function EventItem({ event: e, tz, now }: { event: TaskEvent; tz: string; now: n
   );
 }
 
-/** Кого упомянуть: сначала участники задачи, дальше — все люди портала. */
+/** Кого упомянуть: сначала участники задачи, дальше — кого можно в неё добавить. */
 function useMentionPeople(task: TaskFull, me: string): MentionCandidate[] {
   const { people } = usePeople();
   return useMemo(() => {
     const inTask = new Set(task.members.map((m) => m.user_id));
     const list = people
-      .filter((p) => p.user_id !== me)
+      .filter((p) => p.user_id !== me && (inTask.has(p.user_id) || p.can_watch))
       .map((p) => ({
         id: p.user_id,
         name: p.full_name,

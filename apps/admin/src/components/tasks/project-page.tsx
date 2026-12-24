@@ -689,6 +689,8 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
             <FieldHint>Новые люди — с ролью «Участник». Роль меняется в строке человека.</FieldHint>
           </span>
           <PeopleField
+            reach="watch"
+            title="Добавить в проект"
             value={[]}
             exclude={project.members.map((m) => m.user_id)}
             onChange={(ids) =>

@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/access/log")({
 
 const ALL = "all";
 const GROUPS: Record<string, { label: string; actions: string[] }> = {
-  roles: { label: "Роли", actions: ["role.create", "role.update", "role.delete"] },
+  roles: { label: "Роли", actions: ["role.create", "role.update", "role.reach", "role.delete"] },
   assign: {
     label: "Назначения и личные права",
     actions: ["assign", "assign.update", "unassign", "personal.update"],

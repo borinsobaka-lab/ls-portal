@@ -56,7 +56,7 @@ import { usePeople } from "@/lib/chats/people";
 import type { ChatAttachment, ChatNotify, ChatRow } from "@/lib/chats/types";
 import { isRound } from "@/lib/chats/round";
 import { isVoice } from "@/lib/chats/voice";
-import { lastSeenLabel } from "@/lib/company";
+import { personSeenLabel } from "@/lib/company";
 
 type Tab = "members" | "media" | "files" | "links";
 
@@ -161,10 +161,7 @@ export function ChatInfo({
           <SheetTitle className="text-center">{title}</SheetTitle>
           <SheetDescription className="text-center">
             {chat.kind === "direct"
-              ? [
-                  person(chat.peer_id)?.position_name,
-                  lastSeenLabel(person(chat.peer_id)?.last_seen_at ?? null),
-                ]
+              ? [person(chat.peer_id)?.position_name, personSeenLabel(person(chat.peer_id))]
                   .filter(Boolean)
                   .join(" · ")
               : chat.kind === "self"
@@ -271,7 +268,7 @@ export function ChatInfo({
                         <span className="block truncate text-xs text-muted-foreground">
                           {[
                             m.source === "auto" ? "из оргструктуры" : null,
-                            lastSeenLabel(person(m.user_id)?.last_seen_at ?? null),
+                            personSeenLabel(person(m.user_id)),
                           ]
                             .filter(Boolean)
                             .join(" · ")}

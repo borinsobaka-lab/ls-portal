@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, RotateCcw } from "lucide-react";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
 import { useKbActions } from "@/components/kb/use-kb-actions";
 import { ListItemButton } from "@/components/ui/list-item-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -77,33 +77,35 @@ export function KbAuthorPicker({
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          title="Сменить автора"
-          aria-label="Сменить автора"
-          className="tap-area relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <Pencil className="size-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[min(24rem,calc(100vw-2rem))] p-3" align="start">
-        <PeoplePicker
-          single
-          people={candidates}
-          loading={isLoading}
-          selected={authorId ? [authorId] : []}
-          onToggle={(id) => !saving && void save(id)}
-          before={
-            authorId && (
-              <ListItemButton disabled={saving} onClick={() => void save(null)}>
-                <RotateCcw /> Автор — кто опубликовал
-              </ListItemButton>
-            )
-          }
-        />
-      </PopoverContent>
-    </Popover>
+    <>
+      <button
+        type="button"
+        title="Сменить автора"
+        aria-label="Сменить автора"
+        aria-haspopup="dialog"
+        className="tap-area relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+        onClick={() => setOpen(true)}
+      >
+        <Pencil className="size-3.5" />
+      </button>
+      <PeopleDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        single
+        title="Автор статьи"
+        people={candidates}
+        loading={isLoading}
+        busy={saving}
+        value={authorId ? [authorId] : []}
+        onSubmit={([id]) => !saving && void save(id)}
+        before={
+          authorId && (
+            <ListItemButton disabled={saving} onClick={() => void save(null)}>
+              <RotateCcw /> Автор — кто опубликовал
+            </ListItemButton>
+          )
+        }
+      />
+    </>
   );
 }

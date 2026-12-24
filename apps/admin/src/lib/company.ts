@@ -23,6 +23,13 @@ export type CompanyPerson = {
   clubs: { id: string; name: string; role: "owner" | "admin" | "trainer"; city: string | null }[];
   cities: string[];
   last_seen_at: string | null;
+  /** Видит ли его вызывающий; нет — только имя и аватарка (lib/people-reach.ts). */
+  visible: boolean;
+  /** Писать, добавлять в чаты; ставить задачи; в наблюдатели и проекты; звать на встречи. */
+  can_message: boolean;
+  can_task: boolean;
+  can_watch: boolean;
+  can_meet: boolean;
 };
 
 export type CompanyUnit = {
@@ -95,6 +102,11 @@ export function isOnline(lastSeen: string | null, now = Date.now()): boolean {
 }
 
 /** «в сети», «был 5 мин назад», «был вчера в 18:40», «был 3 марта». */
+/** «Был вчера в 18:00»; кого человек не видит («Кому можно») — ничего. */
+export function personSeenLabel(p: CompanyPerson | undefined): string {
+  return p && !p.visible ? "" : lastSeenLabel(p?.last_seen_at ?? null);
+}
+
 export function lastSeenLabel(lastSeen: string | null, now = new Date()): string {
   if (!lastSeen) return "не заходил";
   const d = new Date(lastSeen);

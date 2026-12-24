@@ -423,6 +423,7 @@ function AccessEditor({
       )}
       {adding === "user" && (
         <PeopleField
+          reach="meet"
           value={[]}
           exclude={usedUsers}
           addLabel="Выбрать сотрудника"

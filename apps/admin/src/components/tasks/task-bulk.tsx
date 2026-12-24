@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PeoplePicker } from "@/components/people/people-picker";
+import { PeopleDialog } from "@/components/people/people-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import { ProjectTag } from "@/components/tasks/task-bits";
@@ -109,26 +109,21 @@ export function BulkBar({ tasks, onClear }: { tasks: TaskRow[]; onClear: () => v
         <span className="text-sm text-destructive">За раз — не больше {BULK_LIMIT}.</span>
       ) : (
         <>
-          <Popover open={assignOpen} onOpenChange={setAssignOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" disabled={busy}>
-                <ArrowLeftRight className="size-4" /> Исполнитель
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] space-y-2 p-3">
-              <p className="text-sm text-muted-foreground">
-                Новый исполнитель получит задачи, прежний останется наблюдателем.
-              </p>
-              <PeoplePicker
-                single
-                selected={[]}
-                onToggle={(uid) => {
-                  setAssignOpen(false);
-                  void run({ assignee: uid });
-                }}
-              />
-            </PopoverContent>
-          </Popover>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => setAssignOpen(true)}>
+            <ArrowLeftRight className="size-4" /> Исполнитель
+          </Button>
+          <PeopleDialog
+            open={assignOpen}
+            onClose={() => setAssignOpen(false)}
+            single
+            reach="task"
+            title="Новый исполнитель"
+            description="Получит задачи; прежний исполнитель останется наблюдателем."
+            onSubmit={([uid]) => {
+              setAssignOpen(false);
+              void run({ assignee: uid });
+            }}
+          />
           <Button variant="outline" size="sm" disabled={busy} onClick={() => setDeadlineOpen(true)}>
             <CalendarClock className="size-4" /> Срок
           </Button>

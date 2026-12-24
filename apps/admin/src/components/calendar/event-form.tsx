@@ -425,6 +425,8 @@ function EventFormBody({
               </p>
             )}
             <PeopleField
+              reach="meet"
+              title="Кого пригласить"
               value={f.attendees}
               exclude={organizer ? [organizer] : []}
               onChange={(attendees) => set({ attendees })}

@@ -3,6 +3,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { unwrap } from "@/lib/query";
 import { isHiddenPermission } from "@/lib/launch";
+import type { ReachKind, RoleReach, UserDeny } from "@/lib/people-reach";
 import { accessErrorText } from "./logic";
 import type {
   AccessLogRow,
@@ -40,8 +41,46 @@ export function invalidateAccess(qc: QueryClient) {
     // Свои права и меню могли поменяться (например, роль, выданная себе).
     qc.invalidateQueries({ queryKey: ["admin_permissions"] }),
     qc.invalidateQueries({ queryKey: ["studios"] }),
+    // Кого видно и кому что можно — в справочнике людей.
+    qc.invalidateQueries({ queryKey: ["company_people"] }),
+    qc.invalidateQueries({ queryKey: ["company_structure"] }),
+    qc.invalidateQueries({ queryKey: ["person_card"] }),
   ]);
 }
+
+/** «Кому можно» роли (кого видит, кому пишет, ставит задачи, зовёт на встречи). */
+export const accessRoleReachQuery = (roleId: string) =>
+  queryOptions({
+    queryKey: [ACCESS_KEY, "role-reach", roleId],
+    queryFn: () => accessRpc<RoleReach>("access_role_reach_get", { p_role: roleId }),
+    meta: { errorMessage: "Не удалось загрузить настройку «Кому можно»" },
+  });
+
+export type UserReach = {
+  can_edit: boolean;
+  superadmin: boolean;
+  /** Личные запреты. */
+  deny: UserDeny;
+  /** Людей на портале, кроме него. */
+  people: number;
+  result: Record<ReachKind, { limited: boolean; count: number }>;
+};
+
+/** Личные запреты человека и итог по всем его ролям. */
+export const accessUserReachQuery = (userId: string) =>
+  queryOptions({
+    queryKey: [ACCESS_KEY, "user-reach", userId],
+    queryFn: () => accessRpc<UserReach>("access_user_reach_get", { p_user: userId }),
+    meta: { errorMessage: "Не удалось загрузить личные запреты" },
+  });
+
+export const accessUserReachPeopleQuery = (userId: string, kind: ReachKind) =>
+  queryOptions({
+    queryKey: [ACCESS_KEY, "user-reach-people", userId, kind],
+    queryFn: () =>
+      accessRpc<string[]>("access_user_reach_people", { p_user: userId, p_kind: kind }),
+    meta: { errorMessage: "Не удалось загрузить список людей" },
+  });
 
 /** Свои права — рейке, меню и кнопкам; заранее грузит проверка входа. */
 export const accessMeQuery = queryOptions({

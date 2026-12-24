@@ -544,6 +544,8 @@ function TaskCardBody({
                       {perms.boss ? (
                         <PeopleField
                           single
+                          reach="task"
+                          title="Исполнитель"
                           value={assignee ? [assignee] : []}
                           onChange={(ids) => ids[0] && setMembers({ assignee: ids[0] })}
                         />
@@ -558,6 +560,8 @@ function TaskCardBody({
                   <PropRow icon={Users} label="Соисполнители">
                     {perms.boss ? (
                       <PeopleField
+                        reach="task"
+                        title="Соисполнители"
                         value={co}
                         onChange={(ids) => setMembers({ co: ids })}
                         exclude={assignee ? [assignee] : []}
@@ -575,6 +579,8 @@ function TaskCardBody({
                   <PropRow icon={Eye} label="Наблюдатели">
                     {perms.boss ? (
                       <PeopleField
+                        reach="watch"
+                        title="Наблюдатели"
                         value={watchers}
                         onChange={(ids) => setMembers({ watchers: ids })}
                         exclude={[...(assignee ? [assignee] : []), ...co]}
