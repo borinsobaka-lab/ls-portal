@@ -238,7 +238,7 @@ const projectSave = defineTool({
       .enum(["project", "department", "city"])
       .optional()
       .describe("Вид: project — проект, department — отдел, city — город"),
-    color: zColor.nullable().optional(),
+    color: zColor.nullable().optional().describe("Цвет проекта; null — без цвета"),
     visibility: z
       .enum(["closed", "open"])
       .optional()

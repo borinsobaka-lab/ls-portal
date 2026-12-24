@@ -13,7 +13,7 @@ import {
 import type { KbRatingsReport } from "@/lib/kb/ratings";
 
 import { zonedIso } from "../time";
-import { defineTool, zId, zLimit, type ToolDef } from "../tool";
+import { defineTool, ToolError, zId, zLimit, type ToolDef } from "../tool";
 import {
   loadBase,
   loadNode,
@@ -241,7 +241,8 @@ const articles = defineTool({
         has_more: list.length > a.offset + a.limit || undefined,
       };
     }
-    const base = await loadBase(ctx, a.base_id ?? "");
+    if (!a.base_id) throw new ToolError("Укажите base_id (база из kb_bases) или node_id (статья)");
+    const base = await loadBase(ctx, a.base_id);
     const report = (await ctx.rpc<KbReportRow[]>("kb_report", { p_base: base.id })) ?? [];
     const share = (r: KbReportRow) => (r.access_count > 0 ? r.readers_count / r.access_count : 1);
     const list = report

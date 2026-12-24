@@ -24638,8 +24638,8 @@ AS $function$
         metadata = excluded.metadata, fetched_at = now()
 $function$;
 
--- mcp_code_create(p_user uuid, p_client text, p_redirect_uri text, p_challenge text, p_resource text, p_sections text[], p_can_write boolean, p_code_hash text) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.mcp_code_create(p_user uuid, p_client text, p_redirect_uri text, p_challenge text, p_resource text, p_sections text[], p_can_write boolean, p_code_hash text)
+-- mcp_code_create(p_user uuid, p_client text, p_redirect_uri text, p_challenge text, p_resource text, p_sections text[], p_can_write boolean, p_code_hash text, p_compact boolean) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_code_create(p_user uuid, p_client text, p_redirect_uri text, p_challenge text, p_resource text, p_sections text[], p_can_write boolean, p_code_hash text, p_compact boolean DEFAULT false)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -24657,11 +24657,11 @@ begin
   end if;
   insert into public.mcp_auth_codes
     (code_hash, user_id, client_id, client_name, redirect_uri, code_challenge, resource,
-     sections, can_write, expires_at)
+     sections, can_write, compact, expires_at)
   values
     (p_code_hash, p_user, p_client, v_client.name, p_redirect_uri, p_challenge, p_resource,
      public.mcp_check_sections(p_sections), coalesce(p_can_write, false),
-     now() + interval '5 minutes');
+     coalesce(p_compact, false), now() + interval '5 minutes');
   update public.mcp_clients set last_used_at = now() where id = p_client;
 end;
 $function$;
@@ -24730,11 +24730,11 @@ begin
     raise exception 'mcp_forbidden' using errcode = '42501';
   end if;
   insert into public.mcp_connections
-    (user_id, kind, client_id, name, redirect_host, sections, can_write, resource)
+    (user_id, kind, client_id, name, redirect_host, sections, can_write, compact, resource)
   values
     (v.user_id, 'oauth', v.client_id, v.client_name,
      substring(v.redirect_uri from '^[a-z][a-z0-9+.-]*://([^/?#]+)'),
-     v.sections, v.can_write, v.resource)
+     v.sections, v.can_write, v.compact, v.resource)
   returning * into c;
   update public.mcp_auth_codes set connection_id = c.id where code_hash = p_code_hash;
   insert into public.mcp_tokens (hash, connection_id, kind, expires_at) values
@@ -24764,6 +24764,7 @@ AS $function$
     'redirect_host', c.redirect_host,
     'sections', to_jsonb(c.sections),
     'can_write', c.can_write,
+    'compact', c.compact,
     'created_at', c.created_at,
     'last_used_at', c.last_used_at,
     'calls_count', c.calls_count,
@@ -24817,6 +24818,9 @@ begin
   if p ? 'can_write' then
     c.can_write := coalesce((p->>'can_write')::boolean, c.can_write);
   end if;
+  if p ? 'compact' then
+    c.compact := coalesce((p->>'compact')::boolean, c.compact);
+  end if;
   if p ? 'name' and c.kind = 'key' then
     c.name := left(btrim(p->>'name'), 200);
     if c.name = '' then
@@ -24824,7 +24828,7 @@ begin
     end if;
   end if;
   update public.mcp_connections
-     set sections = c.sections, can_write = c.can_write, name = c.name
+     set sections = c.sections, can_write = c.can_write, compact = c.compact, name = c.name
    where id = p_id
   returning * into c;
   return public.mcp_connection_json(c);
@@ -24880,8 +24884,8 @@ begin
 end;
 $function$;
 
--- mcp_key_create(p_user uuid, p_name text, p_sections text[], p_can_write boolean, p_hash text, p_expires_at timestamp with time zone) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.mcp_key_create(p_user uuid, p_name text, p_sections text[], p_can_write boolean, p_hash text, p_expires_at timestamp with time zone)
+-- mcp_key_create(p_user uuid, p_name text, p_sections text[], p_can_write boolean, p_hash text, p_expires_at timestamp with time zone, p_compact boolean) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_key_create(p_user uuid, p_name text, p_sections text[], p_can_write boolean, p_hash text, p_expires_at timestamp with time zone, p_compact boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -24904,9 +24908,10 @@ begin
        where user_id = p_user and revoked_at is null) >= 30 then
     raise exception 'mcp_too_many' using errcode = '54000';
   end if;
-  insert into public.mcp_connections (user_id, kind, name, sections, can_write, expires_at)
+  insert into public.mcp_connections
+    (user_id, kind, name, sections, can_write, compact, expires_at)
   values (p_user, 'key', v_name, public.mcp_check_sections(p_sections),
-          coalesce(p_can_write, false), p_expires_at)
+          coalesce(p_can_write, false), coalesce(p_compact, false), p_expires_at)
   returning * into c;
   insert into public.mcp_tokens (hash, connection_id, kind, expires_at)
   values (p_hash, c.id, 'key', p_expires_at);
@@ -25005,7 +25010,8 @@ begin
   end if;
   return jsonb_build_object('connection_id', c.id, 'user_id', c.user_id, 'kind', c.kind,
                             'name', c.name, 'sections', to_jsonb(c.sections),
-                            'can_write', c.can_write, 'resource', c.resource);
+                            'can_write', c.can_write, 'compact', c.compact,
+                            'resource', c.resource);
 end;
 $function$;
 

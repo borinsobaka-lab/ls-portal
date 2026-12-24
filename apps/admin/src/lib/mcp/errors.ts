@@ -1,4 +1,5 @@
 import { acadError } from "@/lib/academy/logic";
+import { accessErrorText } from "@/lib/access/logic";
 import { calErrorText } from "@/lib/calendar/logic";
 import { chatErrorText } from "@/lib/chats/errors";
 import { kbErrorText } from "@/lib/kb/errors";
@@ -26,7 +27,10 @@ const COMMON: Record<string, string> = {
   rate_limited: "Слишком часто — повторите позже",
 };
 
-const TRANSLATORS: ((message: string) => string)[] = [
+const TRANSLATORS: ((message: string, detail: string | null) => string)[] = [
+  // «Пользователи и роли» — первыми: их коды (access_*, org_*) точные, а
+  // переводчики разделов ниже незнакомый код могут принять за «нет прав».
+  (m, d) => accessErrorText(m, d),
   taskErrorText,
   chatErrorText,
   calErrorText,
@@ -40,7 +44,7 @@ export function dbErrorText(error: DbError): string {
   let text = reachErrorText(message, detail) ?? COMMON[message] ?? null;
   if (!text) {
     for (const translate of TRANSLATORS) {
-      const t = translate(message);
+      const t = translate(message, detail);
       if (t && t !== message) {
         text = t;
         break;

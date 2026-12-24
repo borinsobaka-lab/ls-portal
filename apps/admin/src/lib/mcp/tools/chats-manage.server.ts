@@ -224,7 +224,10 @@ const membersAdd = defineTool({
     (people_find, can). Новые участники не видят в счётчике прежнюю переписку как непрочитанную. В чате появится
     служебная строка «добавил(а)». Возвращает, сколько человек добавлено (уже состоявшие не считаются).`,
   write: true,
-  input: { chat_id: zChat(" (группа или канал)"), user_ids: zPeople("Кого добавить").min(1) },
+  input: {
+    chat_id: zChat(" (группа или канал)"),
+    user_ids: zPeople("Кого добавить").min(1).describe("Кого добавить — id людей из people_find"),
+  },
   async run(a, ctx) {
     const added = await ctx.rpc<number>("chat_members_add", {
       p_chat: a.chat_id,

@@ -12205,6 +12205,10 @@
      {
       "name": "p_code_hash",
       "required": true
+     },
+     {
+      "name": "p_compact",
+      "required": false
      }
     ],
     "roles": [
@@ -12361,6 +12365,10 @@
      {
       "name": "p_expires_at",
       "required": true
+     },
+     {
+      "name": "p_compact",
+      "required": false
      }
     ],
     "roles": [
@@ -21986,6 +21994,7 @@
     "resource",
     "sections",
     "can_write",
+    "compact",
     "created_at",
     "expires_at",
     "used_at",
@@ -22029,6 +22038,7 @@
     "redirect_host",
     "sections",
     "can_write",
+    "compact",
     "resource",
     "created_at",
     "last_used_at",

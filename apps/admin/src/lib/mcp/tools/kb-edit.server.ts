@@ -597,7 +597,10 @@ const move = defineTool({
   idempotent: true,
   input: {
     node_id: zNode("Что переносим"),
-    parent_id: zNode("Куда: папка или статья").nullable().optional(),
+    parent_id: zNode("Куда: папка или статья")
+      .nullable()
+      .optional()
+      .describe("Куда: папка или статья; null — на верхний уровень базы"),
     after_id: zNode("Поставить сразу после этого узла").optional(),
     first: z.boolean().default(false).describe("Встать первой в папке (без after_id)"),
   },

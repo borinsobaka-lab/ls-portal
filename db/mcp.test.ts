@@ -32,6 +32,11 @@ describe.skipIf(!url)("MCP — подключения ИИ-агентов (ба�
   async function scenario(fn: (tx: Tx) => Promise<void>) {
     try {
       await db.begin(async (tx) => {
+        // Сценарий считает свои строки: то, что уже лежит в базе (стенд), —
+        // в сторону на время транзакции, она откатывается.
+        await tx`delete from mcp_calls`;
+        await tx`delete from mcp_connections`;
+        await tx`delete from mcp_clients`;
         await fn(tx as unknown as Tx);
         throw new Rollback();
       });
@@ -247,6 +252,19 @@ describe.skipIf(!url)("MCP — подключения ИИ-агентов (ба�
       expect(k.active).toBe(true);
       const got = await check(tx, "key-1");
       expect(got).toMatchObject({ user_id: hq, kind: "key", can_write: false, sections: ["kb", "tasks"] });
+      expect((got as unknown as { compact: boolean }).compact).toBe(false);
+      // «Инструменты по запросу» — при создании и позже, в настройках подключения.
+      const [{ k: lean }] =
+        await tx`select mcp_key_create(${hq}::uuid, 'ChatGPT', ${["kb"]}::text[], true, 'key-compact', null, true) as k`;
+      expect(lean.compact).toBe(true);
+      expect((await check(tx, "key-compact")) as unknown).toMatchObject({ compact: true });
+      await as(tx, hq);
+      const [{ u: turned }] =
+        await tx`select mcp_connection_update(${k.id}::uuid, '{"compact": true}'::jsonb) as u`;
+      expect(turned.compact).toBe(true);
+      expect(turned.sections).toEqual(["kb", "tasks"]);
+      await service(tx);
+      expect((await check(tx, "key-1")) as unknown).toMatchObject({ compact: true, can_write: false });
       await fails(
         tx,
         () => tx`select mcp_key_create(${hq}::uuid, '', ${["kb"]}::text[], false, 'key-2', null)`,

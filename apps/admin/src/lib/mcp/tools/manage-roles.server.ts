@@ -526,8 +526,14 @@ const assignmentUpdate = defineTool({
       .optional()
       .describe("Для подразделения: all — всем, heads — только руководителям и заместителям"),
     with_subunits: z.boolean().optional().describe("Для подразделения: и в подразделениях ниже"),
-    valid_from: zValidFrom.nullable().optional(),
-    valid_until: zValidUntil.nullable().optional(),
+    valid_from: zValidFrom
+      .nullable()
+      .optional()
+      .describe("С какого дня действует (ГГГГ-ММ-ДД); null — сразу"),
+    valid_until: zValidUntil
+      .nullable()
+      .optional()
+      .describe("По какой день действует (ГГГГ-ММ-ДД); null — бессрочно"),
     note: z.string().max(500).optional().describe("Заметка; пустая строка — убрать"),
   },
   async run(a, ctx) {
