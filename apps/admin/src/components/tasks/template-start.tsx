@@ -1,7 +1,7 @@
 /**
- * Шаблон выбрали — как заполнять (решение владельца 2026-12-24): «Полная
- * карточка» (вся форма задачи) или «Упрощённый вид» (по одному полю за шаг,
- * template-guide.tsx). Здесь же — голубая плашка с описанием шаблона, её пишет
+ * Шаблон выбрали — как заполнять (решение владельца 2026-12-24): «Упрощённый
+ * вид» (по одному полю за шаг, template-guide.tsx) или «Полная карточка» (вся
+ * форма задачи). Здесь же — голубая плашка с описанием шаблона, её пишет
  * автор шаблона.
  */
 import { LayoutList, ListOrdered } from "lucide-react";
@@ -11,21 +11,25 @@ import { ChoiceCard } from "@/components/ui/choice-card";
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InfoNote } from "@/components/ui/form-field";
 import type { TaskTemplate } from "@/lib/tasks/types";
+import { cn } from "@/lib/utils";
 
 export type FillMode = "full" | "guide";
 
 const MODES = [
   {
-    mode: "full" as const,
-    icon: LayoutList,
-    title: "Полная карточка",
-    description: "Вся задача на одном экране. Поля заполняете в любом порядке.",
-  },
-  {
     mode: "guide" as const,
     icon: ListOrdered,
+    // Цвета вариантов — решение владельца 2026-12-24.
+    tone: "bg-emerald-100 text-emerald-700",
     title: "Упрощённый вид",
-    description: "По одному полю за шаг, с подсказками. Удобно, если ставите задачу впервые.",
+    description: "По одному полю за шаг, с подсказками.",
+  },
+  {
+    mode: "full" as const,
+    icon: LayoutList,
+    tone: "bg-blue-100 text-blue-700",
+    title: "Полная карточка",
+    description: "Вся задача на одном экране. Поля заполняете в любом порядке.",
   },
 ];
 
@@ -55,7 +59,12 @@ export function TemplateStart({
               key={m.mode}
               stacked
               media={
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <span
+                  className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-lg",
+                    m.tone,
+                  )}
+                >
                   <m.icon className="size-5" />
                 </span>
               }

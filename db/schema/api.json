@@ -22948,7 +22948,8 @@
     "description",
     "required",
     "created_by",
-    "updated_by"
+    "updated_by",
+    "image_path"
    ]
   },
   "task_user_state": {
