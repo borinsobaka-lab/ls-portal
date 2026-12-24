@@ -461,7 +461,7 @@ function overlayInputs(
       const timed = time <= "23:30";
       out.push({
         id: `task|${t.number}`,
-        title: timed ? `Срок: ${t.title}` : `${time} · ${t.title}`,
+        title: timed ? t.title : `${time} · ${t.title}`,
         start: timed ? `${day}T${time}:00` : day,
         end: timed ? halfHourLater(day, time) : undefined,
         allDay: !timed,
