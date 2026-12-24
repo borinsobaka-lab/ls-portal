@@ -54,6 +54,7 @@ import { chatErrorText, chatMembersQuery, chatRpc, setTopicsEnabled } from "@/li
 import { useChatTileUrl } from "@/lib/chats/files";
 import { usePeople } from "@/lib/chats/people";
 import type { ChatAttachment, ChatNotify, ChatRow } from "@/lib/chats/types";
+import { isRound } from "@/lib/chats/round";
 import { isVoice } from "@/lib/chats/voice";
 import { lastSeenLabel } from "@/lib/company";
 
@@ -518,7 +519,7 @@ function TopicsSettings({
 }
 
 function MediaThumb({ file, onClick }: { file: ChatAttachment; onClick: () => void }) {
-  const url = useChatTileUrl(isImage(file.mime) ? file : null);
+  const url = useChatTileUrl(isImage(file.mime) || (isRound(file) && file.thumb) ? file : null);
   return (
     <button
       type="button"

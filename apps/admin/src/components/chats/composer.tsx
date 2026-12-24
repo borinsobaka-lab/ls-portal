@@ -11,10 +11,10 @@
  * строку выше, а второй пункт было не сделать). Отдельный чанк: TipTap
  * грузится только в чатах.
  *
- * Голосовые (решение владельца 2026-11-08): пока в поле нет ни одного
- * символа и файлов, вместо «Отправить» — микрофон. Нажать и держать —
- * запись, отпустить — отправить, увести палец влево — отмена, вверх —
- * «без рук» (запись идёт, кнопка становится «Отправить»). Файл грузится
+ * Голосовые и кружочки (решения владельца 2026-11-08, 2026-12-24): пока в поле
+ * нет ни одного символа и файлов, вместо «Отправить» — микрофон или камера
+ * (переключает короткое нажатие). Нажать и держать — запись, отпустить —
+ * отправить, влево — отмена, вверх — «без рук» (use-note-recording.ts). Файл грузится
  * фоном (плашка над полем, при обрыве — докачка) и уходит сам. Эмодзи —
  * весь набор с поиском (emoji-picker.tsx, отдельный чанк) — в поле справа.
  *
@@ -49,7 +49,6 @@ import { Placeholder } from "@tiptap/extensions";
 import {
   BarChart3,
   Bold,
-  ChevronUp,
   Clock,
   Code,
   Italic,
@@ -57,7 +56,6 @@ import {
   List,
   ListOrdered,
   Loader2,
-  LockKeyhole,
   Mic,
   Paperclip,
   ImageIcon,
@@ -68,15 +66,17 @@ import {
   Send,
   Smile,
   Strikethrough,
-  Trash2,
   Type,
   Underline,
+  Video,
   WifiOff,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ScheduleDialog } from "@/components/chats/chat-extras";
+import { NoteButton, NoteRecordingBar, RoundPreview } from "@/components/chats/note-recording";
+import { useNoteRecording, type NoteFields } from "@/components/chats/use-note-recording";
 import { MentionList } from "@/components/mention-suggest";
 import { useMentionSuggest, type MentionCandidate } from "@/hooks/use-mention-suggest";
 import { Button } from "@/components/ui/button";
@@ -91,19 +91,7 @@ import {
   type ChatUploadState,
 } from "@/lib/chats/files";
 import type { ChatAttachment, ChatDoc, ChatMessage } from "@/lib/chats/types";
-import {
-  attachmentsLabel,
-  formatVoiceTime,
-  holdGesture,
-  VOICE_MAX_SECONDS,
-  voiceFileName,
-} from "@/lib/chats/voice";
-import {
-  canRecordVoice,
-  MicUnavailable,
-  startVoiceRecording,
-  type VoiceRecorder,
-} from "@/lib/chats/voice-recorder";
+import { attachmentsLabel, formatVoiceTime } from "@/lib/chats/voice";
 import { cn } from "@/lib/utils";
 
 // Окно эмодзи — отдельный чанк; грузим заранее (простой после открытия чата,
@@ -133,12 +121,9 @@ type Upload = {
   error?: string;
   /** Связь пропала — докачаем, когда появится. */
   waiting?: boolean;
-  /** Голосовое: уходит само, как только загрузится. */
-  voice?: { duration: number; waveform: number[] };
+  /** Голосовое или кружочек: уходит само, как только загрузится. */
+  note?: NoteFields;
 };
-
-/** Идёт запись голосового: держат кнопку или «без рук». */
-type Recording = { phase: "hold" | "locked"; dx: number };
 
 const isTouch = () =>
   typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -181,24 +166,6 @@ function writeDraft(chatId: string, editor: Editor) {
   } catch {
     // нет места или приватный режим — без черновика
   }
-}
-
-/** Живая волна записи: последние уровни громкости, свежие справа. */
-function LiveWave({ levels }: { levels: number[] }) {
-  const bars = 28;
-  const tail = levels.slice(-bars);
-  const pad = Array.from({ length: bars - tail.length }, () => 0);
-  return (
-    <span className="flex h-6 min-w-0 flex-1 items-center gap-[2px] overflow-hidden" aria-hidden>
-      {[...pad, ...tail].map((v, i) => (
-        <span
-          key={i}
-          className="w-[3px] shrink-0 rounded-full bg-red-500/70"
-          style={{ height: `${Math.max(10, Math.round(v * 100))}%` }}
-        />
-      ))}
-    </span>
-  );
 }
 
 const Composer = forwardRef<
@@ -259,20 +226,6 @@ const Composer = forwardRef<
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [micOk, setMicOk] = useState(false);
-  useEffect(() => setMicOk(canRecordVoice()), []);
-  const [rec, setRec] = useState<Recording | null>(null);
-  const recRef = useRef<{
-    recorder: VoiceRecorder;
-    x: number;
-    y: number;
-    phase: Recording["phase"];
-    failed: boolean;
-    /** Клик после жеста «вверх» — не «Отправить». */
-    skipClick: boolean;
-  } | null>(null);
-  const [, setTick] = useState(0);
-
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -410,15 +363,15 @@ const Composer = forwardRef<
   }, []);
 
   const upload = useCallback(
-    (file: File, voice?: Upload["voice"], as?: ChatSendAs) => {
+    (file: File, as?: ChatSendAs, note?: NoteFields, thumb?: Blob | null) => {
       const key = crypto.randomUUID();
       const patch = (p: Partial<Upload>) =>
         setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
-      const image = !voice && file.type.startsWith("image/");
-      const mode = voice ? "none" : chatSendAs(file.type, as);
+      const image = !note && file.type.startsWith("image/");
+      const mode = note ? "none" : chatSendAs(file.type, as);
       setUploads((u) => [
         ...u,
-        { key, name: file.name, size: file.size, progress: 0, voice, preparing: image },
+        { key, name: file.name, size: file.size, progress: 0, note, preparing: image },
       ]);
       const onState = (s: ChatUploadState) => {
         if (s.status === "uploading")
@@ -426,14 +379,14 @@ const Composer = forwardRef<
         else if (s.status === "waiting") patch({ progress: s.share, waiting: true });
         else if (s.status === "done") {
           handles.current.delete(key);
-          if (voice) {
-            // Голосовое уходит само — отдельным сообщением.
+          if (note) {
+            // Голосовое и кружочек уходят сами — отдельным сообщением.
             setUploads((u) => u.filter((x) => x.key !== key));
             void Promise.resolve(
               onSendRef.current({
                 content: null,
                 text: "",
-                attachments: [{ ...s.attachment, voice: true, ...voice }],
+                attachments: [{ ...s.attachment, ...note }],
               }),
             ).catch(() => {});
           } else patch({ progress: 1, done: s.attachment, waiting: false, error: undefined });
@@ -441,6 +394,7 @@ const Composer = forwardRef<
       };
       const handle = startChatUpload(chatId, file, onState, {
         image: mode,
+        thumb,
         // Что уйдёт на самом деле: имя и размер сжатой копии, превью — миниатюра
         // (лёгкая картинка без миниатюры показывает себя).
         onPrepared: (prepared) => {
@@ -461,7 +415,7 @@ const Composer = forwardRef<
   );
   const addFiles = useCallback(
     (files: File[], as?: ChatSendAs) => {
-      for (const file of files) upload(file, undefined, as);
+      for (const file of files) upload(file, as);
     },
     [upload],
   );
@@ -483,8 +437,8 @@ const Composer = forwardRef<
     [editor, addFiles],
   );
 
-  // Голосовые грузятся и уходят сами — отправку текста не держат.
-  const files = uploads.filter((u) => !u.voice);
+  // Голосовые и кружочки грузятся и уходят сами — отправку текста не держат.
+  const files = uploads.filter((u) => !u.note);
   const uploading = files.some((u) => !u.done && !u.error);
   const stalled = files.some((u) => u.error || u.waiting);
 
@@ -508,7 +462,7 @@ const Composer = forwardRef<
 
   const clearDraft = useCallback(() => {
     editor?.commands.clearContent();
-    setUploads((u) => u.filter((x) => x.voice));
+    setUploads((u) => u.filter((x) => x.note));
     try {
       window.localStorage.removeItem(draftKey(chatId));
     } catch {
@@ -541,7 +495,7 @@ const Composer = forwardRef<
       } else {
         // Поле очищаем сразу: отправка видна в переписке, при сбое — «Повторить».
         editor.commands.clearContent();
-        setUploads((u) => u.filter((x) => x.voice));
+        setUploads((u) => u.filter((x) => x.note));
         try {
           window.localStorage.removeItem(draftKey(chatId));
         } catch {
@@ -556,101 +510,9 @@ const Composer = forwardRef<
   }, [editor, busy, disabledReason, collect, editing, onEdit, onSend, chatId]);
   sendRef.current = () => void send();
 
-  // ——— Голосовое ———
-  const finishVoice = useCallback(
-    async (send: boolean) => {
-      const r = recRef.current;
-      if (!r) return;
-      recRef.current = null;
-      setRec(null);
-      if (!send) {
-        r.recorder.cancel();
-        return;
-      }
-      const out = await r.recorder.stop();
-      if (!out) {
-        if (!r.failed)
-          toast.info("Удерживайте микрофон, пока говорите — отпустите, чтобы отправить");
-        return;
-      }
-      const file = new File([out.blob], voiceFileName(new Date(), out.mime), { type: out.mime });
-      upload(file, { duration: out.duration, waveform: out.waveform });
-    },
-    [upload],
-  );
-
-  // Время и живая волна, предел длины, Esc — отмена.
-  useEffect(() => {
-    if (!rec) return;
-    const t = window.setInterval(() => {
-      setTick((n) => n + 1);
-      if ((recRef.current?.recorder.elapsed() ?? 0) >= VOICE_MAX_SECONDS) void finishVoice(true);
-    }, 100);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") void finishVoice(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearInterval(t);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [rec, finishVoice]);
-  // Ушли из чата посреди записи — микрофон выключаем.
-  useEffect(() => () => recRef.current?.recorder.cancel(), []);
-
-  const micDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || recRef.current) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const recorder = startVoiceRecording();
-    const r = {
-      recorder,
-      x: e.clientX,
-      y: e.clientY,
-      phase: "hold" as const,
-      failed: false,
-      skipClick: false,
-    };
-    recRef.current = r;
-    setRec({ phase: "hold", dx: 0 });
-    recorder.ready.then(
-      () => navigator.vibrate?.(15),
-      (err: unknown) => {
-        r.failed = true;
-        if (recRef.current === r) {
-          recRef.current = null;
-          setRec(null);
-        }
-        toast.error(err instanceof MicUnavailable ? err.message : "Не удалось включить микрофон");
-      },
-    );
-  };
-  const micMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const r = recRef.current;
-    if (!r || r.phase !== "hold") return;
-    const dx = e.clientX - r.x;
-    const g = holdGesture(dx, e.clientY - r.y);
-    if (g === "cancel") {
-      navigator.vibrate?.(30);
-      void finishVoice(false);
-    } else if (g === "lock") {
-      r.phase = "locked";
-      r.skipClick = true;
-      setRec({ phase: "locked", dx: 0 });
-    } else setRec((v) => (v && v.phase === "hold" ? { ...v, dx: Math.min(0, dx) } : v));
-  };
-  const micUp = () => {
-    if (recRef.current?.phase === "hold") void finishVoice(true);
-  };
-  const micClick = () => {
-    const r = recRef.current;
-    if (!r || r.phase !== "locked") return;
-    if (r.skipClick) {
-      r.skipClick = false;
-      return;
-    }
-    void finishVoice(true);
-  };
+  // Голосовое и кружочек (use-note-recording.ts).
+  const note = useNoteRecording((file, fields, poster) => upload(file, undefined, fields, poster));
+  const { rec } = note;
 
   const pickEmoji = (em: string) => {
     if (!editor) return;
@@ -731,6 +593,7 @@ const Composer = forwardRef<
 
   return (
     <div className="relative border-t bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3">
+      <RoundPreview note={note} />
       {(replyTo || editing) && (
         <div className="mb-2 flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-1.5">
           {editing ? (
@@ -784,9 +647,16 @@ const Composer = forwardRef<
                   className="-my-0.5 -ml-1 size-9 shrink-0 rounded object-cover"
                 />
               )}
-              {u.voice && <Mic className="size-3.5 shrink-0 text-chat-accent" />}
+              {u.note &&
+                ("voice" in u.note ? (
+                  <Mic className="size-3.5 shrink-0 text-chat-accent" />
+                ) : (
+                  <Video className="size-3.5 shrink-0 text-chat-accent" />
+                ))}
               <span className="truncate">
-                {u.voice ? `Голосовое ${formatVoiceTime(u.voice.duration)}` : u.name}
+                {u.note
+                  ? `${"voice" in u.note ? "Голосовое" : "Кружочек"} ${formatVoiceTime(u.note.duration)}`
+                  : u.name}
               </span>
               <span className="shrink-0 text-muted-foreground">
                 {u.error
@@ -795,13 +665,15 @@ const Composer = forwardRef<
                     ? `${Math.round(u.progress * 100)}% · нет связи`
                     : u.preparing
                       ? "готовим…"
-                      : u.voice
-                        ? "отправка…"
+                      : u.note
+                        ? "voice" in u.note
+                          ? "отправка…"
+                          : `отправка ${Math.round(u.progress * 100)}%`
                         : !u.done && u.size > 6 * 1024 * 1024
                           ? `${Math.round(u.progress * 100)}% из ${formatFileSize(u.size)}`
                           : formatFileSize(u.size)}
               </span>
-              {(u.waiting || (u.voice && u.error)) && (
+              {(u.waiting || (u.note && u.error)) && (
                 <button
                   type="button"
                   className="rounded p-0.5 hover:bg-muted"
@@ -890,37 +762,7 @@ const Composer = forwardRef<
               e.target.value = "";
             }}
           />
-          {rec && (
-            <div
-              className="mb-0.5 flex h-10 min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-2xl bg-border/70 pr-1 pl-3.5"
-              role="status"
-              aria-live="polite"
-            >
-              <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
-              <span className="shrink-0 text-sm tabular-nums">
-                {formatVoiceTime(recRef.current?.recorder.elapsed() ?? 0)}
-              </span>
-              <LiveWave levels={recRef.current?.recorder.levels() ?? []} />
-              {rec.phase === "hold" ? (
-                <span
-                  className="ml-auto shrink-0 truncate pr-2 text-sm text-muted-foreground transition-transform"
-                  style={{ transform: `translateX(${rec.dx / 2}px)`, opacity: 1 + rec.dx / 120 }}
-                >
-                  ‹ Влево — отмена
-                </span>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="ml-auto shrink-0 text-destructive hover:text-destructive"
-                  {...noBlur}
-                  onClick={() => void finishVoice(false)}
-                >
-                  <Trash2 className="size-4" /> Отмена
-                </Button>
-              )}
-            </div>
-          )}
+          <NoteRecordingBar note={note} />
           {!editing && !rec && (
             <Popover open={attachMenu} onOpenChange={setAttachMenu}>
               <PopoverTrigger asChild>
@@ -1044,48 +886,8 @@ const Composer = forwardRef<
               <Type className="size-5" />
             </Button>
           )}
-          {rec || (micOk && !editing && empty && files.length === 0 && !busy) ? (
-            <>
-              {rec?.phase === "hold" && (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute right-0 bottom-full mb-3 flex w-9 flex-col items-center gap-0.5 rounded-full border bg-background py-2 text-muted-foreground shadow-sm"
-                >
-                  <LockKeyhole className="size-4" />
-                  <ChevronUp className="size-4 animate-bounce" />
-                </span>
-              )}
-              <Button
-                size="icon"
-                className={cn(
-                  "mb-0.5 size-9 shrink-0 touch-none rounded-full select-none [-webkit-touch-callout:none]",
-                  rec?.phase === "hold"
-                    ? "btn-pressed-color scale-125 bg-red-500 text-white hover:bg-red-500"
-                    : "bg-selected text-selected-foreground hover:bg-selected/90",
-                )}
-                aria-label={
-                  rec?.phase === "locked"
-                    ? "Отправить голосовое"
-                    : "Голосовое: удерживайте, чтобы записать"
-                }
-                title={
-                  rec?.phase === "locked"
-                    ? "Отправить голосовое"
-                    : "Удерживайте — запись; отпустите — отправить; влево — отмена; вверх — без рук"
-                }
-                {...noBlur}
-                onPointerDown={micDown}
-                onPointerMove={micMove}
-                onPointerUp={micUp}
-                onPointerCancel={() => {
-                  if (recRef.current?.phase === "hold") void finishVoice(false);
-                }}
-                onContextMenu={(e) => e.preventDefault()}
-                onClick={micClick}
-              >
-                {rec?.phase === "locked" ? <Send className="size-4" /> : <Mic className="size-5" />}
-              </Button>
-            </>
+          {rec || (note.supported && !editing && empty && files.length === 0 && !busy) ? (
+            <NoteButton note={note} />
           ) : (
             <Button
               size="icon"

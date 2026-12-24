@@ -18,7 +18,7 @@ import { getSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { SUPABASE_URL } from "@/integrations/supabase/env";
 import { getSigner, pushWorkerEnabled, resetSigner } from "@/lib/push/push-worker.server";
 import { sendWebPush, type PushOutcome } from "@/lib/push/web-push.server";
-import { buildPortalPushPayload, type PortalPushRow } from "./push-payload";
+import { buildPortalPushPayload, isRinging, type PortalPushRow } from "./push-payload";
 
 const TICK_MS = 2_000;
 const BATCH = 200;
@@ -27,6 +27,8 @@ const MAX_BATCHES = 50;
 const HOUSEKEEPING_MS = 24 * 60 * 60 * 1000;
 /** Пуш сотруднику старше суток не нужен: служба его не держит дольше. */
 const TTL_S = 24 * 60 * 60;
+/** Звонят 45 с: позже пуш «вам звонят» — неправда. */
+const CALL_TTL_S = 45;
 
 type Claimed = PortalPushRow & {
   delivery_id: string;
@@ -126,6 +128,10 @@ async function housekeeping(admin: SupabaseClient) {
 async function tick() {
   const admin = getSupabaseAdmin();
   await housekeeping(admin);
+  // Пока звонят — пуш о звонке повторяется раз в 9 с (телефон звучит снова).
+  // Не вышло — остальные уведомления это не держит.
+  const { error: ringError } = await admin.rpc("chat_call_ring_again");
+  if (ringError) console.error("[portal-push] звонок:", ringError.message);
   for (let round = 0; round < MAX_BATCHES; round++) {
     const batch = check(await admin.rpc("portal_push_claim", { p_limit: BATCH })) as
       | Claimed[]
@@ -137,7 +143,7 @@ async function tick() {
         { endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth },
         buildPortalPushPayload(d, { supabaseUrl: SUPABASE_URL }),
         signer,
-        { ttl: TTL_S },
+        isRinging(d) ? { ttl: CALL_TTL_S, urgency: "high" } : { ttl: TTL_S },
       );
       return { id: d.delivery_id, result: sent.outcome, error: sent.error };
     });

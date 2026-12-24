@@ -7,7 +7,7 @@
  *   ["chat_call", callId] (раз в 20 с — «я в звонке», chat_call_ping).
  * - Звонок этой вкладки — одно на вкладку состояние `useActiveCall`
  *   (окно звонка над порталом: переходы по разделам его не закрывают).
- * - Звук: входящий — мелодия, исходящий — гудки (Web Audio, без файлов).
+ * - Звук: входящий — мелодия (public/sounds/ring.mp3), исходящий — гудки.
  *   Браузер даёт звук после первого нажатия на странице — `unlockCallAudio`.
  */
 import { useSyncExternalStore } from "react";
@@ -16,7 +16,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/integrations/supabase/env";
 import { unwrap } from "@/lib/query";
-import { playSound, portalAudio, portalAudioState } from "@/lib/sounds";
+import { loopSound, playSound, portalAudio, portalAudioState, preloadSound } from "@/lib/sounds";
 import type { CallEndReason, CallMemberState } from "./call-logic";
 import { startChatCall } from "./calls.functions";
 import type { ChatKind } from "./types";
@@ -191,6 +191,7 @@ export function unlockCallAudio() {
  */
 export function prepareCallAudio() {
   context();
+  preloadSound("ring");
 }
 
 function beep(
@@ -256,20 +257,14 @@ export async function playNotifChime(): Promise<boolean> {
   return true;
 }
 
-/**
- * Входящий — три ноты вверх дважды, раз в 2,5 с; исходящий — гудок 425 Гц
- * 1 с через 4 с (как в телефонной сети). Возвращает «выключить».
- */
-export function startCallTone(kind: "incoming" | "outgoing"): () => void {
-  const ctx = context();
-  if (!ctx) return () => {};
-  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+/** Сигнал по таймеру: гудки исходящего и запасной звонок без файла мелодии. */
+function repeatTone(ctx: AudioContext, kind: "incoming" | "outgoing"): () => void {
   const play = () => {
     if (ctx.state !== "running") return;
     const t = ctx.currentTime + 0.05;
     if (kind === "incoming") {
       [0, 0.6].forEach((offset) =>
-        [784, 988, 1319].forEach((f, i) => beep(ctx, t + offset + i * 0.16, f, 0.15, 0.18)),
+        [784, 988, 1319].forEach((f, i) => beep(ctx, t + offset + i * 0.16, f, 0.15, 0.3)),
       );
     } else {
       beep(ctx, t, 425, 1, 0.08);
@@ -278,4 +273,71 @@ export function startCallTone(kind: "incoming" | "outgoing"): () => void {
   play();
   const timer = window.setInterval(play, kind === "incoming" ? 2500 : 4000);
   return () => window.clearInterval(timer);
+}
+
+/**
+ * Входящий — мелодия по кругу (`public/sounds/ring.mp3`), исходящий — гудок
+ * 425 Гц 1 с через 4 с (как в телефонной сети). Возвращает «выключить».
+ *
+ * Звук могли усыпить (вкладка долго в фоне, наушники, другой звонок) — раз в
+ * секунду будим снова: мелодия начнётся, как только браузер разрешит.
+ */
+export function startCallTone(kind: "incoming" | "outgoing"): () => void {
+  const ctx = context();
+  if (!ctx) return () => {};
+  const wake = () => {
+    if (ctx.state !== "running") void ctx.resume().catch(() => {});
+  };
+  wake();
+  const waker = window.setInterval(wake, 1000);
+  let stopped = false;
+  let stopTone: () => void = () => {};
+  if (kind === "incoming") {
+    stopTone = loopSound("ring", () => {
+      if (!stopped) stopTone = repeatTone(ctx, kind);
+    });
+  } else stopTone = repeatTone(ctx, kind);
+  return () => {
+    stopped = true;
+    window.clearInterval(waker);
+    stopTone();
+  };
+}
+
+/**
+ * Мелодия входящего — в одной вкладке: открыто несколько, звонит та, где
+ * браузер уже разрешил звук (Web Locks), а не все вразнобой.
+ */
+export function ringOnce(callId: string): () => void {
+  let stopTone: (() => void) | null = null;
+  let release: (() => void) | null = null;
+  let stopped = false;
+  const start = () => {
+    if (stopped || stopTone) return;
+    stopTone = startCallTone("incoming");
+  };
+  const abort = new AbortController();
+  // Заснувший звук будим сразу: право звонить берёт вкладка, где он пошёл.
+  unlockCallAudio();
+  const offReady = onAudioReady(() => {
+    if (stopped || stopTone || release) return;
+    if (!("locks" in navigator)) return start();
+    release = () => {};
+    navigator.locks
+      .request(`portal-call-ring:${callId}`, { signal: abort.signal }, () => {
+        if (stopped) return;
+        start();
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      })
+      .catch(() => {});
+  });
+  return () => {
+    stopped = true;
+    offReady();
+    abort.abort();
+    release?.();
+    stopTone?.();
+  };
 }

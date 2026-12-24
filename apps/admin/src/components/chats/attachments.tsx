@@ -1,13 +1,14 @@
 /**
  * Вложения сообщения: картинки — плиткой (по нажатию — на весь экран с
  * листанием, окно базы знаний; в плитке — миниатюра, по нажатию — сам
- * сохранённый файл), видео — плеером, голосовое — своим плеером
+ * сохранённый файл), видео — плеером, кружочек — круглым (round-player.tsx), голосовое — своим плеером
  * с волной (voice-player.tsx), остальное — карточкой файла со «Скачать». Ссылки на файлы — подписанные (lib/chats/files.ts).
  */
 import { useState } from "react";
 import { Download, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { RoundPlayer } from "@/components/chats/round-player";
 import { VoicePlayer } from "@/components/chats/voice-player";
 import { KbImageLightbox, type LightboxImage } from "@/components/kb/image-lightbox";
 import { isImage } from "@/lib/chats/content";
@@ -18,6 +19,7 @@ import {
   useChatFileUrl,
   useChatTileUrl,
 } from "@/lib/chats/files";
+import { isRound } from "@/lib/chats/round";
 import type { ChatAttachment } from "@/lib/chats/types";
 import { isVoice } from "@/lib/chats/voice";
 import { tileRatio } from "@/lib/image-shrink";
@@ -122,10 +124,11 @@ export function FileCard({ file, mine = false }: { file: ChatAttachment; mine?: 
 
 export function Attachments({ files, mine = false }: { files: ChatAttachment[]; mine?: boolean }) {
   const images = files.filter((f) => isImage(f.mime));
-  const videos = files.filter((f) => /^video\//.test(f.mime));
+  const rounds = files.filter(isRound);
+  const videos = files.filter((f) => /^video\//.test(f.mime) && !isRound(f));
   const voices = files.filter(isVoice);
   const others = files.filter(
-    (f) => !images.includes(f) && !videos.includes(f) && !voices.includes(f),
+    (f) => !images.includes(f) && !rounds.includes(f) && !videos.includes(f) && !voices.includes(f),
   );
   const [lightbox, setLightbox] = useState<{ images: LightboxImage[]; index: number } | null>(null);
 
@@ -157,6 +160,9 @@ export function Attachments({ files, mine = false }: { files: ChatAttachment[]; 
       )}
       {voices.map((f) => (
         <VoicePlayer key={f.path} file={f} mine={mine} />
+      ))}
+      {rounds.map((f) => (
+        <RoundPlayer key={f.path} file={f} />
       ))}
       {videos.map((f) => (
         <VideoTile key={f.path} file={f} />

@@ -20,6 +20,7 @@ import { Route as ApiVersionRouteImport } from './routes/api/version'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiPhoneLoginRouteImport } from './routes/api/phone-login'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiCallDeclineRouteImport } from './routes/api/call-decline'
 import { Route as ApiAuthEmailRouteImport } from './routes/api/auth-email'
 import { Route as AnalyticsFeedbackTokenRouteImport } from './routes/analytics-feedback.$token'
 import { Route as AuthenticatedWorkoutsRouteImport } from './routes/_authenticated/workouts'
@@ -224,6 +225,11 @@ const ApiPhoneLoginRoute = ApiPhoneLoginRouteImport.update({
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
   path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCallDeclineRoute = ApiCallDeclineRouteImport.update({
+  id: '/api/call-decline',
+  path: '/api/call-decline',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthEmailRoute = ApiAuthEmailRouteImport.update({
@@ -1134,6 +1140,7 @@ export interface FileRoutesByFullPath {
   '/workouts': typeof AuthenticatedWorkoutsRoute
   '/analytics-feedback/$token': typeof AnalyticsFeedbackTokenRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
+  '/api/call-decline': typeof ApiCallDeclineRoute
   '/api/chat': typeof ApiChatRoute
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -1296,6 +1303,7 @@ export interface FileRoutesByTo {
   '/workouts': typeof AuthenticatedWorkoutsRoute
   '/analytics-feedback/$token': typeof AnalyticsFeedbackTokenRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
+  '/api/call-decline': typeof ApiCallDeclineRoute
   '/api/chat': typeof ApiChatRoute
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -1461,6 +1469,7 @@ export interface FileRoutesById {
   '/_authenticated/workouts': typeof AuthenticatedWorkoutsRoute
   '/analytics-feedback/$token': typeof AnalyticsFeedbackTokenRoute
   '/api/auth-email': typeof ApiAuthEmailRoute
+  '/api/call-decline': typeof ApiCallDeclineRoute
   '/api/chat': typeof ApiChatRoute
   '/api/phone-login': typeof ApiPhoneLoginRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -1627,6 +1636,7 @@ export interface FileRouteTypes {
     | '/workouts'
     | '/analytics-feedback/$token'
     | '/api/auth-email'
+    | '/api/call-decline'
     | '/api/chat'
     | '/api/phone-login'
     | '/api/transcribe'
@@ -1789,6 +1799,7 @@ export interface FileRouteTypes {
     | '/workouts'
     | '/analytics-feedback/$token'
     | '/api/auth-email'
+    | '/api/call-decline'
     | '/api/chat'
     | '/api/phone-login'
     | '/api/transcribe'
@@ -1953,6 +1964,7 @@ export interface FileRouteTypes {
     | '/_authenticated/workouts'
     | '/analytics-feedback/$token'
     | '/api/auth-email'
+    | '/api/call-decline'
     | '/api/chat'
     | '/api/phone-login'
     | '/api/transcribe'
@@ -2086,6 +2098,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   AnalyticsFeedbackTokenRoute: typeof AnalyticsFeedbackTokenRoute
   ApiAuthEmailRoute: typeof ApiAuthEmailRoute
+  ApiCallDeclineRoute: typeof ApiCallDeclineRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiPhoneLoginRoute: typeof ApiPhoneLoginRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
@@ -2178,6 +2191,13 @@ declare module '@tanstack/react-router' {
       path: '/api/chat'
       fullPath: '/api/chat'
       preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/call-decline': {
+      id: '/api/call-decline'
+      path: '/api/call-decline'
+      fullPath: '/api/call-decline'
+      preLoaderRoute: typeof ApiCallDeclineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth-email': {
@@ -3586,6 +3606,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   AnalyticsFeedbackTokenRoute: AnalyticsFeedbackTokenRoute,
   ApiAuthEmailRoute: ApiAuthEmailRoute,
+  ApiCallDeclineRoute: ApiCallDeclineRoute,
   ApiChatRoute: ApiChatRoute,
   ApiPhoneLoginRoute: ApiPhoneLoginRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,

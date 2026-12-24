@@ -24,6 +24,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 
+import { audioReady } from "@/lib/chats/calls";
 import { useMarkNotifRead } from "@/lib/notifications/data";
 import { onNotifEvent } from "@/lib/notifications/live";
 import { openTaskLink } from "@/lib/tasks/task-window";
@@ -50,6 +51,7 @@ type PushMessage = {
     n?: string;
     i?: string;
     k?: string;
+    d?: string;
   };
 };
 
@@ -157,7 +159,12 @@ export function useNotifToasts() {
       if (data?.type !== "portal-push" || !data.push) return;
       const reply = (answer: PushAnswer) => message.ports[0]?.postMessage(answer);
       const event = eventFromPush(data.push);
-      if (event.kind === "chat.call") return reply("none");
+      // Звонок звонит своим окном (components/chats/call-layer.tsx): перед
+      // глазами системное не нужно, в фоне — без своего звука поверх мелодии.
+      if (event.kind === "chat.call") {
+        const ringing = !!data.push.d && audioReady();
+        return reply(!ringing ? "none" : looking() ? "skip" : "sounded");
+      }
       const sounded = chimeFor(keyOfSound(event));
       if (!looking()) {
         void sounded.then((ok) => reply(ok ? "sounded" : "none"));

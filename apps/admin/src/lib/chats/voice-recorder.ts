@@ -10,7 +10,8 @@ export type VoiceRecording = { blob: Blob; mime: string; duration: number; wavef
 
 export class MicUnavailable extends Error {}
 
-export type VoiceRecorder = {
+/** Общее у записи голосового и кружочка (components/chats/use-note-recording.ts). */
+export type NoteRecorder<R> = {
   /** Запись пошла (разрешение получено, микрофон открыт). */
   ready: Promise<void>;
   /** Уровни громкости с начала записи, 0–1. */
@@ -18,10 +19,12 @@ export type VoiceRecorder = {
   /** Секунд с начала записи. */
   elapsed: () => number;
   /** Закончить; null — слишком короткая или не началась. */
-  stop: () => Promise<VoiceRecording | null>;
+  stop: () => Promise<R | null>;
   /** Бросить без файла. */
   cancel: () => void;
 };
+
+export type VoiceRecorder = NoteRecorder<VoiceRecording>;
 
 export const canRecordVoice = () =>
   typeof window !== "undefined" &&

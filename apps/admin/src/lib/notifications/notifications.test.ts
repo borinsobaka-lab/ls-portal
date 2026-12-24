@@ -11,7 +11,8 @@ import {
   withChannel,
   withPush,
 } from "./kinds";
-import { buildPortalPushPayload, portalPath } from "./push-payload";
+import { answerCallId } from "@/lib/chats/call-notice";
+import { buildPortalPushPayload, isRinging, portalPath } from "./push-payload";
 
 // Актуальное определение notif_default_push — в последней по имени миграции,
 // где она есть (мигратор выполняет файлы по порядку имён).
@@ -164,5 +165,33 @@ describe("письмо-уведомление", () => {
     expect(portalLink("/x", {})).toBeNull();
     const mail = buildPortalEmail({ ...row, url: null }, {});
     expect(mail.html).not.toContain("Открыть в портале");
+  });
+});
+
+describe("пуш о звонке", () => {
+  const call = {
+    notif_id: "n1",
+    title: "Видеозвонок",
+    body: "Анна звонит вам",
+    url: "/chats/c1?call=k1",
+    tag: "call:k1",
+    unread: 0,
+    kind: "chat.call",
+    delivery_id: "d1",
+  };
+  test("звонят — с id доставки для кнопок; пропущенный и сообщение — без", () => {
+    expect(isRinging(call)).toBe(true);
+    expect(JSON.parse(buildPortalPushPayload(call))).toMatchObject({ k: "chat.call", d: "d1" });
+    const missed = { ...call, title: "Пропущенный видеозвонок", url: "/chats/c1" };
+    expect(isRinging(missed)).toBe(false);
+    expect(JSON.parse(buildPortalPushPayload(missed)).d).toBeUndefined();
+    expect(JSON.parse(buildPortalPushPayload({ ...call, kind: "chat.direct" })).d).toBeUndefined();
+  });
+  test("«Ответить» в уведомлении — из адреса", () => {
+    const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    expect(answerCallId(`#answer=${id}`)).toBe(id);
+    expect(answerCallId(`answer=${id}`)).toBe(id);
+    expect(answerCallId("#msg-12")).toBeNull();
+    expect(answerCallId("")).toBeNull();
   });
 });

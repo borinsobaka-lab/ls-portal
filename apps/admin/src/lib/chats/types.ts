@@ -110,6 +110,8 @@ export type ChatAttachment = {
   voice?: boolean;
   duration?: number;
   waveform?: number[];
+  /** Кружочек (lib/chats/round.ts): видео, `duration` — его длина, `thumb` — первый кадр. */
+  round?: boolean;
 };
 
 export type ChatReaction = { emoji: string; count: number; mine: boolean; users: string[] };

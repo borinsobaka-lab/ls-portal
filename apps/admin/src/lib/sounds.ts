@@ -8,11 +8,12 @@
  */
 import { useSyncExternalStore } from "react";
 
-export type PortalSound = "delete" | "notification" | "send" | "success" | "tick";
+export type PortalSound = "delete" | "notification" | "ring" | "send" | "success" | "tick";
 
 const FILES: Record<PortalSound, string> = {
   delete: "/sounds/delete.mp3",
   notification: "/sounds/notification.mp3",
+  ring: "/sounds/ring.mp3",
   send: "/sounds/send.mp3",
   success: "/sounds/success.mp3",
   tick: "/sounds/tick.mp3",
@@ -22,6 +23,7 @@ const FILES: Record<PortalSound, string> = {
 const VOLUME: Record<PortalSound, number> = {
   delete: 0.45,
   notification: 0.6,
+  ring: 0.8,
   send: 0.35,
   success: 0.5,
   tick: 0.4,
@@ -102,22 +104,10 @@ function fetchSound(name: PortalSound): Promise<ArrayBuffer | null> {
   return p;
 }
 
-/** Скачать звук заранее, чтобы он прозвучал без задержки. */
-export function preloadSound(name: PortalSound) {
-  if (typeof window === "undefined") return;
-  if (name !== "notification" && !actionSoundsEnabled()) return;
-  void fetchSound(name);
-}
+/** Звук уведомлений и звонка — не «звук действия»: своими настройками. */
+const isAction = (name: PortalSound) => name !== "notification" && name !== "ring";
 
-/**
- * Проиграть звук. Звук действия — вызывать в обработчике нажатия. Ошибки —
- * молча; `true` — звук пошёл.
- */
-export async function playSound(name: PortalSound): Promise<boolean> {
-  if (name !== "notification" && !actionSoundsEnabled()) return false;
-  const ac = portalAudio();
-  if (!ac) return false;
-  if (ac.state === "suspended") void ac.resume().catch(() => {});
+function decodeSound(ac: AudioContext, name: PortalSound): Promise<AudioBuffer | null> {
   let buf = decoded.get(name);
   if (!buf) {
     buf = fetchSound(name).then((data) =>
@@ -129,7 +119,54 @@ export async function playSound(name: PortalSound): Promise<boolean> {
       if (!b) decoded.delete(name);
     });
   }
-  const b = await buf;
+  return buf;
+}
+
+/**
+ * Играть звук по кругу до вызова «выключить» (мелодия звонка). Повтор ведёт
+ * сам звуковой движок, а не таймер страницы: в фоновой вкладке браузер
+ * таймеры притормаживает, и мелодия рвалась бы. Не вышло — `onFail`.
+ */
+export function loopSound(name: PortalSound, onFail: () => void): () => void {
+  const ac = portalAudio();
+  if (!ac) return () => {};
+  let source: AudioBufferSourceNode | null = null;
+  let stopped = false;
+  void decodeSound(ac, name).then((b) => {
+    if (stopped) return;
+    if (!b) return onFail();
+    source = ac.createBufferSource();
+    const gain = ac.createGain();
+    gain.gain.value = VOLUME[name];
+    source.buffer = b;
+    source.loop = true;
+    source.connect(gain).connect(ac.destination);
+    source.start();
+  });
+  return () => {
+    stopped = true;
+    source?.stop();
+    source?.disconnect();
+  };
+}
+
+/** Скачать звук заранее, чтобы он прозвучал без задержки. */
+export function preloadSound(name: PortalSound) {
+  if (typeof window === "undefined") return;
+  if (isAction(name) && !actionSoundsEnabled()) return;
+  void fetchSound(name);
+}
+
+/**
+ * Проиграть звук. Звук действия — вызывать в обработчике нажатия. Ошибки —
+ * молча; `true` — звук пошёл.
+ */
+export async function playSound(name: PortalSound): Promise<boolean> {
+  if (isAction(name) && !actionSoundsEnabled()) return false;
+  const ac = portalAudio();
+  if (!ac) return false;
+  if (ac.state === "suspended") void ac.resume().catch(() => {});
+  const b = await decodeSound(ac, name);
   if (!b) return false;
   const src = ac.createBufferSource();
   const gain = ac.createGain();

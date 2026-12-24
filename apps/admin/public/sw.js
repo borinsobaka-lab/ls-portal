@@ -9,7 +9,12 @@
  * u: путь в портале, g: метка группы, n: id уведомления, c: непрочитанных,
  * i: аватарка автора — значок уведомления (видно, кто написал), k: вид
  * уведомления }. Видеозвонок (`chat.call`) висит на экране, пока на него не
- * нажмут или не смахнут (Android, компьютер; iOS так не умеет).
+ * нажмут или не смахнут (Android, компьютер; iOS так не умеет). Пока звонят,
+ * пуш приходит раз в 9 с (`d` — id доставки) — телефон звучит снова; кнопки
+ * «Ответить» (портал открывается с #answer=<звонок>) и «Отклонить» (без
+ * открытия портала, /api/call-decline). Не ответили — на его месте
+ * «Пропущенный видеозвонок». Свою мелодию пушу задать нельзя — звук
+ * уведомлений телефона; мелодия — только у открытого портала.
  * Уведомления одной группы (одного чата) заменяют друг друга. По нажатию —
  * открытое окно портала переходит по ссылке (или открывается новое), а
  * уведомление в ленте отмечается прочитанным (параметр ?notif= — его
@@ -26,7 +31,7 @@
  * никто — системное со звуком. Safari (iPhone, Mac) и Firefox — системное
  * всегда: без него Safari отзывает подписку.
  */
-const VERSION = "v7";
+const VERSION = "v8";
 const CACHE = `offline-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -97,24 +102,39 @@ self.addEventListener("push", (event) => {
     data = { t: event.data ? event.data.text() : "" };
   }
   const title = data.t || "Портал";
+  const ringing = data.k === "chat.call" && typeof data.d === "string";
   const show = askPages(data)
     .catch(() => ({ hide: false, silent: false }))
-    .then(({ hide, silent }) =>
-      hide
+    .then(async ({ hide, silent }) => {
+      // Повтор звонка: прежнее уведомление убираем сами — не везде метка
+      // (tag) заменяет его, и на экране копилась бы стопка.
+      if (data.k === "chat.call" && data.g) {
+        const old = await self.registration.getNotifications({ tag: data.g }).catch(() => []);
+        old.forEach((n) => n.close());
+      }
+      return hide
         ? undefined
         : self.registration.showNotification(title, {
             body: data.b || "",
             tag: data.g || undefined,
             lang: "ru",
-            requireInteraction: data.k === "chat.call",
+            requireInteraction: ringing,
+            ...(ringing
+              ? {
+                  actions: [
+                    { action: "answer", title: "Ответить" },
+                    { action: "decline", title: "Отклонить" },
+                  ],
+                }
+              : {}),
             // Звук: портал уже прозвучал сам — без звука системы (один
             // звук), иначе — со звуком и вибрацией; новое сообщение той же
             // группы — снова со звуком, а не молча.
             silent,
             vibrate: silent
               ? undefined
-              : data.k === "chat.call"
-                ? [400, 200, 400, 200, 400]
+              : ringing
+                ? [800, 400, 800, 400, 800, 400, 800, 400, 800]
                 : [200, 100, 200],
             renotify: Boolean(data.g) && !silent,
             icon:
@@ -125,9 +145,9 @@ self.addEventListener("push", (event) => {
             // Значок в строке состояния Android — только форма (белое LFP на
             // прозрачном): непрозрачная иконка там превращается в белый квадрат.
             badge: "/badge-96.png?v=1",
-            data: { u: data.u || "/notifications", n: data.n || null },
-          }),
-    );
+            data: { u: data.u || "/notifications", n: data.n || null, d: ringing ? data.d : null },
+          });
+    });
   const badge =
     typeof data.c === "number" && "setAppBadge" in self.navigator
       ? (data.c > 0 ? self.navigator.setAppBadge(data.c) : self.navigator.clearAppBadge()).catch(
@@ -139,11 +159,19 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { u, n } = event.notification.data || {};
+  const { u, n, d } = event.notification.data || {};
+  if (event.action === "decline" && d) {
+    event.waitUntil(fetch("/api/call-decline", { method: "POST", body: d }).catch(() => {}));
+    return;
+  }
   const path =
     typeof u === "string" && u.startsWith("/") && !u.startsWith("//") ? u : "/notifications";
   const target = new URL(path, self.location.origin);
   if (n) target.searchParams.set("notif", n);
+  // Нажали «Ответить» — звонок примется сам; просто на уведомление —
+  // откроется окно звонка с «Принять / Отклонить».
+  const call = target.searchParams.get("call");
+  if (event.action === "answer" && call) target.hash = `answer=${call}`;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
       const same = windows.filter((w) => new URL(w.url).origin === self.location.origin);
