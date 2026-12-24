@@ -2943,6 +2943,7 @@ create policy "app_about_settings write" on app_about_settings for all to authen
   with check (has_admin_section(auth.uid(), 'app'::text) AND (EXISTS ( SELECT 1
    FROM studios s
   WHERE s.format = app_about_settings.format AND is_trainer(auth.uid(), s.id))));
+CREATE TRIGGER app_about_settings_files_purge_aud AFTER DELETE OR UPDATE OF cover_photo_path, first_studio_photos, second_studio_photos, community_photo_path, massage_photos, instagram_posts ON app_about_settings FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('studio-photos', 'cover_photo_path', 'first_studio_photos', 'second_studio_photos', 'community_photo_path', 'massage_photos', 'instagram_posts');
 -- права anon: select
 -- права authenticated: delete, insert, select, update
 
@@ -3052,6 +3053,7 @@ create policy "app_install_settings write" on app_install_settings for all to au
   with check (has_admin_section(auth.uid(), 'app'::text) AND (EXISTS ( SELECT 1
    FROM studios s
   WHERE s.format = app_install_settings.format AND is_trainer(auth.uid(), s.id))));
+CREATE TRIGGER app_install_settings_icons_purge_aud AFTER DELETE OR UPDATE OF app_icon_path ON app_install_settings FOR EACH ROW EXECUTE FUNCTION app_icons_purge_aud();
 -- права anon: select
 -- права authenticated: delete, insert, select, update
 
@@ -3212,6 +3214,7 @@ create policy "body_diagnostics staff read" on body_diagnostics for select to au
   using ((EXISTS ( SELECT 1
    FROM clients c
   WHERE c.id = body_diagnostics.client_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))));
+CREATE TRIGGER body_diagnostics_files_purge_aud AFTER DELETE OR UPDATE OF photo_paths ON body_diagnostics FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('body-diagnostics', 'photo_paths');
 -- права anon: нет
 -- права authenticated: select
 
@@ -3861,6 +3864,7 @@ CREATE INDEX chat_messages_links_idx ON public.chat_messages USING btree (chat_i
 CREATE INDEX chat_messages_search_idx ON public.chat_messages USING gin (search);
 -- RLS: включена
 CREATE TRIGGER chat_messages_ack_bi BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_ack_bi();
+CREATE TRIGGER chat_messages_deleted_au AFTER UPDATE OF deleted_at ON chat_messages FOR EACH ROW WHEN (old.deleted_at IS NULL AND new.deleted_at IS NOT NULL) EXECUTE FUNCTION chat_messages_deleted_au();
 CREATE TRIGGER chat_messages_files_aud AFTER DELETE OR UPDATE OF attachments ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_files_aud();
 CREATE TRIGGER chat_messages_search_biu BEFORE INSERT OR UPDATE OF body_text, attachments ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_search_biu();
 CREATE TRIGGER chat_messages_topic_guard_bi BEFORE INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION chat_messages_topic_guard();
@@ -4458,6 +4462,7 @@ CREATE UNIQUE INDEX clients_onec_ref_key ON public.clients USING btree (onec_ref
 CREATE INDEX clients_phone2_key_idx ON public.clients USING btree (client_phone_key(phone2)) WHERE (phone2 IS NOT NULL);
 CREATE INDEX clients_phone_key_idx ON public.clients USING btree (client_phone_key(phone)) WHERE (phone IS NOT NULL);
 CREATE INDEX clients_phone_trgm_idx ON public.clients USING gin (phone gin_trgm_ops);
+CREATE INDEX clients_photo_file_idx ON public.clients USING btree ("substring"(photo_url, '/avatars/(.*)$'::text)) WHERE (photo_url IS NOT NULL);
 CREATE INDEX clients_search_name_trgm_idx ON public.clients USING gin ((((((COALESCE(last_name, ''::text) || ' '::text) || COALESCE(first_name, ''::text)) || ' '::text) || COALESCE(full_name, ''::text))) gin_trgm_ops);
 CREATE INDEX clients_studio_created_idx ON public.clients USING btree (studio_id, created_at DESC);
 CREATE INDEX clients_studio_idx ON public.clients USING btree (studio_id);
@@ -4475,6 +4480,7 @@ CREATE TRIGGER clients_app_activity_cleanup_ad AFTER DELETE ON clients FOR EACH 
 CREATE TRIGGER clients_comments_studio_au AFTER UPDATE OF studio_id ON clients FOR EACH ROW WHEN (old.studio_id IS DISTINCT FROM new.studio_id) EXECUTE FUNCTION client_comments_follow_client();
 CREATE TRIGGER clients_contact_account_sync_au AFTER UPDATE OF email, phone, phone2 ON clients FOR EACH ROW EXECUTE FUNCTION clients_contact_account_sync();
 CREATE TRIGGER clients_contacts_unique_guard_biu BEFORE INSERT OR UPDATE OF email, phone, phone2, studio_id ON clients FOR EACH ROW EXECUTE FUNCTION clients_contacts_unique_guard();
+CREATE TRIGGER clients_files_purge_aud AFTER DELETE OR UPDATE OF photo_url ON clients FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('avatars', 'photo_url');
 CREATE TRIGGER clients_guard_self_update BEFORE UPDATE ON clients FOR EACH ROW EXECUTE FUNCTION clients_guard_self_update();
 CREATE TRIGGER clients_link_bookings_au AFTER UPDATE OF user_id ON clients FOR EACH ROW EXECUTE FUNCTION clients_link_bookings();
 CREATE TRIGGER clients_network_unique_guard_biu BEFORE INSERT OR UPDATE OF email, studio_id, user_id ON clients FOR EACH ROW EXECUTE FUNCTION clients_network_unique_guard();
@@ -4550,6 +4556,7 @@ create policy "club_settings read" on club_settings for select to anon, authenti
 create policy "club_settings write" on club_settings for all to authenticated
   using (has_admin_section(auth.uid(), 'app'::text))
   with check (has_admin_section(auth.uid(), 'app'::text));
+CREATE TRIGGER club_settings_icons_purge_aud AFTER DELETE OR UPDATE OF app_icon_path ON club_settings FOR EACH ROW EXECUTE FUNCTION app_icons_purge_aud();
 -- права anon: select
 -- права authenticated: delete, insert, select, update
 
@@ -5337,6 +5344,7 @@ create policy "memberships trainer write" on memberships for all to authenticate
   using (studio_id = ANY ((( SELECT auth_catalog_studio_ids() AS auth_catalog_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_catalog_studio_ids() AS auth_catalog_studio_ids))::uuid[]));
 CREATE TRIGGER memberships_carryover_kind_guard_bu BEFORE UPDATE OF kind ON memberships FOR EACH ROW EXECUTE FUNCTION memberships_carryover_kind_guard();
+CREATE TRIGGER memberships_files_purge_aud AFTER DELETE OR UPDATE OF cover_url ON memberships FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('memberships-media', 'cover_url');
 CREATE TRIGGER trg_memberships_packages_no_autorenew BEFORE INSERT OR UPDATE ON memberships FOR EACH ROW EXECUTE FUNCTION memberships_packages_no_autorenew();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -5534,6 +5542,7 @@ create policy "news app update" on news for update to authenticated
 create policy "news public read" on news for select to anon, authenticated
   using (true);
 CREATE TRIGGER app_content_studios_guard BEFORE INSERT OR UPDATE OF studio_ids ON news FOR EACH ROW EXECUTE FUNCTION app_content_studios_guard();
+CREATE TRIGGER news_files_purge_aud AFTER DELETE OR UPDATE OF image_url, banner_url ON news FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('news-media', 'image_url', 'banner_url');
 -- права anon: select
 -- права authenticated: delete, insert, select, update
 
@@ -7228,6 +7237,7 @@ create policy "services app update" on services for update to authenticated
 create policy "services public read" on services for select to anon, authenticated
   using (true);
 CREATE TRIGGER app_content_studios_guard BEFORE INSERT OR UPDATE OF studio_ids ON services FOR EACH ROW EXECUTE FUNCTION app_content_studios_guard();
+CREATE TRIGGER services_files_purge_aud AFTER DELETE OR UPDATE OF image_url, banner_url ON services FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('services-media', 'image_url', 'banner_url');
 -- права anon: select
 -- права authenticated: delete, insert, select, update
 
@@ -7272,6 +7282,7 @@ create policy "studio_app_settings read" on studio_app_settings for select to an
 create policy "studio_app_settings write" on studio_app_settings for all to authenticated
   using (has_admin_section(auth.uid(), 'app'::text) AND is_trainer(auth.uid(), studio_id))
   with check (has_admin_section(auth.uid(), 'app'::text) AND is_trainer(auth.uid(), studio_id));
+CREATE TRIGGER studio_app_settings_files_purge_aud AFTER DELETE OR UPDATE OF photo_path ON studio_app_settings FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('studio-photos', 'photo_path');
 -- права anon: select
 -- права authenticated: delete, insert, select, update
 
@@ -7474,6 +7485,7 @@ CREATE INDEX task_comments_reply_idx ON public.task_comments USING btree (reply_
 CREATE INDEX task_comments_search_idx ON public.task_comments USING gin (search);
 CREATE INDEX task_comments_task_idx ON public.task_comments USING btree (task_id, created_at);
 -- RLS: включена
+CREATE TRIGGER task_comments_deleted_au AFTER UPDATE OF deleted_at ON task_comments FOR EACH ROW WHEN (old.deleted_at IS NULL AND new.deleted_at IS NOT NULL) EXECUTE FUNCTION task_comments_deleted_au();
 CREATE TRIGGER task_comments_files_aud AFTER DELETE OR UPDATE ON task_comments FOR EACH ROW EXECUTE FUNCTION task_comments_files_aud();
 -- права anon: нет
 -- права authenticated: нет
@@ -8111,6 +8123,7 @@ create policy "trainers staff insert" on trainers for insert to authenticated
 create policy "trainers staff update" on trainers for update to authenticated
   using (can_manage_employee(( SELECT auth.uid() AS uid), id))
   with check (can_manage_employee(( SELECT auth.uid() AS uid), id));
+CREATE TRIGGER trainers_files_purge_aud AFTER DELETE OR UPDATE OF photo_url ON trainers FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('trainer-photos', 'photo_url');
 CREATE TRIGGER trainers_rating_calc BEFORE INSERT OR UPDATE ON trainers FOR EACH ROW EXECUTE FUNCTION trainers_rating_calc();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -8305,5 +8318,6 @@ create policy "workouts studio select" on workouts for select to authenticated
 create policy "workouts trainer write" on workouts for all to authenticated
   using (studio_id = ANY ((( SELECT auth_catalog_studio_ids() AS auth_catalog_studio_ids))::uuid[]))
   with check (studio_id = ANY ((( SELECT auth_catalog_studio_ids() AS auth_catalog_studio_ids))::uuid[]));
+CREATE TRIGGER workouts_files_purge_aud AFTER DELETE OR UPDATE OF photo_url ON workouts FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('workout-photos', 'photo_url');
 -- права anon: нет
 -- права authenticated: delete, insert, select, update

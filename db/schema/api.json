@@ -6247,6 +6247,13 @@
     "definer": true
    }
   ],
+  "app_icons_purge_aud": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "app_ping": [
    {
     "args": [
@@ -8476,6 +8483,13 @@
     "roles": [
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "chat_messages_deleted_au": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -11876,6 +11890,26 @@
     "definer": true
    }
   ],
+  "notif_scrub_deleted": [
+   {
+    "args": [
+     {
+      "name": "p_users",
+      "required": true
+     },
+     {
+      "name": "p_url",
+      "required": true
+     },
+     {
+      "name": "p_body",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "notif_send": [
    {
     "args": [
@@ -14610,6 +14644,13 @@
     "definer": true
    }
   ],
+  "storage_columns_purge_aud": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "storage_file_referenced": [
    {
     "args": [
@@ -14690,6 +14731,26 @@
      "service_role"
     ],
     "definer": true
+   }
+  ],
+  "storage_row_paths": [
+   {
+    "args": [
+     {
+      "name": "p_bucket",
+      "required": true
+     },
+     {
+      "name": "p_row",
+      "required": true
+     },
+     {
+      "name": "p_cols",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
    }
   ],
   "storage_thumb_ok": [
@@ -15189,6 +15250,13 @@
     "roles": [
      "authenticated"
     ],
+    "definer": true
+   }
+  ],
+  "task_comments_deleted_au": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],

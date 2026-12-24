@@ -373,7 +373,9 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       await tx`update profiles set avatar_url = ${av1} where id = ${a}`;
       await tx`update profiles set avatar_url = ${av2} where id = ${a}`;
       expect(await purge(tx)).toEqual([`avatars:${av1}`]);
-      // Клиентские аватарки (не staff/) не трогаем.
+      // Аватарку клиента, которая стоит в карточке, не трогаем (2026-12-24).
+      await tx`insert into clients (studio_id, full_name, photo_url)
+               values (${studio}, 'Клиент', ${`https://x.example.com/storage/v1/object/public/avatars/${a}/me.png`})`;
       await tx`select storage_purge_enqueue('avatars', ${[`${a}/me.png`]}::text[])`;
       await object(tx, "avatars", `${a}/me.png`);
       expect(await purge(tx)).toEqual([]);
@@ -427,7 +429,8 @@ describe.skipIf(!url)("уборка удалённого (база)", () => {
       expect(names).toContain(`avatars:${avatarOld}`);
       expect(names).not.toContain(`chat-files:${fresh}`);
       expect(names).not.toContain(`chat-files:${used}`);
-      expect(names).not.toContain(`avatars:${a}/client.png`);
+      // Аватарка клиента без карточки — тоже мусор (2026-12-24).
+      expect(names).toContain(`avatars:${a}/client.png`);
     });
   });
 
