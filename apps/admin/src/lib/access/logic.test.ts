@@ -7,6 +7,7 @@ import {
   isoToLocalInput,
   localInputToIso,
   permLevel,
+  reachResult,
   roleProblem,
   roleSummary,
   scopeText,
@@ -223,4 +224,48 @@ describe("пользователи и роли — логика", () => {
       first_name: "Анна Мария",
     });
   });
+});
+
+test("итог «Кому можно»: отдел с нижними, роль, отдельный человек — и откуда каждый", () => {
+  const units = [
+    { id: "sales", parent_id: null, name: "Продажи", sort_order: 0 },
+    { id: "kazan", parent_id: "sales", name: "Казань", sort_order: 0 },
+    { id: "it", parent_id: null, name: "ИТ", sort_order: 1 },
+  ];
+  const user = (user_id: string, unitIds: string[], roleIds: string[] = [], portal = true) => ({
+    user_id,
+    portal,
+    units: unitIds.map((unit_id) => ({ unit_id, member_role: "member" as const })),
+    roles: roleIds.map((role_id) => ({
+      assignment_id: role_id,
+      role_id,
+      subject_type: "user" as const,
+      scope_type: "all" as const,
+      scope_ids: [],
+      valid_until: null,
+      personal: role_id === "mine",
+    })),
+  });
+  const users = [
+    user("anna", ["sales"], ["hq"]),
+    user("ivan", ["kazan"]),
+    user("oleg", ["it"], ["mine"]),
+    user("lena", ["it"]),
+    user("gone", ["sales"], ["hq"], false),
+  ];
+  const sales = { type: "unit" as const, id: "sales" };
+  const hq = { type: "role" as const, id: "hq" };
+  const lena = { type: "user" as const, id: "lena" };
+  expect(reachResult([sales, hq, lena, { type: "role", id: "mine" }], users, units)).toEqual([
+    {
+      user_id: "anna",
+      sources: [
+        { target: sales, via: null },
+        { target: hq, via: null },
+      ],
+    },
+    { user_id: "ivan", sources: [{ target: sales, via: "kazan" }] },
+    { user_id: "lena", sources: [{ target: lena, via: null }] },
+  ]);
+  expect(reachResult([], users, units)).toEqual([]);
 });

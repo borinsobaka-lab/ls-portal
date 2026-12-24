@@ -9,6 +9,7 @@ import { Plus, X } from "lucide-react";
 
 import { AccessSection } from "@/components/access/parts";
 import { REACH_LABEL, useTargetName } from "@/components/access/reach-labels";
+import { ReachResultButton } from "@/components/access/reach-result";
 import { ReachTargetDialog } from "@/components/access/reach-target-dialog";
 import { Button } from "@/components/ui/button";
 import { InfoNote } from "@/components/ui/form-field";
@@ -96,6 +97,7 @@ export function RoleReachSection({
                       <Plus /> Выбрать
                     </Button>
                   )}
+                  <ReachResultButton title={title} targets={rule.targets} />
                   {rule.targets.length === 0 && (
                     <span className="text-sm text-amber-700 dark:text-amber-300">
                       Пока никого — с этой ролью нельзя никого.

@@ -1,12 +1,15 @@
 /**
  * Кого выбрать в «Кому можно» и в личных запретах: сотрудники, подразделения
- * целиком (с нижними) или роли — вкладками, сколько угодно сразу.
+ * целиком (с нижними) или роли — вкладками, сколько угодно сразу. Рядом —
+ * итог: кто именно войдёт и откуда (reach-result.tsx), меняется с галочками;
+ * на телефоне — второй вкладкой.
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Check } from "lucide-react";
 
 import { RoleChip } from "@/components/access/parts";
+import { ReachResultList } from "@/components/access/reach-result";
 import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useReachResult } from "@/hooks/use-reach-result";
 import { accessRoleNamesQuery, accessUsersQuery, orgUnitsQuery } from "@/lib/access/data";
 import { pickUsers, unitTree } from "@/lib/access/logic";
 import { usePeople } from "@/lib/chats/people";
@@ -32,6 +36,8 @@ type Props = {
   value: ReachTarget[];
   /** Кого не предлагать (сам человек в своих запретах). */
   excludeUser?: string;
+  /** Заголовок итога; по умолчанию — «Итого». */
+  resultTitle?: string;
   onSubmit: (targets: ReachTarget[]) => void;
 };
 
@@ -43,7 +49,7 @@ export function ReachTargetDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="h-[92dvh] sm:h-[min(85dvh,40rem)] sm:max-w-xl"
+        className="h-[92dvh] sm:h-[min(85dvh,44rem)] sm:max-w-3xl lg:max-w-4xl"
         aria-describedby={undefined}
       >
         <TargetBody {...props} onClose={onClose} />
@@ -59,12 +65,16 @@ function TargetBody({
   description,
   value,
   excludeUser,
+  resultTitle = "Итого",
   onSubmit,
   onClose,
 }: Props & { onClose: () => void }) {
   const [tab, setTab] = useState<ReachTarget["type"]>("unit");
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState(value);
+  const [side, setSide] = useState<"pick" | "result">("pick");
+  const result = useReachResult(picked, excludeUser);
+  const total = result ? `${result.length} чел.` : "…";
   const { people: company, person } = usePeople();
   const { data: users } = useQuery(accessUsersQuery);
   const { data: units } = useQuery(orgUnitsQuery);
@@ -156,48 +166,86 @@ function TargetBody({
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
-      <div className="space-y-2 border-b px-4 py-3">
+      <div className="border-b px-4 py-2 sm:hidden">
         <SegmentedControl
-          aria-label="Кого выбрать"
+          aria-label="Что показать"
           fullWidth
-          value={tab}
-          onChange={(t) => {
-            setTab(t);
-            setQ("");
-          }}
+          value={side}
+          onChange={setSide}
           options={[
-            { value: "unit", label: `Подразделения${count("unit")}` },
-            { value: "role", label: `Роли${count("role")}` },
-            { value: "user", label: `Сотрудники${count("user")}` },
+            { value: "pick", label: "Выбор" },
+            { value: "result", label: `Итог · ${total}` },
           ]}
         />
-        <SearchInput
-          value={q}
-          onChange={setQ}
-          placeholder={
-            tab === "user" ? "Имя, должность, отдел" : tab === "unit" ? "Подразделение" : "Роль"
-          }
-        />
-        <p className="text-xs text-muted-foreground">
-          {tab === "unit"
-            ? "Все сотрудники подразделения и тех, что ниже. Придёт новый — добавится сам."
-            : tab === "role"
-              ? "Все, у кого эта роль сейчас действует."
-              : "Только эти сотрудники."}
-        </p>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto py-1">
-        {found.length ? (
-          found
-        ) : (
-          <p className="p-6 text-center text-sm text-muted-foreground">Ничего не нашли.</p>
-        )}
+      <div className="flex min-h-0 flex-1">
+        <div className={cn("flex min-w-0 flex-1 flex-col", side !== "pick" && "max-sm:hidden")}>
+          <div className="space-y-2 border-b px-4 py-3">
+            <SegmentedControl
+              aria-label="Кого выбрать"
+              fullWidth
+              value={tab}
+              onChange={(t) => {
+                setTab(t);
+                setQ("");
+              }}
+              options={[
+                { value: "unit", label: `Отделы${count("unit")}` },
+                { value: "role", label: `Роли${count("role")}` },
+                { value: "user", label: `Сотрудники${count("user")}` },
+              ]}
+            />
+            <SearchInput
+              value={q}
+              onChange={setQ}
+              placeholder={
+                tab === "user" ? "Имя, должность, отдел" : tab === "unit" ? "Подразделение" : "Роль"
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              {tab === "unit"
+                ? "Все сотрудники подразделения и тех, что ниже. Придёт новый — добавится сам."
+                : tab === "role"
+                  ? "Все, у кого эта роль сейчас действует."
+                  : "Только эти сотрудники."}
+            </p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            {found.length ? (
+              found
+            ) : (
+              <p className="p-6 text-center text-sm text-muted-foreground">Ничего не нашли.</p>
+            )}
+          </div>
+        </div>
+        <aside
+          aria-label="Итог"
+          className={cn(
+            "flex w-full shrink-0 flex-col sm:w-72 sm:border-l lg:w-80",
+            side !== "result" && "max-sm:hidden",
+          )}
+        >
+          <div className="border-b px-4 py-3">
+            <h3 className="text-sm font-semibold">
+              {resultTitle}: {total}
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Есть лишние — снимите отдел или роль и отметьте нужных во вкладке «Сотрудники».
+            </p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            <ReachResultList
+              rows={result}
+              empty="Отметьте подразделения, роли или людей — здесь появится итоговый список."
+            />
+          </div>
+        </aside>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Отмена
         </Button>
-        <Button onClick={() => onSubmit(picked)}>Готово ({picked.length})</Button>
+        <Button onClick={() => onSubmit(picked)}>Готово</Button>
       </DialogFooter>
     </>
   );
