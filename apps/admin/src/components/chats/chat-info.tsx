@@ -2,7 +2,7 @@
  * Сведения о чате — шторка справа: уведомления чата, участники и роли,
  * медиа / файлы / ссылки (бриф 2.14, боль № 33), настройки группы (кто
  * закрепляет, кто пишет, кто добавляет; картинка — `ChatPhotoSettings`),
- * выход и удаление группы.
+ * чат-боты Telegram и MAX (`ChatBotsBlock`), выход и удаление группы.
  */
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -22,6 +22,7 @@ import { toast } from "sonner";
 
 import { FileCard } from "@/components/chats/attachments";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
+import { ChatBotsBlock } from "@/components/chats/chat-bots";
 import { ChatPhotoSettings } from "@/components/chats/chat-photo";
 import { ChatSourcesBlock } from "@/components/chats/chat-sources";
 import { AddMembersDialog } from "@/components/chats/dialogs";
@@ -219,6 +220,7 @@ export function ChatInfo({
           <GroupSettings key={chat.id + chat.title} chat={chat} onSaved={refresh} />
         )}
         {isGroup && <ChatSourcesBlock chat={chat} open={open} />}
+        {isGroup && <ChatBotsBlock chat={chat} open={open} />}
 
         <div className="border-b p-4">
           <SegmentedControl

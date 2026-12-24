@@ -893,7 +893,7 @@ const EXPORT_ITEMS: NavItem[] = [
   { title: "Выгрузки в Excel", url: "/export", icon: DownloadMinimalistic },
 ];
 
-/** Боты Telegram и MAX — копии уведомлений (lib/messengers/). */
+/** Чат-боты Telegram и MAX: чаты и личные уведомления (lib/messengers/). */
 const MESSENGERS_URL = "/messengers";
 const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
 // «Импорт из 1С» скрыт, «Клубы» и «Экспорт» — по праву preview.club
@@ -912,7 +912,7 @@ export const MANAGE_GROUPS: NavGroup[] = [
     label: "Портал",
     items: [
       { title: "Скорость и ошибки", url: PORTAL_SPEED_URL, icon: GraphNewUp },
-      { title: "Мессенджеры", url: MESSENGERS_URL, icon: ChatRoundDots },
+      { title: "Чат-боты", url: MESSENGERS_URL, icon: ChatRoundDots },
     ],
   },
   { key: "manage-export", label: "Экспорт", items: EXPORT_ITEMS },
@@ -1034,7 +1034,7 @@ function canOpenManagePath(access: AdminAccess, pathname: string): boolean {
   if (STUDIOS_ITEMS.some((i) => matches(pathname, i.url))) return true;
   if (matches(pathname, KB_BASES_URL)) return access.kbAdmin;
   if (matches(pathname, PORTAL_SPEED_URL)) return any("portal.admin");
-  if (matches(pathname, MESSENGERS_URL)) return any("portal.admin");
+  if (matches(pathname, MESSENGERS_URL)) return any("portal.admin", "chats.bots");
   if (matches(pathname, "/import-1c") || EXPORT_ITEMS.some((i) => matches(pathname, i.url)))
     return Object.values(access.studios).some((s) => s.owner);
   if (matches(pathname, "/access/log")) return any("audit.view", "roles.manage");

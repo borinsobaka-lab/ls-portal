@@ -48,6 +48,7 @@ import { isLocal } from "@/lib/chats/data";
 import { isRound } from "@/lib/chats/round";
 import { formatFileSize } from "@/lib/kb/files";
 import type { ChatDoc, ChatMessage, ChatSystem } from "@/lib/chats/types";
+import { MESSENGER_LABEL } from "@/lib/messengers/types";
 import { cn } from "@/lib/utils";
 import { TaskLink } from "@/components/tasks/task-link";
 
@@ -338,6 +339,7 @@ export const MessageItem = memo(function MessageItem(p: Props) {
       >
         {m.pinned && <PinSolid className="size-3.5" aria-label="Закреплено" />}
         {m.edited_at && !m.deleted && <span>изменено</span>}
+        {m.via && !m.deleted && <span>через {MESSENGER_LABEL[m.via]}</span>}
         <span>{timeOf(m.created_at)}</span>
         {mine && !m.deleted && (
           <span

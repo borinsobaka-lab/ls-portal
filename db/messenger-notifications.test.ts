@@ -4,8 +4,8 @@
  * подключённому человеку встаёт в очередь бота (с «кто», если его не видно),
  * не уходит выключенному виду, смотрящему на портал, остановившему бота и при
  * выключенном боте; в тишину — без звука; продолжение пачки — тоже уходит.
- * Ссылка входа одноразовая, проверочное — раз в минуту, обзор — только
- * администратору портала. Переписки через бота больше нет.
+ * Ссылка входа одноразовая, проверочное — раз в минуту, обзор — только тем,
+ * кто ведёт чат-ботов. Боты групп и каналов — chat-bots.test.ts.
  *
  *   bash db/test/build-schema.sh postgres://postgres@localhost:5432/base40_test
  *   TEST_SCHEMA_DATABASE_URL=postgres://postgres@localhost:5432/base40_test bun test db
@@ -79,12 +79,13 @@ describe.skipIf(!url)("уведомления в Telegram и MAX (база)", ()
     const owner = await staff(tx, studio, "Борис Собственник");
     const other = await staff(tx, studio, "Вера Без бота");
     await tx`reset role`;
-    await tx`update messenger_bots set enabled = true, token_cipher = 'x', bot_username = 'lfp_bot'
-              where messenger = 'telegram'`;
+    const [{ id: bot }] =
+      await tx`insert into messenger_bots (messenger, enabled, for_notifications, token_cipher, bot_username)
+               values ('telegram', true, true, 'x', 'lfp_bot') returning id`;
     await service(tx);
-    const [{ id: account }] = await tx`select messenger_link_account('telegram', ${owner}::uuid,
+    const [{ id: account }] = await tx`select messenger_link_account(${bot}::uuid, ${owner}::uuid,
       '111', '111', 'boris', 'Борис', 'email') as id`;
-    return { studio, boss, owner, other, account: account as string };
+    return { studio, boss, owner, other, bot: bot as string, account: account as string };
   }
   async function send(tx: Tx, user: string, kind: string, title: string, actor: string | null, group: string | null = null) {
     await service(tx);
@@ -160,28 +161,23 @@ describe.skipIf(!url)("уведомления в Telegram и MAX (база)", ()
       await tx`delete from messenger_deliveries`;
       await send(tx, owner, "task.assigned", "Новая задача", boss);
       expect((await queue(tx)).length).toBe(0);
-
-      // Переписки через бота больше нет.
-      const cols = await tx`select 1 from information_schema.columns
-                             where table_name = 'chat_messages' and column_name = 'via'`;
-      expect(cols.length).toBe(0);
     });
   });
 
-  test("ссылка входа одноразовая; проверочное; обзор — администратору", async () => {
+  test("ссылка входа одноразовая; проверочное; обзор — кто ведёт чат-ботов", async () => {
     await scenario(async (tx) => {
-      const { other } = await setup(tx);
+      const { other, bot } = await setup(tx);
       await as(tx, other);
       await fails(tx, () => tx`select messenger_test()`, "messenger_not_linked");
-      const [{ l }] = await tx`select messenger_link_start('telegram') as l`;
+      const [{ l }] = await tx`select messenger_link_start(${bot}) as l`;
       expect(l.username).toBe("lfp_bot");
-      await fails(tx, () => tx`select messenger_link_start('max')`, "messenger_off");
+      await fails(tx, () => tx`select messenger_link_start(${crypto.randomUUID()})`, "messenger_off");
       await service(tx);
       const [{ u }] =
-        await tx`select messenger_link_consume('telegram', ${l.token}, '222', '222', 'vera', 'Вера') as u`;
+        await tx`select messenger_link_consume(${bot}::uuid, ${l.token}, '222', '222', 'vera', 'Вера') as u`;
       expect(u).toBe(other);
       const [{ u: twice }] =
-        await tx`select messenger_link_consume('telegram', ${l.token}, '333', '333', '', '') as u`;
+        await tx`select messenger_link_consume(${bot}::uuid, ${l.token}, '333', '333', '', '') as u`;
       expect(twice).toBeNull();
 
       await as(tx, other);
@@ -191,10 +187,10 @@ describe.skipIf(!url)("уведомления в Telegram и MAX (база)", ()
       const [{ n }] = await tx`select messenger_test() as n`;
       expect(n).toBe(1);
       await fails(tx, () => tx`select messenger_test()`, "notif_test_rate_limit");
-      await fails(tx, () => tx`select messenger_admin_overview()`, "forbidden");
+      await fails(tx, () => tx`select messenger_bots_overview()`, "forbidden");
       await fails(tx, () => tx`select * from messenger_deliveries`, "permission denied");
 
-      await tx`select messenger_unlink('telegram')`;
+      await tx`select messenger_unlink(${bot})`;
       const [{ s: after }] = await tx`select messenger_status() as s`;
       expect(after.accounts).toEqual([]);
     });

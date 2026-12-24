@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -6,54 +6,86 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getSupabaseAdmin, hasSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { encryptSecret, secretsReady } from "@/lib/analytics/server/secrets.server";
-import { type BotRow, loadBots, maxFromRow, telegramFromRow } from "./api.server";
+import { type BotRow, apiFromRow, loadBots, maxFromRow, telegramFromRow } from "./api.server";
 import { resetMessengerBots } from "./worker.server";
 
 /**
- * «Управление» → «Портал» → «Мессенджеры» (суперадминистратор): токены ботов
- * Telegram и MAX шифрует сервер (ANALYTICS_SECRETS_KEY), проверяет бота
- * (getMe / GET /me) и включает приём: Telegram — опрос getUpdates (вебхук
- * снимается), MAX — подписка вебхука на `<ADMIN_APP_URL>/api/messenger-bot/max`
- * со случайным секретом (в базе — только его SHA-256). Права проверяет база
- * от имени человека (`messenger_admin_overview` — только `portal.admin`).
+ * «Управление» → «Портал» → «Чат-боты» (право «Управляет чат-ботами»):
+ * токены шифрует сервер (ANALYTICS_SECRETS_KEY), проверяет бота (getMe /
+ * GET /me) и включает приём: Telegram — опрос getUpdates (вебхук снимается),
+ * MAX — подписка вебхука на `<ADMIN_APP_URL>/api/messenger-bot/max` со своим
+ * случайным секретом у каждого бота (в базе — только его SHA-256). Права
+ * проверяет база от имени человека (`messenger_bots_overview`).
  */
 
-export type MessengerServerConfig = {
-  ready: boolean;
-  problems: string[];
-  webhookUrl: string | null;
-};
+export type BotsServerConfig = { ready: boolean; problems: string[] };
 
 const webhookUrl = () => {
   const base = (process.env.ADMIN_APP_URL ?? "").replace(/\/+$/, "");
   return base.startsWith("https://") ? `${base}/api/messenger-bot/max` : null;
 };
 
-async function requireAdmin(supabase: {
+async function requireManager(supabase: {
   rpc: (fn: string) => PromiseLike<{ error: { message: string } | null }>;
 }) {
-  const { error } = await supabase.rpc("messenger_admin_overview");
+  const { error } = await supabase.rpc("messenger_bots_overview");
   if (error) throw new Error("forbidden");
 }
+function requireServer() {
+  if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("messenger_server_not_ready");
+}
 
-export const getMessengerBotsConfig = createServerFn({ method: "GET" })
+/** Начать приём: команды и опрос Telegram, подписка вебхука MAX. */
+async function connect(row: BotRow): Promise<Record<string, unknown>> {
+  if (row.messenger === "telegram") {
+    const api = telegramFromRow(row);
+    await api.deleteWebhook();
+    await api.setCommands();
+    return {};
+  }
+  const url = webhookUrl();
+  if (!url) throw new Error("ADMIN_APP_URL не задан или не https");
+  const api = maxFromRow(row);
+  const secret = randomBytes(24).toString("hex");
+  // Прежняя подписка на этот адрес заменяется новой (с новым секретом).
+  await api.unsubscribe(url).catch(() => undefined);
+  await api.subscribe(url, secret);
+  return { webhook_secret_hash: createHash("sha256").update(secret).digest("hex") };
+}
+
+/** Перестать принимать события (MAX — снять вебхук; Telegram опрашивает портал). */
+async function disconnect(row: BotRow) {
+  const url = webhookUrl();
+  if (row.messenger === "max" && url && row.token_cipher)
+    await maxFromRow(row)
+      .unsubscribe(url)
+      .catch(() => undefined);
+}
+
+export const getBotsConfig = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<MessengerServerConfig> => {
-    await requireAdmin(context.supabase);
+  .handler(async ({ context }): Promise<BotsServerConfig> => {
+    await requireManager(context.supabase);
     const problems: string[] = [];
     if (!hasSupabaseAdmin()) problems.push("Не задан APP_SUPABASE_SERVICE_KEY.");
     if (!secretsReady())
       problems.push("Не задан ANALYTICS_SECRETS_KEY — токены ботов не зашифровать.");
     if (!webhookUrl())
-      problems.push("ADMIN_APP_URL не задан или не https — MAX не сможет принимать вход в бота.");
-    return { ready: problems.length === 0, problems, webhookUrl: webhookUrl() };
+      problems.push(
+        "ADMIN_APP_URL не задан или не https — боты MAX не смогут принимать сообщения.",
+      );
+    return { ready: problems.length === 0, problems };
   });
 
 const saveInput = z
   .object({
+    /** Нет — новый бот. */
+    id: z.string().uuid().nullable(),
     messenger: z.enum(["telegram", "max"]),
-    enabled: z.boolean(),
+    title: z.string().trim().min(1).max(100),
     token: z.string().trim().max(500).optional(),
+    enabled: z.boolean(),
+    forNotifications: z.boolean(),
     gatewayUrl: z
       .string()
       .trim()
@@ -64,131 +96,180 @@ const saveInput = z
   })
   .strict();
 
-export const saveMessengerBot = createServerFn({ method: "POST" })
+export const saveBot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => saveInput.parse(data))
-  .handler(async ({ context, data }): Promise<{ username: string | null; name: string | null }> => {
-    await requireAdmin(context.supabase);
-    if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("messenger_server_not_ready");
+  .handler(async ({ context, data }): Promise<{ id: string; username: string | null }> => {
+    await requireManager(context.supabase);
+    requireServer();
     const admin = getSupabaseAdmin();
-    const current = (await loadBots()).find((b) => b.messenger === data.messenger);
-    if (!current) throw new Error("messenger_off");
+    const all = await loadBots();
+    const current = data.id ? all.find((b) => b.id === data.id) : undefined;
+    if (data.id && current?.messenger !== data.messenger) throw new Error("messenger_off");
 
-    const row: BotRow = { ...current };
-    const patch: Record<string, unknown> = {
-      updated_at: new Date().toISOString(),
-      updated_by: context.userId,
+    // Новому боту Telegram — шлюз уже работающего: адрес на сервере один.
+    const gateway = current ?? all.find((b) => b.messenger === "telegram" && b.gateway_url) ?? null;
+    const row: BotRow = {
+      id: current?.id ?? "",
+      messenger: data.messenger,
+      title: data.title,
+      enabled: data.enabled,
+      for_notifications: data.forNotifications,
+      token_cipher: data.token ? encryptSecret(data.token) : (current?.token_cipher ?? null),
+      gateway_url: null,
+      gateway_secret_cipher: null,
+      bot_username: null,
+      bot_name: null,
+      poll_offset: null,
     };
-    if (data.token) {
-      row.token_cipher = encryptSecret(data.token);
-      patch.token_cipher = row.token_cipher;
-      patch.poll_offset = null;
-      row.poll_offset = null;
+    if (data.gatewayUrl !== undefined || data.gatewaySecret) {
+      // Через шлюз проходят токены — его адрес меняет только суперадминистратор.
+      const { data: ok } = await admin.rpc("access_has_right", {
+        _user_id: context.userId,
+        _right: "portal.admin",
+      });
+      if (ok !== true) throw new Error("forbidden");
     }
     if (data.messenger === "telegram") {
-      if (data.gatewayUrl !== undefined) {
-        row.gateway_url = data.gatewayUrl || null;
-        patch.gateway_url = row.gateway_url;
-      }
-      if (data.gatewaySecret !== undefined) {
-        row.gateway_secret_cipher = data.gatewaySecret ? encryptSecret(data.gatewaySecret) : null;
-        patch.gateway_secret_cipher = row.gateway_secret_cipher;
-      }
+      row.gateway_url =
+        data.gatewayUrl === undefined ? (gateway?.gateway_url ?? null) : data.gatewayUrl || null;
+      row.gateway_secret_cipher = data.gatewaySecret
+        ? encryptSecret(data.gatewaySecret)
+        : row.gateway_url
+          ? (gateway?.gateway_secret_cipher ?? null)
+          : null;
     }
-    if (data.enabled && !row.token_cipher) throw new Error("messenger_no_token");
+    if (!row.token_cipher) throw new Error("messenger_no_token");
 
-    if (row.token_cipher) {
+    const now = new Date().toISOString();
+    const patch: Record<string, unknown> = {
+      messenger: row.messenger,
+      title: row.title,
+      enabled: row.enabled,
+      token_cipher: row.token_cipher,
+      gateway_url: row.gateway_url,
+      gateway_secret_cipher: row.gateway_secret_cipher,
+      updated_at: now,
+      updated_by: context.userId,
+      ...(data.token ? { poll_offset: null } : {}),
+    };
+    // Выключить бота можно и тогда, когда мессенджер не отвечает.
+    if (row.enabled || data.token) {
+      let me: { id: string; username: string; name: string };
       try {
-        if (data.messenger === "telegram") {
-          const api = telegramFromRow(row);
-          const me = await api.me();
-          Object.assign(patch, { bot_id: me.id, bot_username: me.username, bot_name: me.name });
-          if (data.enabled) {
-            await api.deleteWebhook();
-            await api.setCommands();
-          }
-        } else {
-          const api = maxFromRow(row);
-          const me = await api.me();
-          Object.assign(patch, { bot_id: me.id, bot_username: me.username, bot_name: me.name });
-          const url = webhookUrl();
-          if (data.enabled) {
-            if (!url) throw new Error("ADMIN_APP_URL не задан или не https");
-            const secret = randomBytes(24).toString("hex");
-            // Прежняя подписка на этот адрес заменяется новой (с новым секретом).
-            await api.unsubscribe(url).catch(() => undefined);
-            await api.subscribe(url, secret);
-            patch.webhook_secret_hash = createHash("sha256").update(secret).digest("hex");
-          } else if (url && current.enabled) {
-            await api.unsubscribe(url).catch(() => undefined);
-          }
-        }
-        patch.last_ok_at = new Date().toISOString();
-        patch.last_error = null;
+        me = await apiFromRow(row).me();
       } catch (e) {
         throw new Error(`messenger_check_failed: ${(e as Error).message}`);
       }
+      if (!me.username) throw new Error("messenger_no_username");
+      const { data: known } = await admin
+        .from("messenger_bots")
+        .select("id, external_id")
+        .eq("messenger", row.messenger);
+      const rows = (known ?? []) as { id: string; external_id: string | null }[];
+      if (rows.some((b) => b.external_id === me.id && b.id !== current?.id))
+        throw new Error("messenger_bot_exists");
+      // Вошедшие и чаты принадлежат прежнему боту — подменить его нельзя.
+      const own = rows.find((b) => b.id === current?.id)?.external_id;
+      if (own && own !== me.id) throw new Error("messenger_other_bot");
+      Object.assign(patch, {
+        external_id: me.id,
+        bot_username: me.username,
+        bot_name: me.name,
+        last_ok_at: now,
+        last_error: null,
+      });
+      if (row.enabled) {
+        try {
+          Object.assign(patch, await connect(row));
+        } catch (e) {
+          throw new Error(`messenger_check_failed: ${(e as Error).message}`);
+        }
+      }
     }
-    patch.enabled = data.enabled;
-    const { error } = await admin
-      .from("messenger_bots")
-      .update(patch)
-      .eq("messenger", data.messenger);
-    if (error) throw new Error(error.message);
+    if (!row.enabled && current?.enabled) await disconnect(current);
+
+    // Бот личных уведомлений — один на мессенджер: прежний снимается.
+    if (data.forNotifications) {
+      const { error } = await admin
+        .from("messenger_bots")
+        .update({ for_notifications: false })
+        .eq("messenger", row.messenger)
+        .eq("for_notifications", true)
+        .neq("id", current?.id ?? "00000000-0000-0000-0000-000000000000");
+      if (error) throw new Error(error.message);
+    }
+    patch.for_notifications = data.forNotifications;
+    const { data: saved, error } = current
+      ? await admin
+          .from("messenger_bots")
+          .update(patch)
+          .eq("id", current.id)
+          .select("id, bot_username")
+          .single()
+      : await admin
+          .from("messenger_bots")
+          .insert({ ...patch, created_by: context.userId })
+          .select("id, bot_username")
+          .single();
+    if (error)
+      throw new Error(
+        error.message.includes("messenger_bots_external_uidx")
+          ? "messenger_bot_exists"
+          : error.message,
+      );
     resetMessengerBots();
-    return {
-      username: (patch.bot_username as string | undefined) ?? current.bot_username,
-      name: (patch.bot_name as string | undefined) ?? current.bot_name,
-    };
+    const s = saved as { id: string; bot_username: string | null };
+    return { id: s.id, username: s.bot_username };
   });
 
-/** «Проверить»: бот отвечает? */
-export const checkMessengerBot = createServerFn({ method: "POST" })
+const idInput = (data: unknown) => z.object({ id: z.string().uuid() }).strict().parse(data);
+
+/** Удалить бота: его чаты остаются без бота, вошедшие — выходят. */
+export const deleteBot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) =>
-    z
-      .object({ messenger: z.enum(["telegram", "max"]) })
-      .strict()
-      .parse(data),
-  )
-  .handler(
-    async ({
-      context,
-      data,
-    }): Promise<{ ok: boolean; error: string | null; username: string | null }> => {
-      await requireAdmin(context.supabase);
-      if (!hasSupabaseAdmin() || !secretsReady()) throw new Error("messenger_server_not_ready");
-      const row = (await loadBots()).find((b) => b.messenger === data.messenger);
-      if (!row?.token_cipher) return { ok: false, error: "Токен не задан", username: null };
-      const admin = getSupabaseAdmin();
-      try {
-        const api = data.messenger === "telegram" ? telegramFromRow(row) : maxFromRow(row);
-        const me = await api.me();
-        let note: string | null = null;
-        if (data.messenger === "max" && row.enabled) {
-          const subs = await maxFromRow(row).subscriptions();
-          const url = webhookUrl();
-          if (url && !subs.includes(url))
-            note = "Вебхук MAX не подписан — нажмите «Сохранить» ещё раз.";
-        }
-        await admin
-          .from("messenger_bots")
-          .update({
-            bot_username: me.username,
-            bot_name: me.name,
-            last_ok_at: new Date().toISOString(),
-            last_error: note,
-            ...(note ? { last_error_at: new Date().toISOString() } : {}),
-          })
-          .eq("messenger", data.messenger);
-        return { ok: !note, error: note, username: me.username };
-      } catch (e) {
-        const message = (e as Error).message;
-        await admin
-          .from("messenger_bots")
-          .update({ last_error: message.slice(0, 500), last_error_at: new Date().toISOString() })
-          .eq("messenger", data.messenger);
-        return { ok: false, error: message, username: null };
-      }
-    },
-  );
+  .inputValidator(idInput)
+  .handler(async ({ context, data }): Promise<void> => {
+    await requireManager(context.supabase);
+    requireServer();
+    const row = (await loadBots()).find((b) => b.id === data.id);
+    if (!row) return;
+    if (row.enabled) await disconnect(row);
+    const { error } = await getSupabaseAdmin().from("messenger_bots").delete().eq("id", row.id);
+    if (error) throw new Error(error.message);
+    resetMessengerBots();
+  });
+
+/** «Проверить»: бот отвечает? У включённого заодно обновляется приём событий. */
+export const checkBot = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(idInput)
+  .handler(async ({ context, data }): Promise<{ ok: boolean; error: string | null }> => {
+    await requireManager(context.supabase);
+    requireServer();
+    const row = (await loadBots()).find((b) => b.id === data.id);
+    if (!row?.token_cipher) return { ok: false, error: "messenger_no_token" };
+    const now = new Date().toISOString();
+    let patch: Record<string, unknown>;
+    let problem: string | null = null;
+    try {
+      const me = await apiFromRow(row).me();
+      patch = {
+        bot_username: me.username,
+        bot_name: me.name,
+        ...(row.enabled ? await connect(row) : {}),
+        last_ok_at: now,
+        last_error: null,
+      };
+    } catch (e) {
+      problem = (e as Error).message;
+      patch = { last_error: problem.slice(0, 500), last_error_at: now };
+    }
+    const { error } = await getSupabaseAdmin()
+      .from("messenger_bots")
+      .update(patch)
+      .eq("id", row.id);
+    if (error) throw new Error(error.message);
+    resetMessengerBots();
+    return { ok: !problem, error: problem && `messenger_check_failed: ${problem}` };
+  });

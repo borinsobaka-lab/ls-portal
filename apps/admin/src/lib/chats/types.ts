@@ -1,6 +1,7 @@
 /**
  * Чаты портала — типы ответов базы (db/migrations/2026-11-08_chats.sql).
  */
+import type { Messenger } from "@/lib/messengers/types";
 import type { CallEndReason } from "./call-logic";
 
 /** topic — тема группы (db/migrations/2026-11-08_zzzzzzzzzzzzz_chat_topics.sql): `parent_id` — группа. */
@@ -27,7 +28,11 @@ export type ChatSystem = {
     | "channel_created"
     // Были у групп с ботом (портал 2.45, мост чатов убран) — строки остались.
     | "bridge_on"
-    | "bridge_off";
+    | "bridge_off"
+    // Чат-бот группы или канала (title — название бота).
+    | "bot_on"
+    | "bot_off";
+  messenger?: Messenger;
   title?: string;
   /** Задача из сообщения (type = task_created): номера, сколько, сообщение. */
   numbers?: number[];
@@ -126,6 +131,8 @@ export type ChatMessage = {
   content: ChatDoc | { system: ChatSystem } | null;
   text: string;
   attachments: ChatAttachment[];
+  /** Написано в мессенджере: пришло через чат-бота. */
+  via?: Messenger | null;
   mentions: string[];
   mention_all: boolean;
   forward: { chat_id: string; seq: number; author_id: string | null; created_at: string } | null;

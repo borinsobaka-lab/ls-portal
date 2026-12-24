@@ -2156,23 +2156,33 @@ export function DevBoardPageSkeleton() {
   );
 }
 
-/** «Скорость и ошибки» (/portal-speed): вкладки, фильтры и таблица. */
-/** «Управление» → «Портал» → «Мессенджеры»: две карточки ботов и таблица аккаунтов. */
+/** «Управление» → «Портал» → «Чат-боты» (/messengers): подсказка и список ботов. */
 export function MessengersPageSkeleton() {
   return (
-    <ShellSkeleton title="Мессенджеры">
-      <div className="mx-auto max-w-4xl space-y-4">
+    <ShellSkeleton title="Чат-боты">
+      <div className="mx-auto max-w-3xl space-y-3">
         <Skeleton className="h-16 w-full rounded-md" />
-        <div className="grid gap-4 md:grid-cols-2">
-          <Skeleton className="h-72 w-full rounded-xl" />
-          <Skeleton className="h-72 w-full rounded-xl" />
+        <div className="divide-y rounded-lg border bg-background">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2 p-3">
+              <div className="flex items-start gap-3">
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-5 w-48" />
+                  <Skeleton className="h-4 w-36" />
+                </div>
+                <Skeleton className="h-6 w-11 rounded-full" />
+                <Skeleton className="size-8 rounded-full" />
+              </div>
+              <Skeleton className="h-8 w-44 rounded-full" />
+            </div>
+          ))}
         </div>
-        <TableCardSkeleton headers={["Сотрудник", "Мессенджер", "Как вошёл", "Был"]} />
       </div>
     </ShellSkeleton>
   );
 }
 
+/** «Скорость и ошибки» (/portal-speed): вкладки, фильтры и таблица. */
 export function PortalSpeedPageSkeleton() {
   return (
     <ShellSkeleton title="Скорость и ошибки">
