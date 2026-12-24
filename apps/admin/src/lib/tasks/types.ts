@@ -1,7 +1,11 @@
 /** Задачи портала — то, что отдают RPC `task_*` (db/migrations/2026-11-08_zz_tasks.sql). */
 
+import type { ReachTarget } from "@/lib/people-reach";
+import type { UploadedFile } from "@/lib/resumable-upload";
+
 export type TaskStatus = "new" | "in_progress" | "review" | "done" | "deferred" | "cancelled";
-export type MemberRole = "creator" | "assignee" | "coassignee" | "watcher";
+/** head — «Руководитель задачи» (решение владельца 2026-12-24): права постановщика. */
+export type MemberRole = "creator" | "head" | "assignee" | "coassignee" | "watcher";
 /**
  * manager — руководитель участника, владелец или модератор проекта задачи,
  * «Администратор задач»: правит как постановщик; project — участник проекта
@@ -127,7 +131,11 @@ export type TaskEvent = {
 
 export type TaskCounters = {
   overdue: number;
+  /** Ждут моей проверки: я постановщик или руководитель задачи. */
   review: number;
+  /** Из них — поставленные мной («Поручил») и где я руководитель («Руковожу»). */
+  review_own?: number;
+  review_lead?: number;
   unseen: number;
   badge: number;
   /** Открытые задачи с моим невыполненным пунктом чек-листа — «Пункты на мне». */
@@ -150,7 +158,7 @@ export type TaskSort =
 export type TaskGroupBy = "project" | "assignee" | "status" | "deadline";
 
 /** Вкладки «Мои задачи» (роль в задаче). */
-export type RoleTab = "do" | "help" | "assigned" | "watch" | "all";
+export type RoleTab = "do" | "help" | "assigned" | "lead" | "watch" | "all";
 
 /** Фильтры списка — в адресе и в сохранённых фильтрах. */
 export type TaskFilters = {
@@ -226,6 +234,8 @@ export type RecurrenceTask = {
   description?: unknown[] | null;
   project_id?: string | null;
   assignees?: string[];
+  /** Руководитель задачи. */
+  head?: string | null;
   mode?: "shared" | "separate";
   coassignees?: string[];
   watchers?: string[];
@@ -240,16 +250,44 @@ export type RecurrenceTask = {
   /** Срок — через N рабочих дней от постановки (null — без срока). */
   deadline_days?: number | null;
   deadline_time?: string | null;
+  /** Файлы шаблона (бакет task-files): у задачи по нему — те же, без копий. */
+  files?: UploadedFile[];
+  /** Шаблон, по которому ставят регулярную: его люди доступны и дальше. */
+  template_id?: string | null;
 };
+
+/** Поля, которые шаблон может сделать обязательными; порядок — как в форме. */
+export type TemplateField =
+  | "assignee"
+  | "head"
+  | "coassignees"
+  | "watchers"
+  | "deadline"
+  | "project"
+  | "tags"
+  | "description"
+  | "checklists"
+  | "files";
 
 /** Шаблон задачи (task_templates_list). */
 export type TaskTemplate = {
   id: string;
   name: string;
-  scope: "personal" | "project" | "shared";
+  /** Только себе / участникам проекта / выбранным отделам, ролям, людям / всем. */
+  scope: "personal" | "project" | "custom" | "shared";
   project_id: string | null;
   project: ProjectBrief | null;
   owner_id: string | null;
+  created_by: string | null;
+  /** Проект, в который ставится задача (и тем, кого в нём нет). */
+  task_project: ProjectBrief | null;
+  /** Что это за шаблон и как заполнять (Markdown) — не описание задачи. */
+  description: string | null;
+  required: TemplateField[];
+  /** Кому открыт (`custom`). */
+  targets: ReachTarget[];
+  /** Открыт мне; нет — вижу его только потому, что веду шаблоны. */
+  available: boolean;
   task: RecurrenceTask;
   updated_at: string;
   can_edit: boolean;
@@ -268,7 +306,7 @@ export type Recurrence = {
   /** Кто ставит задачи; `mine = false` — поставил другой, я участник. */
   owner_id: string;
   mine: boolean;
-  my_role: "assignee" | "coassignee" | "watcher" | null;
+  my_role: "head" | "assignee" | "coassignee" | "watcher" | null;
   task: RecurrenceTask;
   title: string;
   project: ProjectBrief | null;

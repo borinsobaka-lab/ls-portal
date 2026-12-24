@@ -357,7 +357,7 @@ describe.skipIf(!url)("задачи: правки перед сдачей (ба�
       ).toContain("task_transfer_forbidden");
       await me(a);
       const [{ r: preview }] = await tx`select task_transfer_preview(${b}) as r`;
-      expect(preview).toEqual({ assignee: 1, creator: 1, coassignee: 1 });
+      expect(preview).toEqual({ assignee: 1, creator: 1, coassignee: 1, head: 0 });
       expect(
         await failure(tx, () => tx`select task_transfer_all(${b}, ${b}, array['assignee'])`),
       ).toContain("task_bad_assignee");
@@ -367,7 +367,7 @@ describe.skipIf(!url)("задачи: правки перед сдачей (ба�
 
       // Только «исполнитель»: остальное остаётся за Борисом.
       const [{ r: first }] = await tx`select task_transfer_all(${b}, ${c}, array['assignee']) as r`;
-      expect(first).toEqual({ assignee: 1, creator: 0, coassignee: 0 });
+      expect(first).toEqual({ assignee: 1, creator: 0, coassignee: 0, head: 0 });
       expect(await members(doing.id)).toEqual([`assignee:${c}`, `creator:${d}`].sort());
       const [{ assignee_id }] = await server(
         () => tx`select assignee_id from task_checklist_items where task_id = ${doing.id}`,
@@ -383,7 +383,7 @@ describe.skipIf(!url)("задачи: правки перед сдачей (ба�
       // Остальные роли.
       const [{ r: rest }] =
         await tx`select task_transfer_all(${b}, ${c}, array['creator', 'coassignee']) as r`;
-      expect(rest).toEqual({ assignee: 0, creator: 1, coassignee: 1 });
+      expect(rest).toEqual({ assignee: 0, creator: 1, coassignee: 1, head: 0 });
       expect(await members(set.id)).toEqual([`assignee:${d}`, `creator:${c}`].sort());
       expect(await members(helping.id)).toEqual([`assignee:${d}`, `coassignee:${c}`, `creator:${d}`].sort());
       const hist = await server(

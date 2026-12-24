@@ -66,6 +66,7 @@ import { cn } from "@/lib/utils";
 const PAGE = "task-recurring";
 
 const ROLE_TEXT = {
+  head: "вы руководитель задачи",
   assignee: "вы исполнитель",
   coassignee: "вы соисполнитель",
   watcher: "вы наблюдатель",

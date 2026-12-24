@@ -214,7 +214,7 @@ describe.skipIf(!url)("правки задач и чатов 2026-12-23 (баз�
     });
   });
 
-  test("шаблоны: личный — только свой, проекта — участникам, общий — администратору", async () => {
+  test("шаблоны: личный — только свой, проекта — участникам, общий — с правом роли", async () => {
     await scenario(async (tx) => {
       const { a, b, c } = await people(tx);
       const save = async (p: Record<string, unknown>, id: string | null = null) => {

@@ -9,7 +9,10 @@
  * каждому».
  * «Из шаблона» в шапке заполняет поля, «Сохранить как шаблон» внизу — кладёт
  * заполненное в личные шаблоны (решение владельца 2026-12-23); `template` —
- * окно открыто сразу по шаблону (templates-page.tsx).
+ * окно открыто сразу по шаблону (templates-page.tsx). По шаблону (решение
+ * владельца 2026-12-24): его описание — голубой плашкой, в первом блоке видны
+ * только заполненные и обязательные поля (`TaskProps`), без обязательных —
+ * со звёздочкой — задача не ставится; проверяет и база (`template_id`).
  * «Повтор» (решение владельца 2026-12-24): задача ставится сейчас, а
  * следующие — по расписанию (`task_recurrence_save` с `first_tasks`).
  * Копия (`copyOf`, openTaskCopy): поля, файлы и картинки исходной задачи,
@@ -17,31 +20,16 @@
  * Подзадача (`parent`) и задача из сообщения чата (`fromMessage`: название,
  * описание со ссылкой на сообщение, файлы сообщения) — этап 2.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CalendarClock,
-  ClipboardList,
-  Eye,
-  FolderOpen,
-  ListChecks,
-  Loader2,
-  Paperclip,
-  Repeat,
-  RotateCw,
-  Tag,
-  UserPen,
-  UserRound,
-  Users,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { ClipboardList, ListChecks, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
+import { MarkdownDescription } from "@/components/markdown-description";
 import { ChecklistsEditor } from "@/components/tasks/checklists-editor";
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
 import {
@@ -52,16 +40,12 @@ import {
 } from "@/components/tasks/schedule-fields";
 import {
   AbsentNote,
-  PeopleField,
-  PersonLine,
-  ProjectTag,
-  PropRow,
-  SeveralModeHint,
-  TASK_FIELD,
+  RequiredMark,
   TASK_SECTION,
   TaskBlockTitle,
 } from "@/components/tasks/task-bits";
-import { TaskTagsField } from "@/components/tasks/task-tags";
+import { NO_PROJECT, SeveralMode, TaskProps } from "@/components/tasks/task-props";
+import { TaskUploadsSection } from "@/components/tasks/task-uploads";
 import { TemplatePicker } from "@/components/tasks/template-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,9 +58,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FormField, SwitchRow } from "@/components/ui/form-field";
+import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -85,13 +68,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
-import {
-  formatFileSize,
-  signedFileUrl,
-  startResumableUpload,
-  type ResumableUpload,
-  type UploadedFile,
-} from "@/lib/resumable-upload";
+import { useTaskUploads } from "@/hooks/use-task-uploads";
+import { signedFileUrl } from "@/lib/resumable-upload";
 import {
   TASK_BUCKET,
   createTask,
@@ -114,7 +92,15 @@ import {
   type DraftList,
 } from "@/lib/tasks/logic";
 import { openTaskWindow } from "@/lib/tasks/task-window";
-import { deadlineOffset, templateDeadline } from "@/lib/tasks/templates";
+import {
+  deadlineOffset,
+  fieldLabel,
+  filledFields,
+  missingFields,
+  templateDeadline,
+  templateProject,
+  visibleFields,
+} from "@/lib/tasks/templates";
 import type {
   RecurrenceRule,
   RecurrenceTask,
@@ -134,15 +120,9 @@ import {
 } from "@/lib/rich-text/pending-images";
 import { cn } from "@/lib/utils";
 
-const NONE = "none";
+const NONE = NO_PROJECT;
 
 const TIPS = {
-  project:
-    "Задачу проекта видят все его участники; «Требует проверки» и правило срока — как в проекте.",
-  assignees:
-    "Исполнитель отвечает за результат. Несколько человек — выберите: одна общая задача или отдельная каждому.",
-  coassignees: "Помогают исполнителю: видят задачу, ведут чек-листы и файлы, но не завершают.",
-  watchers: "Только следят: видят задачу и обсуждение, уведомления — по своей настройке.",
   review: "Исполнитель не завершит задачу сам — отправит на проверку, вы примете или вернёте.",
   result: "Исполнитель не завершит задачу, пока не напишет результат: что сделано, ссылка, цифры.",
 };
@@ -180,16 +160,6 @@ function messageDoc(m: TaskFromMessage): unknown[] {
     },
   ];
 }
-
-type Upload = {
-  key: string;
-  name: string;
-  size: number;
-  progress: number;
-  done?: UploadedFile;
-  error?: string;
-  waiting?: boolean;
-};
 
 /**
  * Картинки описания из окна постановки — в папку каждой поставленной задачи
@@ -304,6 +274,7 @@ function TaskForm({
   const [deadline, setDeadline] = useState<string | null>(() =>
     source?.deadline && new Date(source.deadline) > new Date() ? source.deadline : null,
   );
+  const [head, setHead] = useState<string | null>(source?.head ?? null);
   const [coassignees, setCoassignees] = useState<string[]>(source?.coassignees ?? []);
   const [watchers, setWatchers] = useState<string[]>(source?.watchers ?? []);
   const [lists, setLists] = useState<DraftList[]>(source?.checklists ?? []);
@@ -324,39 +295,12 @@ function TaskForm({
   const [resultRequired, setResultRequired] = useState(!!source?.result_required);
   const [tags, setTags] = useState<string[]>(source?.tags ?? []);
   const [reminder, setReminder] = useState("none");
-  const [uploads, setUploads] = useState<Upload[]>([]);
+  const files = useTaskUploads(me);
+  const addFiles = files.add;
   const [saving, setSaving] = useState(false);
   const schedule = useSchedule();
   const [repeat, setRepeat] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
-  const handles = useRef(new Map<string, ResumableUpload>());
-  const fileInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const map = handles.current;
-    return () => map.forEach((h) => h.cancel(false));
-  }, []);
-
-  const addFiles = useCallback(
-    (files: File[]) => {
-      if (!me) return;
-      for (const file of files) {
-        const key = crypto.randomUUID();
-        const patch = (p: Partial<Upload>) =>
-          setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
-        setUploads((u) => [...u, { key, name: file.name, size: file.size, progress: 0 }]);
-        const h = startResumableUpload(TASK_BUCKET, `new/${me}`, file, (s) => {
-          if (s.status === "uploading") patch({ progress: s.share, waiting: false });
-          else if (s.status === "waiting") patch({ progress: s.share, waiting: true });
-          else if (s.status === "done") patch({ progress: 1, done: s.attachment, waiting: false });
-          else patch({ error: s.message, waiting: false });
-        });
-        handles.current.set(key, h);
-      }
-    },
-    [me],
-  );
-
   // Файлы сообщения или исходной задачи — копией (скачать и загрузить заново).
   const copied = useRef(false);
   const [filesPending, setFilesPending] = useState(false);
@@ -390,6 +334,11 @@ function TaskForm({
   // Редактор описания держит свой документ: шаблон подставляем новым полем.
   const [descRound, setDescRound] = useState(0);
   const fromTemplate = useRef<string | null>(null);
+  /** Шаблон, по которому ставят: описание, обязательные поля, что видно. */
+  const [tpl, setTpl] = useState<TaskTemplate | null>(null);
+  // Пробовали поставить без обязательных полей — подсвечиваем пустые.
+  const [tried, setTried] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   // Картинки описания копии: скачиваются и ждут новой задачи, как вставленные.
@@ -410,8 +359,12 @@ function TaskForm({
   }, [imagesPending, source]);
 
   /** Поля из шаблона; чего в нём нет (люди, проект, срок) — остаётся как было. */
-  const fillFrom = (tpl: TaskTemplate) => {
-    const t = tpl.task;
+  const fillFrom = (next: TaskTemplate) => {
+    const t = next.task;
+    // Файлы — те же, что в шаблоне; прежнего шаблона — убираем.
+    files.addStored(t.files ?? [], tpl?.task.files);
+    setTpl(next);
+    setTried(false);
     const doc = t.description?.length ? t.description : null;
     fromTemplate.current = t.title;
     setTitle(t.title);
@@ -420,6 +373,7 @@ function TaskForm({
       setAssignees(t.assignees);
       setMode(t.mode ?? "separate");
     }
+    if (t.head) setHead(t.head);
     if (t.coassignees?.length) setCoassignees(t.coassignees);
     if (t.watchers?.length) setWatchers(t.watchers);
     if (doc) {
@@ -428,8 +382,10 @@ function TaskForm({
       setDescRound((n) => n + 1);
     }
     if (t.checklists?.length) setLists(t.checklists);
-    // Проект, в котором открыли окно, и проект, где человека уже нет, не трогаем.
-    if (t.project_id && !initialProject && projects.some((p) => p.id === t.project_id))
+    // Проект, в котором открыли окно, не трогаем; чужой проект разрешает только
+    // шаблон «для всех» или «для выбранных» (task_template_pass).
+    const foreign = next.scope === "shared" || next.scope === "custom";
+    if (t.project_id && !initialProject && (foreign || projects.some((p) => p.id === t.project_id)))
       setProject(t.project_id);
     setUrgent(!!t.urgent);
     setReview(!!t.requires_review);
@@ -440,28 +396,45 @@ function TaskForm({
     setReminder(due && t.reminder ? String(t.reminder.before_minutes) : "none");
   };
 
-  const pickTemplate = async (tpl: TaskTemplate) => {
+  const pickTemplate = async (next: TaskTemplate) => {
     if (title.trim() && title !== fromTemplate.current) {
       const ok = await confirm({
-        title: `Заполнить по шаблону «${tpl.name}»?`,
+        title: `Заполнить по шаблону «${next.name}»?`,
         description: "Название и поля, которые есть в шаблоне, заменятся.",
         confirmLabel: "Заполнить",
         destructive: false,
       });
       if (!ok) return;
     }
-    fillFrom(tpl);
+    fillFrom(next);
   };
+
+  const descriptionBlocks = descDoc ?? pmToBlocks(descEditor);
+  const filled = filledFields({
+    assignees,
+    head,
+    coassignees,
+    watchers,
+    deadline,
+    project_id: project === NONE ? null : project,
+    tags,
+    description: !!descriptionBlocks?.length,
+    checklists: lists,
+    files: files.uploads.length,
+  });
+  // Раздел «Описание» и прочие ниже видны всегда — прячутся только строки свойств.
+  const required = tpl?.required ?? [];
+  const missing = tried ? missingFields(required, filled) : [];
 
   // Окно открыто по шаблону: ждём проекты и производственный календарь — от
   // них зависят проект и срок.
   const { isPending: projectsPending } = useQuery(projectsQuery);
   const { isPending: calendarPending } = useQuery(workCalendarQuery(tz));
   const waiting = projectsPending || calendarPending;
-  const filled = useRef(false);
+  const applied = useRef(false);
   useEffect(() => {
-    if (!template || waiting || filled.current) return;
-    filled.current = true;
+    if (!template || waiting || applied.current) return;
+    applied.current = true;
     fillFrom(template);
   });
   // Проект исходной задачи, где меня нет: поставить туда нельзя.
@@ -488,6 +461,7 @@ function TaskForm({
         description: clean,
         project_id: project === NONE ? null : project,
         assignees,
+        head,
         mode,
         coassignees,
         watchers,
@@ -498,22 +472,18 @@ function TaskForm({
         tags,
         deadline_days: null,
         deadline_time: null,
+        files: files.files.slice(0, 20),
       });
+      files.keep();
       toast.success("Шаблон сохранён — он в «Задачи» → «Шаблоны»", {
         description:
-          "Срок, файлы и картинки в шаблон не входят. Срок «через N дней» задайте в нём.",
+          "Срок и картинки описания в шаблон не входят. Срок «через N дней», описание шаблона и обязательные поля задайте в нём.",
       });
     } catch (e) {
       toast.error(taskErrorText(e));
     } finally {
       setSavingTemplate(false);
     }
-  };
-
-  const removeUpload = (key: string) => {
-    handles.current.get(key)?.cancel();
-    handles.current.delete(key);
-    setUploads((u) => u.filter((x) => x.key !== key));
   };
 
   /** Следующие задачи — с теми же полями; срок — через столько же рабочих дней. */
@@ -535,6 +505,7 @@ function TaskForm({
           description: description ? withoutDescriptionFiles(description) : null,
           project_id: project === NONE ? null : project,
           assignees,
+          head,
           mode,
           coassignees,
           watchers,
@@ -545,6 +516,7 @@ function TaskForm({
           tags,
           reminder: reminder === "none" || !deadline ? null : { before_minutes: Number(reminder) },
           ...offset,
+          ...(tpl ? { template_id: tpl.id } : {}),
         } satisfies RecurrenceTask,
       },
     });
@@ -554,7 +526,19 @@ function TaskForm({
       setTitleError("Напишите, что сделать");
       return;
     }
-    if (filesPending || imagesPending || uploads.some((u) => !u.done)) {
+    const empty = missingFields(required, filled);
+    if (empty.length) {
+      setTried(true);
+      toast.error(`Заполните обязательные поля: ${empty.map(fieldLabel).join(", ")}`);
+      // Плашки «Заполните поле» появятся со следующей отрисовкой.
+      requestAnimationFrame(() =>
+        bodyRef.current
+          ?.querySelector("[data-missing]")
+          ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      );
+      return;
+    }
+    if (filesPending || imagesPending || files.pending) {
       toast.info("Дождитесь загрузки файлов или уберите их");
       return;
     }
@@ -567,12 +551,15 @@ function TaskForm({
     setSaving(true);
     // Картинки описания ещё не в хранилище (папки задачи нет): задача
     // ставится без них, они грузятся в её папку следом (pending-images.ts).
-    const description = descDoc ?? pmToBlocks(descEditor);
+    const description = descriptionBlocks;
     const withImages = description && hasPendingImages(description) ? description : null;
     try {
       const r = await createTask(qc, {
         title: title.trim(),
+        template_id: tpl?.id ?? null,
+        has_images: !!withImages,
         assignees,
+        head,
         mode: assignees.length > 1 ? mode : "shared",
         deadline,
         coassignees,
@@ -584,7 +571,7 @@ function TaskForm({
         source: fromMessage ? { chat_id: fromMessage.chatId, seq: fromMessage.seq } : null,
         result_required: resultRequired,
         tags,
-        files: uploads.flatMap((u) => (u.done ? [u.done] : [])),
+        files: files.files,
         urgent,
         requires_review: review,
         reminder:
@@ -595,7 +582,7 @@ function TaskForm({
                 remind_at: reminder === "0" ? deadline : undefined,
               },
       });
-      handles.current.clear();
+      files.keep();
       onClose();
       if (withImages) void attachDescriptionImages(qc, r.tasks, withImages);
       if (rule)
@@ -604,8 +591,6 @@ function TaskForm({
             description: `${taskErrorText(e)}. Задайте его в карточке задачи.`,
           }),
         );
-      if (r.tagsFailed)
-        toast.warning("Задача поставлена, но теги не сохранились — добавьте их в карточке задачи");
       if (copyOf) {
         // Остаёмся там, где копировали: копию открывают из уведомления.
         const n = r.tasks[0]?.number;
@@ -667,8 +652,17 @@ function TaskForm({
         </div>
       </DialogHeader>
       <DialogBody className="py-5">
-        <div className="divide-y">
+        <div className="divide-y" ref={bodyRef}>
           <section className={cn(TASK_SECTION, "space-y-1.5")}>
+            {tpl && (
+              <TemplateNote
+                template={tpl}
+                onRemove={() => {
+                  setTpl(null);
+                  setTried(false);
+                }}
+              />
+            )}
             <Input
               autoFocus
               value={title}
@@ -689,102 +683,63 @@ function TaskForm({
 
           {/* Свойства — строками в две колонки, как в карточке задачи. */}
           <section className={cn(TASK_SECTION, "space-y-2")}>
-            <div className="grid gap-x-8 sm:grid-cols-2">
-              <div className="min-w-0">
-                <PropRow icon={UserPen} label="Постановщик">
-                  <PersonLine id={me} />
-                </PropRow>
-                <PropRow icon={UserRound} label="Исполнитель">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <PeopleField
-                      reach="task"
-                      title="Исполнители"
-                      value={assignees}
-                      onChange={setAssignees}
-                      addLabel="Выбрать"
-                    />
-                    {assignees.length === 0 && (
-                      <span className="text-xs text-muted-foreground">не выбран — вам</span>
-                    )}
-                  </div>
-                </PropRow>
-                <PropRow icon={Users} label="Соисполнители">
-                  <PeopleField
-                    reach="task"
-                    title="Соисполнители"
-                    value={coassignees}
-                    onChange={setCoassignees}
-                    exclude={assignees}
-                  />
-                </PropRow>
-                <PropRow icon={Eye} label="Наблюдатели">
-                  <PeopleField
-                    reach="watch"
-                    title="Наблюдатели"
-                    value={watchers}
-                    onChange={setWatchers}
-                    exclude={[...assignees, ...coassignees]}
-                  />
-                </PropRow>
-              </div>
-              <div className="min-w-0">
-                <PropRow icon={CalendarClock} label="Срок">
-                  <DeadlinePicker
-                    id="task-deadline"
-                    value={deadline}
-                    onChange={setDeadline}
-                    tz={tz}
-                    workdayEnd={workdayEnd}
-                    calendar={calendar}
-                    fieldSize="sm"
-                    className={cn(lateDeadline && "border-destructive text-destructive")}
-                  />
-                </PropRow>
-                {projects.length > 0 && (
-                  <PropRow icon={FolderOpen} label="Проект">
-                    <Select value={project} onValueChange={setProject}>
-                      <SelectTrigger aria-label="Проект" title={TIPS.project} fieldSize="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Без проекта</SelectItem>
-                        {projects.map((pr) => (
-                          <SelectItem key={pr.id} value={pr.id}>
-                            <ProjectTag project={pr} />
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </PropRow>
-                )}
-                <PropRow icon={Tag} label="Теги">
-                  <TaskTagsField value={tags} onChange={setTags} />
-                </PropRow>
-                {!parent && (
-                  <PropRow icon={Repeat} label="Повтор">
-                    <Select
-                      value={repeat ? schedule.freq : NONE}
-                      onValueChange={(v) => {
-                        setRepeat(v !== NONE);
-                        if (v !== NONE) schedule.setFreq(v as RecurrenceRule["freq"]);
-                      }}
-                    >
-                      <SelectTrigger aria-label="Повтор" fieldSize="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Не повторять</SelectItem>
-                        {FREQS.map((f) => (
-                          <SelectItem key={f.value} value={f.value}>
-                            {f.title}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </PropRow>
-                )}
-              </div>
-            </div>
+            <TaskProps
+              key={tpl?.id ?? "all"}
+              state={{
+                assignees,
+                setAssignees,
+                head,
+                setHead,
+                coassignees,
+                setCoassignees,
+                watchers,
+                setWatchers,
+                project,
+                setProject,
+                tags,
+                setTags,
+              }}
+              me={me}
+              required={required}
+              missing={missing}
+              visible={tpl ? visibleFields(tpl, filled) : null}
+              extraProject={tpl ? templateProject(tpl) : null}
+              deadline={
+                <DeadlinePicker
+                  id="task-deadline"
+                  value={deadline}
+                  onChange={setDeadline}
+                  tz={tz}
+                  workdayEnd={workdayEnd}
+                  calendar={calendar}
+                  fieldSize="sm"
+                  className={cn(lateDeadline && "border-destructive text-destructive")}
+                />
+              }
+              repeat={
+                parent ? undefined : (
+                  <Select
+                    value={repeat ? schedule.freq : NONE}
+                    onValueChange={(v) => {
+                      setRepeat(v !== NONE);
+                      if (v !== NONE) schedule.setFreq(v as RecurrenceRule["freq"]);
+                    }}
+                  >
+                    <SelectTrigger aria-label="Повтор" fieldSize="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Не повторять</SelectItem>
+                      {FREQS.map((f) => (
+                        <SelectItem key={f.value} value={f.value}>
+                          {f.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )
+              }
+            />
             {repeat && (
               <div className="space-y-3 rounded-lg border bg-muted/30 p-3 sm:p-4">
                 <ScheduleFields schedule={schedule} />
@@ -807,24 +762,21 @@ function TaskForm({
                 Срок уже прошёл — задача сразу будет просроченной.
               </p>
             )}
-            {assignees.length > 1 && (
-              <SegmentedControl
-                aria-label="Как поставить нескольким"
-                fullWidth
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: "separate", label: `Отдельная каждому (${assignees.length})` },
-                  { value: "shared", label: "Одна общая задача" },
-                ]}
-              />
-            )}
-            {assignees.length > 1 && <SeveralModeHint mode={mode} count={assignees.length} />}
+            <SeveralMode count={assignees.length} mode={mode} onChange={setMode} />
             <AbsentNote ids={[...assignees, ...coassignees]} until={deadline} />
           </section>
 
-          <section className={cn(TASK_SECTION, "space-y-3")}>
-            <h3 className="font-semibold">Описание</h3>
+          <section
+            className={cn(TASK_SECTION, "space-y-3")}
+            data-missing={missing.includes("description") || undefined}
+          >
+            <h3 className="font-semibold">
+              Описание
+              {required.includes("description") && <RequiredMark />}
+            </h3>
+            {missing.includes("description") && (
+              <p className="text-xs text-destructive">Заполните описание</p>
+            )}
             {imagesPending && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" /> Копируем картинки описания…
@@ -843,108 +795,29 @@ function TaskForm({
             />
           </section>
 
-          <section className={cn(TASK_SECTION, "space-y-3")}>
+          <section
+            className={cn(TASK_SECTION, "space-y-3")}
+            data-missing={missing.includes("checklists") || undefined}
+          >
             <h3 className="flex items-center gap-2 font-semibold">
-              <ListChecks className="size-4 text-muted-foreground" /> Чек-листы
+              <ListChecks className="size-4 text-muted-foreground" />
+              <span>
+                Чек-листы
+                {required.includes("checklists") && <RequiredMark />}
+              </span>
             </h3>
+            {missing.includes("checklists") && (
+              <p className="text-xs text-destructive">Добавьте хотя бы один пункт</p>
+            )}
             <ChecklistsEditor lists={lists} onChange={setLists} />
           </section>
 
-          <section
-            className={cn(TASK_SECTION, "space-y-3")}
-            onDragOver={(e) => {
-              if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              addFiles(Array.from(e.dataTransfer.files));
-            }}
-          >
-            <h3 className="flex items-center gap-2 font-semibold">
-              <Paperclip className="size-4 text-muted-foreground" /> Файлы
-              {uploads.length > 0 && (
-                <span className="text-sm font-normal text-muted-foreground">{uploads.length}</span>
-              )}
-            </h3>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                addFiles(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
-            {filesPending && (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Копируем файлы…
-              </p>
-            )}
-            {uploads.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {uploads.map((u) => (
-                  <span
-                    key={u.key}
-                    className={cn(
-                      "relative flex max-w-64 items-center gap-2 overflow-hidden rounded-md border bg-background py-1 pr-1 pl-2 text-xs",
-                      u.error && "border-destructive text-destructive",
-                    )}
-                    title={u.error ?? u.name}
-                  >
-                    {u.waiting ? (
-                      <WifiOff className="size-3.5 shrink-0 text-amber-600" />
-                    ) : (
-                      !u.done && !u.error && <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                    )}
-                    <span className="truncate">{u.name}</span>
-                    <span className="shrink-0 text-muted-foreground">
-                      {u.error
-                        ? "ошибка"
-                        : u.waiting
-                          ? `${Math.round(u.progress * 100)}% · нет связи`
-                          : formatFileSize(u.size)}
-                    </span>
-                    {u.waiting && (
-                      <button
-                        type="button"
-                        className="rounded p-0.5 hover:bg-muted"
-                        aria-label={`Повторить ${u.name}`}
-                        onClick={() => handles.current.get(u.key)?.resume()}
-                      >
-                        <RotateCw className="size-3.5" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="rounded p-0.5 hover:bg-muted"
-                      aria-label={`Убрать ${u.name}`}
-                      onClick={() => removeUpload(u.key)}
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                    {!u.done && !u.error && (
-                      <span
-                        className="absolute bottom-0 left-0 h-0.5 bg-chat-accent transition-[width]"
-                        style={{ width: `${Math.round(u.progress * 100)}%` }}
-                      />
-                    )}
-                  </span>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              className={cn(
-                TASK_FIELD,
-                "flex items-center justify-center gap-2 border-dashed py-4 text-muted-foreground",
-              )}
-              onClick={() => fileInput.current?.click()}
-            >
-              <Paperclip className="size-4" /> Добавить вложения
-              <span className="hidden sm:inline">— или перетащите файлы сюда</span>
-            </button>
-          </section>
+          <TaskUploadsSection
+            state={files}
+            copying={filesPending}
+            required={required.includes("files")}
+            missing={missing.includes("files")}
+          />
 
           <section className={cn(TASK_SECTION, "space-y-4")}>
             <TaskBlockTitle>Настройки</TaskBlockTitle>
@@ -1011,5 +884,32 @@ function TaskForm({
       </DialogFooter>
       {confirmDialog}
     </DialogForm>
+  );
+}
+
+/** По какому шаблону ставят и что в нём заполнить (решение владельца 2026-12-24). */
+function TemplateNote({ template, onRemove }: { template: TaskTemplate; onRemove: () => void }) {
+  return (
+    <div className="mb-3 space-y-2">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <ClipboardList className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">
+          Шаблон <span className="font-medium text-foreground">«{template.name}»</span>
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Поля останутся как есть, но описание шаблона и обязательные поля пропадут"
+          onClick={onRemove}
+        >
+          <X /> Убрать
+        </Button>
+      </div>
+      {template.description && (
+        <InfoNote variant="help">
+          <MarkdownDescription text={template.description} />
+        </InfoNote>
+      )}
+    </div>
   );
 }

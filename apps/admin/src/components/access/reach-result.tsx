@@ -3,7 +3,7 @@
  * (решение владельца 2026-12-24). Только просмотр: лишних убирают галочками
  * слева, отдельного человека отсюда не снять — так логика остаётся простой.
  */
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Loader2, Users } from "lucide-react";
 
 import { useTargetName } from "@/components/access/reach-labels";
@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAccessNames } from "@/hooks/use-access-names";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { useReachResult, type ReachResultRow } from "@/hooks/use-reach-result";
+import { ReachPeopleContext, useReachResult, type ReachResultRow } from "@/hooks/use-reach-result";
 import { hasRight } from "@/lib/admin-access";
 import type { ReachTarget } from "@/lib/people-reach";
 
@@ -34,8 +34,10 @@ export function ReachResultList({
   const targetName = useTargetName();
   const names = useAccessNames(false);
   const access = useAdminAccess();
+  const ownPeople = useContext(ReachPeopleContext);
   // Управляющий клубами видит в «Пользователях» не всех — и итог у него неполный.
   const partial =
+    !ownPeople &&
     !access?.manageAll &&
     !(["portal.admin", "roles.manage", "structure.manage", "audit.view"] as const).some((r) =>
       hasRight(access, r),

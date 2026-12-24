@@ -83,20 +83,51 @@ export function TaskBlockTitle({ children }: { children: ReactNode }) {
 export function PropRow({
   icon: Icon,
   label,
+  required = false,
+  missing = false,
   children,
 }: {
   icon: ComponentType<{ className?: string }>;
   label: string;
+  /** Обязательное поле шаблона — красная звёздочка у названия. */
+  required?: boolean;
+  /** Обязательное, но пустое — после попытки поставить задачу. */
+  missing?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-10 items-start gap-3 py-1 text-sm max-md:gap-2">
-      <div className="flex h-8 w-32 shrink-0 items-center gap-2 text-muted-foreground max-md:w-[8.25rem] max-md:gap-1.5">
+    <div
+      className="flex min-h-10 items-start gap-3 py-1 text-sm max-md:gap-2"
+      data-missing={missing || undefined}
+    >
+      <div
+        className={cn(
+          "flex h-8 w-32 shrink-0 items-center gap-2 text-muted-foreground max-md:w-[8.25rem] max-md:gap-1.5",
+          missing && "text-destructive",
+        )}
+      >
         <Icon className="size-4 shrink-0" />
-        <span className="truncate">{label}</span>
+        {/* Длинное название («Руководитель задачи») — в две строки. */}
+        <span className="line-clamp-2 min-w-0 leading-4">
+          {label}
+          {required && <RequiredMark />}
+        </span>
       </div>
-      <div className="flex min-h-8 min-w-0 flex-1 items-center">{children}</div>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-h-8 min-w-0 items-center">{children}</div>
+        {missing && <p className="text-xs text-destructive">Заполните поле</p>}
+      </div>
     </div>
+  );
+}
+
+/** Красная звёздочка обязательного поля — у строк и разделов формы. */
+export function RequiredMark() {
+  return (
+    <span className="ml-0.5 text-destructive" title="Обязательное поле">
+      <span aria-hidden="true">*</span>
+      <span className="sr-only"> (обязательное поле)</span>
+    </span>
   );
 }
 

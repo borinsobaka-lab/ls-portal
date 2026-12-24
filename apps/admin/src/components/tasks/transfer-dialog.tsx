@@ -30,7 +30,7 @@ import { usePeople } from "@/lib/chats/people";
 import { invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
 import { plural } from "@/lib/tasks/logic";
 
-type Role = "assignee" | "creator" | "coassignee";
+type Role = "assignee" | "creator" | "head" | "coassignee";
 type Counts = Record<Role, number>;
 type Source = { user_id: string; name: string; open: number };
 
@@ -41,6 +41,11 @@ const ROLES: { key: Role; title: string; hint: string }[] = [
     key: "creator",
     title: "Постановщик",
     hint: "новый человек будет принимать работу и править задачи",
+  },
+  {
+    key: "head",
+    title: "Руководитель задачи",
+    hint: "новый человек станет руководителем задач",
   },
 ];
 
@@ -103,7 +108,7 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
             p_roles: [...roles],
           });
           void invalidateTasks(qc);
-          toast.success(`Передано: ${tasksWord(r.assignee + r.creator + r.coassignee)}`);
+          toast.success(`Передано: ${tasksWord(ROLES.reduce((n, x) => n + (r[x.key] ?? 0), 0))}`);
           onClose();
         } catch (e) {
           toast.error(taskErrorText(e));

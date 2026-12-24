@@ -59,6 +59,7 @@ import { usePeople } from "@/lib/chats/people";
 import {
   cleanFilters,
   creatorOf,
+  headOf,
   hasExtraFilters,
   matchTaskFilters,
   planColumnCards,
@@ -281,8 +282,12 @@ export function PlanBoard({
   /** Пометка карточки: кто проверяет; вернули на доработку — с комментарием. */
   const noteOf = (c: PlanCard): { text: string; tone: "muted" | "warning" } | null => {
     if (c.task.status === "review") {
-      const who = creatorOf(c.task);
-      return { text: who ? `Проверяет: ${name(who)}` : "Ждёт проверки", tone: "muted" };
+      // Проверяет любой из двоих: постановщик или руководитель задачи.
+      const who = [headOf(c.task), creatorOf(c.task)]
+        .filter((x, i, a): x is string => !!x && a.indexOf(x) === i)
+        .map(name)
+        .join(" или ");
+      return { text: who ? `Проверяет: ${who}` : "Ждёт проверки", tone: "muted" };
     }
     if (c.returned)
       return {

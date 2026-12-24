@@ -135,6 +135,8 @@ describe("права и действия", () => {
     expect(taskPerms({ ...first, deadline_rule: "forbid" }).deadline).toBeNull();
     expect(worker.edit).toBe(false);
     const boss = taskPerms({ ...base, my_roles: ["creator"] });
+    // Руководитель задачи — с правами постановщика (решение владельца 2026-12-24).
+    expect(taskPerms({ ...base, my_roles: ["head"] })).toEqual(boss);
     expect(boss.actions.map((a) => a.action)).toEqual(["complete", "defer", "cancel"]);
     expect(boss.actions[0].label).toBe("Завершить");
     expect(boss.deadline).toBe("free");
@@ -545,6 +547,7 @@ describe("меню карточки и цвет этапа", () => {
       requires_review: true,
       result_required: false,
       assignees: ["b"],
+      head: null,
       coassignees: ["c"],
       watchers: ["d"],
       checklists: [{ title: "Шаги", items: [{ text: "Раз", assignee_id: "c" }] }],

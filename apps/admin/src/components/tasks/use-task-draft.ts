@@ -21,6 +21,7 @@ export function useTaskDraft(t: RecurrenceTask) {
     // У новой — «Отдельная каждому»; у прежней с несколькими — как была.
     (t.assignees?.length ?? 0) > 1 ? (t.mode ?? "shared") : "separate",
   );
+  const [head, setHead] = useState<string | null>(t.head || null);
   const [coassignees, setCoassignees] = useState<string[]>(t.coassignees ?? []);
   const [watchers, setWatchers] = useState<string[]>(t.watchers ?? []);
   // Описание с оформлением (картинки, списки) уходит как есть, пока текст не трогали.
@@ -57,6 +58,7 @@ export function useTaskDraft(t: RecurrenceTask) {
       project_id: project === NONE ? null : project,
       description: descDoc ?? pmToBlocks(descEditor),
       assignees,
+      head,
       mode: taskMode,
       coassignees,
       watchers,
@@ -68,6 +70,8 @@ export function useTaskDraft(t: RecurrenceTask) {
       reminder: reminder === "none" ? null : { before_minutes: Number(reminder) },
       deadline_days: n,
       deadline_time: n === null ? null : deadlineTime || null,
+      // Регулярная по шаблону: его люди остаются доступны и после правки.
+      ...(t.template_id ? { template_id: t.template_id } : {}),
     };
   };
 
@@ -79,6 +83,8 @@ export function useTaskDraft(t: RecurrenceTask) {
     setProject,
     assignees,
     setAssignees,
+    head,
+    setHead,
     taskMode,
     setTaskMode,
     coassignees,

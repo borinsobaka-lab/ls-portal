@@ -25,6 +25,7 @@ import {
   Share,
   Tag,
   UserPen,
+  UserCog,
   UserRound,
   Users,
 } from "lucide-react";
@@ -93,12 +94,13 @@ import {
   creatorOf,
   formatMoment,
   isOverdue,
+  headOf,
   memberIds,
   plural,
   taskPerms,
   type StatusAction,
 } from "@/lib/tasks/logic";
-import { templateFromTask } from "@/lib/tasks/templates";
+import { templateFiles, templateFromTask } from "@/lib/tasks/templates";
 import type { TaskFull } from "@/lib/tasks/types";
 import { openTaskCopy } from "@/lib/tasks/task-window";
 import { cn } from "@/lib/utils";
@@ -253,6 +255,8 @@ function TaskCardBody({
   const projects = useMyProjects();
   const assignee = assigneeOf(task);
   const creator = creatorOf(task);
+  const head = headOf(task);
+  const lead = head ? [head] : [];
   const co = memberIds(task, "coassignee");
   const watchers = memberIds(task, "watcher");
   const late = isOverdue(task);
@@ -557,6 +561,29 @@ function TaskCardBody({
                       )}
                     </div>
                   </PropRow>
+                  {(perms.boss || head) && (
+                    <PropRow icon={UserCog} label="Руководитель задачи">
+                      {perms.boss ? (
+                        <PeopleField
+                          single
+                          reach="task"
+                          title="Руководитель задачи"
+                          value={lead}
+                          onChange={(ids) =>
+                            quiet(
+                              taskAction(qc, "task_set_head", {
+                                p_task: task.id,
+                                p_user: ids[0] ?? null,
+                              }),
+                            )
+                          }
+                          exclude={assignee ? [assignee] : []}
+                        />
+                      ) : (
+                        <PersonLine id={head} />
+                      )}
+                    </PropRow>
+                  )}
                   <PropRow icon={Users} label="Соисполнители">
                     {perms.boss ? (
                       <PeopleField
@@ -564,7 +591,7 @@ function TaskCardBody({
                         title="Соисполнители"
                         value={co}
                         onChange={(ids) => setMembers({ co: ids })}
-                        exclude={assignee ? [assignee] : []}
+                        exclude={[...(assignee ? [assignee] : []), ...lead]}
                       />
                     ) : co.length ? (
                       <div className="flex flex-col gap-1.5">
@@ -583,7 +610,7 @@ function TaskCardBody({
                         title="Наблюдатели"
                         value={watchers}
                         onChange={(ids) => setMembers({ watchers: ids })}
-                        exclude={[...(assignee ? [assignee] : []), ...co]}
+                        exclude={[...(assignee ? [assignee] : []), ...lead, ...co]}
                       />
                     ) : watchers.length ? (
                       <div className="flex flex-col gap-1.5">
@@ -827,10 +854,13 @@ function TaskCardBody({
             <Button
               variant="outline"
               size="sm"
-              title="Личный шаблон: люди, чек-листы, описание, теги и настройки — без срока и файлов"
+              title="Личный шаблон: люди, чек-листы, описание, файлы, теги и настройки — без срока"
               onClick={() =>
                 quiet(
-                  saveAsTemplate(qc, templateFromTask(task)).then(() => {
+                  saveAsTemplate(qc, {
+                    ...templateFromTask(task),
+                    files: templateFiles(task),
+                  }).then(() => {
                     toast.success("Шаблон сохранён — он в «Задачи» → «Шаблоны»");
                   }),
                 )

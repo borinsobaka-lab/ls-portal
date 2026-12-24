@@ -1,6 +1,6 @@
 /**
  * «Задачи» — список (план, 3.4, боль № 18): вкладки ролей («Все» — первая
- * и по умолчанию, «Делаю», «Помогаю», «Поручил», «Наблюдаю»; в боковом
+ * и по умолчанию, «Делаю», «Помогаю», «Поручил», «Руковожу», «Наблюдаю»; в боковом
  * меню их нет — решение владельца 2026-12-17), по умолчанию — по сроку,
  * завершённые скрыты; фильтры (статус, срок, постановщик, исполнитель,
  * «Пункты на мне», поиск по номеру, названию и описанию) и группировка
@@ -103,6 +103,8 @@ export function TasksListPage({
   // Счётчики — на вкладках (в боковом меню ролей нет — решение владельца
   // 2026-12-17): у «Делаю» — просроченные, у «Поручил» — ждут проверки.
   const counters = useTaskCounters();
+  const reviewOwn = counters.review_own ?? counters.review;
+  const reviewLead = counters.review_lead ?? 0;
   // «Пункты на мне» и «Подчинённые» — виды списка, а не фильтры: «Сбросить» их не снимает.
   const filtered = hasExtraFilters({ ...effective, mine: undefined, team: undefined });
   const refs = useTaskFilterRefs();
@@ -145,12 +147,14 @@ export function TasksListPage({
                     : t.key === "do"
                       ? counters.overdue
                       : t.key === "assigned"
-                        ? counters.review
-                        : undefined,
+                        ? reviewOwn
+                        : t.key === "lead"
+                          ? reviewLead
+                          : undefined,
                   countTitle:
                     t.key === "do"
                       ? "Просрочено у вас"
-                      : t.key === "assigned"
+                      : t.key === "assigned" || t.key === "lead"
                         ? "Ждут вашей проверки"
                         : undefined,
                 }))}
@@ -227,15 +231,22 @@ export function TasksListPage({
               <button
                 type="button"
                 className="font-medium text-foreground underline-offset-2 hover:underline"
-                title="Показать задачи, которые вы поставили и которые сдали на проверку"
-                onClick={() => set({ role: "assigned", status: ["review"], deadline: undefined })}
+                title="Показать задачи, которые вам сдали на проверку"
+                onClick={() =>
+                  set({
+                    // Есть и те и другие — «Все» со статусом «На проверке».
+                    role: !reviewLead ? "assigned" : !reviewOwn ? "lead" : undefined,
+                    status: ["review"],
+                    deadline: undefined,
+                  })
+                }
               >
                 ждут вашей проверки — {counters.review}
               </button>
             )}
             <span className="max-md:hidden">
-              . Эти же числа — красным на вкладках «Делаю» и «Поручил». Задача, сданная на проверку,
-              просроченной не считается.
+              . Эти же числа — красным на вкладках «Делаю», «Поручил» и «Руковожу». Задача, сданная
+              на проверку, просроченной не считается.
             </span>
           </p>
         )}

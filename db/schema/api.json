@@ -15734,6 +15734,18 @@
     "definer": true
    }
   ],
+  "task_draft_people": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
   "task_event": [
    {
     "args": [
@@ -16754,6 +16766,25 @@
     "definer": true
    }
   ],
+  "task_set_head": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "task_set_members": [
    {
     "args": [
@@ -17045,6 +17076,22 @@
     "definer": true
    }
   ],
+  "task_template_available": [
+   {
+    "args": [
+     {
+      "name": "tp",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "task_template_delete": [
    {
     "args": [
@@ -17075,6 +17122,64 @@
     "definer": true
    }
   ],
+  "task_template_file": [
+   {
+    "args": [
+     {
+      "name": "p_name",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "task_template_missing": [
+   {
+    "args": [
+     {
+      "name": "p_required",
+      "required": true
+     },
+     {
+      "name": "p",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
+  "task_template_pass": [
+   {
+    "args": [
+     {
+      "name": "p_uid",
+      "required": true
+     },
+     {
+      "name": "p_template",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "task_template_people": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "task_template_save": [
    {
     "args": [
@@ -17089,6 +17194,29 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_templates_admin": [
+   {
+    "args": [
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "task_templates_files_aud": [
+   {
+    "args": [],
+    "roles": [
+     "anon",
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }
@@ -22370,6 +22498,16 @@
     "created_at"
    ]
   },
+  "task_template_targets": {
+   "view": false,
+   "columns": [
+    "id",
+    "template_id",
+    "target_role_id",
+    "target_unit_id",
+    "target_user_id"
+   ]
+  },
   "task_templates": {
    "view": false,
    "columns": [
@@ -22380,7 +22518,10 @@
     "name",
     "task",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "description",
+    "required",
+    "created_by"
    ]
   },
   "task_user_state": {
