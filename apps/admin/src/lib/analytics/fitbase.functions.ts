@@ -6,13 +6,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getSupabaseAdmin } from "@/integrations/supabase/client.server";
 import { casefold } from "./onec/rules";
 import { fbRevenueToday } from "./fitbase/reports";
-import {
-  FB_BRANDS,
-  FbError,
-  fbAttendanceWindow,
-  fbConnectionInput,
-  fbRevenuePeriod,
-} from "./fitbase/rules";
+import { FbError, fbAttendanceWindow, fbConnectionInput, fbRevenuePeriod } from "./fitbase/rules";
+import { FB_BRANDS } from "./fitbase/search";
 import { fbStartAll, fbStartJob, removeFbBlobs, type FbAction } from "./server/fitbase.server";
 import { fbTrialLoadCatalog, fbTrialRecompute } from "./server/fitbase-trials.server";
 import {

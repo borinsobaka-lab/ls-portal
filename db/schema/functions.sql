@@ -24536,6 +24536,44 @@ AS $function$
    group by p.survey_type;
 $function$;
 
+-- nps_prompt_stats_for(p_studio_ids uuid[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.nps_prompt_stats_for(p_studio_ids uuid[])
+ RETURNS TABLE(survey_type text, shown bigint, answered bigint, closed bigint)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select p.survey_type, count(*), count(p.answered_at), count(p.closed_at)
+    from public.nps_survey_prompts p
+   where p.studio_id = any (p_studio_ids)
+   group by p.survey_type
+$function$;
+
+-- nps_response_stats(p_studio_ids uuid[], p_tz text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.nps_response_stats(p_studio_ids uuid[], p_tz text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  with tz as (
+    select case when public.portal_tz_valid(p_tz) then p_tz else public.network_tz() end as name
+  ), rows as (
+    select n.studio_id, n.survey_type,
+           case when n.created_at >= (date_trunc('month', now() at time zone tz.name)
+                                      - interval '5 months') at time zone tz.name
+                then to_char(n.created_at at time zone tz.name, 'YYYY-MM') end as month,
+           count(*) filter (where n.score >= 9) as promoters,
+           count(*) filter (where n.score >= 7 and n.score < 9) as passives,
+           count(*) filter (where n.score < 7) as detractors,
+           count(*) filter (where n.read_at is null) as unread
+      from public.nps_responses n cross join tz
+     where n.studio_id is null or n.studio_id = any (coalesce(p_studio_ids, '{}'))
+     group by 1, 2, 3
+  )
+  select coalesce(jsonb_agg(to_jsonb(rows)), '[]'::jsonb) from rows
+$function$;
+
 -- nps_responses_anonymize_client() — выдана: —
 CREATE OR REPLACE FUNCTION public.nps_responses_anonymize_client()
  RETURNS trigger
@@ -25512,6 +25550,42 @@ begin
   loop
     perform public.packages_settle(v_client);
   end loop;
+end;
+$function$;
+
+-- packages_settle_studios(p_studio_ids uuid[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.packages_settle_studios(p_studio_ids uuid[])
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  -- Чужие клубы молча пропускаются: права — как у packages_settle_studio.
+  v_studios uuid[] := array(
+    select unnest(coalesce(p_studio_ids, '{}'))
+    intersect
+    select unnest(public.auth_staff_studio_ids()));
+  v_clients uuid[];
+  v_client uuid;
+  v_before text;
+  v_after text;
+begin
+  v_clients := array(
+    select distinct cm.client_id from public.client_memberships cm
+     where cm.studio_id = any (v_studios) and cm.status = 'pending');
+  if cardinality(v_clients) = 0 then
+    return false;
+  end if;
+  select string_agg(cm.id::text || cm.status, ',' order by cm.id) into v_before
+    from public.client_memberships cm where cm.client_id = any (v_clients);
+  -- Порядок клиентов — постоянный: два одновременных вызова не ждут друг друга.
+  for v_client in select unnest(v_clients) order by 1 loop
+    perform public.packages_settle(v_client);
+  end loop;
+  select string_agg(cm.id::text || cm.status, ',' order by cm.id) into v_after
+    from public.client_memberships cm where cm.client_id = any (v_clients);
+  return v_before is distinct from v_after;
 end;
 $function$;
 

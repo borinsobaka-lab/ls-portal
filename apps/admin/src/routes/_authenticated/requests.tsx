@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ClipboardList, Loader2, Trash2, Undo2 } from "lucide-react";
-import { format } from "date-fns";
+import { format, startOfMonth } from "date-fns";
 import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 
@@ -13,7 +13,9 @@ import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
 import { StudioFilter, StudioLabel } from "@/components/studio-label";
 import { REQUEST_KIND_LABEL, type ClientRequestKind } from "@/hooks/use-client-requests";
 import { supabase } from "@/integrations/supabase/client";
-import { unwrap } from "@/lib/query";
+import { countRows, unwrap } from "@/lib/query";
+import { orderBy } from "@/lib/table-sort";
+import { useServerTable } from "@/hooks/use-server-table";
 import { useTableSort } from "@/hooks/use-table-sort";
 import { cn } from "@/lib/utils";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -36,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { DataPagination, usePagination } from "@/components/data-pagination";
+import { DataPagination } from "@/components/data-pagination";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar, ToolbarReset } from "@/components/table-toolbar";
 import { RowContextMenu } from "@/components/row-context-menu";
@@ -91,6 +93,7 @@ type RequestRow = {
     full_name: string;
     phone: string | null;
     email: string | null;
+    crm_link: string | null;
   } | null;
 };
 
@@ -105,23 +108,27 @@ type MembershipBalance = {
 };
 
 const COLUMNS =
-  "id, studio_id, client_id, kind, goals, goal_other, comment, created_at, processed_at, processed_by_name, client:clients(id, first_name, last_name, full_name, phone, email)";
+  "id, studio_id, client_id, kind, goals, goal_other, comment, created_at, processed_at, processed_by_name, client";
 
 type StatusFilter = "open" | "done" | "all";
 
 /**
- * Сортировка по колонкам (lib/table-sort.ts) — в браузере, после фильтров.
+ * Колонки сортировки (lib/table-sort.ts) — вью client_requests_list.
  * «Абонемент» не сортируется: у клиента их может быть несколько.
  * «Статус» по возрастанию — сначала не отработанные.
  */
-const SORT_GETTERS = {
-  createdAt: (i: RequestRow) => i.created_at,
-  client: (i: RequestRow) => (i.client ? clientName(i.client) : null),
-  kind: (i: RequestRow) => REQUEST_KIND_LABEL[i.kind] ?? i.kind,
-  goals: (i: RequestRow) => goalsText(i),
-  comment: (i: RequestRow) => i.comment,
-  status: (i: RequestRow) => (i.processed_at ? 1 : 0),
+const SORT_COLUMNS = {
+  createdAt: "created_at",
+  client: ["client_last_name", "client_first_name", "client_full_name"],
+  studio: "studio_name",
+  kind: "kind",
+  goals: "goals",
+  comment: "comment",
+  status: "is_done",
 };
+
+/** Заявки приходят из приложения — список и числа обновляются сами. */
+const REFRESH_MS = 60_000;
 
 function RequestsPage() {
   const studioId = useActiveStudioId();
@@ -137,49 +144,66 @@ function RequestsPage() {
   const [studioFilter, setStudioFilter] = useRememberedState("requests", "studioFilter", "all");
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const queryKey = ["client_requests", idsKey];
-  const { data: items = [], isLoading: queryLoading } = useQuery({
-    queryKey,
-    queryFn: () =>
-      unwrap<RequestRow[]>(
+  const sort = useTableSort();
+  const table = useServerTable<RequestRow>({
+    queryKey: ["client_requests", "list", idsKey, studioFilter, status, kind, sort.key],
+    queryFn: ({ from, to }) => {
+      let q = supabase
+        .from("client_requests_list")
+        .select(COLUMNS, { count: "exact" })
+        .in("studio_id", idsKey.split(","));
+      if (studioFilter !== "all") q = q.eq("studio_id", studioFilter);
+      if (status !== "all") q = q.eq("is_done", status === "done");
+      if (kind !== "all") q = q.eq("kind", kind);
+      return orderBy(q, sort.sort, SORT_COLUMNS, (o) =>
+        o.order("created_at", { ascending: false }).order("id"),
+      ).range(from, to);
+    },
+    enabled: !!idsKey,
+    refetchInterval: REFRESH_MS,
+    errorMessage: "Не удалось загрузить заявки",
+  });
+  const items = table.rows;
+
+  // Числа плиток — по всем заявкам клубов, без фильтров таблицы.
+  const monthStart = startOfMonth(new Date()).toISOString();
+  const { data: stats, isLoading: statsLoading } = useQuery({
+    queryKey: ["client_requests", "stats", idsKey, monthStart],
+    queryFn: async () => {
+      const count = () =>
         supabase
           .from("client_requests")
-          .select(COLUMNS)
-          .in("studio_id", idsKey.split(","))
-          .order("created_at", { ascending: false })
-          .limit(1000),
-      ),
+          .select("id", { count: "exact", head: true })
+          .in("studio_id", idsKey.split(","));
+      const [open, created, done] = await Promise.all([
+        countRows(count().is("processed_at", null)),
+        countRows(count().gte("created_at", monthStart)),
+        countRows(count().gte("processed_at", monthStart)),
+      ]);
+      return { open, created, done };
+    },
     enabled: !!idsKey,
-    // Заявки приходят из приложения — список обновляется сам.
-    refetchInterval: 60_000,
-    meta: { errorMessage: "Не удалось загрузить заявки" },
+    refetchInterval: REFRESH_MS,
+    placeholderData: keepPreviousData,
+    meta: { errorMessage: "Не удалось посчитать заявки" },
   });
-  const loading = studios === null || queryLoading;
+  const loading = studios === null || table.loading;
 
   // Остаток абонементов клиентов — чтобы видеть, есть ли диагностики и
-  // персональные, не открывая карточку.
+  // персональные, не открывая карточку. Только у клиентов страницы.
   const clientIds = useMemo(() => [...new Set(items.map((i) => i.client_id))].sort(), [items]);
   const { data: balances } = useQuery({
     queryKey: ["client_memberships", "requests", idsKey, clientIds.join(",")],
-    // Частями по 100: сотни id в адрес одного GET-запроса не помещаются.
-    queryFn: async () => {
-      const parts: string[][] = [];
-      for (let i = 0; i < clientIds.length; i += 100) parts.push(clientIds.slice(i, i + 100));
-      const rows = await Promise.all(
-        parts.map((part) =>
-          unwrap<MembershipBalance[]>(
-            supabase
-              .from("client_memberships")
-              .select(
-                "client_id, status, visits_left, personal_left, diagnostics_left, balance_kind, memberships(name, kind)",
-              )
-              .in("client_id", part)
-              .in("status", ["active", "frozen", "pending"]),
-          ),
-        ),
-      );
-      return rows.flatMap((r) => r ?? []);
-    },
+    queryFn: () =>
+      unwrap<MembershipBalance[]>(
+        supabase
+          .from("client_memberships")
+          .select(
+            "client_id, status, visits_left, personal_left, diagnostics_left, balance_kind, memberships(name, kind)",
+          )
+          .in("client_id", clientIds)
+          .in("status", ["active", "frozen", "pending"]),
+      ),
     enabled: clientIds.length > 0,
     meta: { errorMessage: "Не удалось загрузить абонементы клиентов" },
   });
@@ -188,35 +212,6 @@ function RequestsPage() {
     for (const m of balances ?? []) map.set(m.client_id, [...(map.get(m.client_id) ?? []), m]);
     return map;
   }, [balances]);
-
-  const filtered = useMemo(
-    () =>
-      items.filter((i) => {
-        if (studioFilter !== "all" && i.studio_id !== studioFilter) return false;
-        if (status === "open" && i.processed_at) return false;
-        if (status === "done" && !i.processed_at) return false;
-        if (kind !== "all" && i.kind !== kind) return false;
-        return true;
-      }),
-    [items, status, kind, studioFilter],
-  );
-  const sort = useTableSort({
-    ...SORT_GETTERS,
-    studio: (i: RequestRow) => studioOf(i.studio_id)?.name,
-  });
-  const pg = usePagination(sort.apply(filtered), undefined, sort.key);
-
-  const now = new Date();
-  const openCount = items.filter((i) => !i.processed_at).length;
-  const thisMonth = items.filter((i) => {
-    const d = new Date(i.created_at);
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  }).length;
-  const doneThisMonth = items.filter((i) => {
-    if (!i.processed_at) return false;
-    const d = new Date(i.processed_at);
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  }).length;
 
   const reload = () => {
     queryClient.invalidateQueries({ queryKey: ["client_requests"] });
@@ -266,17 +261,17 @@ function RequestsPage() {
     <AdminShell title="Заявки">
       <div className="space-y-3">
         <RequireStudio studioId={studioId}>
-          {loading ? (
+          {studios === null || statsLoading ? (
             <RequestsStatsSkeleton />
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <StatTile
                 label="Не отработано"
-                value={openCount}
-                tone={openCount > 0 ? "warning" : "default"}
+                value={stats?.open ?? 0}
+                tone={(stats?.open ?? 0) > 0 ? "warning" : "default"}
               />
-              <StatTile label="Пришло в этом месяце" value={thisMonth} />
-              <StatTile label="Отработано в этом месяце" value={doneThisMonth} />
+              <StatTile label="Пришло в этом месяце" value={stats?.created ?? 0} />
+              <StatTile label="Отработано в этом месяце" value={stats?.done ?? 0} />
             </div>
           )}
 
@@ -340,7 +335,7 @@ function RequestsPage() {
               <TableBody>
                 {loading ? (
                   <TableSkeletonRows columns={columns} />
-                ) : filtered.length === 0 ? (
+                ) : items.length === 0 ? (
                   <TableRow>
                     <TableCell
                       colSpan={columns}
@@ -351,7 +346,7 @@ function RequestsPage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  pg.paged.map((i) => {
+                  items.map((i) => {
                     const busy = busyId === i.id;
                     return (
                       <RowContextMenu
@@ -393,7 +388,7 @@ function RequestsPage() {
                           </TableCell>
                           <TableCell>
                             {i.client ? (
-                              <ClientNameLink clientId={i.client_id}>
+                              <ClientNameLink clientId={i.client_id} crmLink={i.client.crm_link}>
                                 {clientName(i.client)}
                               </ClientNameLink>
                             ) : (
@@ -454,7 +449,7 @@ function RequestsPage() {
                 )}
               </TableBody>
             </Table>
-            <DataPagination {...pg} loading={loading} />
+            <DataPagination {...table.pagination} loading={loading} />
           </div>
         </RequireStudio>
       </div>

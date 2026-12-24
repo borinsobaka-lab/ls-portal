@@ -8,6 +8,7 @@ import {
   startOfMonth,
 } from "date-fns";
 import { ru } from "date-fns/locale";
+import { RENEWAL_GRACE_DAYS } from "@/lib/dashboard-grace";
 
 /**
  * Расчёты разделов дашборда («Общие показатели», «Продажи», «Клиенты») без
@@ -15,12 +16,6 @@ import { ru } from "date-fns/locale";
  * арифметика (тест — dashboard-analytics.test.ts). Даты — локальные
  * yyyy-MM-dd, сравниваются строками.
  */
-
-/**
- * Перерыв, после которого покупка — уже не продление, а возвращение: новый
- * абонемент куплен позже чем через столько дней после окончания прежнего.
- */
-export const RENEWAL_GRACE_DAYS = 14;
 
 /** Продажа абонемента со всем, что нужно аналитике (sales + связанные строки). */
 export type SaleRecord = {

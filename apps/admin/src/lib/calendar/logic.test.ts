@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   calColor,
-  calendarSearch,
   calErrorText,
   dropDeadline,
   durationLabel,
@@ -20,6 +19,7 @@ import {
   wallClock,
   type EventForm,
 } from "./logic";
+import { calendarSearch } from "./search";
 
 const TZ = "Europe/Moscow";
 

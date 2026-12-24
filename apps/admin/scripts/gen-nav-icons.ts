@@ -10,7 +10,7 @@
  * Запуск: bun run scripts/gen-nav-icons.ts. Добавляя пункт меню — допиши
  * иконку в ICONS (имя как на solar-icons.vercel.app, путь — категория в пакете).
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -139,40 +139,51 @@ const render = (Icon: Parameters<typeof createElement>[0], weight: string) => {
   return `<>\n      ${toJsx(roundPaths(inner)).replace(/></g, ">\n      <")}\n    </>`;
 };
 
+// Иконки рейки и меню разделов — с первой страницей (nav-icons.tsx),
+// остальные (наборы иконок баз знаний и «Скриптов LS», меню задач, чатов,
+// календаря) — отдельным чанком (nav-icons-more.tsx).
+const SHELL_FILES = ["src/lib/nav-sections.ts", "src/components/app-sidebar.tsx"];
+const shell = new Set(
+  SHELL_FILES.flatMap((f) =>
+    [
+      ...readFileSync(f, "utf8").matchAll(
+        /import\s*\{([^}]*)\}\s*from\s*"@\/components\/nav-icons"/g,
+      ),
+    ].flatMap((m) =>
+      m[1]
+        .split(",")
+        .map((x) => x.trim().split(/\s+as\s+/)[0])
+        .filter((x) => x && !x.startsWith("type ")),
+    ),
+  ),
+);
+
 const blocks: string[] = [];
+const more: string[] = [];
 for (const [name, category] of Object.entries(ICONS)) {
   const mod = await import(`@solar-icons/react/ssr/${category}/${name}`);
   const variants = Object.entries(WEIGHTS)
     .map(([key, weight]) => `    ${key}: ${render(mod.default, weight)},`)
     .join("\n");
-  blocks.push(`export const ${name} = navIcon("${name}", {\n${variants}\n});`);
+  (shell.has(name) ? blocks : more).push(
+    `export const ${name} = /* @__PURE__ */ navIcon("${name}", {\n${variants}\n});`,
+  );
 }
 
-writeFileSync(
-  "src/components/nav-icons.tsx",
-  `/**
- * Иконки бокового меню: Solar, Outline у обычного пункта и BoldDuotone
- * у активного (проп \`active\`).
+for (const name of shell) if (!(name in ICONS)) throw new Error(`нет иконки ${name} в ICONS`);
+
+const write = (file: string, about: string, list: string[]) =>
+  writeFileSync(
+    `src/components/${file}.tsx`,
+    `/**
+ * ${about}
  * Файл сгенерирован scripts/gen-nav-icons.ts — руками не править.
  */
-import { forwardRef, type ReactNode, type SVGProps } from "react";
+import { navIcon } from "@/components/nav-icon";
 
-export type NavIcon = ReturnType<typeof navIcon>;
-
-type NavIconProps = SVGProps<SVGSVGElement> & { active?: boolean };
-
-function navIcon(displayName: string, paths: { outline: ReactNode; active: ReactNode }) {
-  const Comp = forwardRef<SVGSVGElement, NavIconProps>(function Comp({ active, ...props }, ref) {
-    return (
-      <svg ref={ref} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" {...props}>
-        {active ? paths.active : paths.outline}
-      </svg>
-    );
-  });
-  Comp.displayName = displayName;
-  return Comp;
-}
-
-${blocks.join("\n\n")}
+${list.join("\n\n")}
 `,
-);
+  );
+write("nav-icons", "Иконки рейки и меню разделов: Solar — грузятся с первой страницей.", blocks);
+write("nav-icons-more", "Остальные иконки Solar — отдельным чанком, вместе с разделами.", more);
+console.log(`иконок: ${blocks.length + more.length} (каркас ${blocks.length})`);

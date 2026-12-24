@@ -58,9 +58,9 @@ import {
   groupTasks,
   hasExtraFilters,
   isOverdue,
-  parseTaskFilters,
   rememberedTaskFilters,
 } from "@/lib/tasks/logic";
+import { parseTaskFilters } from "@/lib/tasks/search";
 import { minuteNow, useDropHighlight, useStableCallback } from "@/lib/tasks/stable";
 import type { TaskFilters, TaskRow, TaskStatus } from "@/lib/tasks/types";
 import { readFilters, writeFilters } from "@/lib/remembered-filters";

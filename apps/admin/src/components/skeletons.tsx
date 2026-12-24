@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useRouter, useRouterState } from "@tanstack/react-router";
+import { useHydrated, useRouter, useRouterState } from "@tanstack/react-router";
 import { Bug, RefreshCw, Sun } from "lucide-react";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -118,7 +118,7 @@ export function ControlSkeletonView({ control }: { control: ControlSkeleton }) {
 /**
  * Шапка страницы как в AdminShell: та же разметка и классы, настоящий
  * заголовок раздела; плавающие кнопки действий — болванки по их тексту.
- * Хуков нет — можно рисовать до загрузки чего угодно (каркас до входа).
+ * Данных не ждёт — можно рисовать до загрузки чего угодно (каркас до входа).
  */
 export function ShellSkeleton({
   title,
@@ -140,7 +140,11 @@ export function ShellSkeleton({
   children: ReactNode;
 }) {
   // Шапка клуба — только в разделах клуба (lib/launch.ts), как у AdminShell.
-  const clubHeader = useClubHeader();
+  // Права лежат в кэше браузера, сервер их не знает и рисует шапку без клуба:
+  // до гидратации — так же, иначе разметка не сойдётся и React нарисует
+  // страницу заново (ошибка #418).
+  const hydrated = useHydrated();
+  const clubHeader = useClubHeader() && hydrated;
   network ||= !kb && !clubHeader;
   return (
     <>

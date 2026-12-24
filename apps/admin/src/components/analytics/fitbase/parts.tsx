@@ -30,7 +30,8 @@ import {
   type FbConnectionRow,
   type FbNightly,
 } from "@/lib/analytics/fitbase/data";
-import { FB_BRANDS, fbAttendanceStateLabel, fbScheduleLabel } from "@/lib/analytics/fitbase/rules";
+import { fbAttendanceStateLabel, fbScheduleLabel } from "@/lib/analytics/fitbase/rules";
+import { FB_BRANDS } from "@/lib/analytics/fitbase/search";
 
 /** Их format_timestamp для секунд Unix: «дд.мм.гггг чч:мм» по Москве. */
 const fbTime = (sec: number | null | undefined) =>

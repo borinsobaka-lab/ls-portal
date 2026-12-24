@@ -460,21 +460,19 @@ function ClientMembershipsPage() {
   });
 
   // Досчитать очередь продлений: у кого срок текущего абонемента вышел без
-  // записей, продление становится действующим (packages_settle_studio). Один
-  // раз при открытии раздела (и по «Обновить») по каждому своему
-  // клубу (досчитывать можно только свои), а не на каждую страницу и фильтр;
-  // список его не ждёт — после досчёта перечитывается.
+  // записей, продление становится действующим (packages_settle_studios). Один
+  // раз при открытии раздела (и по «Обновить») одним вызовом на все свои
+  // клубы, а не на каждую страницу и фильтр; список его не ждёт —
+  // перечитывается, только если досчёт что-то поменял.
   const settleKey = myStudioIds.join(",");
   useQuery({
-    queryKey: ["packages_settle_studio", settleKey],
+    queryKey: ["packages_settle_studios", settleKey],
     queryFn: async () => {
-      await Promise.all(
-        settleKey
-          .split(",")
-          .map((id) => unwrap(supabase.rpc("packages_settle_studio", { p_studio_id: id }))),
+      const changed = await unwrap<boolean>(
+        supabase.rpc("packages_settle_studios", { p_studio_ids: settleKey.split(",") }),
       );
-      void queryClient.invalidateQueries({ queryKey: ["client_packages_list"] });
-      return true;
+      if (changed) void queryClient.invalidateQueries({ queryKey: ["client_packages_list"] });
+      return changed;
     },
     enabled: !!settleKey,
     staleTime: Infinity,

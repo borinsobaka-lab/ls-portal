@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Hash } from "lucide-react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 
-import { DocumentText, Folder } from "@/components/nav-icons";
+import { DocumentText } from "@/components/nav-icons";
+import { Folder } from "@/components/nav-icons-more";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SearchInput } from "@/components/ui/search-input";
 import {

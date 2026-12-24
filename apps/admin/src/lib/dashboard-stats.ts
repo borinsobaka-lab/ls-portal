@@ -5,7 +5,7 @@
  * импортировать файлы страниц. Графики к плиткам страницы добавляют сами.
  */
 
-import { RENEWAL_GRACE_DAYS } from "@/lib/dashboard-analytics";
+import { RENEWAL_GRACE_DAYS } from "@/lib/dashboard-grace";
 import type { ClassesKey } from "@/lib/dashboard-classes";
 import { formatMoney, formatNumber } from "@/lib/format";
 

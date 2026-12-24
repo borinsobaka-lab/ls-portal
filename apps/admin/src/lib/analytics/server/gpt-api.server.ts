@@ -13,10 +13,10 @@ import { gptCatalog, gptDate, gptOpenApi, GPT_DASHBOARDS } from "../gpt-api";
 import {
   onecPayload,
   parseAggregate,
-  type OnecBoard,
   type OnecGrain,
   type OnecReportMeta,
 } from "../onec-reports/payload";
+import { type OnecBoard } from "../onec-reports/boards";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",

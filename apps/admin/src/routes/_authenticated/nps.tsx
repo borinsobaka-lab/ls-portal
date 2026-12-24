@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, CheckCircle2, AlertTriangle, Plus, Loader2, Check, Undo2 } from "lucide-react";
-import { format, parseISO, subMonths, startOfMonth, endOfMonth, isWithinInterval } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ru } from "date-fns/locale";
 import {
   LineChart,
@@ -24,7 +24,7 @@ import { studioIdsKey, useSectionStudios } from "@/hooks/use-section-studios";
 import type { Studio } from "@/hooks/use-studios";
 import { StudioFilter, StudioLabel, StudioSelect } from "@/components/studio-label";
 import { supabase } from "@/integrations/supabase/client";
-import { unwrap } from "@/lib/query";
+import { unwrap, unwrapPage } from "@/lib/query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField, InfoNote } from "@/components/ui/form-field";
@@ -57,9 +57,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { DataPagination, usePagination } from "@/components/data-pagination";
+import { DataPagination } from "@/components/data-pagination";
+import { useServerTable } from "@/hooks/use-server-table";
 import { useTableSort } from "@/hooks/use-table-sort";
-import type { SortGetters } from "@/lib/table-sort";
+import { orderBy } from "@/lib/table-sort";
+import {
+  NPS_CATEGORY,
+  npsBucket,
+  npsMonths,
+  npsStats,
+  type NpsBucket,
+  type NpsStatRow,
+} from "@/lib/nps-stats";
 import { TableToolbar, ToolbarReset } from "@/components/table-toolbar";
 import { cn } from "@/lib/utils";
 import { RowContextMenu } from "@/components/row-context-menu";
@@ -93,7 +102,6 @@ type NpsResponse = {
   score: number;
   client_name: string | null;
   comment: string | null;
-  language: string | null;
   survey_type: SurveyType;
   handled: boolean;
   created_at: string;
@@ -104,7 +112,7 @@ type NpsResponse = {
   read_by_name: string | null;
 };
 
-/** Показы опроса в приложении (RPC nps_prompt_stats). */
+/** Показы опроса в приложении (RPC nps_prompt_stats_for). */
 type PromptStats = { survey_type: SurveyType; shown: number; answered: number; closed: number };
 
 /**
@@ -143,20 +151,10 @@ const TYPE_LABEL: Record<string, string> = Object.fromEntries(
   SURVEY_TYPES.map((s) => [s.type, s.label]),
 );
 
-type NpsBucket = "promoter" | "passive" | "detractor";
-
-/** Категория NPS по оценке 0–10: 9–10 промоутер, 7–8 пассивный, 0–6 критик. */
-function npsBucket(score: number): NpsBucket {
-  if (score >= 9) return "promoter";
-  if (score >= 7) return "passive";
-  return "detractor";
-}
-
-const BUCKET: Record<NpsBucket, { label: string; tone: StatusTone; order: number }> = {
-  // order — порядок в таблице: сначала критики, им нужно ответить первыми.
-  detractor: { label: "Критик", tone: "negative", order: 0 },
-  passive: { label: "Пассивный", tone: "warning", order: 1 },
-  promoter: { label: "Промоутер", tone: "positive", order: 2 },
+const BUCKET: Record<NpsBucket, { label: string; tone: StatusTone }> = {
+  detractor: { label: "Критик", tone: "negative" },
+  passive: { label: "Пассивный", tone: "warning" },
+  promoter: { label: "Промоутер", tone: "positive" },
 };
 
 /** Категория ответа NPS — чип статуса по оценке. */
@@ -165,34 +163,26 @@ function NpsBucketBadge({ score }: { score: number }) {
   return <StatusChip tone={b.tone}>{b.label}</StatusChip>;
 }
 
-/** Сортировка колонок (lib/table-sort.ts); «Прочитано» по возрастанию — новые первыми. */
-const SORT_GETTERS: SortGetters<NpsResponse> = {
-  date: (r) => r.created_at,
-  client: (r) => r.client_name,
-  score: (r) => r.score,
-  category: (r) => BUCKET[npsBucket(r.score)].order,
-  comment: (r) => r.comment,
-  survey: (r) => TYPE_LABEL[r.survey_type],
-  read: (r) => Boolean(r.read_at),
+/**
+ * Колонки сортировки (lib/table-sort.ts) — вью nps_responses_list;
+ * «Прочитано» по возрастанию — новые первыми.
+ */
+const SORT_COLUMNS = {
+  date: "created_at",
+  client: "client_name",
+  studio: "studio_name",
+  score: "score",
+  category: "category",
+  comment: "comment",
+  survey: "survey_rank",
+  read: "is_read",
 };
 
-/** NPS = % промоутеров − % критиков; без ответов — null. */
-function npsStats(rows: NpsResponse[]) {
-  const counts: Record<NpsBucket, number> = { promoter: 0, passive: 0, detractor: 0 };
-  for (const r of rows) counts[npsBucket(r.score)]++;
-  const total = rows.length;
-  const nps = total > 0 ? Math.round(((counts.promoter - counts.detractor) / total) * 100) : null;
-  return {
-    total,
-    promoters: counts.promoter,
-    passives: counts.passive,
-    detractors: counts.detractor,
-    nps,
-  };
-}
+const LIST_COLUMNS =
+  "id, studio_id, score, client_name, comment, survey_type, handled, created_at, client_id, read_at, read_by_name";
 
-const byNewest = (a: NpsResponse, b: NpsResponse) =>
-  new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+/** Сколько критиков показывать в «Требуют внимания» (всего — в заголовке). */
+const ATTENTION_LIMIT = 50;
 
 // Токены темы (src/styles.css) заданы в oklch, поэтому в графиках var(--…)
 // подставляется как есть: обёртка hsl(var(--…)) давала невалидный цвет —
@@ -221,61 +211,41 @@ function NpsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const queryKey = ["nps_responses", idsKey];
-  const { data: allResponses = [], isLoading: queryLoading } = useQuery({
-    queryKey,
-    queryFn: () => {
-      let q = supabase.from("nps_responses").select("*");
-      // Ответы клубов раздела + строки без привязки (см. db/feedback_nps_studio.sql).
-      if (idsKey) q = q.or(`studio_id.in.(${idsKey}),studio_id.is.null`);
-      return unwrap<NpsResponse[]>(q.order("created_at", { ascending: false }));
-    },
+  // Ответы клубов раздела + строки без привязки (см. db/feedback_nps_studio.sql).
+  const scope = idsKey ? `studio_id.in.(${idsKey}),studio_id.is.null` : null;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // Числа и графики обеих вкладок — сводкой базы, а не всеми ответами.
+  const { data: allStats = [], isLoading: statsLoading } = useQuery({
+    queryKey: ["nps_responses", "stats", idsKey, tz],
+    queryFn: async () =>
+      (await unwrap<NpsStatRow[] | null>(
+        supabase.rpc("nps_response_stats", {
+          p_studio_ids: idsKey ? idsKey.split(",") : [],
+          p_tz: tz,
+        }),
+      )) ?? [],
     enabled: studios !== null,
     meta: { errorMessage: "Не удалось загрузить ответы NPS" },
   });
-  const loading = studios === null || queryLoading;
   const reload = () => {
     refreshShellSoon(queryClient, ["club"]);
     return queryClient.invalidateQueries({ queryKey: ["nps_responses"] });
   };
   // Фильтр «Клуб» — для обеих вкладок: NPS и показы считаются по выбранным.
-  const responses = useMemo(
+  const statRows = useMemo(
     () =>
-      studioFilter === "all"
-        ? allResponses
-        : allResponses.filter((r) => r.studio_id === studioFilter),
-    [allResponses, studioFilter],
+      studioFilter === "all" ? allStats : allStats.filter((r) => r.studio_id === studioFilter),
+    [allStats, studioFilter],
   );
 
-  // Показы опросов — по клубу (RPC nps_prompt_stats), складываются по типу.
+  // Показы опросов — по выбранным клубам вместе (RPC nps_prompt_stats_for).
   const promptIds = studioFilter === "all" ? idsKey : studioFilter;
   const { data: promptStats = [], isLoading: promptsQueryLoading } = useQuery({
     queryKey: ["nps_survey_prompts", promptIds],
-    queryFn: async () => {
-      const parts = await Promise.all(
-        promptIds
-          .split(",")
-          .map((id) =>
-            unwrap<PromptStats[]>(supabase.rpc("nps_prompt_stats", { p_studio_id: id })),
-          ),
-      );
-      const byType = new Map<SurveyType, PromptStats>();
-      for (const row of parts.flat()) {
-        const cur = byType.get(row.survey_type);
-        byType.set(
-          row.survey_type,
-          cur
-            ? {
-                survey_type: row.survey_type,
-                shown: Number(cur.shown) + Number(row.shown),
-                answered: Number(cur.answered) + Number(row.answered),
-                closed: Number(cur.closed) + Number(row.closed),
-              }
-            : row,
-        );
-      }
-      return [...byType.values()];
-    },
+    queryFn: () =>
+      unwrap<PromptStats[]>(
+        supabase.rpc("nps_prompt_stats_for", { p_studio_ids: promptIds.split(",") }),
+      ),
     enabled: !!promptIds,
     meta: { errorMessage: "Не удалось загрузить показы опросов" },
   });
@@ -290,9 +260,7 @@ function NpsPage() {
       toast.error(error.message);
       return;
     }
-    queryClient.setQueryData<NpsResponse[]>(queryKey, (prev) =>
-      prev?.map((r) => (r.id === id ? { ...r, handled: !current } : r)),
-    );
+    void reload();
   };
 
   // «Прочитано» / «Отметить непрочитанным»: кто и когда — ставит база
@@ -301,20 +269,17 @@ function NpsPage() {
   const setRead = async (r: NpsResponse, read: boolean) => {
     setBusyId(r.id);
     try {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from("nps_responses")
         .update({ read_at: read ? new Date().toISOString() : null })
         .eq("id", r.id)
-        .select("read_at, read_by_name")
+        .select("id")
         .single();
       if (error) {
         toast.error("Не удалось сохранить: " + error.message);
         return;
       }
-      queryClient.setQueryData<NpsResponse[]>(queryKey, (prev) =>
-        prev?.map((x) => (x.id === r.id ? { ...x, ...data } : x)),
-      );
-      refreshShellSoon(queryClient, ["club"]);
+      await reload();
     } finally {
       setBusyId(null);
     }
@@ -333,33 +298,23 @@ function NpsPage() {
       toast.error(error.message);
       return;
     }
-    queryClient.setQueryData<NpsResponse[]>(queryKey, (prev) => prev?.filter((r) => r.id !== id));
-    refreshShellSoon(queryClient, ["club"]);
+    void reload();
     toast.success("Ответ удалён");
   };
 
   const byType = useMemo(
-    () =>
-      typeFilter === "all" ? responses : responses.filter((r) => r.survey_type === typeFilter),
-    [responses, typeFilter],
+    () => (typeFilter === "all" ? statRows : statRows.filter((r) => r.survey_type === typeFilter)),
+    [statRows, typeFilter],
   );
 
-  const monthly = useMemo(() => {
-    const months = Array.from({ length: 6 }, (_, i) => {
-      const d = subMonths(new Date(), 5 - i);
-      return {
-        label: format(d, "LLL yy", { locale: ru }),
-        start: startOfMonth(d),
-        end: endOfMonth(d),
-      };
-    });
-    return months.map((m) => {
-      const inMonth = byType.filter((r) =>
-        isWithinInterval(parseISO(r.created_at), { start: m.start, end: m.end }),
-      );
-      return { month: m.label, NPS: npsStats(inMonth).nps };
-    });
-  }, [byType]);
+  const monthly = useMemo(
+    () =>
+      npsMonths().map((m) => ({
+        month: format(m.date, "LLL yy", { locale: ru }),
+        NPS: npsStats(byType.filter((r) => r.month === m.key)).nps,
+      })),
+    [byType],
+  );
 
   const global = useMemo(() => npsStats(byType), [byType]);
 
@@ -370,32 +325,51 @@ function NpsPage() {
     { name: "Критики", count: global.detractors, color: "#f43f5e" },
   ];
 
-  const tableData = useMemo(() => {
-    const d =
-      clientFilter === "all" ? byType : byType.filter((r) => npsBucket(r.score) === clientFilter);
-    // Сначала непрочитанные — их нужно отметить, потом критики.
-    return [...d].sort((a, b) => {
-      if (!a.read_at !== !b.read_at) return a.read_at ? 1 : -1;
-      const ac = BUCKET[npsBucket(a.score)].order;
-      const bc = BUCKET[npsBucket(b.score)].order;
-      if (ac !== bc) return ac - bc;
-      return byNewest(a, b);
-    });
-  }, [byType, clientFilter]);
+  /** Ответы по фильтрам «Клуб» и «Опрос». */
+  const listQuery = () => {
+    let q = supabase.from("nps_responses_list").select(LIST_COLUMNS, { count: "exact" });
+    if (scope) q = q.or(scope);
+    if (studioFilter !== "all") q = q.eq("studio_id", studioFilter);
+    if (typeFilter !== "all") q = q.eq("survey_type", typeFilter);
+    return q;
+  };
+  const onStats = studios !== null && tab === "stats";
 
-  const unhandled = useMemo(
-    () => byType.filter((r) => npsBucket(r.score) === "detractor" && !r.handled).sort(byNewest),
-    [byType],
-  );
-
-  const sort = useTableSort({
-    ...SORT_GETTERS,
-    studio: (r: NpsResponse) => studioOf(r.studio_id)?.name,
+  const sort = useTableSort();
+  const table = useServerTable<NpsResponse>({
+    queryKey: ["nps_responses", "list", idsKey, studioFilter, typeFilter, clientFilter, sort.key],
+    queryFn: ({ from, to }) => {
+      let q = listQuery();
+      if (clientFilter !== "all") q = q.eq("category", NPS_CATEGORY[clientFilter as NpsBucket]);
+      // Сначала непрочитанные — их нужно отметить, потом критики.
+      return orderBy(q, sort.sort, SORT_COLUMNS, (o) =>
+        o.order("is_read").order("category").order("created_at", { ascending: false }).order("id"),
+      ).range(from, to);
+    },
+    enabled: onStats,
+    errorMessage: "Не удалось загрузить ответы NPS",
   });
-  const pg = usePagination(sort.apply(tableData), undefined, sort.key);
-  const unreadCount = useMemo(() => allResponses.filter((r) => !r.read_at).length, [allResponses]);
+
+  const { data: attention } = useQuery({
+    queryKey: ["nps_responses", "attention", idsKey, studioFilter, typeFilter],
+    queryFn: () =>
+      unwrapPage<NpsResponse>(
+        listQuery()
+          .eq("category", NPS_CATEGORY.detractor)
+          .eq("handled", false)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .limit(ATTENTION_LIMIT),
+      ),
+    enabled: onStats,
+    placeholderData: keepPreviousData,
+    meta: { errorMessage: "Не удалось загрузить ответы критиков" },
+  });
+  const unhandled = attention?.rows ?? [];
+  const loading = studios === null || statsLoading || (tab === "stats" && table.loading);
+  const unreadCount = useMemo(() => allStats.reduce((n, r) => n + r.unread, 0), [allStats]);
   const crmLinkOf = useCrmLinks(studioId, "id", [
-    ...pg.paged.map((r) => r.client_id),
+    ...table.rows.map((r) => r.client_id),
     ...unhandled.map((r) => r.client_id),
   ]);
   const clientCell = (r: NpsResponse) =>
@@ -513,7 +487,7 @@ function NpsPage() {
         ) : tab === "surveys" ? (
           <div className="grid gap-3 sm:grid-cols-2">
             {SURVEY_TYPES.map((s) => {
-              const st = npsStats(responses.filter((r) => r.survey_type === s.type));
+              const st = npsStats(statRows.filter((r) => r.survey_type === s.type));
               const shows = promptStats.find((p) => p.survey_type === s.type);
               return (
                 <div key={s.type} className="rounded-lg border bg-background p-5">
@@ -592,7 +566,9 @@ function NpsPage() {
               <div className="rounded-lg border bg-background p-5">
                 <div className="mb-3 flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-destructive" />
-                  <h3 className="text-sm font-semibold">Требуют внимания ({unhandled.length})</h3>
+                  <h3 className="text-sm font-semibold">
+                    Требуют внимания ({attention?.count ?? 0})
+                  </h3>
                 </div>
                 <div className="space-y-2">
                   {unhandled.map((r) => (
@@ -628,6 +604,12 @@ function NpsPage() {
                     </div>
                   ))}
                 </div>
+                {(attention?.count ?? 0) > unhandled.length && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Показаны последние {unhandled.length} — остальные появятся, когда вы отметите
+                    эти.
+                  </p>
+                )}
               </div>
             )}
 
@@ -652,7 +634,7 @@ function NpsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pg.total === 0 ? (
+                  {table.rows.length === 0 ? (
                     <TableRow>
                       <TableCell
                         colSpan={multi ? 8 : 7}
@@ -662,7 +644,7 @@ function NpsPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    pg.paged.map((r) => {
+                    table.rows.map((r) => {
                       const busy = busyId === r.id;
                       return (
                         <RowContextMenu
@@ -743,7 +725,7 @@ function NpsPage() {
                   )}
                 </TableBody>
               </Table>
-              <DataPagination {...pg} loading={loading} />
+              <DataPagination {...table.pagination} loading={loading} />
             </div>
           </div>
         )}

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, MessageSquare, Loader2, QrCode, Copy, Download } from "lucide-react";
-import { endOfDay, format, startOfDay } from "date-fns";
+import { endOfDay, format, startOfDay, startOfMonth } from "date-fns";
 import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 import QRCode from "qrcode";
@@ -15,8 +15,10 @@ import { StudioFilter, StudioLabel, StudioSelect } from "@/components/studio-lab
 import { STUDIO_FORMAT_APP_URL } from "@/lib/studio-formats";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
-import { unwrap } from "@/lib/query";
+import { countRows } from "@/lib/query";
+import { useServerTable } from "@/hooks/use-server-table";
 import { useTableSort } from "@/hooks/use-table-sort";
+import { orderBy } from "@/lib/table-sort";
 import { cn } from "@/lib/utils";
 import { StatTile } from "@/components/ui/stat-tile";
 import { noteBoxClass } from "@/components/comment-cell";
@@ -51,7 +53,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { DataPagination, usePagination } from "@/components/data-pagination";
+import { DataPagination } from "@/components/data-pagination";
 import { TableSkeletonRows } from "@/components/skeletons";
 import { TableToolbar, ToolbarReset } from "@/components/table-toolbar";
 import { DateRangeFilter, type DateRange } from "@/components/date-range-filter";
@@ -134,19 +136,24 @@ const MOOD_RANK: Record<string, number> = Object.fromEntries(
 );
 
 /**
- * Сортировка по колонкам (lib/table-sort.ts) — в браузере, после фильтров.
- * Без сортировки — как прежде: не отработанные сверху, новые первыми.
+ * Колонки сортировки (lib/table-sort.ts) — вью feedback_list: оценка — от
+ * «Плохо» к «Хорошо», тема — по подписи. Без сортировки — не отработанные
+ * сверху, новые первыми.
  */
-const SORT_GETTERS = {
-  createdAt: (i: Feedback) => i.created_at,
-  topic: (i: Feedback) => TOPICS[i.topic] || i.topic,
-  message: (i: Feedback) => i.message,
-  mood: (i: Feedback) => (i.mood ? MOOD_RANK[i.mood] : null),
-  name: (i: Feedback) => i.client_name,
-  contact: (i: Feedback) => i.client_contact,
-  status: (i: Feedback) => (i.status === "pending" ? 0 : 1),
-  resolvedBy: (i: Feedback) => i.resolved_by_name,
+const SORT_COLUMNS = {
+  createdAt: "created_at",
+  topic: "topic_rank",
+  message: "message",
+  mood: "mood_rank",
+  name: "client_name",
+  studio: "studio_name",
+  contact: "client_contact",
+  status: "status",
+  resolvedBy: "resolved_by_name",
 };
+
+const LIST_COLUMNS =
+  "id, studio_id, topic, message, mood, client_name, client_contact, status, resolved_by, resolved_by_name, resolved_at, resolution_comment, created_at, source";
 
 function moodSelectItems() {
   return MOOD_OPTIONS.map((m) => (
@@ -166,7 +173,7 @@ function FeedbackPage() {
   const studioOf = (id: string | null) => studios?.find((s) => s.id === id) ?? null;
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Feedback | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
   const [studioFilter, setStudioFilter] = useRememberedState("feedback", "studioFilter", "all");
@@ -182,59 +189,72 @@ function FeedbackPage() {
   const { data: trainerComments = [] } = useTrainerComments(studios);
   const trainerPending = trainerComments.filter((c) => c.status === "pending").length;
 
-  const queryKey = ["feedback", idsKey];
-  const { data: items = [], isLoading: queryLoading } = useQuery({
-    queryKey,
-    queryFn: () => {
-      let q = supabase.from("feedback").select("*");
-      // Отзывы клубов раздела + строки без привязки (созданные до миграции
-      // db/feedback_nps_studio.sql при нескольких студиях) — чтобы ни один
-      // отзыв не пропал из виду.
-      if (idsKey) q = q.or(`studio_id.in.(${idsKey}),studio_id.is.null`);
-      return unwrap<Feedback[]>(
-        q.order("status", { ascending: true }).order("created_at", { ascending: false }),
-      );
+  const sort = useTableSort();
+  // Отзывы клубов раздела + строки без привязки (созданные до миграции
+  // db/feedback_nps_studio.sql при нескольких студиях) — чтобы ни один
+  // отзыв не пропал из виду.
+  const scope = idsKey ? `studio_id.in.(${idsKey}),studio_id.is.null` : null;
+  const createdFrom = dateRange?.from ? startOfDay(dateRange.from).toISOString() : null;
+  const createdTo = dateRange?.to ? endOfDay(dateRange.to).toISOString() : null;
+  const table = useServerTable<Feedback>({
+    queryKey: [
+      "feedback",
+      "list",
+      idsKey,
+      studioFilter,
+      topicFilter,
+      statusFilter,
+      moodFilter,
+      createdFrom,
+      createdTo,
+      sort.key,
+    ],
+    queryFn: ({ from, to }) => {
+      let q = supabase.from("feedback_list").select(LIST_COLUMNS, { count: "exact" });
+      if (scope) q = q.or(scope);
+      if (studioFilter !== "all") q = q.eq("studio_id", studioFilter);
+      if (topicFilter !== "all") q = q.eq("topic", topicFilter);
+      if (statusFilter !== "all") q = q.eq("status", statusFilter);
+      if (moodFilter === "none") q = q.is("mood", null);
+      else if (moodFilter !== "all") q = q.eq("mood", moodFilter);
+      if (createdFrom) q = q.gte("created_at", createdFrom);
+      if (createdTo) q = q.lte("created_at", createdTo);
+      return orderBy(q, sort.sort, SORT_COLUMNS, (o) =>
+        o
+          .order("status", { ascending: true })
+          .order("created_at", { ascending: false })
+          .order("id"),
+      ).range(from, to);
     },
     enabled: studios !== null,
-    meta: { errorMessage: "Не удалось загрузить обращения" },
+    errorMessage: "Не удалось загрузить обращения",
   });
-  const loading = studios === null || queryLoading;
+  const loading = studios === null || table.loading;
+
+  // Числа плиток — по всем обращениям клубов, без фильтров таблицы.
+  const monthStart = startOfMonth(new Date()).toISOString();
+  const { data: stats, isLoading: statsLoading } = useQuery({
+    queryKey: ["feedback", "stats", idsKey, monthStart],
+    queryFn: async () => {
+      const count = () => {
+        const q = supabase.from("feedback").select("id", { count: "exact", head: true });
+        return scope ? q.or(scope) : q;
+      };
+      const [month, pending, resolved] = await Promise.all([
+        countRows(count().gte("created_at", monthStart)),
+        countRows(count().eq("status", "pending")),
+        countRows(count().gte("created_at", monthStart).eq("status", "resolved")),
+      ]);
+      return { month, pending, resolved };
+    },
+    enabled: studios !== null,
+    placeholderData: keepPreviousData,
+    meta: { errorMessage: "Не удалось посчитать обращения" },
+  });
   const reload = () => {
     refreshShellSoon(queryClient, ["club"]);
     return queryClient.invalidateQueries({ queryKey: ["feedback"] });
   };
-
-  const filtered = useMemo(() => {
-    return items.filter((i) => {
-      if (studioFilter !== "all" && i.studio_id !== studioFilter) return false;
-      if (topicFilter !== "all" && i.topic !== topicFilter) return false;
-      if (statusFilter !== "all" && i.status !== statusFilter) return false;
-      if (moodFilter !== "all") {
-        if (moodFilter === "none" && i.mood) return false;
-        if (moodFilter !== "none" && i.mood !== moodFilter) return false;
-      }
-      const created = new Date(i.created_at);
-      if (dateRange?.from && created < startOfDay(dateRange.from)) return false;
-      if (dateRange?.to && created > endOfDay(dateRange.to)) return false;
-      return true;
-    });
-  }, [items, studioFilter, topicFilter, statusFilter, moodFilter, dateRange]);
-
-  const sort = useTableSort({
-    ...SORT_GETTERS,
-    studio: (i: Feedback) => studioOf(i.studio_id)?.name,
-  });
-  const pg = usePagination(sort.apply(filtered), undefined, sort.key);
-
-  const selected = items.find((i) => i.id === selectedId) || null;
-
-  const now = new Date();
-  const thisMonth = items.filter((i) => {
-    const d = new Date(i.created_at);
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  });
-  const pendingCount = items.filter((i) => i.status === "pending").length;
-  const resolvedThisMonth = thisMonth.filter((i) => i.status === "resolved").length;
 
   const handleDelete = async (item: Feedback) => {
     if (
@@ -249,8 +269,8 @@ function FeedbackPage() {
       toast.error(error.message);
       return;
     }
-    queryClient.setQueryData<Feedback[]>(queryKey, (prev) => prev?.filter((i) => i.id !== item.id));
     toast.success("Удалено");
+    void reload();
   };
 
   const hasFilters =
@@ -316,17 +336,17 @@ function FeedbackPage() {
         </TabsContent>
         <TabsContent value="requests" className="space-y-3">
           {/* Пока отзывы грузятся — болванки значений, а не нули. */}
-          {loading ? (
+          {studios === null || statsLoading ? (
             <FeedbackStatsSkeleton />
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <StatTile label="В этом месяце" value={thisMonth.length} />
+              <StatTile label="В этом месяце" value={stats?.month ?? 0} />
               <StatTile
                 label="Не отработано"
-                value={pendingCount}
-                tone={pendingCount > 0 ? "negative" : "default"}
+                value={stats?.pending ?? 0}
+                tone={(stats?.pending ?? 0) > 0 ? "negative" : "default"}
               />
-              <StatTile label="Отработано в этом месяце" value={resolvedThisMonth} />
+              <StatTile label="Отработано в этом месяце" value={stats?.resolved ?? 0} />
             </div>
           )}
 
@@ -408,7 +428,7 @@ function FeedbackPage() {
               <TableBody>
                 {loading ? (
                   <TableSkeletonRows columns={columns} />
-                ) : filtered.length === 0 ? (
+                ) : table.rows.length === 0 ? (
                   <TableRow>
                     <TableCell
                       colSpan={columns}
@@ -419,14 +439,14 @@ function FeedbackPage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  pg.paged.map((i) => (
+                  table.rows.map((i) => (
                     <RowContextMenu
                       key={i.id}
                       actions={[
                         {
                           label: "Открыть обращение",
                           icon: MessageSquare,
-                          onSelect: () => setSelectedId(i.id),
+                          onSelect: () => setSelected(i),
                         },
                         {
                           label: "Удалить",
@@ -436,7 +456,7 @@ function FeedbackPage() {
                         },
                       ]}
                     >
-                      <TableRow onClick={() => setSelectedId(i.id)} className="cursor-pointer">
+                      <TableRow onClick={() => setSelected(i)} className="cursor-pointer">
                         <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
                           {format(new Date(i.created_at), "dd.MM.yy HH:mm", { locale: ru })}
                         </TableCell>
@@ -485,23 +505,23 @@ function FeedbackPage() {
                 )}
               </TableBody>
             </Table>
-            <DataPagination {...pg} loading={loading} />
+            <DataPagination {...table.pagination} loading={loading} />
           </div>
         </TabsContent>
       </Tabs>
 
       {/* Обращение — окно, как карточки во всей админке (решение владельца
           2026-10-15; раньше — боковая панель). */}
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelectedId(null)}>
+      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="max-w-lg">
           {selected && (
             <FeedbackDetails
               key={selected.id}
               item={selected}
               studio={multi ? studioOf(selected.studio_id) : null}
-              onClose={() => setSelectedId(null)}
+              onClose={() => setSelected(null)}
               onDone={() => {
-                setSelectedId(null);
+                setSelected(null);
                 reload();
               }}
             />

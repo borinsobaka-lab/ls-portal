@@ -309,10 +309,3 @@ export function quizSpreadsheetId(value: string): string {
   const m = v.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/);
   return m ? m[1] : v;
 }
-
-/** Их <title> и description лендинга (цена в описании у них — 600 ₽ для всех городов). */
-export const QUIZ_HEAD = {
-  title: "Подбор тренировок в Lady Stretch",
-  description:
-    "Ответьте на три вопроса и получите персональную рекомендацию по тренировкам и пробное занятие за 600 ₽.",
-} as const;

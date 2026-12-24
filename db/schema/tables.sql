@@ -514,8 +514,8 @@ CREATE INDEX admin_shifts_date_idx ON public.admin_shifts USING btree (shift_dat
 CREATE INDEX admin_shifts_trainer_idx ON public.admin_shifts USING btree (trainer_id, shift_date);
 -- RLS: включена
 create policy "admin_shifts staff" on admin_shifts for all to authenticated
-  using (is_trainer(auth.uid(), studio_id) AND has_admin_section(auth.uid(), 'staff'::text))
-  with check (is_trainer(auth.uid(), studio_id) AND has_admin_section(auth.uid(), 'staff'::text));
+  using ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section))
+  with check ((studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])) AND ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -3626,10 +3626,10 @@ CREATE INDEX cash_operations_studio_occurred_idx ON public.cash_operations USING
 CREATE INDEX cash_operations_studio_totals_idx ON public.cash_operations USING btree (studio_id) INCLUDE (kind, amount);
 -- RLS: включена
 create policy "cash_operations studio select" on cash_operations for select to authenticated
-  using (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 create policy "cash_operations trainer write" on cash_operations for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -4149,73 +4149,109 @@ create view client_packages_list as
             WHEN m.id IS NULL THEN NULL::json
             ELSE json_build_object('id', m.id, 'name', m.name, 'kind', m.kind, 'visits_count', m.visits_count, 'personal_count', m.personal_count, 'diagnostics_count', m.diagnostics_count)
         END AS memberships,
-    cm.status AS membership_status,
-    cm.visits_left,
-    cm.personal_left,
-    cm.ends_at,
-    pay.payments,
-    pay.paid_amount,
-    pay.next_due_date,
-        CASE
-            WHEN cm.status = 'refunded'::text OR pay.refunded_count > 0 THEN 'refunded'::text
-            WHEN pay.unpaid_count = 0 THEN 'paid'::text
-            WHEN pay.next_due_date < (now() AT TIME ZONE st.timezone)::date THEN 'overdue'::text
-            WHEN pay.next_due_date <= ((now() AT TIME ZONE st.timezone)::date + 2) THEN 'soon'::text
-            ELSE 'pending'::text
-        END AS payment_state,
-    cm.started_at AS membership_started_at,
-    COALESCE(cm.starts_on_first_visit, false) AS starts_on_first_visit,
+    ( SELECT c.status
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS membership_status,
+    ( SELECT c.visits_left
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS visits_left,
+    ( SELECT c.personal_left
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS personal_left,
+    ( SELECT c.ends_at
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS ends_at,
+    ( SELECT
+                CASE
+                    WHEN count(i.id) = 0 THEN json_build_array(json_build_object('id', NULL::unknown, 'amount', s.total_amount, 'due_date', s.sold_at, 'paid', true, 'paid_at', s.sold_at, 'payment_method', s.payment_method, 'refunded', false))
+                    ELSE json_agg(json_build_object('id', i.id, 'amount', i.amount, 'due_date', i.due_date, 'paid', i.paid, 'paid_at', i.paid_at, 'payment_method', i.payment_method, 'refunded', i.refunded) ORDER BY i.due_date, i.created_at)
+                END AS json_agg
+           FROM sale_installments i
+          WHERE i.sale_id = s.id) AS payments,
+    ( SELECT
+                CASE
+                    WHEN count(i.id) = 0 THEN s.total_amount
+                    ELSE COALESCE(sum(i.amount) FILTER (WHERE i.paid), 0::numeric)
+                END AS "coalesce"
+           FROM sale_installments i
+          WHERE i.sale_id = s.id) AS paid_amount,
+    ( SELECT min(i.due_date) AS min
+           FROM sale_installments i
+          WHERE i.sale_id = s.id AND NOT i.paid AND NOT i.refunded) AS next_due_date,
+    ( SELECT
+                CASE
+                    WHEN p.refunded_count > 0 OR (( SELECT c.status
+                       FROM client_memberships c
+                      WHERE c.sale_id = s.id
+                      ORDER BY c.created_at DESC
+                     LIMIT 1)) = 'refunded'::text THEN 'refunded'::text
+                    WHEN p.unpaid_count = 0 THEN 'paid'::text
+                    WHEN p.next_due < (now() AT TIME ZONE st.timezone)::date THEN 'overdue'::text
+                    WHEN p.next_due <= ((now() AT TIME ZONE st.timezone)::date + 2) THEN 'soon'::text
+                    ELSE 'pending'::text
+                END AS "case"
+           FROM ( SELECT min(i.due_date) FILTER (WHERE NOT i.paid AND NOT i.refunded) AS next_due,
+                    count(i.id) FILTER (WHERE NOT i.paid AND NOT i.refunded) AS unpaid_count,
+                    count(i.id) FILTER (WHERE i.refunded) AS refunded_count
+                   FROM sale_installments i
+                  WHERE i.sale_id = s.id) p) AS payment_state,
+    ( SELECT c.started_at
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS membership_started_at,
+    COALESCE(( SELECT c.starts_on_first_visit
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1), false) AS starts_on_first_visit,
     s.source,
     s.promo_code,
-    cm.diagnostics_left,
+    ( SELECT c.diagnostics_left
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS diagnostics_left,
         CASE
             WHEN s.onec_ref IS NOT NULL THEN 'import'::text
             WHEN s.source = 'mobile'::text THEN 'mobile'::text
             ELSE 'admin'::text
         END AS added_via,
     s.seller_id,
-        CASE
-            WHEN m.kind = 'personal'::text THEN cm.personal_left
-            ELSE cm.visits_left
-        END AS balance_left,
-        CASE
-            WHEN cm.status IS NULL THEN NULL::text
-            WHEN cm.status = 'active'::text AND COALESCE(cm.starts_on_first_visit, false) AND cm.started_at IS NULL THEN 'awaiting'::text
-            WHEN cm.status = 'active'::text AND cm.ends_at < (now() AT TIME ZONE st.timezone)::date THEN 'expired'::text
-            ELSE cm.status
-        END AS membership_state,
+    ( SELECT
+                CASE
+                    WHEN m.kind = 'personal'::text THEN c.personal_left
+                    ELSE c.visits_left
+                END AS visits_left
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS balance_left,
+    ( SELECT
+                CASE
+                    WHEN c.status = 'active'::text AND COALESCE(c.starts_on_first_visit, false) AND c.started_at IS NULL THEN 'awaiting'::text
+                    WHEN c.status = 'active'::text AND c.ends_at < (now() AT TIME ZONE st.timezone)::date THEN 'expired'::text
+                    ELSE c.status
+                END AS status
+           FROM client_memberships c
+          WHERE c.sale_id = s.id
+          ORDER BY c.created_at DESC
+         LIMIT 1) AS membership_state,
     st.name AS studio_name,
     s.transferred_from_name,
     s.transferred_at
    FROM sales s
      JOIN studios st ON st.id = s.studio_id AND st.format = 'packages'::text
      LEFT JOIN clients cl ON cl.id = s.client_id
-     LEFT JOIN memberships m ON m.id = s.membership_id
-     LEFT JOIN LATERAL ( SELECT c.status,
-            c.visits_left,
-            c.personal_left,
-            c.ends_at,
-            c.started_at,
-            c.starts_on_first_visit,
-            c.diagnostics_left
-           FROM client_memberships c
-          WHERE c.sale_id = s.id
-          ORDER BY c.created_at DESC
-         LIMIT 1) cm ON true
-     CROSS JOIN LATERAL ( SELECT
-                CASE
-                    WHEN count(i.id) = 0 THEN json_build_array(json_build_object('id', NULL::unknown, 'amount', s.total_amount, 'due_date', s.sold_at, 'paid', true, 'paid_at', s.sold_at, 'payment_method', s.payment_method, 'refunded', false))
-                    ELSE json_agg(json_build_object('id', i.id, 'amount', i.amount, 'due_date', i.due_date, 'paid', i.paid, 'paid_at', i.paid_at, 'payment_method', i.payment_method, 'refunded', i.refunded) ORDER BY i.due_date, i.created_at)
-                END AS payments,
-                CASE
-                    WHEN count(i.id) = 0 THEN s.total_amount
-                    ELSE COALESCE(sum(i.amount) FILTER (WHERE i.paid), 0::numeric)
-                END AS paid_amount,
-            min(i.due_date) FILTER (WHERE NOT i.paid AND NOT i.refunded) AS next_due_date,
-            count(i.id) FILTER (WHERE NOT i.paid AND NOT i.refunded) AS unpaid_count,
-            count(i.id) FILTER (WHERE i.refunded) AS refunded_count
-           FROM sale_installments i
-          WHERE i.sale_id = s.id) pay;
+     LEFT JOIN memberships m ON m.id = s.membership_id;
 -- права anon: нет
 -- права authenticated: select
 
@@ -4246,16 +4282,45 @@ CREATE INDEX client_requests_studio_created_idx ON public.client_requests USING 
 CREATE INDEX client_requests_studio_open_idx ON public.client_requests USING btree (studio_id, created_at DESC) WHERE (processed_at IS NULL);
 -- RLS: включена
 create policy "client_requests own select" on client_requests for select to authenticated
-  using (user_id = auth.uid());
+  using (user_id = (( SELECT auth.uid() AS uid)));
 create policy "client_requests staff" on client_requests for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 CREATE TRIGGER client_requests_club_shell_ad AFTER DELETE ON client_requests REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_requests_club_shell_ai AFTER INSERT ON client_requests REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_requests_club_shell_au AFTER UPDATE ON client_requests REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_requests_guard_bu BEFORE UPDATE ON client_requests FOR EACH ROW EXECUTE FUNCTION client_requests_guard();
 -- права anon: нет
 -- права authenticated: delete, select, update
+
+-- ======================================================================
+-- Вью client_requests_list
+-- настройки: security_invoker=true
+create view client_requests_list as
+ SELECT r.id,
+    r.studio_id,
+    r.client_id,
+    r.kind,
+    r.goals,
+    r.goal_other,
+    r.comment,
+    r.created_at,
+    r.processed_at,
+    r.processed_by_name,
+        CASE
+            WHEN c.id IS NULL THEN NULL::json
+            ELSE json_build_object('id', c.id, 'first_name', c.first_name, 'last_name', c.last_name, 'full_name', c.full_name, 'phone', c.phone, 'email', c.email, 'crm_link', c.crm_link)
+        END AS client,
+    c.last_name AS client_last_name,
+    c.first_name AS client_first_name,
+    c.full_name AS client_full_name,
+    r.processed_at IS NOT NULL AS is_done,
+    st.name AS studio_name
+   FROM client_requests r
+     LEFT JOIN clients c ON c.id = r.client_id
+     LEFT JOIN studios st ON st.id = r.studio_id;
+-- права anon: нет
+-- права authenticated: select
 
 -- ======================================================================
 -- Вью client_stats_30d_mv
@@ -4313,12 +4378,12 @@ CREATE INDEX client_trainer_comments_user_idx ON public.client_trainer_comments 
 create policy "client_trainer_comments client insert" on client_trainer_comments for insert to authenticated
   with check (user_id = auth.uid() AND status = 'pending'::text AND client_can_rate_trainer(trainer_id));
 create policy "client_trainer_comments own or staff select" on client_trainer_comments for select to authenticated
-  using (user_id = auth.uid() OR is_staff(auth.uid()));
+  using (user_id = (( SELECT auth.uid() AS uid)) OR ( SELECT is_staff(auth.uid()) AS is_staff));
 create policy "client_trainer_comments staff delete" on client_trainer_comments for delete to authenticated
-  using (is_staff(auth.uid()));
+  using (( SELECT is_staff(auth.uid()) AS is_staff));
 create policy "client_trainer_comments staff update" on client_trainer_comments for update to authenticated
-  using (is_staff(auth.uid()))
-  with check (is_staff(auth.uid()));
+  using (( SELECT is_staff(auth.uid()) AS is_staff))
+  with check (( SELECT is_staff(auth.uid()) AS is_staff));
 CREATE TRIGGER client_trainer_comments_club_shell_ad AFTER DELETE ON client_trainer_comments REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_trainer_comments_club_shell_ai AFTER INSERT ON client_trainer_comments REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
 CREATE TRIGGER client_trainer_comments_club_shell_au AFTER UPDATE ON client_trainer_comments REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION club_counts_shell_aiud();
@@ -4349,12 +4414,12 @@ create policy "client_weights network staff read" on client_weights for select t
    FROM clients c
   WHERE c.user_id = client_weights.user_id AND (c.studio_id = ANY ((( SELECT auth_network_studio_ids() AS auth_network_studio_ids))::uuid[])))));
 create policy "client_weights own" on client_weights for all to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
+  using (user_id = (( SELECT auth.uid() AS uid)))
+  with check (user_id = (( SELECT auth.uid() AS uid)));
 create policy "client_weights staff read" on client_weights for select to authenticated
   using ((EXISTS ( SELECT 1
    FROM clients c
-  WHERE c.user_id = client_weights.user_id AND is_trainer(auth.uid(), c.studio_id))));
+  WHERE c.user_id = client_weights.user_id AND (c.studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])))));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -4625,6 +4690,46 @@ CREATE TRIGGER feedback_club_shell_au AFTER UPDATE ON feedback REFERENCING NEW T
 CREATE TRIGGER feedback_insert_guard_bi BEFORE INSERT ON feedback FOR EACH ROW EXECUTE FUNCTION feedback_insert_guard();
 -- права anon: insert
 -- права authenticated: delete, insert, select, update
+
+-- ======================================================================
+-- Вью feedback_list
+-- настройки: security_invoker=true
+create view feedback_list as
+ SELECT f.id,
+    f.topic,
+    f.message,
+    f.mood,
+    f.client_name,
+    f.client_contact,
+    f.status,
+    f.resolved_by,
+    f.resolved_by_name,
+    f.resolved_at,
+    f.resolution_comment,
+    f.created_at,
+    f.studio_id,
+    f.source,
+        CASE f.mood
+            WHEN 'negative'::text THEN 0
+            WHEN 'neutral'::text THEN 1
+            WHEN 'positive'::text THEN 2
+            ELSE NULL::integer
+        END AS mood_rank,
+        CASE f.topic
+            WHEN 'other'::text THEN 1
+            WHEN 'idea'::text THEN 2
+            WHEN 'app'::text THEN 3
+            WHEN 'staff'::text THEN 4
+            WHEN 'thanks'::text THEN 5
+            WHEN 'training'::text THEN 6
+            WHEN 'cleanliness'::text THEN 7
+            ELSE 8
+        END AS topic_rank,
+    st.name AS studio_name
+   FROM feedback f
+     LEFT JOIN studios st ON st.id = f.studio_id;
+-- права anon: нет
+-- права authenticated: select
 
 -- ======================================================================
 -- Таблица kb_bases
@@ -5166,8 +5271,8 @@ create table membership_freezes (
 CREATE INDEX membership_freezes_cm_idx ON public.membership_freezes USING btree (client_membership_id);
 -- RLS: включена
 create policy "membership_freezes studio rw" on membership_freezes for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -5514,6 +5619,41 @@ CREATE TRIGGER nps_responses_read_biu BEFORE INSERT OR UPDATE ON nps_responses F
 -- права authenticated: delete, insert, select, update
 
 -- ======================================================================
+-- Вью nps_responses_list
+-- настройки: security_invoker=true
+create view nps_responses_list as
+ SELECT n.id,
+    n.studio_id,
+    n.score,
+    n.client_name,
+    n.comment,
+    n.survey_type,
+    n.handled,
+    n.created_at,
+    n.client_id,
+    n.read_at,
+    n.read_by_name,
+    n.read_at IS NOT NULL AS is_read,
+        CASE
+            WHEN n.score >= 9 THEN 2
+            WHEN n.score >= 7 THEN 1
+            ELSE 0
+        END AS category,
+        CASE n.survey_type
+            WHEN 'general'::text THEN 1
+            WHEN 'first_lessons'::text THEN 2
+            WHEN 'first_month'::text THEN 3
+            WHEN 'before_renewal'::text THEN 4
+            WHEN 'after_return'::text THEN 5
+            ELSE 6
+        END AS survey_rank,
+    st.name AS studio_name
+   FROM nps_responses n
+     LEFT JOIN studios st ON st.id = n.studio_id;
+-- права anon: нет
+-- права authenticated: select
+
+-- ======================================================================
 -- Таблица nps_survey_prompts
 create table nps_survey_prompts (
   id uuid default gen_random_uuid() not null,
@@ -5676,8 +5816,8 @@ CREATE INDEX other_sales_item_idx ON public.other_sales USING btree (item_id);
 CREATE INDEX other_sales_studio_sold_idx ON public.other_sales USING btree (studio_id, sold_at DESC);
 -- RLS: включена
 create policy "other_sales studio rw" on other_sales for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -6128,9 +6268,9 @@ CREATE INDEX profiles_studio_id_idx2 ON public.profiles USING btree (studio_id);
 create policy "profiles self insert" on profiles for insert to authenticated
   with check (id = auth.uid());
 create policy "profiles self or trainer select" on profiles for select to authenticated
-  using (id = auth.uid() OR is_trainer(auth.uid(), studio_id));
+  using (id = (( SELECT auth.uid() AS uid)) OR (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])));
 create policy "profiles self or trainer update" on profiles for update to authenticated
-  using (id = auth.uid() OR is_trainer(auth.uid(), studio_id));
+  using (id = (( SELECT auth.uid() AS uid)) OR (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])));
 CREATE TRIGGER profiles_avatar_purge_aud AFTER DELETE OR UPDATE OF avatar_url ON profiles FOR EACH ROW EXECUTE FUNCTION profiles_avatar_purge_aud();
 CREATE TRIGGER profiles_guard_self_update BEFORE UPDATE ON profiles FOR EACH ROW EXECUTE FUNCTION profiles_guard_self_update();
 CREATE TRIGGER profiles_lock_identity_bu BEFORE UPDATE ON profiles FOR EACH ROW EXECUTE FUNCTION profiles_lock_identity();
@@ -6162,10 +6302,10 @@ CREATE UNIQUE INDEX promo_codes_studio_code_idx ON public.promo_codes USING btre
 CREATE INDEX promo_codes_studio_idx ON public.promo_codes USING btree (studio_id, created_at DESC);
 -- RLS: включена
 create policy "promo_codes studio read" on promo_codes for select to authenticated
-  using (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 create policy "promo_codes studio write" on promo_codes for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
 
@@ -6376,8 +6516,8 @@ CREATE INDEX refunds_sale_idx ON public.refunds USING btree (sale_id);
 CREATE INDEX refunds_studio_idx ON public.refunds USING btree (studio_id, refunded_at DESC);
 -- RLS: включена
 create policy "refunds studio rw" on refunds for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 CREATE TRIGGER refunds_packages_apply_ai AFTER INSERT ON refunds FOR EACH ROW EXECUTE FUNCTION refunds_packages_apply();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -6480,10 +6620,10 @@ create table sale_items (
 CREATE INDEX sale_items_studio_idx ON public.sale_items USING btree (studio_id, kind);
 -- RLS: включена
 create policy "sale_items staff write" on sale_items for all to authenticated
-  using (is_trainer(auth.uid(), studio_id))
-  with check (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]))
+  with check (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 create policy "sale_items studio read" on sale_items for select to authenticated
-  using (is_trainer(auth.uid(), studio_id));
+  using (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[]));
 CREATE TRIGGER sale_items_updated_at BEFORE UPDATE ON sale_items FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 -- права anon: нет
 -- права authenticated: delete, insert, select, update
@@ -6553,6 +6693,7 @@ CREATE INDEX sales_client_idx ON public.sales USING btree (client_id);
 CREATE INDEX sales_client_sold_idx ON public.sales USING btree (client_id, sold_at, created_at);
 CREATE UNIQUE INDEX sales_onec_ref_key ON public.sales USING btree (onec_ref) WHERE (onec_ref IS NOT NULL);
 CREATE INDEX sales_seller_idx ON public.sales USING btree (seller_id) WHERE (seller_id IS NOT NULL);
+CREATE INDEX sales_sold_created_idx ON public.sales USING btree (sold_at DESC, created_at DESC, id);
 CREATE INDEX sales_studio_sold_idx ON public.sales USING btree (studio_id, sold_at DESC);
 CREATE INDEX sales_trainer_idx ON public.sales USING btree (trainer_id) WHERE (trainer_id IS NOT NULL);
 -- RLS: включена
@@ -7891,7 +8032,7 @@ CREATE INDEX trainer_reviews_user_idx ON public.trainer_reviews USING btree (use
 create policy "trainer_reviews own insert" on trainer_reviews for insert to authenticated
   with check (user_id = auth.uid() AND client_can_rate_trainer(trainer_id));
 create policy "trainer_reviews own select" on trainer_reviews for select to authenticated
-  using (user_id = auth.uid() OR has_admin_section(auth.uid(), 'staff'::text));
+  using (user_id = (( SELECT auth.uid() AS uid)) OR ( SELECT has_admin_section(auth.uid(), 'staff'::text) AS has_admin_section));
 create policy "trainer_reviews own update" on trainer_reviews for update to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid() AND client_can_rate_trainer(trainer_id));
@@ -7992,7 +8133,7 @@ CREATE INDEX user_roles_studio_id_idx1 ON public.user_roles USING btree (studio_
 CREATE INDEX user_roles_studio_id_idx2 ON public.user_roles USING btree (studio_id);
 -- RLS: включена
 create policy "user_roles self or trainer select" on user_roles for select to authenticated
-  using (user_id = auth.uid() OR is_trainer(auth.uid(), studio_id));
+  using (user_id = (( SELECT auth.uid() AS uid)) OR (studio_id = ANY ((( SELECT auth_staff_studio_ids() AS auth_staff_studio_ids))::uuid[])));
 CREATE TRIGGER chat_sources_resync_roles_aiud AFTER INSERT OR DELETE OR UPDATE ON user_roles FOR EACH STATEMENT EXECUTE FUNCTION chat_sources_resync_all();
 CREATE TRIGGER user_roles_staff_home_studio AFTER INSERT OR UPDATE OF role, studio_id ON user_roles FOR EACH ROW EXECUTE FUNCTION staff_profile_home_studio();
 CREATE TRIGGER user_roles_staff_passwordless AFTER INSERT OR UPDATE OF role ON user_roles FOR EACH ROW EXECUTE FUNCTION clear_staff_password();

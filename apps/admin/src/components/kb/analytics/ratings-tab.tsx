@@ -25,7 +25,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatAgo, percentText, type KbPeriod } from "@/lib/kb/analytics";
+import { formatAgo, percentText } from "@/lib/kb/analytics";
+import { type KbPeriod } from "@/lib/kb/periods";
 import { KB_SCORES, kbScore, type KbRatingCounts } from "@/lib/kb/ratings";
 import { formatDateTime, formatNumber } from "@/lib/format";
 

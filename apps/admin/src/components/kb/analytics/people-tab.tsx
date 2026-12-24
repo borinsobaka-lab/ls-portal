@@ -25,9 +25,9 @@ import {
   formatDuration,
   percentText,
   personProgress,
-  type KbPeriod,
   type KbPersonRow,
 } from "@/lib/kb/analytics";
+import { type KbPeriod } from "@/lib/kb/periods";
 import { formatDateTime } from "@/lib/format";
 import type { SortGetters } from "@/lib/table-sort";
 

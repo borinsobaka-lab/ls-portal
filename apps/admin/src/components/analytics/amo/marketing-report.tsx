@@ -33,9 +33,8 @@ import {
   type MktBrand,
   type MktCells,
   type MktGroup,
-  type MktResult,
-  type MktSearch,
 } from "@/lib/analytics/amo/marketing";
+import { type MktResult, type MktSearch } from "@/lib/analytics/amo/search";
 import { cn } from "@/lib/utils";
 
 const ALL = "__all__";

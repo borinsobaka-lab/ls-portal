@@ -6,6 +6,7 @@
  * (fitbase_trials.py: calculate, aggregate, страница) и реестр «Записи без
  * услуги» с CSV (fitbase_trial_review.py). Без ввода-вывода и React.
  */
+import { FB_REVIEW_STATUSES } from "./search";
 import type { Json } from "./rules";
 import { fbDay, isObj, obj, pyFalsy } from "./rules";
 import { fbFixed, fbInteger, fbTimestamp } from "./reports";
@@ -668,18 +669,6 @@ export const FB_TRIAL_TEXT = {
 };
 
 // --- «Записи без услуги / абонемента» (их fitbase_trial_review) ----------------------------
-
-export const FB_REVIEW_STATUSES: Record<string, string> = {
-  registered: "Не подтверждено",
-  confirmed: "Подтверждено",
-  visited: "Пришёл",
-  no_show: "Не пришёл",
-  late_cancel: "Поздняя отмена",
-  refused: "Отказался",
-  waiting: "Лист ожидания",
-  pending_payment: "Ожидание оплаты",
-  unknown: "Статус не сопоставлен",
-};
 
 export const FB_REVIEW_HEADERS = [
   ["branch", "Филиал"],

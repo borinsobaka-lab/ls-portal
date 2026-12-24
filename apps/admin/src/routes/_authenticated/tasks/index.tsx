@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TasksPageSkeleton } from "@/components/page-skeletons";
 import { TasksListPage } from "@/components/tasks/tasks-list-page";
 import { PORTAL_NAME } from "@/lib/brand";
-import { parseTaskFilters } from "@/lib/tasks/logic";
+import { parseTaskFilters } from "@/lib/tasks/search";
 import type { TaskFilters } from "@/lib/tasks/types";
 
 type Search = TaskFilters & { task?: number };

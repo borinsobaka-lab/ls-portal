@@ -20,16 +20,13 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  AddCircle,
   Calendar,
   ChatRoundDots,
   ClipboardCheck,
-  Folder,
-  FolderOpen,
-  User,
   UserSpeakRounded,
   UsersGroupRounded,
 } from "@/components/nav-icons";
+import { AddCircle, Folder, FolderOpen, User } from "@/components/nav-icons-more";
 import {
   SidebarNavButton,
   SidebarNavContent,

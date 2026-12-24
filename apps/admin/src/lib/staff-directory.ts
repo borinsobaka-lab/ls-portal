@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useStudios } from "@/hooks/use-studios";
 import { supabase } from "@/integrations/supabase/client";
-import type { PayFormat, PayrollAdjustment, MonthKey } from "@/lib/payroll";
-import { BONUS_RATE, monthBounds } from "@/lib/payroll";
+import type { PayrollAdjustment } from "@/lib/payroll";
+import type { PayFormat, MonthKey } from "@/lib/payroll-period";
+import { BONUS_RATE } from "@/lib/payroll";
+import { monthBounds } from "@/lib/payroll-period";
 import { unwrap } from "@/lib/query";
 
 /**

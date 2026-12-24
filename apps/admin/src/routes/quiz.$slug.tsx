@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { QuizLandingPage } from "@/components/analytics/quiz/quiz-landing";
 import quizCss from "@/components/analytics/quiz/quiz-landing.css?url";
 import { QuizLandingSkeleton } from "@/components/page-skeletons";
-import { QUIZ_HEAD } from "@/lib/analytics/quiz/rules";
+import { QUIZ_HEAD } from "@/lib/analytics/quiz/head";
 
 /**
  * Квиз-лендинг города — их quiz.lady-stretching.ru/<город> (без входа и без

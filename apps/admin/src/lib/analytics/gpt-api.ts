@@ -9,7 +9,7 @@
  * onec-reports/payload.ts) по текущему снимку 1С за период доски по
  * умолчанию или за start / end.
  */
-import type { OnecBoard } from "./onec-reports/payload";
+import type { OnecBoard } from "./onec-reports/boards";
 
 /** Их PUBLIC_DASHBOARDS: имя в API → доска 1С. */
 export const GPT_DASHBOARDS: Record<string, OnecBoard> = {

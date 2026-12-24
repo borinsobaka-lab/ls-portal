@@ -32,11 +32,11 @@ import { fbTrialsReviewQuery } from "@/lib/analytics/fitbase/data";
 import { fbDefaultPeriod } from "@/lib/analytics/fitbase/reports";
 import {
   FB_REVIEW_HEADERS,
-  FB_REVIEW_STATUSES,
   FB_REVIEW_TEXT,
   fbReviewCsv,
   fbReviewRows,
 } from "@/lib/analytics/fitbase/trials";
+import { FB_REVIEW_STATUSES } from "@/lib/analytics/fitbase/search";
 import { AN_TITLES } from "@/lib/analytics/labels";
 import { cn } from "@/lib/utils";
 
