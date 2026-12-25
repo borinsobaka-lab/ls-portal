@@ -316,7 +316,7 @@ function EventCardView({
             <ul className="space-y-1.5">
               {e.attendees.map((a) => (
                 <li key={a.user_id} className="flex items-center gap-2 text-sm">
-                  <PersonButton userId={a.user_id} className="min-w-0 flex-1 text-left">
+                  <PersonButton userId={a.user_id} className="flex min-w-0 flex-1 text-left">
                     <PersonLine id={a.user_id} size="xs" />
                   </PersonButton>
                   {a.user_id === e.organizer_id && (
@@ -335,9 +335,9 @@ function EventCardView({
           </section>
         )}
         {e.attendees.length <= 1 && e.organizer_id && (
-          <p className="text-sm text-muted-foreground">
-            Создал(а):{" "}
-            <PersonButton userId={e.organizer_id}>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="shrink-0">Создал(а):</span>
+            <PersonButton userId={e.organizer_id} className="flex min-w-0">
               <PersonLine id={e.organizer_id} size="xs" />
             </PersonButton>
           </p>
