@@ -32,6 +32,7 @@ import { PinSolid } from "@/components/chats/solid-icons";
 import { Attachments } from "@/components/chats/attachments";
 import { PollView } from "@/components/chats/chat-extras";
 import { AckBar } from "@/components/chats/chat-sources";
+import { EventMessage } from "@/components/chats/event-message";
 import { MessageContent } from "@/components/chats/message-content";
 import { StaffAvatar } from "@/components/employee-photo";
 import { PersonButton } from "@/components/people/person-card";
@@ -110,7 +111,7 @@ function menuItems(p: Props): MenuItem[] {
         : { label: "Закрепить", icon: Pin, run: () => actions.pin(m, true) },
     );
   if (mine) items.push({ label: "Кто прочитал", icon: Eye, run: () => actions.receipts(m) });
-  if (mine && m.kind === "text" && !m.poll)
+  if (mine && m.kind === "text" && !m.poll && !m.event)
     items.push({ label: "Изменить", icon: Pencil, run: () => actions.edit(m) });
   if (p.canDelete)
     items.push({ label: "Удалить", icon: Trash2, run: () => actions.remove(m), destructive: true });
@@ -305,6 +306,8 @@ export const MessageItem = memo(function MessageItem(p: Props) {
           )}
           {m.poll ? (
             <PollView m={m} canManage={p.canManage} />
+          ) : m.event ? (
+            <EventMessage event={m.event} />
           ) : (
             m.text && (
               <MessageContent
