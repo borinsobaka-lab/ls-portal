@@ -2782,7 +2782,7 @@ DEPLOY.md.
   проверяются цвета `chat_folders`, `task_plan_columns`,
   `task_plan_stage_colors`, `task_tags`, `kb_tags`, `cal_calendars` — у давних
   календарей остаются `amber` и `violet`, — `cal_events` — прежние ключи Google
-  у старых событий остаются; проект хранит #rrggbb палитры, тема группы — ключ
+  у старых событий остаются; проект хранит #rrggbb палитры — прежние девять ярких цветов заменены ближайшими, — тема группы — ключ
   в настройках), `chat_folders.icon` и `task_projects.icon` (ключ
   `lib/mark-icons.ts`, null — «Папка»). Актуальные определения
   `cal_event_colors`, `task_plan_column_color`, `task_plan_stage_color`,

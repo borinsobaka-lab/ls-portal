@@ -10,8 +10,7 @@ export type KbTag = { id: string; name: string; color?: KbTagColor | null };
 
 /**
  * Цвет тега — ключ палитры портала (`lib/palette.ts`; kb_tags.color, null —
- * серый): текст — насыщенный тон, подложка — светлая того же цвета, у
- * насыщенных цветов — плотнее; в тёмной теме базы — светлый текст на
+ * серый): текст — насыщенный тон, подложка — светлая того же цвета; в тёмной теме базы — светлый текст на
  * приглушённой подложке. Классы — целиком строками, чтобы их нашёл Tailwind.
  */
 export type KbTagColor = PaletteKey;
@@ -28,15 +27,15 @@ const CHIP: Record<KbTagColor, string> = {
   pink: "bg-pink-100 text-pink-700 dark:bg-pink-400/15 dark:text-pink-300",
   sky: "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
   lime: "bg-lime-100 text-lime-800 dark:bg-lime-400/15 dark:text-lime-300",
-  "green-dark": "bg-emerald-200 text-emerald-900 dark:bg-emerald-400/30 dark:text-emerald-200",
-  "yellow-dark": "bg-amber-200 text-amber-900 dark:bg-amber-400/30 dark:text-amber-200",
-  "orange-dark": "bg-orange-200 text-orange-900 dark:bg-orange-400/30 dark:text-orange-200",
-  "red-dark": "bg-red-200 text-red-900 dark:bg-red-400/30 dark:text-red-200",
-  "purple-dark": "bg-violet-200 text-violet-900 dark:bg-violet-400/30 dark:text-violet-200",
-  "blue-dark": "bg-blue-200 text-blue-900 dark:bg-blue-400/30 dark:text-blue-200",
-  "lime-dark": "bg-lime-200 text-lime-900 dark:bg-lime-400/30 dark:text-lime-200",
-  "pink-dark": "bg-pink-200 text-pink-900 dark:bg-pink-400/30 dark:text-pink-200",
-  "gray-dark": "bg-slate-200 text-slate-900 dark:bg-slate-400/30 dark:text-slate-200",
+  mint: "bg-[#8fd9c4]/35 text-[#1c5546] dark:bg-[#8fd9c4]/15 dark:text-[#8fd9c4]",
+  sand: "bg-[#d9b98a]/35 text-[#553d17] dark:bg-[#d9b98a]/15 dark:text-[#d9b98a]",
+  peach: "bg-[#f5bfa0]/35 text-[#6b3416] dark:bg-[#f5bfa0]/15 dark:text-[#f5bfa0]",
+  rose: "bg-[#eeb0c0]/35 text-[#662a3b] dark:bg-[#eeb0c0]/15 dark:text-[#eeb0c0]",
+  lilac: "bg-[#c9b8ee]/35 text-[#43306f] dark:bg-[#c9b8ee]/15 dark:text-[#c9b8ee]",
+  indigo: "bg-[#8088d8]/35 text-[#1f2560] dark:bg-[#8088d8]/15 dark:text-[#8088d8]",
+  olive: "bg-[#b5b56a]/35 text-[#42421a] dark:bg-[#b5b56a]/15 dark:text-[#b5b56a]",
+  plum: "bg-[#b98ccf]/35 text-[#432055] dark:bg-[#b98ccf]/15 dark:text-[#b98ccf]",
+  coffee: "bg-[#b8978a]/35 text-[#48291d] dark:bg-[#b8978a]/15 dark:text-[#b8978a]",
 };
 
 /** Цвет тега; незнакомый или пустой — серый. */

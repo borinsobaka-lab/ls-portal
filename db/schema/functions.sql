@@ -27839,8 +27839,7 @@ CREATE OR REPLACE FUNCTION public.palette_colors()
  IMMUTABLE
 AS $function$
   select array['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'gray',
-               'green-dark', 'yellow-dark', 'orange-dark', 'red-dark', 'purple-dark', 'blue-dark',
-               'teal', 'lime-dark', 'pink-dark', 'gray-dark']
+               'mint', 'sand', 'peach', 'rose', 'lilac', 'indigo', 'teal', 'olive', 'plum', 'coffee']
 $function$;
 
 -- pay_scheme_amount(p_min_amount numeric, p_min_up_to integer, p_per_person numeric, p_bonuses jsonb, p_people integer) — выдана: anon, authenticated, service_role

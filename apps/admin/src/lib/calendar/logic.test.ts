@@ -238,7 +238,7 @@ describe("срок, цвет, звонок", () => {
     const p = formPayload(base({ color: "tomato", video: true }), TZ);
     expect([p.color, p.video, p.location]).toEqual(["tomato", true, ""]);
     expect(eventColor("tomato", "blue")).toBe("#D50000");
-    expect(eventColorOf("teal")?.hex).toBe("#0d9488");
+    expect(eventColorOf("teal")?.hex).toBe("#5fb8b0");
     expect(eventColor(null, "blue")).toBe(calColor("blue"));
     expect(eventColor("нет-такого", "green")).toBe(calColor("green"));
   });

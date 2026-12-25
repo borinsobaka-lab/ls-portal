@@ -15,13 +15,12 @@ create or replace function public.palette_colors()
 returns text[]
 language sql immutable as $$
   select array['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'gray',
-               'green-dark', 'yellow-dark', 'orange-dark', 'red-dark', 'purple-dark', 'blue-dark',
-               'teal', 'lime-dark', 'pink-dark', 'gray-dark']
+               'mint', 'sand', 'peach', 'rose', 'lilac', 'indigo', 'teal', 'olive', 'plum', 'coffee']
 $$;
 revoke all on function public.palette_colors() from public, anon;
 grant execute on function public.palette_colors() to authenticated, service_role;
 comment on function public.palette_colors() is
-  'Ключи общей палитры портала (apps/admin/src/lib/palette.ts): 10 основных и 10 насыщенных цветов.';
+  'Ключи общей палитры портала (apps/admin/src/lib/palette.ts): 10 основных цветов и ещё 10.';
 
 alter table public.chat_folders drop constraint if exists chat_folders_color_check;
 alter table public.chat_folders add constraint chat_folders_color_check
@@ -42,6 +41,22 @@ alter table public.kb_tags add constraint kb_tags_color_check
 alter table public.cal_calendars drop constraint if exists cal_calendars_color_check;
 alter table public.cal_calendars add constraint cal_calendars_color_check
   check (color = any (public.palette_colors()) or color in ('amber', 'violet'));
+
+-- Проекты: прежние девять ярких цветов — ближайшими цветами палитры.
+update public.task_projects p
+   set color = v.new
+  from (values
+    ('#3e63dd', '#6a9cf6'),
+    ('#0d9488', '#5fb8b0'),
+    ('#16a34a', '#74cc9a'),
+    ('#ca8a04', '#efcf5e'),
+    ('#ea580c', '#f2a66a'),
+    ('#dc2626', '#e87a6e'),
+    ('#db2777', '#d97cb8'),
+    ('#7c3aed', '#a193e8'),
+    ('#475569', '#8a93a3')
+       ) as v (old, new)
+ where p.color = v.old;
 
 -- Цвет события: прежние ключи (палитра Google) остаются у старых событий.
 CREATE OR REPLACE FUNCTION public.cal_event_colors()

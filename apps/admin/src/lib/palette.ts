@@ -16,18 +16,17 @@ export const PALETTE = [
   { key: "lime", label: "Салатовый", hex: "#a3c95e" },
   { key: "pink", label: "Розовый", hex: "#d97cb8" },
   { key: "gray", label: "Серый", hex: "#8a93a3" },
-  // Насыщенные — здесь и все девять прежних цветов проектов: у заведённых
-  // проектов цвет не меняется и виден в палитре выбранным.
-  { key: "green-dark", label: "Тёмно-зелёный", hex: "#16a34a" },
-  { key: "yellow-dark", label: "Горчичный", hex: "#ca8a04" },
-  { key: "orange-dark", label: "Рыжий", hex: "#ea580c" },
-  { key: "red-dark", label: "Алый", hex: "#dc2626" },
-  { key: "purple-dark", label: "Тёмно-фиолетовый", hex: "#7c3aed" },
-  { key: "blue-dark", label: "Тёмно-синий", hex: "#3e63dd" },
-  { key: "teal", label: "Бирюзовый", hex: "#0d9488" },
-  { key: "lime-dark", label: "Оливковый", hex: "#6b8e23" },
-  { key: "pink-dark", label: "Малиновый", hex: "#db2777" },
-  { key: "gray-dark", label: "Графитовый", hex: "#475569" },
+  // «Показать больше» — такие же нежные (решение владельца 2026-12-25).
+  { key: "mint", label: "Мятный", hex: "#8fd9c4" },
+  { key: "sand", label: "Песочный", hex: "#d9b98a" },
+  { key: "peach", label: "Персиковый", hex: "#f5bfa0" },
+  { key: "rose", label: "Нежно-розовый", hex: "#eeb0c0" },
+  { key: "lilac", label: "Лавандовый", hex: "#c9b8ee" },
+  { key: "indigo", label: "Индиго", hex: "#8088d8" },
+  { key: "teal", label: "Бирюзовый", hex: "#5fb8b0" },
+  { key: "olive", label: "Оливковый", hex: "#b5b56a" },
+  { key: "plum", label: "Сиреневый", hex: "#b98ccf" },
+  { key: "coffee", label: "Кофейный", hex: "#b8978a" },
 ] as const;
 
 export type PaletteKey = (typeof PALETTE)[number]["key"];
@@ -38,7 +37,7 @@ export const PALETTE_BASE = 10;
 export const PALETTE_KEYS = PALETTE.map((c) => c.key) as [PaletteKey, ...PaletteKey[]];
 
 /** Ключи прежних наборов (темы групп, календари) → ближайший цвет палитры. */
-const OLD_KEYS: Record<string, PaletteKey> = { amber: "yellow", violet: "purple-dark" };
+const OLD_KEYS: Record<string, PaletteKey> = { amber: "yellow", violet: "indigo" };
 
 /** Ключ палитры: свой, прежний — ближайшим; неизвестный или пустой — null. */
 export function paletteKey(key: string | null | undefined): PaletteKey | null {

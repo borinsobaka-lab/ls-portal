@@ -29,13 +29,12 @@ describe("палитра портала", () => {
     expect([...body.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])).toEqual([...PALETTE_KEYS]);
   });
 
-  it("прежние ключи и цвета проектов находят своё место", () => {
+  it("прежние ключи и цвет проекта находят своё место", () => {
     expect(paletteKey("amber")).toBe("yellow");
-    expect(paletteKey("violet")).toBe("purple-dark");
+    expect(paletteKey("violet")).toBe("indigo");
     expect(paletteKey("no")).toBeNull();
     expect(paletteHex(null)).toBeNull();
-    const oldProjects = "3e63dd 0d9488 16a34a ca8a04 ea580c dc2626 db2777 7c3aed 475569";
-    for (const hex of oldProjects.split(" ")) expect(paletteKeyOfHex(`#${hex}`)).not.toBeNull();
+    expect(paletteKeyOfHex("#74CC9A")).toBe("green");
     expect(paletteKeyOfHex("#123456")).toBeNull();
   });
 
