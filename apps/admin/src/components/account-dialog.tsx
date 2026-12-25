@@ -27,7 +27,7 @@ import { staffProfileQuery, useStaffProfile } from "@/hooks/use-staff-profile";
 import { updatePortalUserAccount } from "@/lib/access.functions";
 import { USER_TYPE_LABEL } from "@/lib/access/logic";
 import { mcpStatusQuery } from "@/lib/mcp/data";
-import { AGENTS_URL, NOTIFICATIONS_SETTINGS_URL } from "@/lib/nav-sections";
+import { NOTIFICATIONS_SETTINGS_URL } from "@/lib/nav-sections";
 import { usePersonCard } from "@/lib/people";
 import { squareImage, uploadToStorage } from "@/lib/storage";
 
@@ -66,7 +66,8 @@ export default function AccountDialog({ onClose }: { onClose: () => void }) {
           {mcp?.allowed && (
             <div className="border-t px-6 py-3">
               <Link
-                to={AGENTS_URL}
+                to="/agent-connections"
+                search={{ tab: "mine" }}
                 onClick={onClose}
                 className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted"
               >

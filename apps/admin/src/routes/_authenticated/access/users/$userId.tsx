@@ -959,7 +959,9 @@ function EffectiveSection({ user }: { user: PortalUserCard }) {
           </div>
         </div>
       )}
-      {e.portal && <PortalSectionsList sections={portalSections(e, names.kbBase)} />}
+      {e.portal && (
+        <PortalSectionsList sections={portalSections(e, names.kbBase, user.user_type === "hq")} />
+      )}
     </AccessSection>
   );
 }

@@ -2103,13 +2103,15 @@ CLAUDE.md (`2026-12-25_zzzzzz_mcp.sql`). Сотрудник УК подключ�
   прочитанными, отправка сообщения не гасит непрочитанное;
   тесты «Академии» и «урок пройден» агенту не даём; пароли, ключи
   интеграций, учётные записи, звонки, загрузка файлов — без инструментов.
-- **Страницы**: «ИИ-агенты» (`/agents`, `routes/_authenticated/agents.tsx`,
-  компоненты `components/agents/`; пункт меню «Уведомлений» и строка в окне
-  «Мой аккаунт» — тем, кому можно, `mcpStatusQuery` в `lib/mcp/data.ts`);
-  «Управление» → «Портал» → «ИИ-агенты» (`/agent-connections`,
-  `portal.admin`). Серверные функции — `lib/mcp/agents.functions.ts`,
+- **Страница** — одна (решение владельца 2026-12-25: не в «Уведомлениях»):
+  «Управление» → «Портал» → «ИИ-агенты» (`/agent-connections`, компоненты
+  `components/agents/`), вкладки «Статистика» (`agents-stats.tsx`,
+  `portal.admin`) и «Мои подключённые» (`my-agents.tsx`, `?tab=mine` — тем,
+  кому можно: `access.agents`, `mcpStatusQuery` в `lib/mcp/data.ts`; без
+  `portal.admin` — без переключателя). Прежний `/agents` (ссылка в
+  уведомлениях) ведёт туда же, строка в окне «Мой аккаунт» — тоже. Серверные функции — `lib/mcp/agents.functions.ts`,
   подписи и инструкции клиентов — `lib/mcp/view.ts` (+ тест). «Справка» —
-  тема «ИИ-агенты» в `help/content/notifications.tsx` и `manage.tsx`.
+  темы «ИИ-агенты» и «ИИ-агенты: статистика» в `help/content/manage.tsx`.
 - **Уборка** — `lib/mcp/housekeeping.server.ts` (раз в сутки, под
   `runsBackgroundWork()`).
 - **Проверка на стенде** без Supabase: Postgres со схемой

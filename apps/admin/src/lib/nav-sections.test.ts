@@ -6,6 +6,7 @@ import {
   SECTIONS,
   canOpenPath,
   firstAllowedUrl,
+  firstAllowedUrl,
   isKbToolPath,
   isPreviewSection,
   railSectionKey,
@@ -56,6 +57,24 @@ describe("разделы в разработке (фокус-группы)", () 
     expect(canOpenPath(tester, null, "/tasks/projects")).toBe(true);
     expect(canOpenPath(tester, null, "/chats")).toBe(false);
     expect(canOpenPath(tester, null, "/calendar")).toBe(false);
+  });
+});
+
+describe("«ИИ-агенты»", () => {
+  const url = "/agent-connections";
+  test("в «Управлении» → «Портал», в том числе по прежнему адресу", () => {
+    expect(MANAGE_GROUPS.flatMap((g) => g.items.map((i) => i.url))).toContain(url);
+    expect(railSectionKey(url)).toBe("manage");
+    expect(railSectionKey("/agents")).toBe("manage");
+  });
+  test("открыты тем, кому можно подключать агентов", () => {
+    expect(canOpenPath(person([]), null, url)).toBe(false);
+    expect(canOpenPath(person(["mcp.use"]), null, url)).toBe(true);
+    expect(canOpenPath(person(["portal.admin"]), null, url)).toBe(true);
+    expect(canOpenPath({ ...person([]), agents: true }, null, url)).toBe(true);
+  });
+  test("закрытая страница на них не уводит", () => {
+    expect(firstAllowedUrl({ ...person([]), agents: true }, null)).not.toBe(url);
   });
 });
 
