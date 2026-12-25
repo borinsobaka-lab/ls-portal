@@ -123,7 +123,7 @@ function TransferForm({ initialFrom, onClose }: { initialFrom?: string; onClose:
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Передать задачи сотрудника</DialogTitle>
         <DialogDescription>
           Открытые задачи человека перейдут другому. Завершённые и отменённые остаются как есть.

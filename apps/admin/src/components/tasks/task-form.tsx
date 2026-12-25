@@ -695,7 +695,7 @@ function TaskForm({
 
   return (
     <DialogForm onSubmit={(form) => void submit(form)}>
-      <DialogHeader className="relative border-b px-4 py-4 sm:px-6 sm:pr-48">
+      <DialogHeader className="relative sm:pr-48">
         <DialogTitle>
           {copyOf ? "Копия задачи" : parent ? "Новая подзадача" : "Новая задача"}
         </DialogTitle>

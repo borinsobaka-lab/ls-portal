@@ -270,7 +270,7 @@ function AbsenceForm({
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>{a ? "Отсутствие" : "Новое отсутствие"}</DialogTitle>
         <DialogDescription>
           Коллеги увидят это в «Компании», в карточке и при постановке задачи.

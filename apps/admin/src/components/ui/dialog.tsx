@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
 
 import { UnsavedChangesDialog, UnsavedFormProvider } from "@/components/ui/unsaved-changes";
+import { WINDOW_CLOSE_PLACE } from "@/components/ui/window-button-place";
+import { WindowButton, WindowCloseIcon } from "@/components/ui/window-button";
 import { useUnsavedFormHandlers, useUnsavedGuard } from "@/hooks/use-unsaved-changes";
 import { cn } from "@/lib/utils";
 
@@ -97,20 +98,19 @@ const DialogContent = React.forwardRef<
           {...props}
         >
           <UnsavedFormProvider guard={guard}>{children}</UnsavedFormProvider>
-          {/* Крестик — полноценная кнопка 32px (раньше голая иконка 16px, в которую
-              трудно попасть); стоит по центру строки заголовка шапки. */}
-          <DialogPrimitive.Close
-            ref={closeRef}
-            onClick={(e) => {
-              if (guard.shouldAsk()) {
-                e.preventDefault();
-                guard.ask();
-              }
-            }}
-            className="absolute right-3 top-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none max-sm:right-2 max-sm:top-2 max-sm:size-9"
-          >
-            <X className="size-4 max-sm:size-5" />
-            <span className="sr-only">Закрыть</span>
+          <DialogPrimitive.Close asChild>
+            <WindowButton
+              ref={closeRef}
+              onClick={(e) => {
+                if (guard.shouldAsk()) {
+                  e.preventDefault();
+                  guard.ask();
+                }
+              }}
+              className={WINDOW_CLOSE_PLACE}
+            >
+              <WindowCloseIcon />
+            </WindowButton>
           </DialogPrimitive.Close>
           <UnsavedChangesDialog guard={guard} close={() => closeRef.current?.click()} />
         </DialogPrimitive.Content>
@@ -128,9 +128,9 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      // Текст всегда слева — по центру (как в shadcn на мобильных) он
+      // Справа — место крестика. Текст всегда слева — по центру (как в shadcn на мобильных) он
       // отрывался от полей, которые выровнены влево.
-      "flex shrink-0 flex-col space-y-1.5 border-b px-4 py-4 pr-12 text-left sm:px-6",
+      "flex shrink-0 flex-col space-y-1.5 border-b px-4 py-4 pr-14 text-left sm:pl-6",
       className,
     )}
     {...props}

@@ -39,7 +39,7 @@ export function GoogleEventDialog({
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-lg">
         {e && (
           <>
-            <DialogHeader className="border-b px-4 py-4 sm:px-6">
+            <DialogHeader>
               <DialogTitle className="pr-6">{e.title}</DialogTitle>
               <DialogDescription>
                 {eventWhen(

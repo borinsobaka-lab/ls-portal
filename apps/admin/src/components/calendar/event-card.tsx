@@ -100,7 +100,7 @@ function EventCardBody({
   if (isPending) {
     return (
       <>
-        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogHeader>
           <DialogTitle className="sr-only">Событие</DialogTitle>
           <DialogDescription className="sr-only">Загрузка</DialogDescription>
           <Skeleton className="h-6 w-2/3" />
@@ -116,7 +116,7 @@ function EventCardBody({
   if (error || !e) {
     return (
       <>
-        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogHeader>
           <DialogTitle>Событие недоступно</DialogTitle>
           <DialogDescription>{calErrorText(error)}</DialogDescription>
         </DialogHeader>
@@ -201,7 +201,7 @@ function EventCardView({
 
   return (
     <>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span
             className="size-2.5 shrink-0 rounded-full"
@@ -408,7 +408,7 @@ function ScopeDialog({
   return (
     <Dialog open={!!action} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-sm">
-        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogHeader>
           <DialogTitle>
             {action === "delete"
               ? "Удалить повторяющееся событие"

@@ -109,7 +109,6 @@ import MessagesSquareArt from "@hugeicons/core-free-icons/MessageMultiple01Icon"
 import MicArt from "@hugeicons/core-free-icons/Mic01Icon";
 import MinimizeArt from "@hugeicons/core-free-icons/ArrowShrinkIcon";
 import MinusArt from "@hugeicons/core-free-icons/MinusSignIcon";
-import MoreHorizontalArt from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import MusicArt from "@hugeicons/core-free-icons/MusicNote01Icon";
 import NetworkArt from "@hugeicons/core-free-icons/AiNetworkIcon";
 import PanelRightCloseArt from "@hugeicons/core-free-icons/PanelRightCloseIcon";
@@ -275,7 +274,6 @@ export const MessagesSquare = /* @__PURE__ */ icon(MessagesSquareArt, "MessagesS
 export const Mic = /* @__PURE__ */ icon(MicArt, "Mic");
 export const Minimize = /* @__PURE__ */ icon(MinimizeArt, "Minimize");
 export const Minus = /* @__PURE__ */ icon(MinusArt, "Minus");
-export const MoreHorizontal = /* @__PURE__ */ icon(MoreHorizontalArt, "MoreHorizontal");
 export const Music = /* @__PURE__ */ icon(MusicArt, "Music");
 export const Network = /* @__PURE__ */ icon(NetworkArt, "Network");
 export const PanelRightClose = /* @__PURE__ */ icon(PanelRightCloseArt, "PanelRightClose");

@@ -79,7 +79,7 @@ function LoadedForm({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, error } = useQuery(calendarQuery(id));
   if (error) {
     return (
-      <DialogHeader className="px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Календарь недоступен</DialogTitle>
         <DialogDescription>{calErrorText(error)}</DialogDescription>
       </DialogHeader>
@@ -88,7 +88,7 @@ function LoadedForm({ id, onClose }: { id: string; onClose: () => void }) {
   if (!data) {
     return (
       <>
-        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogHeader>
           <DialogTitle>Календарь</DialogTitle>
           <DialogDescription className="sr-only">Загрузка</DialogDescription>
         </DialogHeader>
@@ -165,7 +165,7 @@ function CalendarForm({
 
   return (
     <DialogForm onSubmit={submit}>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>
           {value ? (manage ? "Настройки календаря" : value.name) : "Новый общий календарь"}
         </DialogTitle>

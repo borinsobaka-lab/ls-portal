@@ -1,7 +1,8 @@
 /**
  * Карточка задачи (решения владельца 2026-12-18, по образцу его
  * таск-трекера): модальное окно во всю высоту. Сверху — хлебные крошки
- * (проект, родительские задачи) и «Поделиться»; номеров у задач на экране
+ * (проект, родительские задачи) и «⋯» у крестика (поделиться, копировать,
+ * шаблон, удалить — решение владельца 2026-12-25); номеров у задач на экране
  * нет. Слева со своей прокруткой — название, свойства строками в две колонки
  * (первым — статус со стрелкой и галочкой; люди, срок, проект, теги), описание,
  * результат, чек-листы, файлы, подзадачи, настройки; справа — комментарии и
@@ -69,6 +70,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { ListItemButton } from "@/components/ui/list-item-button";
 import {
   Select,
   SelectContent,
@@ -76,6 +78,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { WindowMenu } from "@/components/ui/window-button";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -422,43 +425,61 @@ function TaskCardBody({
     <div className="@container/card flex h-full min-h-0 flex-col">
       {/* Комментарии справа — когда карточке хватает ширины (на странице рядом
           ещё меню), иначе вкладкой: `@4xl/card`. */}
-      {/* ---- Шапка: хлебные крошки, «Срочно», «Просрочена», «Поделиться» ---- */}
+      {/* ---- Шапка: хлебные крошки, «Срочно», «Просрочена», «⋯» с действиями ---- */}
       <header
         className={cn(
-          "flex shrink-0 items-center gap-x-3 border-b py-3 pl-4 max-md:gap-x-2.5 max-md:py-2 sm:pl-6",
+          "flex shrink-0 items-center gap-x-3 border-b py-3 pl-4 max-md:gap-x-2.5 max-sm:py-2 sm:pl-6",
           // Справа в окне — крестик.
-          onClose ? "pr-14 max-md:pr-12" : "pr-4 sm:pr-6",
+          onClose ? "pr-13" : "pr-4 sm:pr-6",
         )}
       >
         <TaskCrumbs task={task} />
         {task.urgent && <UrgentMark className="shrink-0" />}
         {late && <span className="shrink-0 text-sm font-medium text-destructive">Просрочена</span>}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto shrink-0 max-md:w-8 max-md:px-0"
-          title="Ссылка на задачу — отправить коллеге"
-          aria-label="Поделиться"
-          onClick={() => void shareTask(task)}
-        >
-          <Share className="size-4" />
-          <span className="max-md:hidden">Поделиться</span>
-        </Button>
-        {/* Удаляет только постановщик (решение владельца 2026-12-25). */}
-        {task.can_delete && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive max-md:w-8 max-md:px-0"
-            title="Удалить задачу навсегда"
-            aria-label="Удалить задачу"
-            disabled={deleting}
-            onClick={() => void remove()}
+        <WindowMenu label="Действия с задачей" className="ml-auto">
+          <ListItemButton
+            title="Ссылка на задачу — отправить коллеге"
+            onClick={() => void shareTask(task)}
           >
-            <Trash2 className="size-4" />
-            <span className="max-md:hidden">Удалить</span>
-          </Button>
-        )}
+            <Share className="text-muted-foreground" />
+            Поделиться
+          </ListItemButton>
+          <ListItemButton
+            title="Новая задача с теми же полями и файлами, без комментариев — проверите и поставите"
+            onClick={() => openTaskCopy(task)}
+          >
+            <Copy className="text-muted-foreground" />
+            Копировать задачу
+          </ListItemButton>
+          <ListItemButton
+            title="Личный шаблон: люди, чек-листы, описание, файлы, теги и настройки — без срока"
+            onClick={() =>
+              quiet(
+                saveAsTemplate(qc, {
+                  ...templateFromTask(task),
+                  files: templateFiles(task),
+                }).then(() => {
+                  toast.success("Шаблон сохранён — он в «Задачи» → «Шаблоны»");
+                }),
+              )
+            }
+          >
+            <ClipboardList className="text-muted-foreground" />
+            Сохранить как шаблон
+          </ListItemButton>
+          {/* Удаляет только постановщик (решение владельца 2026-12-25). */}
+          {task.can_delete && (
+            <ListItemButton
+              className="text-destructive hover:text-destructive"
+              title="Удалить задачу навсегда"
+              disabled={deleting}
+              onClick={() => void remove()}
+            >
+              <Trash2 />
+              Удалить
+            </ListItemButton>
+          )}
+        </WindowMenu>
       </header>
 
       {/* Телефон: задача и комментарии — по очереди, во весь экран. */}
@@ -883,34 +904,7 @@ function TaskCardBody({
               </div>
             </section>
           </div>
-          <div className="flex flex-wrap gap-2 pt-5">
-            <Button
-              variant="outline"
-              size="sm"
-              title="Личный шаблон: люди, чек-листы, описание, файлы, теги и настройки — без срока"
-              onClick={() =>
-                quiet(
-                  saveAsTemplate(qc, {
-                    ...templateFromTask(task),
-                    files: templateFiles(task),
-                  }).then(() => {
-                    toast.success("Шаблон сохранён — он в «Задачи» → «Шаблоны»");
-                  }),
-                )
-              }
-            >
-              <ClipboardList className="size-4" /> Сохранить как шаблон
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              title="Новая задача с теми же полями и файлами, без комментариев — проверите и поставите"
-              onClick={() => openTaskCopy(task)}
-            >
-              <Copy className="size-4" /> Копировать задачу
-            </Button>
-          </div>
-          <p className="pt-3 text-xs text-muted-foreground">
+          <p className="pt-5 text-xs text-muted-foreground">
             {task.recurrence_id ? "Регулярная задача · " : ""}Поставлена{" "}
             {formatDateTime(task.created_at)}
             {task.completed_at ? ` · закрыта ${formatDateTime(task.completed_at)}` : ""}

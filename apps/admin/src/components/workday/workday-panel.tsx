@@ -29,6 +29,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { WINDOW_BUTTON_NEXT } from "@/components/ui/window-button-place";
+import { WindowButton } from "@/components/ui/window-button";
 import { FormField, InfoNote, SwitchRow } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import {
@@ -198,18 +200,15 @@ export function WorkdayPanel({ studios, studio }: { studios: Studio[]; studio: S
           </DialogDescription>
         </div>
         {canEdit && (
-          // Рядом с крестиком закрытия (он — right-3 top-3, size-8).
-          <Button
-            variant={editing ? "default" : "ghost"}
-            size="icon-sm"
-            className="absolute top-3 right-12"
+          <WindowButton
+            className={WINDOW_BUTTON_NEXT}
             aria-pressed={editing}
             aria-label={editing ? "Готово" : "Настроить пункты"}
             title={editing ? "Готово" : "Настроить пункты"}
             onClick={() => setEditing((v) => !v)}
           >
             {editing ? <Check /> : <Settings2 />}
-          </Button>
+          </WindowButton>
         )}
         {summary.total > 0 && !editing && (
           <div className="space-y-1.5">

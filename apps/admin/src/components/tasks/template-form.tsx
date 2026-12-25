@@ -187,7 +187,7 @@ function TemplateForm({
 
   return (
     <DialogForm onSubmit={(form) => void submit(form)}>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>{initial ? "Шаблон задачи" : "Новый шаблон"}</DialogTitle>
         <DialogDescription>
           Заполните то, что в задаче всегда одинаково. При постановке всё можно поменять.

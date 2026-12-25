@@ -120,7 +120,7 @@ function RecurrenceForm({
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>
           {initial.id
             ? "Регулярная задача"

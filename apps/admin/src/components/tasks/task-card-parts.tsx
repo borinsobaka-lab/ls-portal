@@ -439,7 +439,7 @@ function AskTextForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>{ask.title}</DialogTitle>
         <DialogDescription>{ask.description}</DialogDescription>
       </DialogHeader>

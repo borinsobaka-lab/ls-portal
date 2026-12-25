@@ -45,7 +45,7 @@ export function TemplateStart({
 }) {
   return (
     <>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6" data-narrow="">
+      <DialogHeader data-narrow="">
         <DialogTitle>Как заполнить задачу?</DialogTitle>
         <DialogDescription className="break-words">
           Шаблон «{template.name}».
