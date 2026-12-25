@@ -441,6 +441,7 @@ const reviewSubmit = defineTool({
     предложите оценку по критериям (review_notes) и отправляйте только после его подтверждения. Свою попытку
     проверить нельзя. ${REVIEWER_ONLY}`,
   write: true,
+  destructive: true,
   input: {
     attempt_id: zId("id попытки из academy_review_queue"),
     grades: z

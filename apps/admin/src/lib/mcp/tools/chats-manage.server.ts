@@ -1,21 +1,15 @@
 import { z } from "zod/v4";
 
 import { sourceText } from "@/lib/chats/content";
-import { TOPIC_COLORS, topicsOf } from "@/lib/chats/topics";
+import { TOPIC_COLORS } from "@/lib/chats/topics";
 import type { ChatFolder, ChatSource } from "@/lib/chats/types";
 
 import { zonedIso } from "../time";
 import { defineTool, ToolError, zId, zMoment, type ToolDef } from "../tool";
-import {
-  chatName,
-  chatOf,
-  chatType,
-  chatUrl,
-  explain,
-  loadChats,
-  peopleIds,
-  zChat,
-} from "./chats-common.server";
+import { chatName, chatType, chatUrl, explain, loadChat, zChat } from "./chats-common.server";
+
+/** Отказ второго шага действия — словами, для warning в ответе. */
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * «Чаты» — управление: свои настройки чата, группы и каналы, участники,
@@ -76,28 +70,46 @@ const mySettings = defineTool({
     if (a.notify === undefined && a.muted_until === undefined && a.pinned === undefined) {
       throw new ToolError("Не передано ни одной настройки");
     }
+    if (a.muted_until && Date.parse(a.muted_until) <= Date.now()) {
+      throw new ToolError(
+        "muted_until уже в прошлом — укажите момент в будущем или null, чтобы снять тишину",
+      );
+    }
+    const current = await loadChat(ctx, a.chat_id);
+    let notify = current.notify;
+    let mutedUntil = current.muted_until;
     if (a.notify !== undefined || a.muted_until !== undefined) {
-      const current = chatOf(await loadChats(ctx), a.chat_id);
+      notify = a.notify ?? current.notify;
+      mutedUntil =
+        a.muted_until === undefined
+          ? current.muted_until
+          : a.muted_until
+            ? new Date(a.muted_until).toISOString()
+            : null;
       await ctx.rpc("chat_set_notify", {
         p_chat: a.chat_id,
-        p_notify: a.notify ?? current.notify,
-        p_muted_until:
-          a.muted_until === undefined
-            ? current.muted_until
-            : a.muted_until
-              ? new Date(a.muted_until).toISOString()
-              : null,
+        p_notify: notify,
+        p_muted_until: mutedUntil,
       });
     }
+    let pinned = !!current.pinned_at;
+    let warning: string | undefined;
     if (a.pinned !== undefined) {
-      await ctx.rpc("chat_set_pinned", { p_chat: a.chat_id, p_on: a.pinned });
+      try {
+        await ctx.rpc("chat_set_pinned", { p_chat: a.chat_id, p_on: a.pinned });
+        pinned = a.pinned;
+      } catch (e) {
+        // Уведомления уже сохранены — отказ целиком скрыл бы это от агента.
+        if (a.notify === undefined && a.muted_until === undefined) throw e;
+        warning = `Уведомления сохранены, а закреп чата в списке не изменён: ${errorText(e)}`;
+      }
     }
-    const c = chatOf(await loadChats(ctx), a.chat_id);
     return {
-      chat_id: c.id,
-      notify: c.notify,
-      muted_until: zonedIso(c.muted_until, await ctx.timeZone()),
-      pinned: !!c.pinned_at,
+      chat_id: current.id,
+      notify,
+      muted_until: zonedIso(mutedUntil, await ctx.timeZone()),
+      pinned,
+      warning,
     };
   },
 });
@@ -139,7 +151,7 @@ const create = defineTool({
             "Создавать каналы может только сотрудник с правом «Каналы и объявления»",
         })
       : call);
-    const c = chatOf(await loadChats(ctx), id);
+    const c = await loadChat(ctx, id);
     return {
       id,
       type: chatType(c),
@@ -189,16 +201,24 @@ const update = defineTool({
     if (Object.keys(p).length === 0 && !topics) {
       throw new ToolError("Не передано ни одного поля для изменения");
     }
-    if (Object.keys(p).length > 0) await ctx.rpc("chat_update", { p_chat: a.chat_id, p });
+    const updated = Object.keys(p).length > 0;
+    if (updated) await ctx.rpc("chat_update", { p_chat: a.chat_id, p });
+    let warning: string | undefined;
     if (topics) {
-      const on = a.topics ?? !!chatOf(await loadChats(ctx), a.chat_id).settings?.topics;
-      await ctx.rpc("chat_topics_enable", {
-        p_chat: a.chat_id,
-        p_on: on,
-        p_create: a.topic_create ?? null,
-      });
+      try {
+        const on = a.topics ?? !!(await loadChat(ctx, a.chat_id)).settings?.topics;
+        await ctx.rpc("chat_topics_enable", {
+          p_chat: a.chat_id,
+          p_on: on,
+          p_create: a.topic_create ?? null,
+        });
+      } catch (e) {
+        // Название и правила уже сохранены — отказ целиком скрыл бы это от агента.
+        if (!updated) throw e;
+        warning = `Название, описание и правила сохранены, а настройка тем не изменена: ${errorText(e)}`;
+      }
     }
-    const c = chatOf(await loadChats(ctx), a.chat_id);
+    const c = await loadChat(ctx, a.chat_id);
     const s = c.settings ?? {};
     return {
       id: c.id,
@@ -210,6 +230,7 @@ const update = defineTool({
       who_adds: s.add ?? "admins",
       topics: !!s.topics,
       topic_create: s.topics ? (s.topic_create ?? "admins") : undefined,
+      warning,
       url: chatUrl(ctx, c.id),
     };
   },
@@ -316,10 +337,8 @@ const deleteChat = defineTool({
   destructive: true,
   input: { chat_id: zChat() },
   async run(a, ctx) {
-    const chats = await loadChats(ctx);
-    const c = chatOf(chats, a.chat_id);
-    const names = await ctx.people(peopleIds(c));
-    const title = chatName(c, chats, names);
+    const c = await loadChat(ctx, a.chat_id);
+    const title = chatName(c, [], await ctx.people([c.peer_id]));
     if (c.kind === "direct") {
       await ctx.rpc("chat_delete_direct", { p_chat: c.id });
     } else if (c.kind === "group") {
@@ -387,15 +406,13 @@ const topicSave = defineTool({
         chat_forbidden: "Править тему может её автор, владелец и админы группы",
       });
     }
-    const chats = await loadChats(ctx);
-    const t = chatOf(chats, id as string);
+    const t = await loadChat(ctx, id as string);
     return {
       id: t.id,
       title: t.title,
-      group: chats.find((g) => g.id === t.parent_id)?.title,
+      group: t.parent_title,
       color: t.settings?.color,
       closed: !!t.settings?.closed,
-      topics_in_group: t.parent_id ? topicsOf(chats, t.parent_id).length : undefined,
       url: chatUrl(ctx, t.id),
     };
   },
@@ -516,20 +533,21 @@ const sourcesSet = defineTool({
     список — отвязать оргструктуру. Может владелец и админы чата; привязать можно только то, что отдаёт
     chats_source_options. Текущие источники — chats_get (members_from_structure).`,
   write: true,
+  destructive: true,
   input: {
     chat_id: zChat(" (группа или канал)"),
     sources: zSources.describe("Источники состава — список целиком"),
   },
   async run(a, ctx) {
     await ctx.rpc("chat_sources_save", { p_chat: a.chat_id, p_sources: sourcesArg(a.sources) });
-    const [saved, chats] = await Promise.all([
+    const [saved, chat] = await Promise.all([
       ctx.rpc<{ sources: ChatSource[] }>("chat_sources_get", { p_chat: a.chat_id }),
-      loadChats(ctx),
+      loadChat(ctx, a.chat_id),
     ]);
     return {
       chat_id: a.chat_id,
       members_from_structure: (saved?.sources ?? []).map(sourceText),
-      members: chatOf(chats, a.chat_id).member_count,
+      members: chat.member_count,
     };
   },
 });

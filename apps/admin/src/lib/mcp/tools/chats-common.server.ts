@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { systemText } from "@/lib/chats/content";
+import { docText, systemText } from "@/lib/chats/content";
 import { isChannel } from "@/lib/chats/folders";
 import { isRound } from "@/lib/chats/round";
 import type {
@@ -13,9 +13,9 @@ import type {
 import { formatVoiceTime, isVoice } from "@/lib/chats/voice";
 import { MESSENGER_LABEL } from "@/lib/messengers/types";
 
-import { chatDocToMarkdown, markdownToChatDoc } from "../markdown";
+import { chatDocToMarkdown, markdownToChatDoc, type ChatNode } from "../markdown";
 import { zonedIso } from "../time";
-import { collectIds, ToolError, zId, type ToolContext } from "../tool";
+import { collectIds, isUuid, prune, ToolError, zId, type ToolContext } from "../tool";
 
 /**
  * «Чаты» — общее для инструментов раздела: загрузка списка чатов, вид чата и
@@ -25,6 +25,88 @@ import { collectIds, ToolError, zId, type ToolContext } from "../tool";
 
 export type Names = Record<string, string>;
 export type { ChatMessage, ChatRow };
+
+/**
+ * Один чат без счётчиков — то, что отдаёт `chat_brief` (и что есть в строке
+ * `chat_list`): инструментам одного чата весь список не нужен.
+ */
+export type ChatInfo = Pick<
+  ChatRow,
+  | "id"
+  | "kind"
+  | "title"
+  | "description"
+  | "settings"
+  | "peer_id"
+  | "parent_id"
+  | "member_count"
+  | "my_role"
+  | "notify"
+  | "muted_until"
+  | "pinned_at"
+  | "last_seq"
+  | "last_read_seq"
+  | "created_at"
+  | "created_by"
+> & {
+  /** Название группы темы (`chat_brief`). */
+  parent_title?: string | null;
+};
+
+/** Сколько RPC одного вызова инструмента идут в базу одновременно. */
+export const RPC_POOL = 6;
+/** Бюджет сообщений в ответе (знаков JSON): с запасом до предела ответа — курсоры и шапка целы. */
+export const MESSAGES_BUDGET = 45_000;
+/** Больше упоминаний в одном сообщении — уже рассылка, а не обращение. */
+export const MAX_MENTIONS = 20;
+
+/** Задачи пачками: не больше `limit` одновременно, ответы — в порядке входа. */
+export async function pooled<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await run(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(limit, 1), items.length) }, worker));
+  return out;
+}
+
+/** Размер значения в ответе инструмента (знаков JSON без пустых полей). */
+export const jsonSize = (value: unknown) => (JSON.stringify(prune(value)) ?? "").length;
+
+/**
+ * Какие подряд идущие строки помещаются в бюджет: от якоря (`anchor` — индекс
+ * строки, которая нужна наверняка) в обе стороны по очереди. Возвращает
+ * границы `[from, to)`; якорь входит всегда, даже если один больше бюджета.
+ */
+export function budgetWindow(sizes: readonly number[], anchor: number, budget: number) {
+  if (sizes.length === 0) return { from: 0, to: 0 };
+  const at = Math.min(Math.max(anchor, 0), sizes.length - 1);
+  let from = at;
+  let to = at + 1;
+  let used = sizes[at];
+  let left = true;
+  let right = true;
+  let turn: "left" | "right" = "right";
+  while (left || right) {
+    if (turn === "right" && right) {
+      if (to < sizes.length && used + sizes[to] <= budget) used += sizes[to++];
+      else right = false;
+    } else if (turn === "left" && left) {
+      if (from > 0 && used + sizes[from - 1] <= budget) used += sizes[--from];
+      else left = false;
+    }
+    turn = turn === "right" ? "left" : "right";
+  }
+  return { from, to };
+}
 
 export const zChat = (extra = "") =>
   zId(`id чата — поле id из chats_list, chats_unread или chats_search${extra}`);
@@ -63,12 +145,57 @@ export async function loadChats(ctx: ToolContext): Promise<ChatRow[]> {
   }));
 }
 
+const NOT_MEMBER = "Чат не найден или сотрудник в нём не участник [chat_forbidden]";
+
 /** Чат сотрудника по id; не участник — отказ (сами данные чата база ему не отдаст). */
 export function chatOf(chats: ChatRow[], chatId: string): ChatRow {
   const chat = chats.find((c) => c.id === chatId);
-  if (!chat) throw new ToolError("Чат не найден или сотрудник в нём не участник [chat_forbidden]");
+  if (!chat) throw new ToolError(NOT_MEMBER);
   return chat;
 }
+
+/** Один чат сотрудника лёгким запросом (`chat_brief`) — вместо всего списка чатов. */
+export async function loadChat(ctx: ToolContext, chatId: string): Promise<ChatInfo> {
+  const c = await explain(ctx.rpc<ChatInfo | null>("chat_brief", { p_chat: chatId }), {
+    chat_forbidden: "Чат не найден или сотрудник в нём не участник",
+  });
+  if (!c) throw new ToolError(NOT_MEMBER);
+  return {
+    ...c,
+    settings: c.settings ?? {},
+    last_seq: Number(c.last_seq),
+    last_read_seq: Number(c.last_read_seq),
+    member_count: Number(c.member_count),
+  };
+}
+
+/**
+ * Несколько чатов по id — подписать, откуда переслано или куда отложено. До
+ * `RPC_POOL` чатов — лёгкими запросами, больше — одним списком. Чат, где
+ * сотрудник не участник, пропускается.
+ */
+export async function chatsByIds(
+  ctx: ToolContext,
+  ids: Iterable<string | null | undefined>,
+): Promise<ChatInfo[]> {
+  const unique = [...new Set([...ids].filter(isUuid))];
+  if (unique.length === 0) return [];
+  if (unique.length > RPC_POOL) {
+    const all = await loadChats(ctx);
+    const titles = new Map(all.map((c) => [c.id, c.title]));
+    return all
+      .filter((c) => unique.includes(c.id))
+      .map((c) => ({ ...c, parent_title: c.parent_id ? titles.get(c.parent_id) : null }));
+  }
+  const found = await pooled(unique, RPC_POOL, (id) => loadChat(ctx, id).catch(() => null));
+  return found.filter((c): c is ChatInfo => c !== null);
+}
+
+/** Чаты, из которых переслано в этих сообщениях (кроме уже известных). */
+export const forwardChatIds = (messages: readonly ChatMessage[], known: readonly string[] = []) =>
+  [...new Set(messages.map((m) => m.forward?.chat_id))].filter(
+    (id): id is string => !!id && !known.includes(id),
+  );
 
 export function chatType(c: Pick<ChatRow, "kind" | "settings">): string {
   if (c.kind === "group") return isChannel(c) ? "channel" : "group";
@@ -76,12 +203,12 @@ export function chatType(c: Pick<ChatRow, "kind" | "settings">): string {
 }
 
 /** Название чата: личный — имя собеседника, тема — «Группа › Тема». */
-export function chatName(c: ChatRow, chats: ChatRow[], names: Names): string {
+export function chatName(c: ChatInfo, chats: readonly ChatInfo[], names: Names): string {
   if (c.kind === "self") return "Избранное";
   if (c.kind === "direct") return c.peer_id ? nameOf(names)(c.peer_id) : "Удалённый собеседник";
   if (c.kind === "topic") {
-    const group = chats.find((g) => g.id === c.parent_id);
-    return `${group?.title ?? "Группа"} › ${c.title ?? "Тема"}`;
+    const group = c.parent_title ?? chats.find((g) => g.id === c.parent_id)?.title;
+    return `${group ?? "Группа"} › ${c.title ?? "Тема"}`;
   }
   return c.title ?? (c.kind === "project" ? "Проект" : "Группа");
 }
@@ -113,7 +240,7 @@ export function fileLabel(a: ChatAttachment): string {
   return about ? `${a.name} (${about})` : a.name;
 }
 
-const clipText = (text: string, max: number | undefined, hint: string) =>
+const clipText = (text: string, max: number | undefined, hint = "chats_history") =>
   max && text.length > max ? `${text.slice(0, max)}…[обрезано, целиком — ${hint}]` : text;
 
 export type ViewOptions = {
@@ -121,9 +248,11 @@ export type ViewOptions = {
   tz: string;
   me: string;
   /** Чаты сотрудника — подписать, откуда переслано. */
-  chats?: ChatRow[];
+  chats?: readonly ChatInfo[];
   /** Обрезать длинный текст (сводки). */
   clip?: number;
+  /** Каким инструментом взять обрезанный текст целиком (по умолчанию chats_history). */
+  clipHint?: string;
   /** Подробно: кто поставил реакции и кто как голосовал. */
   detailed?: boolean;
 };
@@ -157,7 +286,7 @@ export function messageView(m: ChatMessage, o: ViewOptions) {
     author: m.author_id ? name(m.author_id) : undefined,
     mine: m.author_id === o.me || undefined,
     via: m.via ? `написано через ${MESSENGER_LABEL[m.via] ?? m.via}` : undefined,
-    text: clipText(markdown, o.clip, "chats_history"),
+    text: clipText(markdown, o.clip, o.clipHint),
     mentions_me:
       (m.author_id !== o.me && ((m.mentions ?? []).includes(o.me) || m.mention_all)) || undefined,
     reply_to: m.reply
@@ -269,6 +398,18 @@ export function plainMessage(m: ChatMessage, action: string): ChatMessage {
   return m;
 }
 
+/** Номера по возрастанию — отрезками не шире `span` (один отрезок — одна страница базы). */
+export function seqRuns(seqs: readonly number[], span = 200): { from: number; count: number }[] {
+  const sorted = [...new Set(seqs)].sort((a, b) => a - b);
+  const runs: { from: number; count: number }[] = [];
+  for (const seq of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && seq - last.from < span) last.count = seq - last.from + 1;
+    else runs.push({ from: seq, count: 1 });
+  }
+  return runs;
+}
+
 /** Несколько сообщений чата по номерам — в порядке номеров. */
 export async function messagesBySeq(
   ctx: ToolContext,
@@ -276,15 +417,11 @@ export async function messagesBySeq(
   seqs: number[],
 ): Promise<ChatMessage[]> {
   const sorted = [...new Set(seqs)].sort((a, b) => a - b);
-  const span = sorted[sorted.length - 1] - sorted[0] + 1;
-  let found: ChatMessage[];
-  if (span <= 200) {
-    found = await fetchPage(ctx, chatId, { after: sorted[0] - 1 }, span);
-  } else {
-    found = [];
-    for (const seq of sorted) found.push(...(await fetchPage(ctx, chatId, { after: seq - 1 }, 1)));
-  }
-  const bySeq = new Map(found.map((m) => [m.seq, m]));
+  // Близкие номера — одной страницей, далёкие — отдельными, не больше RPC_POOL сразу.
+  const pages = await pooled(seqRuns(sorted), RPC_POOL, (run) =>
+    fetchPage(ctx, chatId, { after: run.from - 1 }, run.count),
+  );
+  const bySeq = new Map(pages.flat().map((m) => [m.seq, m]));
   return sorted.map((seq) => {
     const m = bySeq.get(seq);
     if (!m) throw new ToolError(`Сообщения №${seq} в этом чате нет`);
@@ -343,9 +480,50 @@ export async function explain<T>(run: Promise<T>, codes: Record<string, string>)
   }
 }
 
+/** Упоминания людей в документе сообщения (узлы `mention` с id человека). */
+export function mentionNodes(doc: ChatNode): ChatNode[] {
+  const out: ChatNode[] = [];
+  const walk = (node: ChatNode) => {
+    if (node.type === "mention") out.push(node);
+    node.content?.forEach(walk);
+  };
+  walk(doc);
+  return out;
+}
+
+/**
+ * Подписи упоминаний — по id, а не как написал агент: «[@Директор](mention:id)»
+ * показало бы участникам чужое имя у настоящего упоминания. Человека с таким
+ * id нет — упоминание становится обычным текстом. Правит документ на месте.
+ */
+export function relabelMentions(doc: ChatNode, names: Names): void {
+  for (const node of mentionNodes(doc)) {
+    const id = String(node.attrs?.id ?? "").toLowerCase();
+    if (id === "all") {
+      node.attrs = { id: "all", label: "все" };
+    } else if (names[id]) {
+      node.attrs = { id, label: names[id] };
+    } else {
+      const label = String(node.attrs?.label ?? "");
+      node.type = "text";
+      node.text = `@${label}`;
+      delete node.attrs;
+    }
+  }
+}
+
 /** Markdown → то, что ждёт база: документ редактора и чистый текст. */
-export function chatBody(markdown: string) {
-  const { doc, text } = markdownToChatDoc(markdown);
+export async function chatBody(ctx: ToolContext, markdown: string) {
+  const { doc, text, mentions } = markdownToChatDoc(markdown);
   if (!text.trim()) throw new ToolError("Пустое сообщение");
-  return { content: doc, text };
+  const nodes = mentionNodes(doc);
+  if (nodes.length === 0) return { content: doc, text };
+  if (nodes.length > MAX_MENTIONS) {
+    throw new ToolError(
+      `В сообщении ${nodes.length} упоминаний — не больше ${MAX_MENTIONS}. Всех участников группы упоминает [@все](mention:all)`,
+    );
+  }
+  relabelMentions(doc, await ctx.people(mentions));
+  // Текст сообщения (поиск, превью) — с настоящими именами, как считает портал.
+  return { content: doc, text: docText(doc).trim() || text };
 }

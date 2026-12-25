@@ -2,7 +2,15 @@ import { createUserClient, getSupabaseAdmin } from "@/integrations/supabase/clie
 import { ADMIN_VERSION } from "@/lib/app-version";
 import { bearerToken } from "@/lib/staff-auth.server";
 
-import { CALLS_PER_MINUTE, mcpEnabled, mcpJwtSecret, mcpOrigin } from "./config.server";
+import { callSubject, RepeatGuard, stableArgs, TtlCache } from "./calls";
+import {
+  CALLS_PER_MINUTE,
+  DB_TIMEOUT_MS,
+  mcpEnabled,
+  mcpJwtSecret,
+  mcpOrigin,
+  SCOPE_CACHE_MS,
+} from "./config.server";
 import { dbErrorText } from "./errors";
 import { signUserJwt } from "./jwt.server";
 import { findInCatalog, parseFindArgs, TOOL_RUN, TOOLS_FIND } from "./catalog";
@@ -76,6 +84,13 @@ function rateLimited(connectionId: string, now: number): boolean {
   return false;
 }
 
+// Права и умения сотрудника — на полминуты (раньше — три запроса к базе на
+// каждый вызов); часовой пояс — на пять минут. Это только список инструментов
+// и подписи времени: границу доступа на каждом вызове держит база.
+const scopes = new TtlCache<ToolScope>(SCOPE_CACHE_MS);
+const zones = new TtlCache<string>(5 * 60_000);
+const repeats = new RepeatGuard();
+
 async function readJson(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
   if (!reader) return undefined;
@@ -118,12 +133,15 @@ function instructions(conn: Connection): string {
 }
 
 function hostFor(conn: Connection, origin: string): McpHost {
-  const db = createUserClient(signUserJwt(mcpJwtSecret(), conn.user_id, conn.connection_id));
-  let scopePromise: Promise<ToolScope> | null = null;
+  const db = createUserClient(
+    signUserJwt(mcpJwtSecret(), conn.user_id, conn.connection_id),
+    DB_TIMEOUT_MS,
+  );
+  const scopeKey = `${conn.connection_id}|${conn.sections.join(",")}|${conn.can_write}|${!!conn.compact}`;
   const scope = () =>
-    (scopePromise ??= (async () => {
-      // Права и умения сотрудника — на каждый запрос заново: сняли право —
-      // инструмент пропал сразу. Умения — только для списка; границу держит база.
+    scopes.get(scopeKey, Date.now(), async () => {
+      // Права и умения сотрудника: сняли право — инструмент пропадёт в течение
+      // полуминуты (в действии база откажет сразу). Умения — только для списка.
       const [me, academy, editor] = await Promise.all([
         db.rpc("access_me"),
         conn.sections.includes("academy") ? db.rpc("acad_access") : null,
@@ -149,9 +167,8 @@ function hostFor(conn: Connection, origin: string): McpHost {
         caps,
         compact: !!conn.compact,
       };
-    })());
+    });
 
-  let zonePromise: Promise<string> | null = null;
   const context = (rights: readonly string[]): ToolContext => ({
     db,
     userId: conn.user_id,
@@ -181,13 +198,22 @@ function hostFor(conn: Connection, origin: string): McpHost {
       return names;
     },
     timeZone: () =>
-      (zonePromise ??= (async () => {
-        const { data } = await db.rpc("portal_settings_get");
-        return (data as { timezone?: string } | null)?.timezone || "Europe/Moscow";
-      })()),
+      zones
+        .get(conn.user_id, Date.now(), async () => {
+          const { data, error } = await db.rpc("portal_settings_get");
+          if (error) throw new Error(error.message);
+          return (data as { timezone?: string } | null)?.timezone || "Europe/Moscow";
+        })
+        .catch(() => "Europe/Moscow"),
   });
 
-  const log = (tool: string, ok: boolean, error: string | null, ms: number) => {
+  const log = (
+    tool: string,
+    ok: boolean,
+    error: string | null,
+    ms: number,
+    subject: string | null = null,
+  ) => {
     void getSupabaseAdmin()
       .rpc("mcp_call_log", {
         p_connection: conn.connection_id,
@@ -196,6 +222,7 @@ function hostFor(conn: Connection, origin: string): McpHost {
         p_ok: ok,
         p_error: error ? error.slice(0, 500) : null,
         p_ms: Math.round(ms),
+        p_subject: subject,
       })
       .then(({ error: e }) => {
         if (e) console.error("[mcp] журнал вызовов:", e.message);
@@ -244,8 +271,9 @@ function hostFor(conn: Connection, origin: string): McpHost {
       const tool = findTool(name);
       if (!tool) return null;
       const started = performance.now();
+      const subject = callSubject(args);
       const fail = (text: string): ToolCallResult => {
-        log(name, false, text, performance.now() - started);
+        log(name, false, text, performance.now() - started, subject);
         return { text, isError: true };
       };
       if (rateLimited(conn.connection_id, Date.now())) {
@@ -264,17 +292,36 @@ function hostFor(conn: Connection, origin: string): McpHost {
       if (problem) return fail(problem);
       const parsed = parseToolArgs(tool, args);
       if (!parsed.ok) return fail(parsed.error);
-      try {
-        const value = await tool.run(parsed.value, context(s.rights));
-        log(name, true, null, performance.now() - started);
-        return { text: resultText(value), isError: false };
-      } catch (e) {
-        if (e instanceof ToolError) return fail(e.message);
-        console.error(`[mcp] инструмент ${name}:`, e);
-        return fail(
-          "Внутренняя ошибка портала — действие могло не выполниться; проверьте результат чтением",
-        );
-      }
+      const run = async (): Promise<ToolCallResult> => {
+        try {
+          const value = await tool.run(parsed.value, context(s.rights));
+          return { text: resultText(value), isError: false };
+        } catch (e) {
+          if (e instanceof ToolError) return { text: e.message, isError: true };
+          console.error(`[mcp] инструмент ${name}:`, e);
+          return {
+            text: "Внутренняя ошибка портала — действие могло не выполниться; проверьте результат чтением",
+            isError: true,
+          };
+        }
+      };
+      // Пишущий вызов, повторённый клиентом после таймаута, второй раз не выполняем.
+      const guarded = tool.write && !tool.idempotent;
+      const { result, repeated } = guarded
+        ? await repeats.run(
+            `${conn.connection_id}|${name}|${stableArgs(parsed.value)}`,
+            Date.now(),
+            run,
+          )
+        : { result: await run(), repeated: false };
+      log(
+        name,
+        !result.isError,
+        result.isError ? result.text : repeated ? "повтор — не выполнялся" : null,
+        performance.now() - started,
+        subject,
+      );
+      return result;
     },
   };
 }

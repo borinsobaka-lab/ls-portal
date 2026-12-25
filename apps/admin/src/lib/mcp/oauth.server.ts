@@ -208,7 +208,7 @@ export async function resolveClient(clientId: string): Promise<OAuthClient | str
 /** POST /api/oauth/register — динамическая регистрация клиента (RFC 7591). */
 export async function handleRegister(request: Request): Promise<Response> {
   if (!mcpEnabled()) return disabled();
-  if (tooOften(`reg:${clientAddress(request)}`, 20, 60 * 60 * 1000)) {
+  if (tooOften(`reg:${clientAddress(request)}`, 100, 60 * 60 * 1000)) {
     return oauthError("temporarily_unavailable", "Too many registrations, try again later", 429);
   }
   const text = await readBody(request, 64 * 1024);

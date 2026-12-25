@@ -51,9 +51,10 @@ export function KeyDialog({
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [access, setAccess] = useState<AgentAccess>({
-    sections: open,
+    // «Управление» агенту — только осознанно: отмечают сами.
+    sections: open.filter((s) => s !== "manage"),
     canWrite: false,
-    compact: false,
+    compact: true,
   });
   const [term, setTerm] = useState("90");
   const [saving, setSaving] = useState(false);

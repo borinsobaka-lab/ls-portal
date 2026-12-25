@@ -21,11 +21,14 @@ import {
   clipText,
   eventUrl,
   eventView,
+  lastDayOf,
   LEVEL_HELP,
   loadEvent,
   loadUnits,
   PERIODS,
   person,
+  pooled,
+  requireOccurrence,
   resolveRange,
   RESPONSE_TEXT,
   whenView,
@@ -122,17 +125,19 @@ const accessOptions = defineTool({
 
 // ================================================================ события
 
-const DETAILS_MAX = 60;
+/** Карточек событий за вызов и сколько запросов сразу: каждая — отдельный запрос к базе. */
+const DETAILS_MAX = 20;
+const DETAILS_PARALLEL = 6;
+/** Периоды длиннее — без карточек и без слоёв, пока их не попросили явно. */
+const DETAILS_DAYS = 7;
+const LAYERS_DAYS = 45;
+const DAY_MS = 86_400_000;
 
-/** Карточки событий пачками: участники с ответами и описание. */
+/** Карточки событий: участники с ответами и описание. */
 async function loadDetails(ctx: ToolContext, ids: string[]): Promise<Map<string, CalEvent>> {
   const out = new Map<string, CalEvent>();
-  for (let i = 0; i < ids.length; i += 10) {
-    const part = await Promise.all(
-      ids.slice(i, i + 10).map((id) => loadEvent(ctx, id).catch(() => null)),
-    );
-    for (const e of part) if (e) out.set(e.id, e);
-  }
+  const cards = await pooled(ids, DETAILS_PARALLEL, (id) => loadEvent(ctx, id).catch(() => null));
+  for (const e of cards) if (e) out.set(e.id, e);
   return out;
 }
 
@@ -147,13 +152,14 @@ const events = defineTool({
     по умолчанию, tomorrow, week — текущая неделя с понедельника, next_week, month — текущий месяц, next_7_days,
     next_30_days) либо from / to: даты ГГГГ-ММ-ДД в поясе сотрудника (to включительно) или моменты со смещением.
     У события: event_id, название, время в поясе сотрудника (start / end; у события на весь день — all_day, date
-    и date_to), календарь, организатор, участники с ответами (придёт / не придёт / возможно / не ответил(а)),
-    my_response, начало описания, ссылка. У повторяющегося — recurring и occurrence: момент этого повторения, его
-    передают в calendar_event_get, calendar_occurrence_update и calendar_event_delete. Вместе с событиями — слои,
-    как на сетке портала: task_deadlines (сроки открытых задач, где сотрудник исполнитель или соисполнитель),
-    birthdays и absences (дни рождения и отсутствия коллег по подразделениям и подчинённых), а при подключённом
-    Google Календаре — google_events (только чтение). has_more — событий больше limit: следующая страница — from =
-    next_from.`,
+    и date_to), календарь, организатор, my_response, ссылка; с details — участники с ответами и начало описания
+    (первые ${DETAILS_MAX} разных событий; остальным — attendees_count, карточка — calendar_event_get). У
+    повторяющегося — recurring и occurrence: момент этого повторения, его передают в calendar_event_get,
+    calendar_occurrence_update и calendar_event_delete. Вместе с событиями — слои, как на сетке портала:
+    task_deadlines (сроки открытых задач, где сотрудник исполнитель или соисполнитель), birthdays и absences (дни
+    рождения и отсутствия коллег по подразделениям и подчинённых), а при подключённом Google Календаре —
+    google_events (только чтение). has_more — событий больше limit: следующая страница — тот же вызов с offset =
+    next_offset; слои и google_events приходят только на первой странице.`,
   input: {
     period: z
       .enum(PERIODS)
@@ -170,12 +176,16 @@ const events = defineTool({
       .max(100)
       .optional()
       .describe("Только эти календари; без параметра — все календари сотрудника"),
-    query: z.string().max(200).optional().describe("Только события с этим текстом в названии"),
+    query: z
+      .string()
+      .max(200)
+      .optional()
+      .describe("Только события (и события Google) с этим текстом в названии"),
     layers: z
       .array(z.enum(LAYERS))
-      .default([...LAYERS])
+      .optional()
       .describe(
-        "Слои: tasks — сроки задач, birthdays — дни рождения, absences — отсутствия; [] — только события",
+        `Слои: tasks — сроки задач, birthdays — дни рождения, absences — отсутствия; [] — только события. По умолчанию — все, у периода длиннее ${LAYERS_DAYS} дней — ни одного`,
       ),
     include_google: z
       .boolean()
@@ -183,15 +193,26 @@ const events = defineTool({
       .describe("События из подключённого Google Календаря сотрудника"),
     details: z
       .boolean()
-      .default(true)
+      .optional()
       .describe(
-        "Участники с ответами и начало описания (первые 60 разных событий); false — короче и быстрее для длинного периода",
+        `Участники с ответами и начало описания. По умолчанию — да, у периода длиннее ${DETAILS_DAYS} дней — нет`,
       ),
     limit: zLimit(300, 100),
+    offset: z
+      .number()
+      .int()
+      .min(0)
+      .default(0)
+      .describe("Сколько событий пропустить — next_offset из прошлого ответа"),
   },
   async run(a, ctx) {
     const [cals, tz] = await Promise.all([loadCalendars(ctx), ctx.timeZone()]);
     const range = resolveRange(a, tz);
+    const days = (Date.parse(range.to) - Date.parse(range.from)) / DAY_MS;
+    const firstPage = a.offset === 0;
+    // Слои и Google — только на первой странице: на следующих они бы повторялись.
+    const layers = firstPage ? (a.layers ?? (days > LAYERS_DAYS ? [] : [...LAYERS])) : [];
+    const wantDetails = a.details ?? days <= DETAILS_DAYS;
     const calName = new Map(cals.map((c) => [c.id, c.name]));
     const [found, overlays, google] = await Promise.all([
       ctx.rpc<CalOccurrence[] | null>("cal_events_range", {
@@ -199,10 +220,10 @@ const events = defineTool({
         p_to: range.to,
         p_calendars: a.calendar_ids ?? cals.map((c) => c.id),
       }),
-      a.layers.length > 0
+      layers.length > 0
         ? ctx.rpc<CalOverlays>("cal_overlays", { p_from: range.from, p_to: range.to })
         : null,
-      a.include_google
+      firstPage && a.include_google
         ? ctx.rpc<GoogleOccurrence[] | null>("cal_google_range", {
             p_from: range.from,
             p_to: range.to,
@@ -211,21 +232,36 @@ const events = defineTool({
     ]);
 
     const q = a.query?.trim().toLowerCase();
-    const all = (found ?? []).filter((o) => !q || o.title.toLowerCase().includes(q));
-    const page = all.slice(0, a.limit);
-    const details = a.details
-      ? await loadDetails(ctx, [...new Set(page.map((o) => o.id))].slice(0, DETAILS_MAX))
+    const matches = (title: string | null | undefined) =>
+      !q || (title ?? "").toLowerCase().includes(q);
+    const all = (found ?? []).filter((o) => matches(o.title));
+    const page = all.slice(a.offset, a.offset + a.limit);
+    const more = all.length > a.offset + page.length;
+    const pageIds = [...new Set(page.map((o) => o.id))];
+    const details = wantDetails
+      ? await loadDetails(ctx, pageIds.slice(0, DETAILS_MAX))
       : new Map<string, CalEvent>();
+
+    // База берёт дни рождения и отсутствия по день конца периода включительно — день после не наш.
+    const lastDay = lastDayOf(range.to, tz);
+    const birthdays = layers.includes("birthdays")
+      ? (overlays?.birthdays ?? []).filter((b) => b.day <= lastDay)
+      : [];
+    const absences = layers.includes("absences")
+      ? (overlays?.absences ?? []).filter((x) => x.starts_on <= lastDay)
+      : [];
+    const googleAll = (google ?? []).filter((g) => matches(g.title));
+    const googlePage = googleAll.slice(0, a.limit);
 
     const personIds = new Set<string | null>();
     for (const o of page) personIds.add(o.organizer_id);
     for (const e of details.values()) for (const p of e.attendees) personIds.add(p.user_id);
-    for (const b of overlays?.birthdays ?? []) personIds.add(b.user_id);
-    for (const x of overlays?.absences ?? []) personIds.add(x.user_id);
+    for (const b of birthdays) personIds.add(b.user_id);
+    for (const x of absences) personIds.add(x.user_id);
     const names = await ctx.people(personIds);
 
     const googleCals =
-      google && google.length > 0
+      googlePage.length > 0
         ? new Map(
             ((await ctx.rpc<GoogleAccount | null>("cal_google_get"))?.google_calendars ?? []).map(
               (c) => [c.id, c.name],
@@ -235,6 +271,23 @@ const events = defineTool({
 
     return {
       period: { from: zonedIso(range.from, tz), to: zonedIso(range.to, tz), timezone: tz },
+      // Признаки продолжения — перед данными: длинный ответ клиент может обрезать с конца.
+      total: all.length,
+      has_more: more || undefined,
+      next_offset: more ? a.offset + page.length : undefined,
+      details_note:
+        wantDetails && pageIds.length > DETAILS_MAX
+          ? `Участники и описание — у первых ${DETAILS_MAX} событий; остальные — calendar_event_get`
+          : undefined,
+      google_events_more:
+        googleAll.length > googlePage.length
+          ? `показаны первые ${googlePage.length} из ${googleAll.length} — сузьте период или query`
+          : undefined,
+      skipped: !firstPage
+        ? "слои и google_events — только на первой странице (offset = 0)"
+        : a.layers === undefined && days > LAYERS_DAYS
+          ? `слои (сроки задач, дни рождения, отсутствия) не загружены: период длиннее ${LAYERS_DAYS} дней — запросите их параметром layers`
+          : undefined,
       events: page.map((o) => {
         const d = details.get(o.id);
         return {
@@ -261,9 +314,7 @@ const events = defineTool({
           url: eventUrl(ctx, o.id, o.recurring ? o.occ : null),
         };
       }),
-      has_more: all.length > page.length || undefined,
-      next_from: all.length > page.length ? zonedIso(all[page.length].start, tz) : undefined,
-      task_deadlines: a.layers.includes("tasks")
+      task_deadlines: layers.includes("tasks")
         ? (overlays?.tasks ?? []).map((t) => ({
             number: t.number,
             title: t.title,
@@ -273,21 +324,14 @@ const events = defineTool({
             url: ctx.link(`/tasks/${t.number}`),
           }))
         : undefined,
-      birthdays: a.layers.includes("birthdays")
-        ? (overlays?.birthdays ?? []).map((b) => ({
-            person: person(b.user_id, names),
-            date: b.day,
-          }))
-        : undefined,
-      absences: a.layers.includes("absences")
-        ? (overlays?.absences ?? []).map((x) => ({
-            person: person(x.user_id, names),
-            kind: ABSENCE_KIND_LABEL[x.kind as AbsenceKind] ?? x.kind,
-            from: x.starts_on,
-            to: x.ends_on,
-          }))
-        : undefined,
-      google_events: (google ?? []).map((g) => ({
+      birthdays: birthdays.map((b) => ({ person: person(b.user_id, names), date: b.day })),
+      absences: absences.map((x) => ({
+        person: person(x.user_id, names),
+        kind: ABSENCE_KIND_LABEL[x.kind as AbsenceKind] ?? x.kind,
+        from: x.starts_on,
+        to: x.ends_on,
+      })),
+      google_events: googlePage.map((g) => ({
         title: g.title,
         ...whenView(
           {
@@ -300,7 +344,7 @@ const events = defineTool({
           tz,
         ),
         google_calendar: googleCals.get(g.gcal_id),
-        description: clipText(g.description, 300),
+        description: clipText(g.description, 120),
         location: g.location,
         google_url: g.html_link,
         meet_url: g.meet_link,
@@ -317,14 +361,16 @@ const eventGet = defineTool({
     календарь, описание (Markdown), организатор и участники с id и ответами, мой ответ, напоминания события
     (reminders) и свои (my_reminders, если отличаются), повтор (repeat: правило, текст и series_start — начало
     первого повторения), ссылка. Для повторяющегося передайте occurrence — карточка покажет время этого
-    повторения; без него — первое. changed_occurrence_of — это изменённое повторение серии (отдельное событие).
+    повторения (нет повторения в этот момент — отказ); без него — первое. changed_occurrence_of — это изменённое повторение серии (отдельное событие).
     Видят событие те, кому открыт его календарь, и участники.`,
   input: {
     event_id: zEventId,
     occurrence: zOccurrence("Повторение серии").optional(),
   },
   async run(a, ctx) {
-    return eventView(ctx, await loadEvent(ctx, a.event_id, a.occurrence));
+    const e = await loadEvent(ctx, a.event_id, a.occurrence);
+    requireOccurrence(e, a.occurrence);
+    return eventView(ctx, e);
   },
 });
 

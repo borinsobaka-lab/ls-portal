@@ -23,6 +23,7 @@ import type { ReachKind, UserDeny } from "@/lib/people-reach";
 import { zonedIso } from "../time";
 import { defineTool, ToolError, zDate, zId, zLimit, type ToolContext, type ToolDef } from "../tool";
 import {
+  fitRows,
   levelLabel,
   loadCatalog,
   loadKbBaseNames,
@@ -34,12 +35,16 @@ import {
   loadUnits,
   nameMap,
   named,
+  pageInfo,
   permissionsView,
   REACH_KINDS,
   REACH_TITLE,
   scopeView,
+  SELF_LOCKED,
+  selfLockedFields,
   targetUserIds,
   targetView,
+  type TargetNames,
   toRolePerms,
   USERS_RIGHTS,
   validityView,
@@ -93,7 +98,7 @@ const list = defineTool({
     В строке — id, имя, почта, телефон, тип, должность, статус, «Доступ до», последний вход, подразделения, действующие
     роли (и полученные через подразделение или должность), клубы собственника, can_manage — может ли сотрудник
     управлять этим человеком. ${STATUS_HELP} Подробно об одном человеке — manage_user_get. Постранично: total, has_more,
-    следующая страница — offset.`,
+    следующая страница — next_offset (длинная страница может вернуть меньше limit строк).`,
   rights: VIEW_RIGHTS,
   input: {
     query: z
@@ -115,7 +120,7 @@ const list = defineTool({
     position_id: zId("Только с этой должностью (id из manage_positions_list)").optional(),
     club_id: zId("Только с доступом к данным этого клуба (id из manage_network)").optional(),
     city: z.string().max(100).optional().describe("Город клубов собственника — точное название"),
-    limit: zLimit(200, 50),
+    limit: zLimit(100, 50),
     offset: z.number().int().min(0).default(0).describe("Сколько строк пропустить"),
   },
   async run(a, ctx) {
@@ -170,10 +175,9 @@ const list = defineTool({
       if (a.type && (u.user_type ?? "none") !== a.type) return false;
       return true;
     });
-    const page = found.slice(a.offset, a.offset + a.limit);
-    return {
-      total: found.length,
-      users: page.map((u) => ({
+    // Строки, что помещаются в ответ: остальные — следующей страницей.
+    const page = fitRows(
+      found.slice(a.offset, a.offset + a.limit).map((u) => ({
         id: u.user_id,
         name: u.full_name || realEmail(u.email) || "Без имени",
         email: realEmail(u.email),
@@ -206,9 +210,8 @@ const list = defineTool({
         can_manage: u.can_manage,
         url: ctx.link(`/access/users/${u.user_id}`),
       })),
-      has_more: a.offset + page.length < found.length || undefined,
-      next_offset: a.offset + page.length < found.length ? a.offset + page.length : undefined,
-    };
+    );
+    return { ...pageInfo(found.length, a.offset, page.length), users: page };
   },
 });
 
@@ -264,6 +267,55 @@ function effectiveView(
     rights: (e.rights ?? [])
       .filter((r) => r !== "portal.admin" && !isHiddenPermission(r))
       .map((r) => ({ key: r, label: label.get(r) ?? r })),
+  };
+}
+
+/** «Кому можно» человека: личные запреты и итог по всем ролям. */
+function reachView(reach: UserReach, names: TargetNames) {
+  const deny = reach.deny ?? { see: [], message: [], task: [], meet: [] };
+  return {
+    not_limited: reach.superadmin
+      ? "суперадминистратор — правила и запреты не ограничивают"
+      : undefined,
+    people_on_portal: reach.people,
+    result: REACH_KINDS.map((k) => ({
+      kind: k,
+      title: REACH_TITLE[k],
+      available: reach.result?.[k]?.count,
+      limited_by_roles: reach.result?.[k]?.limited || undefined,
+    })),
+    personal_denies: REACH_KINDS.flatMap((k) =>
+      (deny[k] ?? []).length
+        ? [{ kind: k, title: REACH_TITLE[k], denied: deny[k].map((t) => targetView(t, names)) }]
+        : [],
+    ),
+  };
+}
+
+const statusOf = (card: PortalUserCard, tz: string) =>
+  STATUS_LABEL[userStatus({ ...card, portal: !!card.effective?.portal }, today(tz))] ?? "—";
+
+/** Короткий ответ после правки: данные человека без ролей, прав и «Кому можно». */
+async function userBrief(ctx: ToolContext, userId: string) {
+  const [card, tz] = await Promise.all([
+    ctx.rpc<PortalUserCard>("access_user", { p_user: userId }),
+    ctx.timeZone(),
+  ]);
+  const position = card.position_id
+    ? (await loadPositions(ctx)).find((p) => p.id === card.position_id)
+    : undefined;
+  return {
+    id: card.user_id,
+    name: card.full_name || realEmail(card.email) || "Без имени",
+    email: realEmail(card.email),
+    phone: card.phone,
+    type: card.user_type ? USER_TYPE_LABEL[card.user_type] : undefined,
+    position: position ? { id: position.id, name: position.name } : undefined,
+    status: statusOf(card, tz),
+    blocked_reason: card.blocked_reason,
+    access_until: card.access_until,
+    note: card.note,
+    url: ctx.link(`/access/users/${card.user_id}`),
   };
 }
 
@@ -340,8 +392,7 @@ async function userCard(ctx: ToolContext, userId: string, sources: boolean) {
       ? { key: card.user_type, label: USER_TYPE_LABEL[card.user_type] }
       : undefined,
     position: named(card.position_id, positionName),
-    status:
-      STATUS_LABEL[userStatus({ ...card, portal: !!card.effective?.portal }, today(tz))] ?? "—",
+    status: statusOf(card, tz),
     blocked: card.status === "blocked" || undefined,
     blocked_at: zonedIso(card.blocked_at, tz),
     blocked_reason: card.blocked_reason,
@@ -380,31 +431,7 @@ async function userCard(ctx: ToolContext, userId: string, sources: boolean) {
     effective: effectiveView(card, catalog, studioName, kbBase),
     right_sources: sources ? rightSources() : undefined,
     // «Кому можно»: личные запреты и итог по всем ролям.
-    reach: reach
-      ? {
-          not_limited: reach.superadmin
-            ? "суперадминистратор — правила и запреты не ограничивают"
-            : undefined,
-          people_on_portal: reach.people,
-          result: REACH_KINDS.map((k) => ({
-            kind: k,
-            title: REACH_TITLE[k],
-            available: reach.result?.[k]?.count,
-            limited_by_roles: reach.result?.[k]?.limited || undefined,
-          })),
-          personal_denies: REACH_KINDS.flatMap((k) =>
-            (deny[k] ?? []).length
-              ? [
-                  {
-                    kind: k,
-                    title: REACH_TITLE[k],
-                    denied: deny[k].map((t) => targetView(t, targetNames)),
-                  },
-                ]
-              : [],
-          ),
-        }
-      : undefined,
+    reach: reach ? reachView(reach, targetNames) : undefined,
     url: ctx.link(`/access/users/${card.user_id}`),
   };
 }
@@ -464,9 +491,8 @@ const reachPeople = defineTool({
     const page = sorted.slice(a.offset, a.offset + a.limit);
     return {
       kind: REACH_TITLE[a.kind],
-      total: sorted.length,
+      ...pageInfo(sorted.length, a.offset, page.length),
       people: page,
-      has_more: a.offset + page.length < sorted.length || undefined,
     };
   },
 });
@@ -479,8 +505,10 @@ const update = defineTool({
   title: "Изменить данные пользователя",
   description: `Меняет данные человека портала — кнопка «Изменить» в карточке: фамилию и имя, телефон, тип, должность,
     «Доступ до» (после этой даты доступ выключится сам), заметку. Передавайте только то, что меняется; null у должности
-    и «Доступа до» — убрать. Тип, должность и «Доступ до» у самого себя меняет только суперадминистратор. Почта, логин и
-    пароль, аватарка и добавление нового человека — только в портале. ${TYPE_HELP} Возвращает карточку после правки.`,
+    и «Доступа до» — убрать. Тип, должность и «Доступ до» у самого себя меняет только суперадминистратор. Должность, с
+    которой человек получит роли, ставит тот, кто мог бы выдать их сам; тип hq — администратор всех пользователей. Почта,
+    логин и пароль, аватарка и добавление нового человека — только в портале. ${TYPE_HELP} Возвращает данные после
+    правки (роли и права — manage_user_get).`,
   write: true,
   idempotent: true,
   rights: USERS_RIGHTS,
@@ -520,10 +548,18 @@ const update = defineTool({
     if (a.access_until !== undefined) p.access_until = a.access_until ?? "";
     if (a.note !== undefined) p.note = a.note;
     if (Object.keys(p).length === 0) throw new ToolError("Не передано ни одного поля для правки");
+    // У самого себя база эти поля молча не меняет (кроме суперадминистратора) — говорим об этом.
+    const skipped =
+      a.user_id === ctx.userId && !ctx.rights.includes("portal.admin") ? selfLockedFields(p) : [];
+    for (const key of skipped) delete p[key];
+    const warning = skipped.length
+      ? `Не изменено: ${skipped.map((k) => SELF_LOCKED[k]).join(", ")} — у самого себя это меняет только суперадминистратор`
+      : undefined;
+    if (Object.keys(p).length === 0) throw new ToolError(warning ?? "Нечего менять");
     // Только человек портала: добавить нового этой же функцией базы агент не должен.
     await ctx.rpc<PortalUserCard>("access_user", { p_user: a.user_id });
     await ctx.rpc("access_user_save", { p_user: a.user_id, p });
-    return userCard(ctx, a.user_id, false);
+    return { warning, updated: true, ...(await userBrief(ctx, a.user_id)) };
   },
 });
 
@@ -535,6 +571,7 @@ const setStatus = defineTool({
     в карточке. Заблокированный сразу теряет вход в портал, его роли и история сохраняются; ИИ-агенты, подключённые им,
     перестают работать. Себя заблокировать нельзя, последнего суперадминистратора — тоже. Возвращает новый статус.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: USERS_RIGHTS,
   input: {
@@ -557,7 +594,7 @@ const setStatus = defineTool({
     return {
       id: card.user_id,
       name: card.full_name,
-      status: STATUS_LABEL[userStatus({ ...card, portal: !!card.effective?.portal }, today(tz))],
+      status: statusOf(card, tz),
       blocked_reason: card.blocked_reason,
       url: ctx.link(`/access/users/${card.user_id}`),
     };
@@ -573,6 +610,7 @@ const personalRights = defineTool({
     manage_permissions_catalog): права «в клубе» выдаются ролью. Выдать можно только то, что есть у самого сотрудника.
     Права начинают действовать сразу. Возвращает личные права после правки.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: USERS_RIGHTS,
   input: {
@@ -637,8 +675,26 @@ const denies = defineTool({
       throw new ToolError("Не передан ни один вид запрета: see, message, task или meet");
     }
     await ctx.rpc("access_user_reach_save", { p_user: a.user_id, p_deny: deny });
-    const card = await userCard(ctx, a.user_id, false);
-    return { id: card.id, name: card.name, reach: card.reach, url: card.url };
+    // Короткий ответ: только «Кому можно» и названия целей, без всей карточки.
+    const reach = await ctx.rpc<UserReach>("access_user_reach_get", { p_user: a.user_id });
+    const targets = REACH_KINDS.flatMap((k) => reach?.deny?.[k] ?? []);
+    const [units, roles, people] = await Promise.all([
+      targets.some((t) => t.type === "unit") ? loadUnits(ctx) : [],
+      targets.some((t) => t.type === "role") ? loadRoleNames(ctx) : [],
+      ctx.people([a.user_id, ...targetUserIds([targets])]),
+    ]);
+    return {
+      id: a.user_id,
+      name: people[a.user_id] ?? "Сотрудник",
+      reach: reach
+        ? reachView(reach, {
+            unit: nameMap(units, (u) => u.name),
+            role: nameMap(roles, (r) => r.name),
+            people,
+          })
+        : undefined,
+      url: ctx.link(`/access/users/${a.user_id}`),
+    };
   },
 });
 

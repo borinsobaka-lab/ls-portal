@@ -5,20 +5,28 @@ import { mergeTopics, sortChats, topicsOf } from "@/lib/chats/topics";
 import type { ChatFolder, ChatMember, ChatSearchHit, ChatSource } from "@/lib/chats/types";
 
 import { zonedIso } from "../time";
-import { defineTool, zLimit, type ToolContext, type ToolDef } from "../tool";
+import { defineTool, ToolError, zLimit, type ToolContext, type ToolDef } from "../tool";
 import {
+  budgetWindow,
   chatName,
   chatOf,
+  chatsByIds,
   chatType,
   chatUrl,
   fetchPage,
   fileLabel,
+  forwardChatIds,
   isMuted,
+  jsonSize,
+  loadChat,
   loadChats,
   messageBySeq,
   messageView,
+  MESSAGES_BUDGET,
   peopleIds,
+  pooled,
   previewView,
+  RPC_POOL,
   TYPE_HELP,
   viewOptions,
   zChat,
@@ -90,13 +98,14 @@ const list = defineTool({
       loadChats(ctx),
       a.folder_id ? ctx.rpc<ChatFolder[] | null>("chat_folders_list") : null,
     ]);
-    const [names, tz] = await Promise.all([ctx.people(peopleIds(chats)), ctx.timeZone()]);
-    const inFolder = a.folder_id
-      ? new Set((folders ?? []).find((f) => f.id === a.folder_id)?.chat_ids ?? [])
-      : null;
     const words = norm(a.query ?? "")
       .split(/\s+/)
       .filter(Boolean);
+    // Имена — только тех, кто нужен: для поиска по имени — собеседники личных чатов, дальше — люди страницы.
+    const peers = words.length ? await ctx.people(chats.map((c) => c.peer_id)) : {};
+    const inFolder = a.folder_id
+      ? new Set((folders ?? []).find((f) => f.id === a.folder_id)?.chat_ids ?? [])
+      : null;
     const rows = sortChats(mergeTopics(chats)).filter((c) => {
       const type = chatType(c);
       if (a.type === "direct") {
@@ -106,20 +115,24 @@ const list = defineTool({
       if (inFolder && !inFolder.has(c.id)) return false;
       if (words.length) {
         const hay = norm(
-          [chatName(c, chats, names), ...topicsOf(chats, c.id).map((t) => t.title ?? "")].join(" "),
+          [chatName(c, chats, peers), ...topicsOf(chats, c.id).map((t) => t.title ?? "")].join(" "),
         );
         if (!words.every((w) => hay.includes(w))) return false;
       }
       return true;
     });
     const page = rows.slice(a.offset, a.offset + a.limit);
+    const [names, tz] = await Promise.all([ctx.people(peopleIds(page)), ctx.timeZone()]);
     return {
       total: rows.length,
-      chats: page.map((c) => chatBrief(c, chats, names, tz, ctx)),
       next_offset: a.offset + page.length < rows.length ? a.offset + page.length : undefined,
+      chats: page.map((c) => chatBrief(c, chats, names, tz, ctx)),
     };
   },
 });
+
+/** Сколько знаков текста закреплённого сообщения отдаём в списке. */
+const PINNED_CLIP = 2000;
 
 const SETTING: Record<string, string> = { admins: "владелец и админы", all: "все участники" };
 
@@ -252,8 +265,14 @@ const history = defineTool({
     limit: zLimit(100, 30),
   },
   async run(a, ctx) {
-    const [chats, messages] = await Promise.all([
-      loadChats(ctx),
+    const places = [a.before_seq, a.after_seq, a.around_seq].filter((v) => v !== undefined);
+    if (places.length > 1) {
+      throw new ToolError(
+        "before_seq, after_seq и around_seq — только один из них за вызов (или ни одного — последние сообщения)",
+      );
+    }
+    const [c, fetched] = await Promise.all([
+      loadChat(ctx, a.chat_id),
       fetchPage(
         ctx,
         a.chat_id,
@@ -261,17 +280,36 @@ const history = defineTool({
         a.limit,
       ),
     ]);
-    const c = chatOf(chats, a.chat_id);
-    const o = await viewOptions(ctx, [messages, c], { chats });
+    const chats = [c, ...(await chatsByIds(ctx, forwardChatIds(fetched, [c.id])))];
+    const o = await viewOptions(ctx, [fetched, { peer_id: c.peer_id }], { chats });
+    const views = fetched.map((m) => messageView(m, o));
+    // Длинные сообщения: берём, сколько помещается, от места запроса — остальное по курсорам.
+    const anchor =
+      a.after_seq !== undefined
+        ? 0
+        : a.around_seq !== undefined
+          ? Math.max(
+              0,
+              fetched.findIndex((m) => m.seq >= (a.around_seq as number)),
+            )
+          : fetched.length - 1;
+    const { from, to } = budgetWindow(views.map(jsonSize), anchor, MESSAGES_BUDGET);
+    const messages = views.slice(from, to);
     const first = messages[0]?.seq;
     const last = messages[messages.length - 1]?.seq;
     return {
       chat: { id: c.id, type: chatType(c), title: chatName(c, chats, o.names) },
       last_read_seq: c.last_read_seq,
-      messages: messages.map((m) => messageView(m, o)),
+      last_seq: c.last_seq,
+      // Курсоры — до сообщений: длинный ответ клиент может обрезать с конца.
       has_older: first && first > 1 ? `есть: before_seq = ${first}` : undefined,
       has_newer: last && last < c.last_seq ? `есть: after_seq = ${last}` : undefined,
+      shortened:
+        messages.length < views.length
+          ? `показано ${messages.length} из ${views.length} сообщений страницы — длинные тексты; остальные — по has_older / has_newer`
+          : undefined,
       url: chatUrl(ctx, c.id),
+      messages,
     };
   },
 });
@@ -286,8 +324,9 @@ const message = defineTool({
   input: { chat_id: zChat(), seq: zSeq() },
   async run(a, ctx) {
     const m = await messageBySeq(ctx, a.chat_id, a.seq);
-    const [chats, receipts, acks] = await Promise.all([
-      loadChats(ctx),
+    const [c, forwarded, receipts, acks] = await Promise.all([
+      loadChat(ctx, a.chat_id),
+      chatsByIds(ctx, forwardChatIds([m], [a.chat_id])),
       m.kind === "text" && !m.deleted
         ? ctx.rpc<{ read: string[]; total: number }>("chat_read_receipts", { p_message: m.id })
         : null,
@@ -302,10 +341,10 @@ const message = defineTool({
             .catch(() => null)
         : null,
     ]);
-    const c = chatOf(chats, a.chat_id);
+    const chats = [c, ...forwarded];
     const o = await viewOptions(
       ctx,
-      [m, c, acks?.acked, { users: receipts?.read }, { users: acks?.pending }],
+      [m, { peer_id: c.peer_id }, acks?.acked, { users: receipts?.read }, { users: acks?.pending }],
       {
         chats,
         detailed: true,
@@ -339,12 +378,27 @@ const pinned = defineTool({
   section: "chats",
   title: "Закреплённые сообщения",
   description: `Закреплённые сообщения чата, от новых к старым — обычно там самое важное: правила, ссылки,
-    объявления. Формат сообщений — как в chats_history.`,
-  input: { chat_id: zChat() },
+    объявления. Формат сообщений — как в chats_history; длинный текст обрезан — целиком его отдаёт chats_message.
+    Следующая страница — offset = next_offset.`,
+  input: {
+    chat_id: zChat(),
+    limit: zLimit(50, 20),
+    offset: z.number().int().min(0).default(0).describe("Сколько закреплённых пропустить"),
+  },
   async run(a, ctx) {
     const rows = (await ctx.rpc<ChatMessage[] | null>("chat_pinned", { p_chat: a.chat_id })) ?? [];
-    const o = await viewOptions(ctx, rows);
-    return { pinned: rows.map((m) => messageView({ ...m, seq: Number(m.seq) }, o)) };
+    const part = rows
+      .slice(a.offset, a.offset + a.limit)
+      .map((m) => ({ ...m, seq: Number(m.seq) }));
+    const o = await viewOptions(ctx, part, { clip: PINNED_CLIP, clipHint: "chats_message" });
+    const views = part.map((m) => messageView(m, o));
+    const { to } = budgetWindow(views.map(jsonSize), 0, MESSAGES_BUDGET);
+    const shown = a.offset + to;
+    return {
+      total: rows.length,
+      next_offset: shown < rows.length ? shown : undefined,
+      pinned: views.slice(0, to),
+    };
   },
 });
 
@@ -364,19 +418,33 @@ const search = defineTool({
     limit: zLimit(200, 30),
   },
   async run(a, ctx) {
-    const [hits, chats] = await Promise.all([
-      ctx.rpc<ChatSearchHit[] | null>("chat_search", {
-        p_query: a.query,
-        p_chat: a.chat_id ?? null,
-        p_limit: a.limit,
-      }),
-      loadChats(ctx),
-    ]);
+    const hits = await ctx.rpc<ChatSearchHit[] | null>("chat_search", {
+      p_query: a.query,
+      p_chat: a.chat_id ?? null,
+      p_limit: a.limit,
+    });
     const rows = hits ?? [];
-    const [names, tz] = await Promise.all([ctx.people(peopleIds(rows, chats)), ctx.timeZone()]);
+    // Названия — только чатов с находками.
+    const chats = await chatsByIds(
+      ctx,
+      rows.map((h) => h.chat_id),
+    );
+    const [names, tz] = await Promise.all([
+      ctx.people(
+        peopleIds(
+          rows,
+          chats.map((c) => ({ peer_id: c.peer_id })),
+        ),
+      ),
+      ctx.timeZone(),
+    ]);
     const byId = new Map(chats.map((c) => [c.id, c]));
     return {
       found: rows.length,
+      more:
+        rows.length >= a.limit
+          ? "возможно, есть ещё — увеличьте limit или сузьте запрос"
+          : undefined,
       hits: rows.map((h) => {
         const c = byId.get(h.chat_id);
         return {
@@ -391,10 +459,6 @@ const search = defineTool({
           url: chatUrl(ctx, h.chat_id, Number(h.seq)),
         };
       }),
-      more:
-        rows.length >= a.limit
-          ? "возможно, есть ещё — увеличьте limit или сузьте запрос"
-          : undefined,
     };
   },
 });
@@ -429,19 +493,27 @@ const unread = defineTool({
           (y.last_message_at ?? "").localeCompare(x.last_message_at ?? ""),
       );
     const page = fresh.slice(0, a.limit);
-    const pages = await Promise.all(
-      page.map((c) =>
-        a.messages_per_chat > 0
-          ? fetchPage(ctx, c.id, { after: c.last_read_seq }, a.messages_per_chat)
-          : Promise.resolve([] as ChatMessage[]),
-      ),
-    );
-    const o = await viewOptions(ctx, [page, pages], { chats, clip: 1500 });
+    const pages =
+      a.messages_per_chat > 0
+        ? await pooled(page, RPC_POOL, (c) =>
+            fetchPage(ctx, c.id, { after: c.last_read_seq }, a.messages_per_chat),
+          )
+        : page.map(() => [] as ChatMessage[]);
+    const o = await viewOptions(ctx, [page.map((c) => ({ peer_id: c.peer_id })), pages], {
+      chats,
+      clip: 1500,
+    });
+    // Общий бюджет ответа: чаты идут по важности, последним сообщения достаются, пока есть место.
+    let left = MESSAGES_BUDGET;
     return {
       chats_with_unread: fresh.length,
+      more_chats: fresh.length > page.length ? fresh.length - page.length : undefined,
       chats: page.map((c, i) => {
-        const messages = pages[i];
-        const last = messages[messages.length - 1]?.seq;
+        const views = pages[i].map((m) => messageView(m, o));
+        const fit = left > 0 ? budgetWindow(views.map(jsonSize), 0, left).to : 0;
+        const messages = views.slice(0, fit);
+        left -= messages.reduce((sum, m) => sum + jsonSize(m), 0);
+        const last = messages[messages.length - 1]?.seq ?? c.last_read_seq;
         return {
           id: c.id,
           type: chatType(c),
@@ -450,12 +522,10 @@ const unread = defineTool({
           mentions: c.mentions || undefined,
           muted: isMuted(c) || undefined,
           last_read_seq: c.last_read_seq,
-          messages: messages.map((m) => messageView(m, o)),
-          more:
-            last && last < c.last_seq ? `есть ещё: chats_history, after_seq = ${last}` : undefined,
+          more: last < c.last_seq ? `есть ещё: chats_history, after_seq = ${last}` : undefined,
+          messages,
         };
       }),
-      more_chats: fresh.length > page.length ? fresh.length - page.length : undefined,
     };
   },
 });
@@ -521,8 +591,10 @@ const folders = defineTool({
       ctx.rpc<ChatFolder[] | null>("chat_folders_list"),
       loadChats(ctx),
     ]);
-    const names = await ctx.people(peopleIds(chats));
     const byId = new Map(chats.map((c) => [c.id, c]));
+    const names = await ctx.people(
+      (rows ?? []).flatMap((f) => (f.chat_ids ?? []).map((id) => byId.get(id)?.peer_id)),
+    );
     return {
       folders: (rows ?? []).map((f) => ({
         id: f.id,

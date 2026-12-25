@@ -40,7 +40,19 @@ const UNIT_ROLE: Record<string, string> = {
   member: "сотрудник",
 };
 
-const norm = (v: string) => v.toLowerCase().replace(/ё/g, "е");
+type SelfCard = {
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  position_name: string | null;
+  user_type: string | null;
+  units: { name: string; role: string }[] | null;
+  clubs: { name: string; role: string }[] | null;
+};
+
+/** Служебный адрес человека без почты не показываем. */
+const realText = (v: string | null | undefined) =>
+  v && !/@no-email\.invalid$/i.test(v.trim()) ? v : null;
 
 function personBrief(p: PersonRow) {
   return {
@@ -71,14 +83,25 @@ const me = defineTool({
     Вызывайте первым.`,
   input: {},
   async run(_args, ctx) {
-    const [people, timeZone] = await Promise.all([
-      ctx.rpc<PersonRow[]>("company_people"),
+    // Своя карточка — одним лёгким запросом, без всего справочника людей.
+    const [card, timeZone] = await Promise.all([
+      ctx.rpc<SelfCard | null>("person_card", { p_user: ctx.userId }),
       ctx.timeZone(),
     ]);
-    const self = (people ?? []).find((p) => p.user_id === ctx.userId);
     const now = new Date();
     return {
-      user: self ? personBrief(self) : { id: ctx.userId },
+      user: card
+        ? {
+            id: ctx.userId,
+            name: realText(card.full_name) ?? realText(card.email) ?? "Сотрудник",
+            position: card.position_name,
+            type: card.user_type ? (USER_TYPE[card.user_type] ?? card.user_type) : null,
+            units: (card.units ?? []).map((u) => `${u.name} (${UNIT_ROLE[u.role] ?? u.role})`),
+            clubs: (card.clubs ?? []).map((c) => c.name),
+            email: realText(card.email),
+            phone: card.phone,
+          }
+        : { id: ctx.userId },
       timezone: timeZone,
       now: zonedIso(now, timeZone),
       weekday: zonedWeekday(now, timeZone),
@@ -99,7 +122,7 @@ const find = defineTool({
   description: `Поиск людей портала по имени, должности, подразделению, городу или почте — чтобы получить id
     человека для других инструментов (исполнитель задачи, участник встречи, собеседник в чате). Все слова запроса
     должны встретиться. В ответе — что сотруднику можно с этим человеком: писать, ставить задачи, звать на
-    встречи. Без запроса — первые люди по алфавиту.`,
+    встречи. Без запроса — люди по алфавиту. Следующая страница — offset = next_offset.`,
   input: {
     query: z
       .string()
@@ -107,33 +130,21 @@ const find = defineTool({
       .optional()
       .describe("Имя, фамилия, должность, отдел, город или почта"),
     limit: zLimit(100, 20),
+    offset: z.number().int().min(0).default(0).describe("Сколько людей пропустить"),
   },
   async run(args, ctx) {
-    const people = (await ctx.rpc<PersonRow[]>("company_people")) ?? [];
-    const words = norm(args.query ?? "")
-      .split(/\s+/)
-      .filter(Boolean);
-    const found = people
-      .filter((p) => {
-        if (words.length === 0) return true;
-        const hay = norm(
-          [
-            p.full_name,
-            p.position_name,
-            p.email,
-            ...(p.units ?? []).map((u) => u.name),
-            ...(p.cities ?? []),
-            ...(p.clubs ?? []).map((c) => c.name),
-          ]
-            .filter(Boolean)
-            .join(" "),
-        );
-        return words.every((w) => hay.includes(w));
-      })
-      .sort((a, b) => a.full_name.localeCompare(b.full_name, "ru"));
+    // Ищет база (те же строки и видимость, что у справочника «Компании») — в ответ идёт только страница.
+    const found = await ctx.rpc<{ total: number; people: PersonRow[] | null } | null>(
+      "company_people_find",
+      { p_query: args.query ?? null, p_limit: args.limit, p_offset: args.offset },
+    );
+    const people = found?.people ?? [];
+    const total = Number(found?.total ?? 0);
+    const shown = args.offset + people.length;
     return {
-      total: found.length,
-      people: found.slice(0, args.limit).map(personBrief),
+      total,
+      next_offset: people.length > 0 && shown < total ? shown : undefined,
+      people: people.map(personBrief),
     };
   },
 });

@@ -218,6 +218,11 @@ describe("пользователи и роли — логика", () => {
     expect(
       accessErrorText('duplicate key value violates unique constraint "access_roles_name_uidx"'),
     ).toBe("Роль с таким названием уже есть");
+    expect(
+      accessErrorText("access_role_grant", "Нельзя добавить в роль «Журнал» — у вас его нет"),
+    ).toBe("Нельзя добавить в роль «Журнал» — у вас его нет");
+    expect(accessErrorText("access_role_self")).toContain("другой администратор");
+    expect(accessErrorText("access_hq_forbidden")).toContain("Управляющая компания");
     expect(accessErrorText("что-то другое")).toBe("что-то другое");
     expect(splitFullName("Иванова Анна Мария")).toEqual({
       last_name: "Иванова",

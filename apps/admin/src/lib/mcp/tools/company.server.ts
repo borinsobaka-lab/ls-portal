@@ -82,6 +82,10 @@ const EDIT_RULE =
 /** «В сети» — пульс открытой вкладки портала за последние 2 минуты (lib/company.ts). */
 const ONLINE_MS = 2 * 60_000;
 
+const zOffset = z.number().int().min(0).default(0).describe("Сколько строк пропустить");
+const nextOffset = (offset: number, shown: number, total: number) =>
+  shown > 0 && offset + shown < total ? offset + shown : undefined;
+
 const person = (id: string, names: Record<string, string>) => ({
   id,
   name: names[id] ?? "Сотрудник",
@@ -317,7 +321,7 @@ const birthdays = defineTool({
   title: "Ближайшие дни рождения",
   description: `Дни рождения коллег в ближайшие days дней (с сегодняшнего): кто, дата, через сколько дней, сколько
     лет исполнится — только у тех, кто открыл год рождения. У кого дата не указана, тех в списке нет. Свою дату
-    или дату подчинённого задаёт company_birthday_set.`,
+    или дату подчинённого задаёт company_birthday_set. Следующая страница — offset = next_offset.`,
   input: {
     days: z
       .number()
@@ -327,6 +331,7 @@ const birthdays = defineTool({
       .default(30)
       .describe("На сколько дней вперёд (0 — только сегодня)"),
     limit: zLimit(300, 100),
+    offset: zOffset,
   },
   async run(a, ctx) {
     const rows =
@@ -334,11 +339,12 @@ const birthdays = defineTool({
         "people_birthdays_upcoming",
         { p_days: a.days },
       )) ?? [];
-    const part = rows.slice(0, a.limit);
+    const part = rows.slice(a.offset, a.offset + a.limit);
     const [names, day] = await Promise.all([ctx.people(part.map((r) => r.user_id)), today(ctx)]);
     return {
       today: day,
       total: rows.length,
+      next_offset: nextOffset(a.offset, part.length, rows.length),
       birthdays: part.map((r) => {
         const inDays = daysBetween(day, r.date);
         return {
@@ -359,8 +365,8 @@ const birthdaySet = defineTool({
   section: "company",
   title: "Указать день рождения",
   description: `Записывает или убирает дату рождения — свою (без user_id) или другого человека. ${EDIT_RULE}
-    show_year — показывать ли год (и возраст) коллегам; без него они видят только день и месяц. date: null — убрать
-    дату. В день рождения коллегам по подразделениям приходит уведомление. Текущее значение — company_person.`,
+    show_year — показывать ли год (и возраст) коллегам: false — видят только день и месяц; не передан — остаётся как
+    было (у новой даты — скрыт). date: null — убрать дату. В день рождения коллегам по подразделениям приходит уведомление. Текущее значение — company_person.`,
   write: true,
   idempotent: true,
   input: {
@@ -368,17 +374,26 @@ const birthdaySet = defineTool({
     date: zDate("Дата рождения полностью, с годом")
       .nullable()
       .describe("Дата рождения ГГГГ-ММ-ДД; null — убрать"),
-    show_year: z.boolean().default(false).describe("Показывать год рождения и возраст коллегам"),
+    show_year: z
+      .boolean()
+      .optional()
+      .describe("Показывать год рождения и возраст коллегам; без него — как было"),
   },
   async run(a, ctx) {
     const userId = a.user_id ?? ctx.userId;
     if (a.date && a.date > (await today(ctx))) {
       throw new ToolError("Дата рождения не может быть в будущем");
     }
+    // Не передали show_year — не сбрасываем то, что человек выбрал сам.
+    const showYear =
+      a.show_year ??
+      (a.date
+        ? !!(await ctx.rpc<BirthdayInfo>("people_birthday_get", { p_user: userId }))?.show_year
+        : false);
     await ctx.rpc("people_birthday_save", {
       p_user: userId,
       p_date: a.date,
-      p_show_year: a.show_year,
+      p_show_year: showYear,
     });
     const [info, names] = await Promise.all([
       ctx.rpc<BirthdayInfo>("people_birthday_get", { p_user: userId }),
@@ -402,12 +417,14 @@ const absences = defineTool({
   description: `Кто и когда отсутствует за период (отпуск, больничный, командировка, отгул, «нет на месте»):
     человек, вид, даты «с — по» включительно, now — отсутствует сегодня. Без дат — с сегодняшнего дня на 30 дней.
     Период — не больше 400 дней. Заметку (note) и can_edit видит только тот, кто может править эту запись. id
-    записи нужен для company_absence_save и company_absence_delete. ${ABSENCE_HELP}`,
+    записи нужен для company_absence_save и company_absence_delete. Следующая страница — offset = next_offset.
+    ${ABSENCE_HELP}`,
   input: {
     from: zDate("Начало периода (по умолчанию — сегодня)").optional(),
     to: zDate("Конец периода (по умолчанию — через 30 дней после начала)").optional(),
     user_id: zId("Только отсутствия этого человека (id из people_find)").optional(),
     limit: zLimit(300, 100),
+    offset: zOffset,
   },
   async run(a, ctx) {
     const day = await today(ctx);
@@ -418,60 +435,112 @@ const absences = defineTool({
     const all =
       (await ctx.rpc<AbsenceRow[]>("people_absences_list", { p_from: from, p_to: to })) ?? [];
     const rows = a.user_id ? all.filter((r) => r.user_id === a.user_id) : all;
-    const part = rows.slice(0, a.limit);
+    const part = rows.slice(a.offset, a.offset + a.limit);
     const names = await ctx.people(part.map((r) => r.user_id));
     return {
       from,
       to,
       today: day,
       total: rows.length,
+      next_offset: nextOffset(a.offset, part.length, rows.length),
       absences: part.map((r) => absenceView(r, names, day)),
       url: ctx.link("/company/absences"),
     };
   },
 });
 
+/**
+ * Запись об отсутствии по id: база отдаёт их только периодами до 400 дней —
+ * смотрим вокруг сегодняшнего дня (±200), затем дальше (до ±600).
+ */
+async function findAbsence(ctx: ToolContext, id: string): Promise<AbsenceRow | null> {
+  const day = await today(ctx);
+  const load = async (from: number, to: number) =>
+    (await ctx.rpc<AbsenceRow[]>("people_absences_list", {
+      p_from: addDays(day, from),
+      p_to: addDays(day, to),
+    })) ?? [];
+  const near = (await load(-200, 200)).find((r) => r.id === id);
+  if (near) return near;
+  const far = await Promise.all([load(-600, -200), load(200, 600)]);
+  return far.flat().find((r) => r.id === id) ?? null;
+}
+
 const absenceSave = defineTool({
   name: "company_absence_save",
   section: "company",
   title: "Записать отсутствие",
-  description: `Добавляет отсутствие (без id) или меняет существующее (id из company_absences — тогда передайте все
-    поля заново). Без user_id — самому сотруднику. ${EDIT_RULE} Даты «с — по» включительно, не дольше года.
+  description: `Добавляет отсутствие (без id — нужны kind, from, to; без user_id — самому сотруднику) или меняет
+    существующее (id из company_absences): передавайте только то, что меняется, — человек, вид, даты и заметка
+    остаются прежними; note: null — убрать заметку. ${EDIT_RULE} Даты «с — по» включительно, не дольше года.
     Отсутствие видят все коллеги (в карточке человека, «Компании», календаре), заметку — только те, кто может
     править. Уведомлений никому не уходит. ${ABSENCE_HELP}`,
   write: true,
   input: {
     id: zId("id записи из company_absences — изменить её; без id — новая запись").optional(),
-    user_id: zId("Кто отсутствует (id из people_find); без него — сам сотрудник").optional(),
-    kind: z.enum(ABSENCE_KINDS).describe("Вид отсутствия"),
-    from: zDate("Первый день отсутствия"),
-    to: zDate("Последний день отсутствия (включительно)"),
+    user_id: zId(
+      "Кто отсутствует (id из people_find); у новой записи без него — сам сотрудник, при правке — как было",
+    ).optional(),
+    kind: z.enum(ABSENCE_KINDS).optional().describe("Вид отсутствия (у новой записи обязателен)"),
+    from: zDate("Первый день отсутствия (у новой записи обязателен)").optional(),
+    to: zDate("Последний день отсутствия, включительно (у новой записи обязателен)").optional(),
     note: z
       .string()
       .max(200)
+      .nullable()
       .optional()
-      .describe("Заметка — видят только те, кто может править запись"),
+      .describe("Заметка — видят только те, кто может править запись; null — убрать"),
   },
   async run(a, ctx) {
-    if (a.to < a.from) throw new ToolError("Последний день (to) раньше первого (from)");
-    if (daysBetween(a.from, a.to) > 366) throw new ToolError("Отсутствие — не дольше года");
-    const userId = a.user_id ?? ctx.userId;
+    let userId = a.user_id;
+    let { kind, from, to, note } = a;
+    if (a.id) {
+      const complete =
+        userId !== undefined &&
+        kind !== undefined &&
+        from !== undefined &&
+        to !== undefined &&
+        note !== undefined;
+      // Недостающее берём из самой записи: иначе правка дат переписала бы
+      // отсутствие на вызывающего и стёрла заметку.
+      const current = complete ? null : await findAbsence(ctx, a.id);
+      if (!complete && !current) {
+        throw new ToolError(
+          "Запись с таким id не найдена среди отсутствий за 600 дней до и после сегодняшнего дня. Проверьте id (company_absences) или передайте все поля: user_id, kind, from, to и note",
+        );
+      }
+      if (current && !current.can_edit) {
+        throw new ToolError(`Править эту запись сотруднику нельзя. ${EDIT_RULE}`);
+      }
+      userId ??= current?.user_id;
+      kind ??= current?.kind as (typeof ABSENCE_KINDS)[number] | undefined;
+      from ??= current?.starts_on;
+      to ??= current?.ends_on;
+      if (note === undefined) note = current?.note ?? null;
+    } else {
+      userId ??= ctx.userId;
+    }
+    if (!userId || !kind || !from || !to) {
+      throw new ToolError("Для новой записи нужны kind, from и to");
+    }
+    if (to < from) throw new ToolError("Последний день (to) раньше первого (from)");
+    if (daysBetween(from, to) > 366) throw new ToolError("Отсутствие — не дольше года");
     const id = await ctx.rpc<string>("people_absence_save", {
       p_id: a.id ?? null,
       p_user: userId,
-      p_kind: a.kind,
-      p_from: a.from,
-      p_to: a.to,
-      p_note: a.note ?? null,
+      p_kind: kind,
+      p_from: from,
+      p_to: to,
+      p_note: note ?? null,
     });
     const names = await ctx.people([userId]);
     return {
       id,
       user: person(userId, names),
-      kind_label: ABSENCE_LABEL[a.kind],
-      from: a.from,
-      to: a.to,
-      note: a.note,
+      kind_label: ABSENCE_LABEL[kind] ?? kind,
+      from,
+      to,
+      note,
       url: ctx.link("/company/absences"),
     };
   },

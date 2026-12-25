@@ -683,6 +683,22 @@
     "definer": true
    }
   ],
+  "access_can_view_user": [
+   {
+    "args": [
+     {
+      "name": "_actor",
+      "required": true
+     },
+     {
+      "name": "_target",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "access_compile": [
    {
     "args": [
@@ -888,6 +904,30 @@
      "authenticated",
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "access_perm_grant_problem": [
+   {
+    "args": [
+     {
+      "name": "_actor",
+      "required": true
+     },
+     {
+      "name": "_perm_key",
+      "required": true
+     },
+     {
+      "name": "_target_id",
+      "required": true
+     },
+     {
+      "name": "_level",
+      "required": true
+     }
+    ],
+    "roles": [],
     "definer": true
    }
   ],
@@ -7275,6 +7315,21 @@
     "definer": true
    }
   ],
+  "cal_event_series_changes": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "cal_events_cleanup_ad": [
    {
     "args": [],
@@ -8213,6 +8268,21 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "chat_brief": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated",
+     "service_role"
     ],
     "definer": true
    }
@@ -9664,6 +9734,28 @@
     "definer": true
    }
   ],
+  "chat_sender_read": [
+   {
+    "args": [
+     {
+      "name": "p_chat",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_seq",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "chat_set_notify": [
    {
     "args": [
@@ -10531,6 +10623,28 @@
      "authenticated"
     ],
     "definer": true
+   }
+  ],
+  "company_people_find": [
+   {
+    "args": [
+     {
+      "name": "p_query",
+      "required": false
+     },
+     {
+      "name": "p_limit",
+      "required": false
+     },
+     {
+      "name": "p_offset",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": false
    }
   ],
   "company_presence": [
@@ -12069,6 +12183,10 @@
      {
       "name": "p_ms",
       "required": true
+     },
+     {
+      "name": "p_subject",
+      "required": false
      }
     ],
     "roles": [
@@ -12409,6 +12527,26 @@
      "service_role"
     ],
     "definer": true
+   }
+  ],
+  "mcp_request": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
+   }
+  ],
+  "mcp_request_connection": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "mcp_sections": [
@@ -16233,6 +16371,28 @@
     "definer": true
    }
   ],
+  "task_checklist_create": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_title",
+      "required": true
+     },
+     {
+      "name": "p_items",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "task_checklist_delete": [
    {
     "args": [
@@ -16703,6 +16863,29 @@
       "required": true
      }
     ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_ids_by_numbers": [
+   {
+    "args": [
+     {
+      "name": "p_numbers",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_is_admin": [
+   {
+    "args": [],
     "roles": [
      "authenticated"
     ],
@@ -21402,7 +21585,8 @@
     "status",
     "error",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "via_agent"
    ]
   },
   "class_sessions": {
@@ -22011,7 +22195,8 @@
     "ok",
     "error",
     "ms",
-    "created_at"
+    "created_at",
+    "subject"
    ]
   },
   "mcp_clients": {

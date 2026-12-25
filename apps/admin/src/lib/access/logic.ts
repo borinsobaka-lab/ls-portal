@@ -551,6 +551,11 @@ const ERRORS: Record<string, string> = {
     "Своё место в структуре и клубы собственника меняет другой администратор — от этого меняются ваши права",
   access_structure_grant:
     "От этого изменения у людей прибавятся права, которых вы выдать не можете — попросите администратора с такими правами",
+  access_role_grant: "В роль можно добавить только права, которые есть у вас самих",
+  access_role_self:
+    "Права и «Кому можно» роли, которая выдана вам самим, меняет другой администратор",
+  access_hq_forbidden:
+    "Тип «Управляющая компания» ставит суперадминистратор или администратор всех пользователей",
   org_unit_cycle: "Нельзя перенести подразделение внутрь самого себя",
   org_unit_has_children: "Сначала перенесите или удалите вложенные подразделения",
   org_unit_not_found: "Подразделение не найдено — обновите страницу",
@@ -565,6 +570,7 @@ const UNIQUE: [RegExp, string][] = [
 /** Текст ошибки базы для тоста; detail — причина у access_grant_denied. */
 export function accessErrorText(message: string, detail?: string | null): string {
   if (message === "access_grant_denied") return detail || "Эту роль вам выдавать нельзя";
+  if (message === "access_role_grant" && detail) return detail;
   const reach = reachErrorText(message, detail);
   if (reach) return reach;
   if (ERRORS[message]) return ERRORS[message];

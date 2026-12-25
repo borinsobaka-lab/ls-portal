@@ -15,7 +15,12 @@ export const MCP_PATH = "/api/mcp";
 /** Сроки (секунды): access-токен, refresh-токен (от последнего обновления), токен базы на вызов. */
 export const ACCESS_TOKEN_SECONDS = 60 * 60;
 export const REFRESH_TOKEN_SECONDS = 90 * 24 * 60 * 60;
-export const USER_JWT_SECONDS = 120;
+// Токен базы живёт дольше самого долгого вызова (клиенты ждут до 240 с), а один
+// запрос к базе — не дольше DB_TIMEOUT_MS.
+export const USER_JWT_SECONDS = 300;
+export const DB_TIMEOUT_MS = 60_000;
+/** Сколько сервер помнит права сотрудника (список инструментов); границу держит база. */
+export const SCOPE_CACHE_MS = 30_000;
 /** Вызовов инструментов в минуту на подключение. */
 export const CALLS_PER_MINUTE = 120;
 

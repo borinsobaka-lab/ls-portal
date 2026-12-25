@@ -1,15 +1,8 @@
 import { z } from "zod/v4";
 
 import { taskErrorText } from "@/lib/tasks/errors";
-import {
-  addDays,
-  hhmm,
-  localDay,
-  nextWorkingDay,
-  plural,
-  recurrenceText,
-  zoned,
-} from "@/lib/tasks/logic";
+import { addDays, hhmm, localDay, plural, recurrenceText } from "@/lib/tasks/logic";
+import { templateDeadline } from "@/lib/tasks/templates";
 import type {
   Recurrence,
   RecurrenceRule,
@@ -27,10 +20,11 @@ import {
   ToolError,
   zDate,
   zId,
+  zMoment,
   type ToolContext,
   type ToolDef,
 } from "../tool";
-import { loadTask, MY_ROLE, person, zNumber } from "./tasks-shared.server";
+import { MY_ROLE, person, resolveTasks, zNumber } from "./tasks-shared.server";
 
 /**
  * «Задачи» — регулярные задачи и шаблоны (общая «заготовка задачи» без дат),
@@ -238,25 +232,21 @@ function draftView(t: RecurrenceTask, names: Record<string, string>, tags: TagRo
 const loadTags = async (ctx: ToolContext, t: RecurrenceTask) =>
   t.tags?.length ? ((await ctx.rpc<TagRow[] | null>("task_tags_list")) ?? []) : [];
 
-/**
- * Срок «через N рабочих дней» от сегодня — как считает база для регулярных
- * (`work_add_days`): выходной сегодня — от ближайшего рабочего дня.
- */
-async function offsetDeadline(ctx: ToolContext, days: number, time?: string | null) {
-  const [tz, settings] = await Promise.all([
-    ctx.timeZone(),
-    ctx.rpc<{ workday_end?: string } | null>("portal_settings_get"),
-  ]);
+/** Срок «через N рабочих дней» от сегодня — как его ставит форма задачи по шаблону. */
+async function offsetDeadline(ctx: ToolContext, task: RecurrenceTask) {
+  const days = task.deadline_days;
+  if (days === null || days === undefined) return null;
+  const tz = await ctx.timeZone();
   const today = localDay(new Date(), tz);
-  const rows =
-    (await ctx.rpc<{ day: string; kind: DayKind }[] | null>("work_calendar_range", {
+  const [settings, rows] = await Promise.all([
+    ctx.rpc<{ workday_end?: string } | null>("portal_settings_get"),
+    ctx.rpc<{ day: string; kind: DayKind }[] | null>("work_calendar_range", {
       p_from: today,
       p_to: addDays(today, Math.min(days * 2 + 60, 790)),
-    })) ?? [];
-  const cal = new Map(rows.map((d) => [d.day, d.kind]));
-  let day = nextWorkingDay(today, cal);
-  for (let i = 0; i < days; i++) day = nextWorkingDay(addDays(day, 1), cal);
-  return zoned(day, hhmm(time || settings?.workday_end), tz).toISOString();
+    }),
+  ]);
+  const cal = new Map((rows ?? []).map((d) => [d.day, d.kind]));
+  return templateDeadline(task, new Date(), tz, hhmm(settings?.workday_end), cal);
 }
 
 // ================================================================ регулярные задачи
@@ -448,9 +438,11 @@ const recurrenceSave = defineTool({
       p.mode = a.if_previous_open ?? "wait";
       p.active = a.active ?? true;
       if (a.first_task_numbers?.length) {
-        const first = [];
-        for (const n of a.first_task_numbers) first.push((await loadTask(ctx, n)).id);
-        p.first_tasks = first;
+        const { found, missing } = await resolveTasks(ctx, a.first_task_numbers);
+        if (missing.length) {
+          throw new ToolError(`Задачи не найдены или нет доступа: ${missing.join(", ")}`);
+        }
+        p.first_tasks = found.map((t) => t.id);
       }
     }
     const id = await ctx.rpc<string>("task_recurrence_save", { p_id: a.recurrence_id ?? null, p });
@@ -699,12 +691,7 @@ const templateDelete = defineTool({
 export async function templateDefaults(ctx: ToolContext, templateId: string) {
   const template = (await loadTemplates(ctx)).find((t) => t.id === templateId);
   if (!template) throw new ToolError("Шаблон не найден или недоступен — список в tasks_templates");
-  const t = template.task;
-  const deadline =
-    t.deadline_days === null || t.deadline_days === undefined
-      ? null
-      : await offsetDeadline(ctx, t.deadline_days, t.deadline_time);
-  return { task: t, deadline };
+  return { task: template.task, deadline: await offsetDeadline(ctx, template.task) };
 }
 
 // ================================================================ руководителю
@@ -843,14 +830,14 @@ const bulk = defineTool({
     проект (project_id; null — убрать из проекта), срочность, завершить (status = complete) или отменить (cancel).
     Можно несколько изменений сразу. Права проверяются у каждой задачи отдельно, как при одиночном действии:
     что не получилось — в failed с причиной, остальные выполняются. reason — причина (переноса срока, передачи,
-    отмены): обязательна, если исполнитель сам переносит срок. Участники задач получают обычные уведомления.`,
+    отмены): обязательна, если исполнитель сам переносит срок. Участники задач получают обычные уведомления.
+    Отменить одним действием нельзя — перед вызовом покажите сотруднику список задач и что изменится.`,
   write: true,
+  destructive: true,
   input: {
     numbers: z.array(zNumber).min(1).max(100).describe("Номера задач"),
     assignee_id: zId("Новый исполнитель (id из people_find)").optional(),
-    deadline: z
-      .string()
-      .refine((v) => !Number.isNaN(Date.parse(v)), "нужен момент времени ISO 8601 со смещением")
+    deadline: zMoment("Новый срок")
       .nullable()
       .optional()
       .describe(
@@ -879,23 +866,8 @@ const bulk = defineTool({
         "Не передано действие: assignee_id, deadline, project_id, urgent или status",
       );
     }
-    const numbers = [...new Set(a.numbers)];
-    const ids: string[] = [];
-    const missing: number[] = [];
-    for (let i = 0; i < numbers.length; i += 10) {
-      const found = await Promise.all(
-        numbers.slice(i, i + 10).map(async (n) => {
-          const t = await ctx
-            .rpc<{ id: string } | null>("task_get", { p_number: n })
-            .catch(() => null);
-          return { n, id: t?.id };
-        }),
-      );
-      for (const f of found) {
-        if (f.id) ids.push(f.id);
-        else missing.push(f.n);
-      }
-    }
+    const { found, missing } = await resolveTasks(ctx, a.numbers);
+    const ids = found.map((t) => t.id);
     const result = ids.length
       ? await ctx.rpc<{
           ok: number;

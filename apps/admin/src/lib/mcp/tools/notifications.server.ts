@@ -60,6 +60,8 @@ const KINDS = NOTIF_KINDS.filter((k) => !k.hidden);
 /** Разделы видов: первая часть ключа («task») → подпись блока настроек («Задачи»). */
 const GROUPS = new Map(KINDS.map((k) => [k.key.split(".")[0], k.group]));
 const CHANNELS = ["push", "email", "messenger"] as const;
+/** «Не беспокоить» агент ставит не дальше этого: забытая тишина на год — потерянные пуши. */
+const DND_MAX_DAYS = 30;
 const CHANNEL_LABEL: Record<NotifChannel, string> = {
   push: "пуш",
   email: "почта",
@@ -148,6 +150,8 @@ const list = defineTool({
     const full = items.length >= a.limit;
     return {
       unread_total: unread ?? 0,
+      // Курсор — время строки как отдала база (с долями секунды), иначе строки на границе потеряются.
+      next_before: full ? items[items.length - 1].updated_at : undefined,
       notifications: items.map((n) => {
         const view = notifView(n);
         const line = notifLine(view, n.actor_name);
@@ -167,8 +171,6 @@ const list = defineTool({
           url: n.url ? ctx.link(n.url) : undefined,
         };
       }),
-      // Курсор — время строки как отдала база (с долями секунды), иначе строки на границе потеряются.
-      next_before: full ? items[items.length - 1].updated_at : undefined,
     };
   },
 });
@@ -193,7 +195,7 @@ const markRead = defineTool({
   description: `Отмечает прочитанными выбранные уведомления (ids из notifications_list) или все сразу (all: true —
     как «Прочитать все» в портале). Вызывайте только по прямой просьбе сотрудника: прочитанное пропадает из
     его непрочитанных и со значка, вернуть отметку нельзя. Просто пересказать ленту — не повод отмечать.
-    Возвращает, сколько отмечено и сколько непрочитанных осталось.`,
+    Возвращает, сколько строк ленты отмечено и сколько непрочитанных осталось.`,
   write: true,
   idempotent: true,
   input: {
@@ -211,9 +213,12 @@ const markRead = defineTool({
         "Передайте либо ids (какие отметить), либо all: true (все) — что-то одно",
       );
     }
-    const marked = await ctx.rpc<number>("notif_mark_read", { p_ids: a.all ? null : a.ids });
-    const left = await ctx.rpc<number>("notif_unread_count");
-    return { marked: marked ?? 0, unread_left: left ?? 0 };
+    // Считаем по видимой ленте: база отмечает и скрытые строки (сообщения чатов,
+    // которые в ленту не попадают) — её число сотруднику ничего не говорит.
+    const before = (await ctx.rpc<number>("notif_unread_count")) ?? 0;
+    await ctx.rpc<number>("notif_mark_read", { p_ids: a.all ? null : a.ids });
+    const left = (await ctx.rpc<number>("notif_unread_count")) ?? 0;
+    return { marked: Math.max(before - left, 0), unread_left: left };
   },
 });
 
@@ -252,7 +257,7 @@ const settingsUpdate = defineTool({
       .nullable()
       .optional()
       .describe(
-        "«Не беспокоить» до этого момента (ISO 8601 со смещением, в будущем); null — выключить",
+        "«Не беспокоить» до этого момента (ISO 8601 со смещением, в будущем, не дальше 30 дней); null — выключить",
       ),
     quiet_enabled: z.boolean().optional().describe("Тихие часы каждый день: включить / выключить"),
     quiet_from: zTime("Начало тихих часов").optional(),
@@ -292,7 +297,12 @@ const settingsUpdate = defineTool({
           "dnd_until уже в прошлом — укажите момент в будущем или null, чтобы выключить",
         );
       }
-      p.dnd_until = a.dnd_until;
+      if (a.dnd_until && Date.parse(a.dnd_until) > Date.now() + DND_MAX_DAYS * 86_400_000) {
+        throw new ToolError(
+          `dnd_until дальше ${DND_MAX_DAYS} дней от сейчас: «Не беспокоить» на такой срок — почти наверняка ошибка в дате. Укажите момент ближе`,
+        );
+      }
+      p.dnd_until = a.dnd_until ? new Date(a.dnd_until).toISOString() : null;
     }
     if (a.quiet_enabled !== undefined) p.quiet_enabled = a.quiet_enabled;
     if (a.quiet_from !== undefined) p.quiet_from = a.quiet_from;

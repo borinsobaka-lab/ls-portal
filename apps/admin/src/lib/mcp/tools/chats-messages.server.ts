@@ -8,10 +8,10 @@ import { defineTool, ToolError, zId, zMoment, type ToolContext, type ToolDef } f
 import {
   chatBody,
   chatName,
+  chatsByIds,
   chatUrl,
   explain,
   fileLabel,
-  loadChats,
   messageBySeq,
   messagesBySeq,
   plainMessage,
@@ -45,8 +45,8 @@ const send = defineTool({
     Участники получат уведомление, упомянутые и автор сообщения, на которое ответили, — отдельное. Начать личную
     переписку можно не с каждым: кому сотруднику можно писать, показывает people_find (can: «писать»); на отказ
     базы не ищите обход. В канал и в группу «пишут только админы» может писать только владелец или админ. Отправка
-    отмечает чат прочитанным до этого сообщения — как в портале. Возвращает отправленное сообщение с его seq и
-    ссылкой. Файлы приложить нельзя. Повторный вызов отправит сообщение ещё раз.`,
+    НЕ отмечает чужие сообщения прочитанными: непрочитанное сотрудника остаётся непрочитанным. Подпись упоминания
+    портал ставит сам — по id. Возвращает отправленное сообщение с его seq и ссылкой. Файлы приложить нельзя.`,
   write: true,
   input: {
     ...zTarget,
@@ -54,7 +54,7 @@ const send = defineTool({
     reply_to_seq: zSeq("Ответить на сообщение этого чата").optional(),
   },
   async run(a, ctx) {
-    const body = chatBody(a.text);
+    const body = await chatBody(ctx, a.text);
     const chatId = await targetChat(ctx, a);
     const sent = await ctx.rpc<ChatMessage>("chat_send", {
       p_chat: chatId,
@@ -99,12 +99,18 @@ const edit = defineTool({
   section: "chats",
   title: "Изменить своё сообщение",
   description: `Заменяет текст своего сообщения (чужое изменить нельзя); у сообщения появится пометка «изменено».
-    Текст заменяется целиком. Вложения остаются.`,
+    Текст заменяется целиком, прежний не восстановить. Вложения остаются. Опрос так не правится.`,
   write: true,
+  destructive: true,
   input: { chat_id: zChat(), seq: zSeq(), text: zText("Новый текст целиком") },
   async run(a, ctx) {
-    const body = chatBody(a.text);
-    const m = await messageBySeq(ctx, a.chat_id, a.seq);
+    const body = await chatBody(ctx, a.text);
+    const m = plainMessage(await messageBySeq(ctx, a.chat_id, a.seq), "изменить");
+    if (m.poll) {
+      throw new ToolError(
+        `Сообщение №${a.seq} — опрос: его текст не правится (вопрос и варианты остались бы прежними). Закрыть — chats_poll_close, удалить — chats_delete_message`,
+      );
+    }
     const next = await ctx.rpc<ChatMessage>("chat_edit", {
       p_message: m.id,
       p_content: body.content,
@@ -147,7 +153,7 @@ const forward = defineTool({
     comment: zText("Сопроводительное сообщение").optional(),
   },
   async run(a, ctx) {
-    const body = a.comment ? chatBody(a.comment) : null;
+    const body = a.comment ? await chatBody(ctx, a.comment) : null;
     const messages = (await messagesBySeq(ctx, a.chat_id, a.seqs)).map((m) =>
       plainMessage(m, "переслать"),
     );
@@ -244,8 +250,14 @@ const markRead = defineTool({
 // ---------------------------------------------------------------- отложенные
 
 async function scheduledView(ctx: ToolContext, rows: ChatScheduled[]) {
-  const chats = rows.length ? await loadChats(ctx) : [];
-  const [names, tz] = await Promise.all([ctx.people(peopleIds(chats)), ctx.timeZone()]);
+  const chats = await chatsByIds(
+    ctx,
+    rows.map((s) => s.chat_id),
+  );
+  const [names, tz] = await Promise.all([
+    ctx.people(peopleIds(chats.map((c) => ({ peer_id: c.peer_id })))),
+    ctx.timeZone(),
+  ]);
   const byId = new Map(chats.map((c) => [c.id, c]));
   return rows.map((s) => {
     const c = byId.get(s.chat_id);
@@ -292,7 +304,7 @@ const schedule = defineTool({
     reply_to_seq: zSeq("Ответить на сообщение этого чата").optional(),
   },
   async run(a, ctx) {
-    const body = chatBody(a.text);
+    const body = await chatBody(ctx, a.text);
     const chatId = await targetChat(ctx, a);
     const s = await ctx.rpc<ChatScheduled>("chat_schedule", {
       p_chat: chatId,
@@ -448,6 +460,7 @@ const pollClose = defineTool({
   description: `Закрывает опрос: голосовать больше нельзя, итоги остаются. Открыть снова нельзя. Может автор
     опроса, владелец и админы группы.`,
   write: true,
+  destructive: true,
   idempotent: true,
   input: { chat_id: zChat(), seq: zSeq("Сообщение с опросом") },
   async run(a, ctx) {
@@ -466,6 +479,7 @@ const ack = defineTool({
     автор и админы канала увидят, что сотрудник ознакомился. Снять отметку нельзя. ТОЛЬКО по прямой просьбе
     сотрудника и после того, как он сам узнал содержание поста: это его подтверждение, а не агента.`,
   write: true,
+  destructive: true,
   idempotent: true,
   input: { chat_id: zChat(), seq: zSeq("Пост канала") },
   async run(a, ctx) {

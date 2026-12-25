@@ -4119,6 +4119,7 @@ create table chat_scheduled (
   error text,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  via_agent boolean default false not null,
   constraint chat_scheduled_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE CASCADE,
   constraint chat_scheduled_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_chats(id) ON DELETE CASCADE,
   constraint chat_scheduled_lengths_check CHECK (char_length(body_text) <= 10000 AND jsonb_typeof(attachments) = 'array'::text AND jsonb_array_length(attachments) <= 20),
@@ -5410,6 +5411,7 @@ create table mcp_calls (
   error text,
   ms integer default 0 not null,
   created_at timestamp with time zone default now() not null,
+  subject text,
   constraint mcp_calls_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES mcp_connections(id) ON DELETE CASCADE,
   constraint mcp_calls_pkey PRIMARY KEY (id),
   constraint mcp_calls_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE

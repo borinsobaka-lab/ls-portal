@@ -17,13 +17,17 @@ import { TASK_CARD_TOOLS } from "./tasks-card.server";
 import {
   loadTask,
   person,
+  resolveTask,
   STATUS_HELP,
   STATUSES,
   taskBrief,
   taskView,
   zNumber,
+  zOffset,
+  type TaskFull,
   type TaskRow,
 } from "./tasks-shared.server";
+import { TASK_TEAM_TOOLS, templateDefaults } from "./tasks-team.server";
 
 /**
  * «Задачи»: те же RPC, что у кнопок портала (`task_*`). Задачу инструменты
@@ -84,14 +88,15 @@ const list = defineTool({
       .describe("Сортировка"),
     descending: z.boolean().default(false).describe("Обратный порядок"),
     limit: zLimit(100, 30),
-    offset: z
-      .number()
-      .int()
-      .min(0)
-      .default(0)
-      .describe("Сколько строк пропустить (следующая страница)"),
+    offset: zOffset,
   },
   async run(a, ctx) {
+    // Без права база молча отдала бы свои задачи — агент принял бы их за задачи компании.
+    if (a.scope === "company" && !(await ctx.rpc<boolean>("task_is_admin"))) {
+      throw new ToolError(
+        "Задачи всей компании видит только «Администратор задач». Доступно: scope = mine (свои) или team (подчинённых)",
+      );
+    }
     const completed = !!(a.completed_from || a.completed_to);
     const data = await ctx.rpc<{ rows: TaskRow[]; has_more: boolean }>("task_list", {
       p: {
@@ -135,8 +140,9 @@ const get = defineTool({
   section: "tasks",
   title: "Задача целиком",
   description: `Карточка задачи по номеру: описание (Markdown), люди с id, срок, результат, чек-листы с id пунктов,
-    подзадачи, файлы, свои напоминания. Картинки и файлы описания видны метками {{block:…}}. Открытие задачи
-    отмечает её просмотренной — как в портале. Комментарии — tasks_comments, история — tasks_history.`,
+    подзадачи, файлы, свои напоминания. Картинки и файлы описания видны метками {{block:…}}. Просмотренной
+    задачу это не отмечает — «новое» у сотрудника остаётся. Комментарии — tasks_comments, история —
+    tasks_history.`,
   input: { number: zNumber },
   async run(a, ctx) {
     return taskView(ctx, await loadTask(ctx, a.number));
@@ -148,14 +154,15 @@ const comments = defineTool({
   section: "tasks",
   title: "Комментарии задачи",
   description: `Комментарии задачи от старых к новым (последние limit). Текст — Markdown, упоминание человека —
-    ссылка [@Имя](mention:id). Раньше — параметр before (created_at самого старого из полученных).`,
+    ссылка [@Имя](mention:id). has_more — есть более ранние: следующий вызов с before = next_before из ответа
+    (передавайте как есть, с долями секунды).`,
   input: {
     number: zNumber,
     limit: zLimit(200, 50),
-    before: zMoment("Комментарии раньше этого момента").optional(),
+    before: zMoment("Комментарии раньше этого момента — next_before прошлого ответа").optional(),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     const data = await ctx.rpc<{
       items: {
         id: string;
@@ -176,6 +183,9 @@ const comments = defineTool({
     ]);
     return {
       task: { number: task.number, title: task.title },
+      has_more: data?.has_more || undefined,
+      // Точное время самого раннего из отданных: обрезанное до секунд теряло бы соседей.
+      next_before: data?.has_more ? items[0]?.created_at : undefined,
       comments: items.map((c) => ({
         id: c.id,
         author: person(c.author_id, names),
@@ -187,7 +197,6 @@ const comments = defineTool({
           ? { id: c.reply_to.id, author: names[c.reply_to.author_id], text: c.reply_to.body }
           : undefined,
       })),
-      has_more: data?.has_more || undefined,
     };
   },
 });
@@ -218,11 +227,19 @@ const create = defineTool({
   description: `Ставит задачу от имени сотрудника — он постановщик. Исполнителям приходит уведомление. Без
     assignee_ids задача ставится самому сотруднику. Несколько исполнителей: mode = shared — одна общая задача
     (первый — исполнитель, остальные — соисполнители), separate — отдельная задача каждому. Кому сотрудник может
-    ставить задачи, показывает people_find (can). Возвращает номера и ссылки поставленных задач. Файлы приложить
-    нельзя — их добавляют в портале.`,
+    ставить задачи, показывает people_find (can). template_id — поставить по шаблону (tasks_templates): всё, что
+    не передано, берётся из шаблона (название, описание, люди, чек-листы, проект, теги, срок «через N рабочих
+    дней», файлы); обязательные поля шаблона должны быть заполнены. Возвращает номера и ссылки поставленных
+    задач. Свои файлы приложить нельзя — их добавляют в портале.`,
   write: true,
   input: {
-    title: z.string().min(1).max(300).describe("Название задачи"),
+    title: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe("Название задачи (обязательно, если нет template_id)"),
+    template_id: zId("id шаблона из tasks_templates — поставить по нему").optional(),
     description: z.string().max(50_000).optional().describe("Описание — Markdown"),
     assignee_ids: z
       .array(zId("id человека из people_find"))
@@ -231,22 +248,22 @@ const create = defineTool({
       .describe("Исполнители"),
     mode: z
       .enum(["shared", "separate"])
-      .default("shared")
-      .describe("Как ставить нескольким исполнителям"),
+      .optional()
+      .describe("Как ставить нескольким исполнителям (по умолчанию shared)"),
     coassignee_ids: z.array(zId("id человека")).max(50).optional().describe("Соисполнители"),
     watcher_ids: z.array(zId("id человека")).max(50).optional().describe("Наблюдатели"),
     head_id: zId("Руководитель задачи — проверяет работу наравне с постановщиком").optional(),
     deadline: zMoment("Срок").optional(),
-    urgent: z.boolean().default(false).describe("Срочная"),
+    urgent: z.boolean().optional().describe("Срочная"),
     requires_review: z
       .boolean()
-      .default(false)
+      .optional()
       .describe(
-        "Требует проверки: после «Завершить» исполнителя задача уходит постановщику на проверку",
+        "Требует проверки: после «Завершить» исполнителя задача уходит постановщику на проверку. Не передано — по правилу проекта (или шаблона)",
       ),
     result_required: z
       .boolean()
-      .default(false)
+      .optional()
       .describe("Нужен результат: без текста результата не завершить"),
     project_id: zId("Проект (id из tasks_projects)").optional(),
     parent_number: z
@@ -260,31 +277,48 @@ const create = defineTool({
     remind_at: zMoment("Напомнить сотруднику о задаче в этот момент").optional(),
   },
   async run(a, ctx) {
-    const parent = a.parent_number ? await loadTask(ctx, a.parent_number) : null;
+    const [parent, tpl] = await Promise.all([
+      a.parent_number ? resolveTask(ctx, a.parent_number) : null,
+      a.template_id ? templateDefaults(ctx, a.template_id) : null,
+    ]);
+    const t = tpl?.task;
+    const title = a.title ?? t?.title;
+    if (!title) throw new ToolError("Нужно название задачи (title) или шаблон (template_id)");
+    const deadline = a.deadline ?? tpl?.deadline ?? undefined;
+    const mode = a.mode ?? t?.mode;
     const created = await ctx.rpc<{ tasks: { id: string; number: number }[] }>("task_create", {
       p: {
-        title: a.title,
-        description: a.description ? markdownToBlocks(a.description) : undefined,
-        assignees: a.assignee_ids,
-        mode: a.mode === "separate" ? "separate" : undefined,
-        coassignees: a.coassignee_ids,
-        watchers: a.watcher_ids,
-        head: a.head_id,
-        deadline: a.deadline,
-        urgent: a.urgent,
-        requires_review: a.requires_review,
-        result_required: a.result_required,
-        project_id: a.project_id,
+        template_id: a.template_id,
+        title,
+        description: a.description
+          ? markdownToBlocks(a.description)
+          : (t?.description ?? undefined),
+        assignees: a.assignee_ids ?? t?.assignees,
+        mode: mode === "separate" ? "separate" : undefined,
+        coassignees: a.coassignee_ids ?? t?.coassignees,
+        watchers: a.watcher_ids ?? t?.watchers,
+        head: a.head_id ?? t?.head ?? undefined,
+        deadline,
+        urgent: a.urgent ?? t?.urgent,
+        // Не передано — не отправляем: у проекта своё правило «новые задачи — с проверкой».
+        requires_review: a.requires_review ?? t?.requires_review,
+        result_required: a.result_required ?? t?.result_required,
+        project_id: a.project_id ?? t?.project_id ?? undefined,
         parent_id: parent?.id,
-        tags: a.tag_ids,
-        checklists: a.checklists,
-        reminder: a.remind_at ? { remind_at: a.remind_at } : undefined,
+        tags: a.tag_ids ?? t?.tags,
+        checklists: a.checklists ?? t?.checklists,
+        files: t?.files,
+        reminder: a.remind_at
+          ? { remind_at: a.remind_at }
+          : deadline && t?.reminder
+            ? { before_minutes: t.reminder.before_minutes }
+            : undefined,
       },
     });
     return {
-      created: (created?.tasks ?? []).map((t) => ({
-        number: t.number,
-        url: ctx.link(`/tasks/${t.number}`),
+      created: (created?.tasks ?? []).map((x) => ({
+        number: x.number,
+        url: ctx.link(`/tasks/${x.number}`),
       })),
     };
   },
@@ -319,20 +353,31 @@ const update = defineTool({
       .describe("Перенести в проект; null — убрать из проекта"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
     const p: Record<string, unknown> = {};
     if (a.title !== undefined) p.title = a.title;
-    if (a.description !== undefined)
-      p.description = markdownToBlocks(a.description, task.description);
     if (a.deadline !== undefined) p.deadline = a.deadline;
     if (a.urgent !== undefined) p.urgent = a.urgent;
     if (a.requires_review !== undefined) p.requires_review = a.requires_review;
     if (a.result_required !== undefined) p.result_required = a.result_required;
     if (a.project_id !== undefined) p.project_id = a.project_id;
-    if (Object.keys(p).length === 0)
+    if (Object.keys(p).length === 0 && a.description === undefined)
       throw new ToolError("Не передано ни одного поля для изменения");
-    await ctx.rpc("task_update", { p_task: task.id, p, p_reason: a.reason ?? null });
-    return taskView(ctx, await loadTask(ctx, a.number));
+    let id: string;
+    if (a.description !== undefined) {
+      // Новый текст сливается с прежним документом: блоки с тем же текстом и метки
+      // {{block:…}} сохраняют оформление, картинки и файлы.
+      const task = await loadTask(ctx, a.number);
+      p.description = markdownToBlocks(a.description, task.description);
+      id = task.id;
+    } else {
+      id = (await resolveTask(ctx, a.number)).id;
+    }
+    const next = await ctx.rpc<TaskFull | null>("task_update", {
+      p_task: id,
+      p,
+      p_reason: a.reason ?? null,
+    });
+    return taskView(ctx, next ?? (await loadTask(ctx, a.number)));
   },
 });
 
@@ -357,18 +402,17 @@ const setStatus = defineTool({
     if (a.action === "return" && !a.comment?.trim()) {
       throw new ToolError("Для возврата на доработку нужен comment — что исправить");
     }
-    const task = await loadTask(ctx, a.number);
-    await ctx.rpc("task_set_status", {
+    const task = await resolveTask(ctx, a.number);
+    const next = await ctx.rpc<TaskFull | null>("task_set_status", {
       p_task: task.id,
       p_action: a.action,
       p_comment: a.comment ?? null,
     });
-    const next = await loadTask(ctx, a.number);
     return {
-      number: next.number,
-      title: next.title,
-      status: next.status,
-      url: ctx.link(`/tasks/${next.number}`),
+      number: task.number,
+      title: task.title,
+      status: next?.status,
+      url: ctx.link(`/tasks/${task.number}`),
     };
   },
 });
@@ -387,7 +431,7 @@ const commentAdd = defineTool({
     reply_to: zId("id комментария из tasks_comments").optional(),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     const comment = await ctx.rpc<{ id: string }>("task_comment_add", {
       p_task: task.id,
       p_body: a.text,
@@ -409,4 +453,5 @@ export const TASK_TOOLS: ToolDef[] = [
   commentAdd,
   ...TASK_CARD_TOOLS,
   ...TASK_BOARD_TOOLS,
+  ...TASK_TEAM_TOOLS,
 ];

@@ -2751,6 +2751,31 @@ DEPLOY.md.
   агент ходит в базу токеном самого сотрудника (RLS и те же RPC, что у
   кнопок портала). Чек-лист — `2026-12-25_zzzzzzz_dev_test_agents.sql`. Тесты —
   `db/mcp.test.ts`.
+  **Правки MCP и прав по аудиту** (2026-12-25, MCP.md, «Аудит»):
+  `db/migrations/2026-12-26_a_mcp_core.sql` — `mcp_request()` /
+  `mcp_request_connection()` (запрос идёт от ИИ-агента — claim
+  `mcp_connection` токена; **функция, которая отмечает «просмотрено» или
+  «прочитано», при `mcp_request()` этого не делает**), `mcp_calls.subject`
+  (над чем был вызов; `mcp_call_log` с `p_subject`, `mcp_calls_list`),
+  `access_log_add` пишет в детали `agent`, `mcp_connection_create` —
+  повторное подключение клиента заменяет прежнее, не больше 30 живых.
+  `…_b_access_escalation_fixes.sql` (ACCESS.md) — `access_role_save`: в роль
+  — только свои права (`access_perm_grant_problem`, `access_role_grant`),
+  своя роль не правится (`access_role_self`); `access_structure_guard` — и
+  `user.update` / `user.create` (должность с ролями); тип `hq` —
+  `access_hq_forbidden`; `access_user`, `access_explain`,
+  `access_user_reach_get` / `_people` — только тем, кто видит человека в
+  списке (`access_can_view_user`); `org_member_set` — себя руководителем
+  нельзя. `…_c_mcp_tasks.sql` — `task_get` (агент не отмечает просмотр),
+  `task_ids_by_numbers`, `task_is_admin`, `task_checklist_create`.
+  `…_d_mcp_chats.sql` — `chat_sender_read` (отправка агентом не двигает
+  «прочитано»; `chat_send`, `chat_forward_one`, `chat_system_message`,
+  `chat_schedule`, `chat_scheduled_deliver`, `chat_scheduled.via_agent`),
+  `chat_brief(чат)`, `company_people_find`. `…_f_mcp_calendar.sql` —
+  `cal_event_series_changes`. Актуальные определения перечисленного —
+  здесь. Чек-лист — `…_g_dev_test_agents_audit.sql`. Тесты — `db/mcp.test.ts`,
+  `db/access-escalation.test.ts`, `db/mcp-tasks.test.ts`,
+  `db/mcp-chats.test.ts`, `db/mcp-calendar.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

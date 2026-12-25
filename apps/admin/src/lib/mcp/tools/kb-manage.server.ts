@@ -7,7 +7,7 @@ import {
   hasFiles,
   kbNames,
   loadBase,
-  loadDraft,
+  loadDraftMeta,
   loadNode,
   nodeUrl,
   pageText,
@@ -53,6 +53,7 @@ const trash = defineTool({
     вернуть 30 дней (kb_trash_restore), потом удаляется навсегда вместе с файлами. Возвращает trash_id. Удаляйте,
     когда сотрудник явно попросил; скрыть без удаления — kb_set_status (archive).`,
   write: true,
+  destructive: true,
   input: { node_id: zNode() },
   async run(a, ctx) {
     const node = await loadNode(ctx, a.node_id);
@@ -244,6 +245,7 @@ const revisionRestore = defineTool({
     ${EDITOR_ONLY} Читатели увидят его только после kb_publish. Если у статьи есть неопубликованные правки, они
     будут заменены — тогда нужен replace_draft = true.`,
   write: true,
+  destructive: true,
   input: {
     revision_id: zId("Версия — revision_id из kb_revisions"),
     replace_draft: z
@@ -255,7 +257,7 @@ const revisionRestore = defineTool({
     const rev = await loadRevision(ctx, a.revision_id);
     const [node, draft] = await Promise.all([
       loadNode(ctx, rev.node_id),
-      loadDraft(ctx, rev.node_id),
+      loadDraftMeta(ctx, rev.node_id),
     ]);
     if (draft && !a.replace_draft) {
       throw new ToolError(
@@ -268,15 +270,21 @@ const revisionRestore = defineTool({
       p_expected: draft?.updated_at ?? null,
     });
     let title = node.title;
+    let warning: string | undefined;
     if (rev.title && rev.title !== node.title) {
-      const renamed = await rows<{ title: string }>(
-        ctx.db.from("kb_nodes").update({ title: rev.title }).eq("id", node.id).select("title"),
-      );
-      title = renamed[0]?.title ?? title;
+      const { data, error } = await ctx.db
+        .from("kb_nodes")
+        .update({ title: rev.title })
+        .eq("id", node.id)
+        .select("title");
+      if (error || !data?.[0])
+        warning = `Текст версии — в черновике, но название «${rev.title}» вернуть не удалось${error ? `: ${error.message}` : ""}; осталось «${node.title}» (kb_update)`;
+      else title = (data[0] as { title: string }).title;
     }
     return {
       id: node.id,
       title,
+      warning,
       draft_version: version,
       note: "Версия — в черновике: проверьте (kb_draft_get) и опубликуйте (kb_publish)",
       url: nodeUrl(ctx, node),
@@ -405,6 +413,7 @@ const accessSet = defineTool({
     редакторы; сотрудник, которого нет в списке, сразу перестаёт видеть узел и всё вложенное. id должностей,
     подразделений и ролей — kb_access_subjects, людей — people_find. Уведомлений никому не уходит.`,
   write: true,
+  destructive: true,
   idempotent: true,
   input: {
     node_id: zNode(),

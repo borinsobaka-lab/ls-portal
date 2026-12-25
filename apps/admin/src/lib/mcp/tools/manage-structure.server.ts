@@ -1,10 +1,11 @@
 import { z } from "zod/v4";
 
 import { MEMBER_ROLE_LABEL, unitPathText, unitSubtree } from "@/lib/access/logic";
-import type { Assignment, NetworkStudio, OrgUnit, PortalUserRow } from "@/lib/access/types";
+import type { Assignment, NetworkStudio, OrgUnit } from "@/lib/access/types";
 
 import { defineTool, ToolError, zId, type ToolContext, type ToolDef } from "../tool";
 import {
+  answerSize,
   loadBrands,
   loadMembers,
   loadOwners,
@@ -13,6 +14,7 @@ import {
   loadStudios,
   loadUnits,
   nameMap,
+  PAGE_CHARS,
   person,
   rows,
   scopeView,
@@ -47,6 +49,15 @@ const loadGroupAssignments = (ctx: ToolContext) =>
 
 // ================================================================ подразделения
 
+type TreeDetail = "full" | "counts" | "names";
+const TREE_NOTE: Record<TreeDetail, string | undefined> = {
+  full: undefined,
+  counts:
+    "Дерево большое: состав показан числами. Люди подразделения — manage_units_tree с unit_id этой ветки",
+  names:
+    "Дерево большое: показаны только названия. Состав и роли — manage_units_tree с unit_id нужной ветки",
+};
+
 const unitsTree = defineTool({
   name: "manage_units_tree",
   section: "manage",
@@ -54,7 +65,7 @@ const unitsTree = defineTool({
   description: `Подразделения деревом — вкладка «Подразделения» «Оргструктуры»: id, название, описание, состав
     (руководители, заместители, сотрудники — с id; человек может быть в нескольких подразделениях), роли, выданные
     подразделению (assignment_id, кому — всем или руководителям, «и ниже», область, срок), вложенные подразделения.
-    unit_id — только эта ветка.`,
+    unit_id — только эта ветка. Большое дерево отдаётся короче (note скажет, что скрыто) — тогда запрашивайте ветки.`,
   rights: VIEW_RIGHTS,
   input: {
     unit_id: zUnit.optional().describe("Показать только это подразделение и всё ниже него"),
@@ -84,44 +95,61 @@ const unitsTree = defineTool({
       brand: nameMap(brands, (b) => b.name),
     };
     const ids = new Set(shown.map((u) => u.id));
-    const node = (u: OrgUnit): unknown => {
+    // detail: full — всё; counts — состав числами; names — только дерево названий.
+    const node = (u: OrgUnit, detail: TreeDetail): unknown => {
       const own = members.filter((m) => m.unit_id === u.id);
       const of = (role: string) =>
         own
           .filter((m) => m.member_role === role)
           .map((m) => person(m.user_id, people))
           .sort((x, y) => (x?.name ?? "").localeCompare(y?.name ?? "", "ru"));
+      const count = (role: string) => own.filter((m) => m.member_role === role).length || undefined;
       return {
         id: u.id,
         name: u.name,
-        description: u.description,
-        heads: of("head"),
-        deputies: of("deputy"),
-        staff: of("member"),
-        roles: assignments
-          .filter((x) => x.subject_type === "unit" && x.unit_id === u.id)
-          .map((x) => ({
-            assignment_id: x.id,
-            role: { id: x.role_id, name: roleName.get(x.role_id) ?? "роль" },
-            who: x.unit_members === "heads" ? "руководители и заместители" : "все",
-            with_subunits: x.with_subunits || undefined,
-            scope: scopeView(x, scopeNames),
-            ...validityView(x, tz),
-          })),
+        description: detail === "names" ? undefined : u.description,
+        heads: detail === "full" ? of("head") : undefined,
+        deputies: detail === "full" ? of("deputy") : undefined,
+        staff: detail === "full" ? of("member") : undefined,
+        heads_count: detail === "counts" ? count("head") : undefined,
+        deputies_count: detail === "counts" ? count("deputy") : undefined,
+        staff_count: detail === "counts" ? count("member") : undefined,
+        roles:
+          detail === "names"
+            ? undefined
+            : assignments
+                .filter((x) => x.subject_type === "unit" && x.unit_id === u.id)
+                .map((x) => ({
+                  assignment_id: x.id,
+                  role: { id: x.role_id, name: roleName.get(x.role_id) ?? "роль" },
+                  who: x.unit_members === "heads" ? "руководители и заместители" : "все",
+                  with_subunits: x.with_subunits || undefined,
+                  scope: scopeView(x, scopeNames),
+                  ...validityView(x, tz),
+                })),
         children: shown
           .filter((c) => c.parent_id === u.id)
           .sort((x, y) => x.sort_order - y.sort_order || x.name.localeCompare(y.name, "ru"))
-          .map(node),
+          .map((c) => node(c, detail)),
       };
     };
     const top = shown
       .filter((u) => (a.unit_id ? u.id === a.unit_id : !u.parent_id || !ids.has(u.parent_id)))
       .sort((x, y) => x.sort_order - y.sort_order || x.name.localeCompare(y.name, "ru"));
+    // Не помещается в ответ — отдаём короче и говорим об этом до самого дерева.
+    let detail: TreeDetail = "full";
+    let tree = top.map((u) => node(u, detail));
+    for (const next of ["counts", "names"] as const) {
+      if (answerSize(tree) <= PAGE_CHARS) break;
+      detail = next;
+      tree = top.map((u) => node(u, detail));
+    }
     return {
       units_total: shown.length,
       path: a.unit_id ? unitPathText(units, a.unit_id) : undefined,
-      units: top.map(node),
+      note: TREE_NOTE[detail],
       url: ctx.link("/access/structure"),
+      units: tree,
     };
   },
 });
@@ -175,6 +203,7 @@ const unitUpdate = defineTool({
     Передавайте только то, что меняется. Перенос меняет права людей, если роли выданы подразделениям выше «и ниже», —
     они пересчитываются сразу.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: STRUCTURE_RIGHTS,
   input: {
@@ -210,7 +239,9 @@ const unitDelete = defineTool({
   section: "manage",
   title: "Удалить подразделение",
   description: `Удаляет подразделение навсегда: его состав и роли, выданные подразделению, снимаются — люди теряют
-    права, полученные через него. Подразделение с вложенными удалить нельзя — сначала перенесите или удалите их.`,
+    права, полученные через него. Подразделение с вложенными удалить нельзя — сначала перенесите или удалите их.
+    Вместе с ним уходят назначения курсов «Академии» подразделению, его доступ к календарям, источники участников
+    чатов, цели «Кому можно» и шаблонов задач.`,
   write: true,
   destructive: true,
   rights: STRUCTURE_RIGHTS,
@@ -230,8 +261,10 @@ const memberSet = defineTool({
   description: `Добавляет человека в подразделение или меняет его роль в нём: head — руководитель, deputy —
     заместитель, member — сотрудник. Человек может состоять в нескольких подразделениях, руководителей может быть
     несколько. Он сразу получает роли, выданные подразделению (и подразделениям выше «и ниже»). Если от этого у
-    человека прибавятся права, которых сотрудник сам выдать не может, база откажет.`,
+    человека прибавятся права, которых сотрудник сам выдать не может, база откажет. Себя руководителем или
+    заместителем назначает только суперадминистратор.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: STRUCTURE_RIGHTS,
   input: {
@@ -287,9 +320,12 @@ const positionsList = defineTool({
   rights: VIEW_RIGHTS,
   input: {},
   async run(_a, ctx) {
-    const [positions, users, assignments, roles, studios, brands, tz] = await Promise.all([
+    const [positions, holders, assignments, roles, studios, brands, tz] = await Promise.all([
       loadPositions(ctx),
-      ctx.rpc<PortalUserRow[]>("access_users"),
+      // Только должности людей — без всего списка пользователей с ролями.
+      rows<{ position_id: string }>(
+        ctx.db.from("portal_users").select("position_id").not("position_id", "is", null),
+      ),
       loadGroupAssignments(ctx),
       loadRoleNames(ctx),
       loadStudios(ctx),
@@ -301,12 +337,14 @@ const positionsList = defineTool({
       studio: nameMap(studios, (s) => s.name),
       brand: nameMap(brands, (b) => b.name),
     };
+    const count = new Map<string, number>();
+    for (const h of holders) count.set(h.position_id, (count.get(h.position_id) ?? 0) + 1);
     return {
       positions: positions.map((p) => ({
         id: p.id,
         name: p.name,
         description: p.description,
-        people: (users ?? []).filter((u) => u.position_id === p.id).length,
+        people: count.get(p.id) ?? 0,
         roles: assignments
           .filter((x) => x.subject_type === "position" && x.position_id === p.id)
           .map((x) => ({
@@ -375,7 +413,7 @@ const positionDelete = defineTool({
   section: "manage",
   title: "Удалить должность",
   description: `Удаляет должность навсегда: люди с ней остаются без должности, а роли, выданные должности, снимаются —
-    люди теряют права, полученные через неё.`,
+    люди теряют права, полученные через неё. Вместе с ней уходят назначения курсов «Академии» этой должности.`,
   write: true,
   destructive: true,
   rights: STRUCTURE_RIGHTS,
@@ -591,6 +629,7 @@ const clubUpdate = defineTool({
     собственника» начинают или перестают действовать в этом клубе. Если от этого у людей прибавятся права, которых
     сотрудник сам выдать не может, база откажет.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: STRUCTURE_RIGHTS,
   input: {
@@ -629,6 +668,7 @@ const ownedClubsSet = defineTool({
     пересчитываются сразу: человек получает или теряет права в этих клубах. Свои клубы себе не меняют — это делает
     другой администратор.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: STRUCTURE_RIGHTS,
   input: {
