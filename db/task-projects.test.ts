@@ -236,6 +236,33 @@ describe.skipIf(!url)("проекты, шаблоны, регулярные за
     });
   });
 
+  test("число на «Чате проекта»: новые сообщения — в счётчиках каркаса, и без звука", async () => {
+    await scenario(async (tx) => {
+      const { a, b, d } = await people(tx);
+      const summary = async () => (await tx`select portal_shell_counts(array['chats']) as r`)[0].r.chats;
+      await as(tx, a);
+      const pr = await project(tx, { title: "Казань", members: [b] });
+      const chat = (await projectGet(tx, pr)).chat_id;
+      await as(tx, b);
+      await tx`select chat_mark_read(${chat})`;
+      expect((await summary()).projects).toEqual({});
+      await as(tx, a);
+      for (const text of ["Раз", "Два"])
+        await tx`select chat_send(${chat}, ${[{ type: "paragraph", content: text }]}::jsonb, ${text}, null, '[]'::jsonb, null)`;
+      // Свои — не новые; постороннему — ничего.
+      expect((await summary()).projects).toEqual({});
+      await as(tx, d);
+      expect((await summary()).projects).toEqual({});
+      await as(tx, b);
+      expect(await summary()).toMatchObject({ messages: 2, projects: { [chat!]: 2 } });
+      // Без звука: в названии вкладки числа нет, на кнопке — есть.
+      await tx`select chat_set_notify(${chat}, 'none')`;
+      expect(await summary()).toMatchObject({ chats: 0, muted: 1, messages: 0, projects: { [chat!]: 2 } });
+      await tx`select chat_mark_read(${chat})`;
+      expect((await summary()).projects).toEqual({});
+    });
+  });
+
   test("проект: модератор правит задачи, правило срока и проверка по умолчанию", async () => {
     await scenario(async (tx) => {
       const { a, b, c } = await people(tx);
