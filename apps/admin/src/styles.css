@@ -1871,7 +1871,7 @@ body[data-sidebar-resizing] {
    помещается вместе со временем, решает высота плашки; на низкой или совсем
    узкой времени нет. */
 .cal-grid .fc .fc-event .fc-event-time {
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
   font-weight: 400;
 }
 .cal-grid .fc .cal-ev-body {

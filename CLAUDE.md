@@ -2852,7 +2852,7 @@ DEPLOY.md.
   Пустые поля свойств свёрнуты под «Показать больше» (решение владельца
   2026-12-25, база не менялась); чек-лист —
   `2026-12-26_r_dev_test_task_fields.sql`.
-  **Звонок события: LadyFit Meet или Zoom** (решение владельца 2026-12-25):
+  **Звонок события: LadyFitPro или Zoom** (решение владельца 2026-12-25):
   `db/migrations/2026-12-26_s_calendar_zoom.sql` — `cal_events.call_provider`
   (`meet` — комната Kinescope, `zoom`) и `zoom_user_id` (в чьём Zoom встреча —
   кто выбрал; без подключения — `cal_zoom_not_connected`; правит событие и
@@ -2869,7 +2869,7 @@ DEPLOY.md.
   `cal_event_occurrence_save`, `cal_event_json` (`call_provider`, `zoom`),
   `cal_event_call_join`, `cal_event_call_set_room`, `cal_event_card`,
   `cal_google_export_rows` — здесь. Настройка — DEPLOY.md, шаг 24. Чек-лист —
-  `…_t_dev_test_calendar_zoom.sql`. Тесты — `db/calendar-zoom.test.ts`.
+  `…_t_dev_test_calendar_zoom.sql`, `…_u_…`. Тесты — `db/calendar-zoom.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

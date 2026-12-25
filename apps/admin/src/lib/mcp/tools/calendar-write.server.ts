@@ -62,7 +62,7 @@ const zCallProvider = z
   .enum(["meet", "zoom"])
   .optional()
   .describe(
-    "Где звонок: meet — LadyFit Meet, окно портала (по умолчанию); zoom — встреча в Zoom сотрудника, он должен заранее подключить Zoom в «Календарь» → «Интеграция». Задаёт и call: true. Ссылка Zoom появляется в течение минуты — в calendar_event_get",
+    "Где звонок: meet — LadyFitPro, окно портала (по умолчанию); zoom — встреча в Zoom сотрудника, он должен заранее подключить Zoom в «Календарь» → «Интеграция». Задаёт и call: true. Ссылка Zoom появляется в течение минуты — в calendar_event_get",
   );
 const COLOR_DESCRIBE = `Свой цвет события: ${PALETTE_HELP}`;
 

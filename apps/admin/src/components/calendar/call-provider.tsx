@@ -1,5 +1,5 @@
 /**
- * Выбор звонка в форме события: LadyFit Meet (окно портала) или Zoom
+ * Выбор звонка в форме события: LadyFitPro (окно портала) или Zoom
  * (решение владельца 2026-12-25).
  */
 import { useEffect, useRef, useState } from "react";
