@@ -736,7 +736,7 @@ function Composer({
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <input
           ref={fileInput}
           type="file"
@@ -755,7 +755,6 @@ function Composer({
         >
           <Paperclip className="size-4" /> Файл
         </Button>
-        <span className="text-xs text-muted-foreground max-md:hidden">Ctrl+Enter — отправить</span>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="ghost" onClick={close}>
             Отмена
@@ -766,6 +765,10 @@ function Composer({
           </Button>
         </div>
       </div>
+      {/* Под кнопкой «Отправить»: в строке с кнопками подсказка не помещалась. */}
+      <p className="-mt-1 text-right text-xs text-muted-foreground max-md:hidden">
+        Ctrl+Enter — отправить
+      </p>
     </div>
   );
 }
