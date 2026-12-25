@@ -281,6 +281,61 @@ export function statusSteps(
   };
 }
 
+/** Поля свойств карточки, которые могут быть пустыми, — в порядке показа. */
+export type TaskField =
+  | "head"
+  | "coassignees"
+  | "watchers"
+  | "deadline"
+  | "project"
+  | "tags"
+  | "repeat";
+
+/** Можно ли включить повтор обычной задаче: постановщик, открытая, не подзадача. */
+export function canStartRepeat(
+  t: Pick<TaskFull, "my_roles" | "status" | "parent_id" | "recurrence_id">,
+): boolean {
+  return (
+    !t.recurrence_id &&
+    !t.parent_id &&
+    t.status !== "done" &&
+    t.status !== "cancelled" &&
+    t.my_roles.includes("creator")
+  );
+}
+
+/**
+ * Пустые поля свойств карточки (решение владельца 2026-12-25): их сворачивает
+ * «Показать меньше». Поля, которого у человека нет вовсе (пустой руководитель
+ * не постановщику, повтор тому, кто не может его включить), здесь нет —
+ * иначе «Показать больше» ничего бы не открыла.
+ */
+export function emptyTaskFields(
+  t: Pick<
+    TaskFull,
+    | "members"
+    | "my_roles"
+    | "deadline"
+    | "project_id"
+    | "tags"
+    | "status"
+    | "parent_id"
+    | "recurrence_id"
+  >,
+  boss: boolean,
+): TaskField[] {
+  const empty: Record<TaskField, boolean> = {
+    head: boss && !headOf(t),
+    coassignees: memberIds(t, "coassignee").length === 0,
+    watchers: memberIds(t, "watcher").length === 0,
+    deadline: !t.deadline,
+    project: !t.project_id,
+    tags: t.tags.length === 0,
+    repeat: canStartRepeat(t),
+  };
+  return (Object.keys(empty) as TaskField[]).filter((k) => empty[k]);
+}
+
 /**
  * Хлебные крошки карточки (решение владельца 2026-12-25): проект → все
  * родительские задачи → эта. Проект — самой верхней задачи цепочки, где он

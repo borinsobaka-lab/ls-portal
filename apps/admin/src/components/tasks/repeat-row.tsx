@@ -9,7 +9,7 @@ import { Repeat } from "lucide-react";
 
 import { PropRow } from "@/components/tasks/task-bits";
 import { recurrencesQuery, useTaskClock, useWorkCalendar } from "@/lib/tasks/data";
-import { recurrenceText } from "@/lib/tasks/logic";
+import { canStartRepeat, recurrenceText } from "@/lib/tasks/logic";
 import { deadlineOffset, templateFromTask } from "@/lib/tasks/templates";
 import type { Recurrence, TaskFull } from "@/lib/tasks/types";
 
@@ -17,15 +17,13 @@ const RecurrenceDialog = lazy(() =>
   import("@/components/tasks/recurrence-dialog").then((m) => ({ default: m.RecurrenceDialog })),
 );
 
-export function RepeatRow({ task, me }: { task: TaskFull; me: string }) {
+export function RepeatRow({ task }: { task: TaskFull }) {
   const { tz } = useTaskClock();
   const calendar = useWorkCalendar(tz);
   const { data } = useQuery({ ...recurrencesQuery, enabled: !!task.recurrence_id });
   const [editing, setEditing] = useState<Partial<Recurrence> | null>(null);
   const rec = task.recurrence_id ? data?.find((r) => r.id === task.recurrence_id) : undefined;
-  const creator = task.members.some((m) => m.role === "creator" && m.user_id === me);
-  const open = task.status !== "done" && task.status !== "cancelled";
-  if (!task.recurrence_id && (!creator || !open || task.parent_id)) return null;
+  if (!task.recurrence_id && !canStartRepeat(task)) return null;
   const text = rec
     ? `${recurrenceText(rec.rule, rec.at_time)}${rec.active ? "" : " · выключен"}`
     : "Регулярная задача";

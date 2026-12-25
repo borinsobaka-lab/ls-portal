@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   CalendarClock,
+  ChevronDown,
   ClipboardList,
   Copy,
   Eye,
@@ -97,6 +98,7 @@ import {
 import {
   assigneeOf,
   creatorOf,
+  emptyTaskFields,
   formatMoment,
   isOverdue,
   headOf,
@@ -104,6 +106,7 @@ import {
   plural,
   taskPerms,
   type StatusAction,
+  type TaskField,
 } from "@/lib/tasks/logic";
 import { templateFiles, templateFromTask } from "@/lib/tasks/templates";
 import type { TaskFull } from "@/lib/tasks/types";
@@ -277,6 +280,13 @@ function TaskCardBody({
   const co = memberIds(task, "coassignee");
   const watchers = memberIds(task, "watcher");
   const late = isOverdue(task);
+  // Пустые поля свёрнуты под «Показать больше» (решение владельца 2026-12-25).
+  // Очищенное сейчас поле остаётся на месте до «Показать меньше» — иначе оно
+  // исчезло бы вместе с открытым списком; заполненное показывается сразу.
+  const empty = emptyTaskFields(task, perms.boss);
+  const [folded, setFolded] = useState(empty);
+  if (folded.some((f) => !empty.includes(f))) setFolded(folded.filter((f) => empty.includes(f)));
+  const shown = (f: TaskField) => !folded.includes(f);
 
   const run = async (p: Promise<unknown>, ok?: string) => {
     try {
@@ -583,7 +593,7 @@ function TaskCardBody({
                       )}
                     </div>
                   </PropRow>
-                  {(perms.boss || head) && (
+                  {(perms.boss || head) && shown("head") && (
                     <PropRow icon={UserCog} label="Руководитель задачи">
                       {perms.boss ? (
                         <PeopleField
@@ -606,108 +616,130 @@ function TaskCardBody({
                       )}
                     </PropRow>
                   )}
-                  <PropRow icon={Users} label="Соисполнители">
-                    {perms.boss ? (
-                      <PeopleField
-                        reach="task"
-                        title="Соисполнители"
-                        value={co}
-                        onChange={(ids) => setMembers({ co: ids })}
-                        exclude={[...(assignee ? [assignee] : []), ...lead]}
-                      />
-                    ) : co.length ? (
-                      <div className="flex flex-col gap-1.5">
-                        {co.map((id) => (
-                          <PersonLine key={id} id={id} />
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-sm text-muted-foreground">—</span>
-                    )}
-                  </PropRow>
-                  <PropRow icon={Eye} label="Наблюдатели">
-                    {perms.boss ? (
-                      <PeopleField
-                        reach="watch"
-                        title="Наблюдатели"
-                        value={watchers}
-                        onChange={(ids) => setMembers({ watchers: ids })}
-                        exclude={[...(assignee ? [assignee] : []), ...lead, ...co]}
-                      />
-                    ) : watchers.length ? (
-                      <div className="flex flex-col gap-1.5">
-                        {watchers.map((id) => (
-                          <PersonLine key={id} id={id} />
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-sm text-muted-foreground">—</span>
-                    )}
-                  </PropRow>
+                  {shown("coassignees") && (
+                    <PropRow icon={Users} label="Соисполнители">
+                      {perms.boss ? (
+                        <PeopleField
+                          reach="task"
+                          title="Соисполнители"
+                          value={co}
+                          onChange={(ids) => setMembers({ co: ids })}
+                          exclude={[...(assignee ? [assignee] : []), ...lead]}
+                        />
+                      ) : co.length ? (
+                        <div className="flex flex-col gap-1.5">
+                          {co.map((id) => (
+                            <PersonLine key={id} id={id} />
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
+                    </PropRow>
+                  )}
+                  {shown("watchers") && (
+                    <PropRow icon={Eye} label="Наблюдатели">
+                      {perms.boss ? (
+                        <PeopleField
+                          reach="watch"
+                          title="Наблюдатели"
+                          value={watchers}
+                          onChange={(ids) => setMembers({ watchers: ids })}
+                          exclude={[...(assignee ? [assignee] : []), ...lead, ...co]}
+                        />
+                      ) : watchers.length ? (
+                        <div className="flex flex-col gap-1.5">
+                          {watchers.map((id) => (
+                            <PersonLine key={id} id={id} />
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
+                    </PropRow>
+                  )}
                 </div>
                 <div className="min-w-0">
-                  <PropRow icon={CalendarClock} label="Срок">
-                    <DeadlinePicker
-                      id="task-card-deadline"
-                      value={task.deadline}
-                      onChange={changeDeadline}
-                      tz={tz}
-                      workdayEnd={workdayEnd}
-                      calendar={calendar}
-                      allowClear={perms.boss}
-                      disabled={!perms.deadline}
-                      fieldSize="sm"
-                      className={cn(late && "border-destructive text-destructive")}
-                    />
-                  </PropRow>
-                  <PropRow icon={FolderOpen} label="Проект">
-                    {perms.edit ? (
-                      <Select
-                        value={task.project_id ?? NONE}
-                        onValueChange={(v) =>
-                          quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
-                        }
-                      >
-                        <SelectTrigger aria-label="Проект" fieldSize="sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>Без проекта</SelectItem>
-                          {task.project && !projects.some((p) => p.id === task.project_id) && (
-                            <SelectItem value={task.project.id}>
-                              <ProjectTag project={task.project} />
-                            </SelectItem>
-                          )}
-                          {projects.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              <ProjectTag project={p} />
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : task.project ? (
-                      <Link
-                        to="/tasks/projects/$projectId"
-                        params={{ projectId: task.project.id }}
-                        className="text-sm hover:underline"
-                      >
-                        <ProjectTag project={task.project} />
-                      </Link>
-                    ) : (
-                      <span className="text-sm text-muted-foreground">—</span>
-                    )}
-                  </PropRow>
+                  {shown("deadline") && (
+                    <PropRow icon={CalendarClock} label="Срок">
+                      <DeadlinePicker
+                        id="task-card-deadline"
+                        value={task.deadline}
+                        onChange={changeDeadline}
+                        tz={tz}
+                        workdayEnd={workdayEnd}
+                        calendar={calendar}
+                        allowClear={perms.boss}
+                        disabled={!perms.deadline}
+                        fieldSize="sm"
+                        className={cn(late && "border-destructive text-destructive")}
+                      />
+                    </PropRow>
+                  )}
+                  {shown("project") && (
+                    <PropRow icon={FolderOpen} label="Проект">
+                      {perms.edit ? (
+                        <Select
+                          value={task.project_id ?? NONE}
+                          onValueChange={(v) =>
+                            quiet(updateTask(qc, task, { project_id: v === NONE ? null : v }))
+                          }
+                        >
+                          <SelectTrigger aria-label="Проект" fieldSize="sm">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Без проекта</SelectItem>
+                            {task.project && !projects.some((p) => p.id === task.project_id) && (
+                              <SelectItem value={task.project.id}>
+                                <ProjectTag project={task.project} />
+                              </SelectItem>
+                            )}
+                            {projects.map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                <ProjectTag project={p} />
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : task.project ? (
+                        <Link
+                          to="/tasks/projects/$projectId"
+                          params={{ projectId: task.project.id }}
+                          className="text-sm hover:underline"
+                        >
+                          <ProjectTag project={task.project} />
+                        </Link>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
+                    </PropRow>
+                  )}
                   {task.project_id && <StageField task={task} canMove={perms.worker} />}
-                  <PropRow icon={Tag} label="Теги">
-                    <TaskTagsField
-                      value={task.tags.map((t) => t.id)}
-                      disabled={!perms.worker}
-                      onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
-                    />
-                  </PropRow>
-                  <RepeatRow task={task} me={me} />
+                  {shown("tags") && (
+                    <PropRow icon={Tag} label="Теги">
+                      <TaskTagsField
+                        value={task.tags.map((t) => t.id)}
+                        disabled={!perms.worker}
+                        onChange={(ids) => quiet(setTaskTags(qc, task, ids))}
+                      />
+                    </PropRow>
+                  )}
+                  {shown("repeat") && <RepeatRow task={task} />}
                 </div>
               </div>
+              {(folded.length > 0 || empty.length > 0) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 px-2 text-muted-foreground"
+                  aria-expanded={folded.length === 0}
+                  onClick={() => setFolded(folded.length > 0 ? [] : empty)}
+                >
+                  <ChevronDown className={cn("size-4", folded.length === 0 && "rotate-180")} />
+                  {folded.length > 0 ? "Показать больше" : "Показать меньше"}
+                </Button>
+              )}
               {task.status !== "done" && task.status !== "cancelled" && (
                 <AbsentNote ids={[...(assignee ? [assignee] : []), ...co]} until={task.deadline} />
               )}

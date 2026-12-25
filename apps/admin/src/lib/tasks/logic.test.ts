@@ -6,6 +6,7 @@ import {
   taskCrumbs,
   batchText,
   deadlineColumn,
+  emptyTaskFields,
   eventText,
   filtersToParams,
   hasExtraFilters,
@@ -704,5 +705,56 @@ describe("хлебные крошки карточки", () => {
     expect(taskCrumbs({ project: own, ancestors: [{ hidden: true }, task("b")] }).project).toBe(
       own,
     );
+  });
+});
+
+describe("пустые поля карточки", () => {
+  const task = (over: Partial<TaskFull> = {}): Parameters<typeof emptyTaskFields>[0] => ({
+    members: [
+      { user_id: "a", role: "creator" },
+      { user_id: "b", role: "assignee" },
+    ],
+    my_roles: ["creator"],
+    deadline: null,
+    project_id: null,
+    tags: [],
+    status: "new",
+    parent_id: null,
+    recurrence_id: null,
+    ...over,
+  });
+
+  test("постановщику — все пустые, заполненные не сворачиваются", () => {
+    expect(emptyTaskFields(task(), true)).toEqual([
+      "head",
+      "coassignees",
+      "watchers",
+      "deadline",
+      "project",
+      "tags",
+      "repeat",
+    ]);
+    const filled = task({
+      members: [
+        { user_id: "a", role: "creator" },
+        { user_id: "b", role: "assignee" },
+        { user_id: "c", role: "head" },
+        { user_id: "d", role: "coassignee" },
+        { user_id: "e", role: "watcher" },
+      ],
+      deadline: "2026-12-25T15:00:00Z",
+      project_id: "p",
+      tags: [{ id: "t", name: "касса", color: null }],
+      recurrence_id: "r",
+    });
+    expect(emptyTaskFields(filled, true)).toEqual([]);
+  });
+
+  test("поля, которых у человека нет, не считаются", () => {
+    const mine = emptyTaskFields(task({ my_roles: ["assignee"] }), false);
+    expect(mine).not.toContain("head");
+    expect(mine).not.toContain("repeat");
+    expect(emptyTaskFields(task({ parent_id: "x" }), true)).not.toContain("repeat");
+    expect(emptyTaskFields(task({ status: "done" }), true)).not.toContain("repeat");
   });
 });
