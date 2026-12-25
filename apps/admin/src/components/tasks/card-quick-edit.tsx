@@ -45,6 +45,7 @@ import { assigneeOf, formatMoment, headOf, memberIds, taskPerms } from "@/lib/ta
 import type { TaskRow } from "@/lib/tasks/types";
 import { useDeleteTask } from "@/components/tasks/use-delete-task";
 import { openTaskCopy } from "@/lib/tasks/task-window";
+import { WindowOpenFlag } from "@/hooks/use-window-stage";
 import { cn } from "@/lib/utils";
 
 /** Что доска добавляет в меню карточки. */
@@ -358,6 +359,7 @@ export function CardQuickEdit({
           }}
           className={cn("fixed inset-0 z-50 outline-none", !armed && "pointer-events-none")}
         >
+          <WindowOpenFlag />
           <DialogPrimitive.Title className="sr-only">Задача «{row.title}»</DialogPrimitive.Title>
           <div
             ref={boxRef}

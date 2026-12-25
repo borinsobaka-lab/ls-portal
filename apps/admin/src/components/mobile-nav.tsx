@@ -31,6 +31,7 @@ import { ChevronUp, X } from "lucide-react";
 import { railBadgeLabel, useRailEntries, type RailEntry } from "@/hooks/use-rail-entries";
 import { PreviewDot } from "@/components/preview-mark";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useRootFlag } from "@/hooks/use-root-flag";
 import { CountBadge } from "@/components/ui/status-chip";
 import {
   setTappedSection,
@@ -41,12 +42,19 @@ import { bottomNavKeys, bottomNavTapAction, isTextEntry, moreNavKeys } from "@/l
 import { isPreviewSection, type RailSection, type RailSectionKey } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
 
-/** Курсор в поле ввода на сенсорном экране — значит, открыта клавиатура. */
+/**
+ * Курсор в поле страницы на сенсорном экране — значит, открыта клавиатура.
+ * Поля окон не в счёт: панель и так под окном, а её уход менял бы запас снизу
+ * (--mobile-tabbar-h) — стили всей страницы посреди выезда окна.
+ */
 function useTypingOnTouch(): boolean {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (!window.matchMedia("(pointer: coarse)").matches) return;
-    const update = () => setTyping(isTextEntry(document.activeElement as HTMLElement | null));
+    const update = () => {
+      const el = document.activeElement as HTMLElement | null;
+      setTyping(isTextEntry(el) && !el?.closest("[data-dialog-content]"));
+    };
     // focusout приходит раньше, чем фокус встаёт на следующее поле.
     const onOut = () => window.setTimeout(update, 0);
     document.addEventListener("focusin", update);
@@ -108,6 +116,8 @@ export function MobileTabBar() {
   const { openMobile: menuOpen, setOpenMobile } = useSidebar();
   const hiddenByPage = useBottomNavHiddenByPage();
   const typing = useTypingOnTouch();
+  // Панель на экране — запас под неё (--mobile-tabbar-h в styles.css).
+  useRootFlag("tabbar", !hiddenByPage && !typing);
   // Нажатый раздел — подсвечен сразу, до смены адреса (bottom-nav-store).
   const tapped = useTappedSection();
   useEffect(() => setTappedSection(null), [routeKey]);

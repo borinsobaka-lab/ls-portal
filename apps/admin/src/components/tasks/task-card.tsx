@@ -12,7 +12,7 @@
  * `/tasks/<номер>` (номер — только в адресе). Что можно — taskPerms
  * (lib/tasks/logic.ts), последнее слово — у базы. Части — task-card-parts.tsx.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,7 +23,6 @@ import {
   Copy,
   Eye,
   FolderOpen,
-  Loader2,
   Share,
   Tag,
   Trash2,
@@ -35,6 +34,7 @@ import {
 import { toast } from "sonner";
 
 import { DeadlinePicker } from "@/components/tasks/deadline-picker";
+import { TaskCardSkeleton } from "@/components/tasks/task-card-skeleton";
 import { TaskChecklists } from "@/components/tasks/task-checklists";
 import { TaskComments } from "@/components/tasks/task-comments";
 import { TaskFiles } from "@/components/tasks/task-files";
@@ -79,7 +79,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { WindowMenu } from "@/components/ui/window-button";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
+import { useWindowReady } from "@/hooks/use-window-stage";
 import { formatDateTime } from "@/lib/format";
 import {
   saveAsTemplate,
@@ -92,9 +94,11 @@ import {
   useMyProjects,
   useTaskCard,
   useTaskClock,
+  useTaskHistory,
   useWorkCalendar,
   warmTaskCard,
 } from "@/lib/tasks/data";
+import { useTaskComments } from "@/lib/tasks/comments";
 import {
   assigneeOf,
   creatorOf,
@@ -162,6 +166,18 @@ export function TaskModal({
   /** Комментарий, к которому прокрутить (ссылка из уведомления). */
   focusComment?: string;
 }) {
+  // Окно закрывается с содержимым, а не пустым: пока оно уезжает, на экране
+  // последняя карточка — тем же элементом, поэтому она не перерисовывается.
+  const card = useRef<ReactNode>(null);
+  if (number)
+    card.current = (
+      <TaskCard
+        key={`${number}:${focusComment ?? ""}`}
+        number={number}
+        onClose={onClose}
+        focusComment={focusComment}
+      />
+    );
   return (
     <Dialog open={!!number} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -171,14 +187,7 @@ export function TaskModal({
       >
         <DialogTitle className="sr-only">Задача</DialogTitle>
         <DialogDescription className="sr-only">Карточка задачи</DialogDescription>
-        {number && (
-          <TaskCard
-            key={`${number}:${focusComment ?? ""}`}
-            number={number}
-            onClose={onClose}
-            focusComment={focusComment}
-          />
-        )}
+        {card.current}
       </DialogContent>
     </Dialog>
   );
@@ -198,11 +207,16 @@ export function TaskCard({
   // Проект задачи известен по строке списка — грузим его вместе с карточкой.
   useEffect(() => warmTaskCard(qc, number), [qc, number]);
   const { data: task, isPending, error } = useTaskCard(number);
-  if (isPending)
+  // Сначала выезжает окно с болванкой, карточка встаёт следом: построенная
+  // вместе с окном, она на телефоне держала бы его первый кадр. Комментарии
+  // и события за это время уже грузятся.
+  const ready = useWindowReady();
+  if (isPending || (task && !ready))
     return (
-      <div className="flex h-60 items-center justify-center">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
-      </div>
+      <>
+        {task && <TaskFeedWarmup taskId={task.id} />}
+        <TaskCardSkeleton />
+      </>
     );
   if (error || !task)
     return (
@@ -219,6 +233,13 @@ export function TaskCard({
       </div>
     );
   return <TaskCardBody key={task.id} task={task} onClose={onClose} focusComment={focusComment} />;
+}
+
+/** Загрузить комментарии и события, пока их лента ещё не на экране. */
+function TaskFeedWarmup({ taskId }: { taskId: string }) {
+  useTaskComments(taskId);
+  useTaskHistory(taskId);
+  return null;
 }
 
 function TaskCardBody({
@@ -239,6 +260,11 @@ function TaskCardBody({
   const [ask, setAsk] = useState<Ask | null>(null);
   // Телефон: задача или комментарии (по ссылке на комментарий — сразу они).
   const [pane, setPane] = useState<"task" | "comments">(focusComment ? "comments" : "task");
+  // На телефоне лента строится, когда её открыли (дальше остаётся: в поле
+  // может быть начатый комментарий), до этого — только загружается.
+  const phone = useIsMobile();
+  const [feedUsed, setFeedUsed] = useState(!phone || pane === "comments");
+  if (!feedUsed && (!phone || pane === "comments")) setFeedUsed(true);
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState(false);
   // Закреплённая строка с названием — пока блок названия не виден в
@@ -919,7 +945,11 @@ function TaskCardBody({
             pane !== "comments" && "@max-4xl/card:hidden",
           )}
         >
-          <TaskComments task={task} me={me} tz={tz} focusId={focusComment} />
+          {feedUsed ? (
+            <TaskComments task={task} me={me} tz={tz} focusId={focusComment} />
+          ) : (
+            <TaskFeedWarmup taskId={task.id} />
+          )}
         </aside>
       </div>
 
