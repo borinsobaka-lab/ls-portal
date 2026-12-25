@@ -32909,8 +32909,7 @@ begin
       return exists (select 1 from public.task_files f where f.path = p_name)
           or exists (select 1 from public.task_files f where f.thumb_path = p_name)
           or exists (select 1 from public.task_templates tp
-                      where tp.image_path = p_name
-                         or tp.task->'files' @> jsonb_build_array(jsonb_build_object('path', p_name))
+                      where tp.task->'files' @> jsonb_build_array(jsonb_build_object('path', p_name))
                          or tp.task->'files' @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
           or exists (select 1 from public.task_comments c
                       where c.attachments @> jsonb_build_array(jsonb_build_object('path', p_name)))
@@ -37084,8 +37083,7 @@ CREATE OR REPLACE FUNCTION public.task_template_file(p_name text, p_uid uuid)
 AS $function$
   select exists (
     select 1 from public.task_templates tp
-     where (tp.image_path = p_name
-            or tp.task->'files' @> jsonb_build_array(jsonb_build_object('path', p_name))
+     where (tp.task->'files' @> jsonb_build_array(jsonb_build_object('path', p_name))
             or tp.task->'files' @> jsonb_build_array(jsonb_build_object('thumb', p_name)))
        and (public.task_template_available(tp, p_uid) or public.task_template_editable(tp, p_uid)))
 $function$;
@@ -37180,7 +37178,8 @@ declare
   v_files jsonb;
   v_required text[];
   v_targets integer;
-  v_image text;
+  v_icon text;
+  v_color text;
   tp public.task_templates;
 begin
   if char_length(btrim(coalesce(p->>'name', ''))) not between 1 and 120 then
@@ -37214,15 +37213,10 @@ begin
     raise exception 'too_many_templates' using errcode = '22023';
   end if;
 
-  -- Картинка: ключа нет (открыта старая вкладка) — прежняя; новая — загружена
-  -- самим человеком в его папку.
-  v_image := case when p ? 'image' then nullif(p->>'image', '') else tp.image_path end;
-  if v_image is distinct from tp.image_path and v_image is not null
-     and (v_image !~ ('^new/' || v_uid::text || '/template-[0-9a-f-]{36}\.webp$')
-          or not exists (select 1 from storage.objects o
-                          where o.bucket_id = 'task-files' and o.name = v_image)) then
-    raise exception 'task_bad_file' using errcode = '22023';
-  end if;
+  -- Вид: ключа нет (старая вкладка, ИИ-агент) — прежний. Значения проверяют
+  -- ограничения таблицы.
+  v_icon := case when p ? 'icon' then nullif(p->>'icon', '') else tp.icon end;
+  v_color := case when p ? 'color' then nullif(p->>'color', '') else tp.color end;
 
   -- Файлы — только те, что человек сам может открыть.
   select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
@@ -37290,15 +37284,15 @@ begin
     update public.task_templates
        set name = btrim(p->>'name'), scope = v_scope, project_id = v_project, task = v_task,
            description = nullif(btrim(coalesce(p->>'description', '')), ''), required = v_required,
-           image_path = v_image,
+           icon = v_icon, color = v_color,
            owner_id = tp.owner_id, updated_at = now(), updated_by = v_uid,
            created_by = case when v_scope = 'personal' then v_uid else created_by end
      where id = v_id;
   else
     insert into public.task_templates (owner_id, scope, project_id, name, task, description, required,
-                                       created_by, updated_by, image_path)
+                                       created_by, updated_by, icon, color)
     values (tp.owner_id, v_scope, v_project, btrim(p->>'name'), v_task,
-            nullif(btrim(coalesce(p->>'description', '')), ''), v_required, v_uid, v_uid, v_image)
+            nullif(btrim(coalesce(p->>'description', '')), ''), v_required, v_uid, v_uid, v_icon, v_color)
     returning id into v_id;
   end if;
 
@@ -37384,7 +37378,7 @@ begin
                                          order by t.target_unit_id nulls last, t.target_role_id nulls last)
                                     from public.task_template_targets t where t.template_id = x.id), '[]'),
              'task', x.task, 'updated_at', x.updated_at, 'updated_by', x.updated_by,
-             'image', x.image_path,
+             'icon', x.icon, 'color', x.color,
              'available', x.available,
              'can_edit', x.can_edit)
            order by case x.scope when 'personal' then 0 when 'project' then 1 else 2 end, lower(x.name))

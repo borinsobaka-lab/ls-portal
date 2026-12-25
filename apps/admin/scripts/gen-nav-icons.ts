@@ -10,9 +10,11 @@
  * Запуск: bun run scripts/gen-nav-icons.ts. Добавляя пункт меню — допиши
  * иконку в ICONS (имя как на solar-icons.vercel.app, путь — категория в пакете).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import { TEMPLATE_ICON_KEYS } from "../src/lib/tasks/template-look";
 
 const ICONS: Record<string, string> = {
   Alarm: "time",
@@ -215,4 +217,36 @@ import { solidIcon } from "@/components/nav-icon";
 ${solid.join("\n\n")}
 `,
 );
-console.log(`иконок: ${blocks.length + more.length} (каркас ${blocks.length})`);
+// Иконки шаблонов задач (решение владельца 2026-12-25) — одно начертание
+// BoldDuotone, отдельным чанком: список — lib/tasks/template-look.ts.
+const SOLAR = "node_modules/@solar-icons/react/dist/esm/ssr";
+const pascal = (key: string) => key.replace(/(^|-)([a-z])/g, (_, __, c: string) => c.toUpperCase());
+const forTemplates: string[] = [];
+for (const key of TEMPLATE_ICON_KEYS) {
+  const name = pascal(key);
+  const category = readdirSync(SOLAR).find((d) =>
+    ["js", "mjs"].some((ext) => existsSync(`${SOLAR}/${d}/${name}.${ext}`)),
+  );
+  if (!category) throw new Error(`нет иконки Solar ${name} (${key})`);
+  const mod = await import(`@solar-icons/react/ssr/${category}/${name}`);
+  forTemplates.push(
+    `  "${key}": solidIcon("${name}Duotone", ${render(mod.default, "BoldDuotone")}),`,
+  );
+}
+writeFileSync(
+  "src/components/tasks/template-icons.tsx",
+  `/**
+ * Иконки шаблонов задач — Solar, начертание BoldDuotone; грузить только
+ * динамическим импортом (template-icon.tsx).
+ * Файл сгенерирован scripts/gen-nav-icons.ts — руками не править.
+ */
+import { solidIcon } from "@/components/nav-icon";
+
+export const TEMPLATE_ICONS: Record<string, ReturnType<typeof solidIcon>> = {
+${forTemplates.join("\n")}
+};
+`,
+);
+console.log(
+  `иконок: ${blocks.length + more.length} (каркас ${blocks.length}), шаблонов задач: ${forTemplates.length}`,
+);

@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ImageIcon, Loader2, Plus } from "lucide-react";
+import { Check, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { useTargetName } from "@/components/access/reach-labels";
@@ -16,12 +16,11 @@ import { ReachTargetDialog } from "@/components/access/reach-target-dialog";
 import { TargetChip } from "@/components/access/target-chip";
 import { StaffAvatar } from "@/components/employee-photo";
 import { PersonButton } from "@/components/people/person-card";
-import { ImageUploadField } from "@/components/image-upload-field";
 import { DescriptionField } from "@/components/description-field";
 import { ProjectTag, TASK_SECTION } from "@/components/tasks/task-bits";
 import { TaskDraftDetails, TaskDraftMain } from "@/components/tasks/task-draft-fields";
 import { TaskUploadsSection } from "@/components/tasks/task-uploads";
-import { TemplateImage } from "@/components/tasks/template-image";
+import { TemplateLookField } from "@/components/tasks/template-look-field";
 import { useTaskDraft } from "@/components/tasks/use-task-draft";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,7 +54,7 @@ import { remindRequired } from "@/lib/required-fields";
 import { hasRight } from "@/lib/admin-access";
 import { targetKey, type ReachTarget } from "@/lib/people-reach";
 import { projectsQuery, taskAction, taskErrorText, templatePeopleQuery } from "@/lib/tasks/data";
-import { TEMPLATE_IMAGE_SIZE, uploadTemplateImage } from "@/lib/tasks/template-image";
+import { templateLook, type TemplateLook } from "@/lib/tasks/template-look";
 import { TEMPLATE_FIELDS } from "@/lib/tasks/templates";
 import type { TaskTemplate, TemplateField } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
@@ -106,8 +105,10 @@ function TemplateForm({
   const [targets, setTargets] = useState<ReachTarget[]>(initial?.targets ?? []);
   const [description, setDescription] = useState(initial?.description ?? "");
   const [required, setRequired] = useState<TemplateField[]>(initial?.required ?? []);
-  const [image, setImage] = useState(initial?.image ?? null);
-  const [imagePending, setImagePending] = useState(false);
+  // У нового шаблона цвет — случайный: иначе все остались бы одинаковыми.
+  const [look, setLook] = useState<TemplateLook>(() =>
+    templateLook(initial ?? { id: crypto.randomUUID(), icon: null, color: null }),
+  );
   const [saving, setSaving] = useState(false);
   // Пробовали сохранить без обязательных полей — они красные.
   const [tried, setTried] = useState(false);
@@ -136,15 +137,6 @@ function TemplateForm({
   const fields = TEMPLATE_FIELDS.filter((f) => f.key !== "project" || scope !== "project");
   const active = required.filter((k) => fields.some((f) => f.key === k));
 
-  const uploadImage = async (file: File) => {
-    setImagePending(true);
-    try {
-      return await uploadTemplateImage(me, file);
-    } finally {
-      setImagePending(false);
-    }
-  };
-
   const noProject = scope === "project" && !projectId;
   const noTargets = scope === "custom" && targets.length === 0;
 
@@ -160,7 +152,6 @@ function TemplateForm({
     }
     const task = draft.build();
     if (!task) return;
-    if (imagePending) return void toast.info("Дождитесь загрузки картинки");
     if (uploads.pending)
       return void toast.info("Дождитесь загрузки файлов или уберите те, что не загрузились");
     if (uploads.files.length > FILES_LIMIT)
@@ -176,7 +167,7 @@ function TemplateForm({
           targets: scope === "custom" ? targets : [],
           description: description.trim(),
           required: active,
-          image,
+          ...look,
           task: { ...task, files: uploads.files },
         },
       });
@@ -225,25 +216,11 @@ function TemplateForm({
               )}
             </div>
             <FormField
-              label="Картинка шаблона"
+              label="Иконка и цвет"
               htmlFor={null}
-              hint={`Квадратная, лучше от ${TEMPLATE_IMAGE_SIZE} × ${TEMPLATE_IMAGE_SIZE} px: PNG, JPG или WebP. У неквадратной края обрежутся. По картинке шаблон проще найти в списке.`}
+              hint="По ним шаблон проще найти в списке."
             >
-              <ImageUploadField
-                upload={uploadImage}
-                value={image}
-                onChange={setImage}
-                accept="image/png,image/jpeg,image/webp"
-                preview={
-                  image ? (
-                    <TemplateImage path={image} name={name} />
-                  ) : (
-                    <span className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      <ImageIcon className="size-5" />
-                    </span>
-                  )
-                }
-              />
+              <TemplateLookField value={look} onChange={setLook} />
             </FormField>
             {scope === "project" && (
               <FormField

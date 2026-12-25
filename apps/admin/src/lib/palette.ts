@@ -1,6 +1,8 @@
 /**
- * Общая палитра меток портала: этапы «Моего плана», папки чатов. Ключи —
- * как в базе (`task_plan_columns_color_check`, `chat_folders_color_check`).
+ * Общая палитра меток портала: этапы «Моего плана», папки чатов,
+ * подложки иконок шаблонов задач. Ключи —
+ * как в базе (`task_plan_columns_color_check`, `chat_folders_color_check`,
+ * `task_templates_color_check`).
  */
 export const PALETTE = [
   { key: "green", label: "Зелёный", hex: "#74cc9a" },
@@ -14,6 +16,8 @@ export const PALETTE = [
   { key: "pink", label: "Розовый", hex: "#d97cb8" },
   { key: "gray", label: "Серый", hex: "#8a93a3" },
 ] as const;
+
+export type PaletteKey = (typeof PALETTE)[number]["key"];
 
 /** Цвет по ключу; неизвестный или пустой — null. */
 export function paletteHex(key: string | null | undefined): string | null {

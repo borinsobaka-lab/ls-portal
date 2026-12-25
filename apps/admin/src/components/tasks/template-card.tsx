@@ -1,6 +1,6 @@
 /**
- * Шаблон задачи в разделе «Шаблоны» — карточкой: слева картинка (нет —
- * цветные буквы названия), рядом название, кому доступен и описание; ниже — люди с
+ * Шаблон задачи в разделе «Шаблоны» — карточкой: слева цветная иконка,
+ * рядом название, кому доступен и описание; ниже — люди с
  * аватарками, что уже заполнено и что обязательно; «Выбрать шаблон», правка и
  * удаление — тому, кто шаблон ведёт. Главное — тёмным, пояснения — серым
  * (решение владельца 2026-12-24).
@@ -10,13 +10,14 @@ import { CalendarClock, ListChecks, Paperclip, Pencil, Trash2 } from "lucide-rea
 
 import { StaffAvatar } from "@/components/employee-photo";
 import { PersonLine, ProjectTag } from "@/components/tasks/task-bits";
-import { TemplateImage } from "@/components/tasks/template-image";
+import { TemplateIcon } from "@/components/tasks/template-icon";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
 import { Button } from "@/components/ui/button";
 import { MarkdownDescription } from "@/components/markdown-description";
 import { usePeople } from "@/lib/chats/people";
 import { plural } from "@/lib/tasks/logic";
 import { fieldLabel, offsetText, templatePeople, templateProject } from "@/lib/tasks/templates";
+import { templateLook } from "@/lib/tasks/template-look";
 import type { TaskTag, TaskTemplate } from "@/lib/tasks/types";
 
 export type TemplateCardProps = {
@@ -150,7 +151,7 @@ export function TemplateCard(props: TemplateCardProps) {
   return (
     <article className="flex min-w-0 flex-col gap-3 rounded-lg border bg-background p-4">
       <div className="flex min-w-0 gap-3">
-        <TemplateImage path={t.image} name={t.name} />
+        <TemplateIcon look={templateLook(t)} />
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="font-semibold break-words">{t.name}</h3>
           {t.task.title !== t.name && <p className="text-sm break-words">{t.task.title}</p>}

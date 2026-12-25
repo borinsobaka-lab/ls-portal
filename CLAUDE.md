@@ -2628,14 +2628,14 @@ DEPLOY.md.
   `db/migrations/2026-12-25_zz_task_template_editor.sql` —
   `task_templates.updated_by` (null — правка до этой миграции); актуальные
   определения `task_template_save` и `task_templates_list` — в следующем
-  файле. Картинка шаблона (решение владельца 2026-12-24):
-  `db/migrations/2026-12-25_zzzz_task_template_image.sql` —
-  `task_templates.image_path` (бакет `task-files`,
-  `new/<кто загрузил>/template-<uuid>.webp`; читает тот, кому открыт шаблон;
-  замена и удаление — в `storage_purge_queue`); актуальные определения
-  `task_template_save`, `task_templates_list`, `task_template_file`,
-  `storage_file_referenced` — здесь. Чек-лист —
-  `2026-12-25_zzzzz_dev_test_template_image.sql`.
+  файле. Вид шаблона — иконка и цвет вместо картинки (решение владельца
+  2026-12-25; `image_path` из `2026-12-25_zzzz_…` удалена, файлы стёрты):
+  `db/migrations/2026-12-26_h_task_template_icon.sql` —
+  `task_templates.icon` (ключ списка `lib/tasks/template-look.ts`) и `color`
+  (ключ общей палитры меток); в `task_template_save` без ключей `icon` /
+  `color` остаётся прежний вид. Актуальные определения `task_template_save`,
+  `task_templates_list`, `task_template_file`, `storage_file_referenced` —
+  здесь. Чек-лист — `2026-12-26_i_dev_test_template_icon.sql`.
   **Цвет и порядок папок чатов, кружочки, повтор звонка** (решения владельца
   2026-12-24): `db/migrations/2026-12-24_zzzzzz_chat_folders_round_calls.sql` —
   `chat_folders.color` (ключ палитры портала, null — без цвета;

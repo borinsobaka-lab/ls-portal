@@ -354,57 +354,28 @@ describe.skipIf(!url)("шаблоны задач: доступ, обязател
     });
   });
 
-  test("картинка шаблона: своя, видна тем, кому он открыт; заменили или удалили — стирается", async () => {
+  test("вид шаблона: иконка и цвет; без ключей остаётся прежний, чужие значения не проходят", async () => {
     await scenario(async (tx) => {
       const w = await world(tx);
-      const pic = async (u: string) => {
-        const path = `new/${u}/template-${crypto.randomUUID()}.webp`;
-        await asServer(tx);
-        await tx`insert into storage.objects (bucket_id, name) values ('task-files', ${path})`;
-        return path;
-      };
-      const [a, b, foreign] = [await pic(w.lead), await pic(w.lead), await pic(w.other)];
-      const base = { scope: "custom", targets: [{ type: "unit", id: w.sales }] };
       await as(tx, w.lead);
-      const id = await save(tx, { ...base, image: a });
-      const image = async () => {
-        await as(tx, w.lead);
+      const id = await save(tx, { icon: "palette", color: "pink" });
+      const look = async () => {
         const list = (await tx`select task_templates_list() as l`)[0].l as {
           id: string;
-          image: string | null;
+          icon: string | null;
+          color: string | null;
         }[];
-        return list.find((t) => t.id === id)?.image;
+        const t = list.find((x) => x.id === id)!;
+        return [t.icon, t.color];
       };
-      expect(await image()).toBe(a);
-      const can = async (u: string) => {
-        await as(tx, u);
-        return (await tx`select task_file_allowed(${a}, false) as ok`)[0].ok as boolean;
-      };
-      expect([await can(w.seller), await can(w.other)]).toEqual([true, false]);
-
-      // Чужая папка, несуществующий файл — нельзя.
-      await as(tx, w.lead);
-      for (const image of [foreign, `new/${w.lead}/template-${crypto.randomUUID()}.webp`])
-        expect(await failure(tx, () => save(tx, { ...base, image }, id))).toContain(
-          "task_bad_file",
-        );
-
-      const purged = async (path: string) => {
-        await asServer(tx);
-        return (await tx`select 1 from storage_purge_queue where name = ${path}`).length;
-      };
-      // Старая вкладка картинку не присылает — остаётся прежняя.
-      await as(tx, w.lead);
-      await save(tx, base, id);
-      expect(await image()).toBe(a);
-      expect(await purged(a)).toBe(0);
-      await as(tx, w.lead);
-      await save(tx, { ...base, image: b }, id);
-      expect([await purged(a), await purged(b)]).toEqual([1, 0]);
-      expect((await tx`select storage_file_referenced('task-files', ${b}) as ok`)[0].ok).toBe(true);
-      await as(tx, w.lead);
-      await tx`select task_template_delete(${id})`;
-      expect(await purged(b)).toBe(1);
+      expect(await look()).toEqual(["palette", "pink"]);
+      // ИИ-агент и старая вкладка вид не присылают.
+      await save(tx, { name: "Другое" }, id);
+      expect(await look()).toEqual(["palette", "pink"]);
+      expect(await failure(tx, () => save(tx, { color: "#fff" }, id))).toContain("color_check");
+      expect(await failure(tx, () => save(tx, { icon: "<svg>" }, id))).toContain("icon_check");
+      await save(tx, { icon: null, color: null }, id);
+      expect(await look()).toEqual([null, null]);
     });
   });
 
