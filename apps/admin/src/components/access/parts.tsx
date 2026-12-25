@@ -7,6 +7,19 @@ export function UserStatusChip({ status }: { status: UserStatusKey }) {
   return <StatusChip tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusChip>;
 }
 
+const NO_ROLE_COLOR = "#94a3b8";
+
+/** Точка цвета роли (нет цвета — серая). */
+export function RoleDot({ color }: { color: string | null | undefined }) {
+  return (
+    <span
+      aria-hidden
+      className="size-2 shrink-0 rounded-full"
+      style={{ backgroundColor: color ?? NO_ROLE_COLOR }}
+    />
+  );
+}
+
 /**
  * Роль — точкой цвета и названием на подложке цвета роли (решение владельца
  * 2026-12-16: полупрозрачный цвет роли — плашки различаются с первого
@@ -26,7 +39,7 @@ export function RoleChip({
   plain?: boolean;
   className?: string;
 }) {
-  const c = color ?? "#94a3b8";
+  const c = color ?? NO_ROLE_COLOR;
   return (
     <span
       className={cn(
@@ -43,7 +56,7 @@ export function RoleChip({
             }
       }
     >
-      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: c }} />
+      <RoleDot color={color} />
       <span className="truncate">{name}</span>
     </span>
   );

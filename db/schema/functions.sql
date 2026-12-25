@@ -21169,7 +21169,7 @@ $function$;
 
 -- company_roles() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.company_roles()
- RETURNS TABLE(id uuid, name text, user_ids uuid[])
+ RETURNS TABLE(id uuid, name text, user_ids uuid[], color text)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
@@ -21189,7 +21189,7 @@ begin
      where r.user_id in (select public.portal_people_ids())
        and r.user_id <> all (v_hidden)
   )
-  select ro.id, ro.name, array_agg(distinct h.user_id)
+  select ro.id, ro.name, array_agg(distinct h.user_id), ro.color
     from public.access_roles ro join held h on h.role_id = ro.id
    where ro.personal_user_id is null
    group by ro.id
