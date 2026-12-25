@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   canFinish,
+  commentParts,
   detailLines,
   devTestErrorText,
+  hasHiddenComments,
   personProgressText,
   planProgress,
   splitPeople,
@@ -28,6 +30,8 @@ const plan = (patch: Partial<DevTestPlan> = {}): DevTestPlan => ({
     { user_id: "y", checked: 2, finished_at: "2026-12-16T10:00:00Z" },
     { user_id: "z", checked: 2, finished_at: "2026-12-16T09:00:00Z" },
   ],
+  comments_count: 0,
+  comments: [],
   ...patch,
 });
 
@@ -83,5 +87,23 @@ describe("свёрнутый чек-лист", () => {
     expect(toggleOpenPlan([], "a", true)).toEqual(["a"]);
     expect(toggleOpenPlan(["a"], "a", true)).toEqual(["a"]);
     expect(toggleOpenPlan(["a", "b"], "a", false)).toEqual(["b"]);
+  });
+});
+
+describe("комментарии чек-листа", () => {
+  test("«Показать все» — только когда комментариев больше показанных", () => {
+    const c = { id: "1" } as DevTestPlan["comments"][number];
+    expect(hasHiddenComments(plan())).toBe(false);
+    expect(hasHiddenComments(plan({ comments: [c, c], comments_count: 2 }))).toBe(false);
+    expect(hasHiddenComments(plan({ comments: [c, c], comments_count: 3 }))).toBe(true);
+  });
+
+  test("адреса в тексте — ссылками, знак препинания — нет", () => {
+    expect(commentParts("просто текст")).toEqual([{ text: "просто текст" }]);
+    expect(commentParts("см. https://a.ru/x?y=1. И всё")).toEqual([
+      { text: "см. " },
+      { text: "https://a.ru/x?y=1", href: "https://a.ru/x?y=1" },
+      { text: ". И всё" },
+    ]);
   });
 });

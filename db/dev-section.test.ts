@@ -241,6 +241,91 @@ describe.skipIf(!url)("раздел «Разработка» (база)", () => 
     });
   });
 
+  test("комментарии чек-листа: два последних, вся переписка, уведомления, свои правки", async () => {
+    await scenario(async (tx) => {
+      const s = await staff(tx);
+      const admin = await superadmin(tx);
+      const a = await withRights(tx, ["preview.dev"], "Фокус Ева");
+      const b = await withRights(tx, ["preview.dev"], "Фокус Зоя");
+      const [{ id: plan }] = await tx`select id from dev_test_plans where key = 'chats'`;
+      type Comment = { id: string; body: string; can_edit: boolean; can_delete: boolean };
+      const add = async (body: string, client: string | null = null) =>
+        (await tx`select dev_test_comment_add(${plan}, ${body}, ${client}) as c`)[0].c as Comment;
+      const list = async (before: string | null = null, limit = 50) =>
+        (await tx`select dev_test_comments_list(${plan}, ${before}, ${limit}) as p`)[0].p as {
+          items: (Comment & { created_at: string })[];
+          has_more: boolean;
+        };
+      const age = async (id: string, minutes: number) => {
+        await asServer(tx);
+        await tx`update dev_test_comments set created_at = now() - make_interval(mins => ${minutes}) where id = ${id}`;
+      };
+
+      // Без права — ни читать, ни писать; таблица закрыта.
+      await as(tx, s);
+      expect(await failure(tx, () => add("Привет"))).toContain("forbidden");
+      expect(await failure(tx, () => list())).toContain("forbidden");
+      expect(await failure(tx, () => tx`select * from dev_test_comments`)).toContain("denied");
+
+      await asServer(tx);
+      await as(tx, a);
+      expect(await failure(tx, () => add("  \n "))).toContain("dev_comment_empty");
+      expect(await failure(tx, () => add("я".repeat(5001)))).toContain("dev_comment_too_long");
+      const client = crypto.randomUUID();
+      const first = await add(" Удобно ", client);
+      expect(first.body).toBe("Удобно");
+      expect((await add("Удобно", client)).id).toBe(first.id);
+      await age(first.id, 3);
+
+      // Ответ коллеги — уведомление тому, кто здесь уже писал, себе — нет.
+      await as(tx, b);
+      const second = await add("А мне нет");
+      await age(second.id, 2);
+      const notifs =
+        await tx`select user_id, body, url from notif_items where kind = 'dev.comment'`;
+      expect(notifs).toHaveLength(1);
+      expect(notifs[0].user_id).toBe(a);
+      expect(notifs[0].url).toBe(`/dev?plan=${plan}&comment=${second.id}`);
+
+      await as(tx, admin);
+      const third = await add("Разберёмся");
+      const [{ plans }] = await tx`select dev_tests() as plans`;
+      const chats = plans.find((p: { id: string }) => p.id === plan);
+      expect(chats.comments_count).toBe(3);
+      expect(chats.comments.map((c: Comment) => c.id)).toEqual([second.id, third.id]);
+      expect((await list()).items.map((c) => c.id)).toEqual([first.id, second.id, third.id]);
+      const last = await list(null, 2);
+      expect(last.has_more).toBe(true);
+      const earlier = await list(last.items[0].created_at, 2);
+      expect(earlier.items.map((c) => c.id)).toEqual([first.id]);
+      expect(earlier.has_more).toBe(false);
+
+      // Чужое не править; удалить чужое может только суперадминистратор.
+      expect(await failure(tx, () => tx`select dev_test_comment_edit(${first.id}, 'x')`)).toContain(
+        "forbidden",
+      );
+      await asServer(tx);
+      await as(tx, a);
+      const [{ c: edited }] =
+        await tx`select dev_test_comment_edit(${first.id}, 'Очень удобно') as c`;
+      expect(edited.body).toBe("Очень удобно");
+      expect(edited.edited_at).not.toBeNull();
+      expect(await failure(tx, () => tx`select dev_test_comment_delete(${second.id})`)).toContain(
+        "forbidden",
+      );
+      await asServer(tx);
+      await as(tx, admin);
+      await tx`select dev_test_comment_delete(${third.id})`;
+      await tx`select dev_test_comment_delete(${second.id})`;
+      expect((await list()).items.map((c) => c.id)).toEqual([first.id]);
+
+      // Текст удалённого в уведомлениях не остаётся.
+      await asServer(tx);
+      const left = await tx`select body from notif_items where kind = 'dev.comment'`;
+      expect(left.every((n: { body: string }) => n.body === "Комментарий удалён")).toBe(true);
+    });
+  });
+
   test("«Готово» доски: первые 50 сделанных, дальше — dev_board_done частями", async () => {
     await scenario(async (tx) => {
       const s = await staff(tx);

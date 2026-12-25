@@ -12,6 +12,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
+import { DEV_TESTS_KEY } from "@/lib/dev/tests";
 import { emitNotifEvent } from "@/lib/notifications/live";
 import type { NotifLiveEvent } from "@/lib/notifications/present";
 import { isShellPart, partsForNotif } from "@/lib/shell/batch";
@@ -78,7 +79,10 @@ function handleNotifEvent(qc: QueryClient, e: NotifLiveEvent) {
  */
 function handleShellEvent(qc: QueryClient, payload: unknown) {
   const parts = (payload as { parts?: unknown } | null)?.parts;
-  if (Array.isArray(parts)) refreshShellSoon(qc, parts.filter(isShellPart));
+  if (!Array.isArray(parts)) return;
+  refreshShellSoon(qc, parts.filter(isShellPart));
+  // Комментарии «Что тестировать» (dev_tests_broadcast): перечитает только открытая страница.
+  if (parts.includes("dev_tests")) void qc.invalidateQueries({ queryKey: DEV_TESTS_KEY });
 }
 
 /** Есть ли в открытом окне чата сообщение с этим номером (не «отправляется»). */
