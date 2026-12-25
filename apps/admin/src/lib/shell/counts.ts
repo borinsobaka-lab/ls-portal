@@ -39,6 +39,8 @@ export type ChatUnread = {
   muted: number;
   /** Непрочитанных сообщений в чатах со звуком — число в названии вкладки. */
   messages?: number;
+  /** Новые сообщения чатов проектов: id чата → сколько (до 100), и без звука. */
+  projects?: Record<string, number>;
 };
 
 export type ShellValues = {
