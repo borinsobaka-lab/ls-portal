@@ -129,7 +129,7 @@ describe.skipIf(!url)("доски задач (база)", () => {
       my_role: string | null;
       chat_id: string;
       members: { user_id: string; role: string; source: string }[];
-      stages: { id: string; title: string; sort_mode: string }[];
+      stages: { id: string; title: string; sort_mode: string; color: string | null }[];
     };
   };
 
@@ -167,6 +167,31 @@ describe.skipIf(!url)("доски задач (база)", () => {
       expect(await failure(tx, () => tx`select task_stage_sort(${inbox}, 'deadline')`)).toContain(
         "project_forbidden",
       );
+    });
+  });
+
+  test("цвет этапа: ведущий, из палитры, кроме «Входящих» и «Готово»", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      await as(tx, a);
+      const pr = await project(tx, { title: "Казань", members: [b] });
+      const ids = (await projectGet(tx, pr)).stages.map((s) => s.id);
+      const color = async () => (await projectGet(tx, pr)).stages[1].color;
+      expect(await color()).toBeNull();
+      await tx`select task_stage_color(${ids[1]}, 'mint')`;
+      expect(await color()).toBe("mint");
+      expect(await failure(tx, () => tx`select task_stage_color(${ids[1]}, 'azure')`)).toContain(
+        "stage_color_invalid",
+      );
+      for (const edge of [ids[0], ids[ids.length - 1]])
+        expect(await failure(tx, () => tx`select task_stage_color(${edge}, 'red')`)).toContain("stage_fixed");
+      await as(tx, b);
+      expect(await failure(tx, () => tx`select task_stage_color(${ids[1]}, 'red')`)).toContain(
+        "project_forbidden",
+      );
+      await as(tx, a);
+      await tx`select task_stage_color(${ids[1]}, null)`;
+      expect(await color()).toBeNull();
     });
   });
 

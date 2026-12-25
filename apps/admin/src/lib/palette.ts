@@ -56,6 +56,33 @@ export function paletteKeyOfHex(hex: string | null | undefined): PaletteKey | nu
   return PALETTE.find((c) => c.hex === hex?.toLowerCase())?.key ?? null;
 }
 
+/**
+ * Иконка на подложке: один тон палитры, светлый и насыщенный — шаблон задачи,
+ * кружок в шапке проекта. Тёмную иконку на заливке цветом не ставим.
+ */
+export const PALETTE_TONES: Record<PaletteKey, [background: string, color: string]> = {
+  green: ["#d3f3e1", "#0f8a52"],
+  yellow: ["#fbeebb", "#a87500"],
+  orange: ["#ffe1c8", "#d1630f"],
+  red: ["#fdd9d4", "#d23b2b"],
+  purple: ["#e4dfff", "#6a4fe0"],
+  blue: ["#d7e5ff", "#1f62e0"],
+  sky: ["#d3ecf8", "#0f7fae"],
+  lime: ["#e3f2c3", "#5c8a0c"],
+  pink: ["#fbdaee", "#c93594"],
+  gray: ["#e3e6ec", "#566072"],
+  mint: ["#d3f5eb", "#1b8f76"],
+  sand: ["#f5e8d2", "#a3762c"],
+  peach: ["#ffe4d6", "#cf6a3a"],
+  rose: ["#fde0e7", "#c95474"],
+  lilac: ["#ede6fd", "#8562d0"],
+  indigo: ["#dfe2fb", "#4450bd"],
+  teal: ["#d0f0ed", "#14807a"],
+  olive: ["#eeeecb", "#7a7a1f"],
+  plum: ["#f0e0f7", "#8d4cab"],
+  coffee: ["#efe3de", "#85584a"],
+};
+
 /** Текст и значок на заливке цветом: тёмный на светлых, белый на остальных. */
 export function textOnColor(hex: string): string {
   const n = parseInt(hex.slice(1, 7), 16);

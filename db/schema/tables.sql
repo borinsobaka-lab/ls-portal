@@ -8098,6 +8098,8 @@ create table task_stages (
   sort_order integer default 0 not null,
   created_at timestamp with time zone default now() not null,
   sort_mode text default 'deadline'::text not null,
+  color text,
+  constraint task_stages_color_check CHECK (color IS NULL OR (color = ANY (palette_colors()))),
   constraint task_stages_pkey PRIMARY KEY (id),
   constraint task_stages_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
   constraint task_stages_sort_mode_check CHECK (sort_mode = ANY (ARRAY['deadline'::text, 'created'::text])),
