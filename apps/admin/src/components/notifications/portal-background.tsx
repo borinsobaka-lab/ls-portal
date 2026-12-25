@@ -49,8 +49,10 @@ import { useNotifToasts } from "./use-notif-toasts";
 import { useShellCountsTicker } from "@/lib/shell/counts";
 import { companyPeopleQuery, companyPresenceQuery, mergePresence } from "@/lib/company";
 import { readPushPermission, setAppBadge, syncPushDevice } from "@/lib/notifications/push-client";
-// Ловит beforeinstallprompt с загрузки страницы — для «Установить приложение».
-import "@/lib/notifications/install";
+import { watchInstall } from "@/lib/notifications/install";
+
+// Для «Установить приложение»: событие браузера приходит рано и один раз.
+watchInstall();
 
 const PING_MS = 60_000;
 

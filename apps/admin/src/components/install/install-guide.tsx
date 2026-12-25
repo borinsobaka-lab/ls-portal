@@ -21,7 +21,6 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { copyText } from "@/lib/copy-text";
 import {
   INSTALL_SECONDS,
-  markPortalInstalled,
   promptInstall,
   useCanInstall,
   useInstallPhase,
@@ -77,7 +76,7 @@ const ANDROID_STEPS: Step[] = [
   },
 ];
 
-export function InstallGuide({ onInstalled }: { onInstalled: () => void }) {
+export function InstallGuide() {
   // Окно открывают нажатием — navigator уже есть.
   const [device] = useState(() => {
     const ua = window.navigator.userAgent;
@@ -119,21 +118,6 @@ export function InstallGuide({ onInstalled }: { onInstalled: () => void }) {
             : "Значок портала появится на экране «Домой». Откройте портал с него и войдите ещё раз."
         }
       />
-      <div className="space-y-3 border-t pt-4 text-center">
-        <p className="text-sm text-muted-foreground">
-          Уже установили? Открывайте портал со значка, а плашку в браузере можно убрать.
-        </p>
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={() => {
-            markPortalInstalled();
-            onInstalled();
-          }}
-        >
-          Портал уже установлен
-        </Button>
-      </div>
     </div>
   );
 }
@@ -222,15 +206,18 @@ function OneTapInstall() {
   return (
     <div className="space-y-3 rounded-lg bg-muted p-4 text-center">
       {(canInstall || phase === "prompting") && (
-        <Button
-          size="lg"
-          className="w-full"
-          disabled={phase === "prompting"}
-          onClick={() => void promptInstall()}
-        >
-          {phase === "prompting" ? <Loader2 className="animate-spin" /> : <Download />}
-          Установить портал
-        </Button>
+        <>
+          <p className="text-base font-semibold">Нажмите кнопку</p>
+          <Button
+            size="lg"
+            className="w-full"
+            disabled={phase === "prompting"}
+            onClick={() => void promptInstall()}
+          >
+            {phase === "prompting" ? <Loader2 className="animate-spin" /> : <Download />}
+            Установить портал
+          </Button>
+        </>
       )}
       <p className="text-sm text-muted-foreground">
         {phase === "failed"
