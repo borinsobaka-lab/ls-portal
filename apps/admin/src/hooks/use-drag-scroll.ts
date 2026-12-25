@@ -8,15 +8,35 @@ import { useEffect, type RefObject } from "react";
  * как раньше. Пальцем и пером листает сам браузер — их не трогаем. Пока
  * сдвиг меньше порога — это обычное нажатие; после прокрутки нажатие,
  * которым она закончилась, гасится.
+ * Тянуть можно за всю рабочую область страницы от верха доски до низа экрана
+ * (решение владельца 2026-12-25), а не только за сами колонки: слушает
+ * `.admin-main`. Досок несколько (дорожки по исполнителям) — едет та, на
+ * уровне которой нажали (заголовок дорожки — её доска), ниже всех — последняя.
  */
 const SKIP =
   'a, button, input, textarea, select, label, [role="button"], [draggable="true"], [contenteditable="true"], [data-no-drag-scroll]';
 const THRESHOLD = 5;
+const BOARD_ATTR = "data-drag-scroll-board";
+
+/** Нажали на полосу прокрутки элемента, а не на его содержимое. */
+function onScrollbar(el: Element, e: PointerEvent) {
+  const r = el.getBoundingClientRect();
+  return e.clientX >= r.left + el.clientWidth || e.clientY >= r.top + el.clientHeight;
+}
+
+/** Доска, которую двигает нажатие на высоте y; выше первой доски — никакая. */
+function boardAt(area: HTMLElement, y: number): Element | null {
+  const boards = [...area.querySelectorAll(`[${BOARD_ATTR}]`)];
+  if (!boards.length || y < boards[0].getBoundingClientRect().top) return null;
+  return boards.find((b) => y < b.getBoundingClientRect().bottom) ?? boards[boards.length - 1];
+}
 
 export function useDragScroll(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const area = el.closest<HTMLElement>(".admin-main") ?? el;
+    el.setAttribute(BOARD_ATTR, "");
     let start: { x: number; left: number; id: number } | null = null;
     let moved = false;
 
@@ -29,6 +49,8 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>) {
       if (el.scrollWidth <= el.clientWidth) return;
       const target = e.target as Element | null;
       if (target?.closest(SKIP)) return;
+      if ((target === area || target === el) && onScrollbar(target, e)) return;
+      if (!el.contains(target) && boardAt(area, e.clientY) !== el) return;
       start = { x: e.clientX, left: el.scrollLeft, id: e.pointerId };
       moved = false;
     };
@@ -38,9 +60,9 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>) {
       if (!moved) {
         if (Math.abs(dx) < THRESHOLD) return;
         moved = true;
-        el.setPointerCapture(e.pointerId);
-        el.style.cursor = "grabbing";
-        el.style.userSelect = "none";
+        area.setPointerCapture(e.pointerId);
+        area.style.cursor = "grabbing";
+        area.style.userSelect = "none";
         window.getSelection()?.removeAllRanges();
       }
       e.preventDefault();
@@ -51,23 +73,23 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>) {
       start = null;
       if (!moved) return;
       moved = false;
-      el.style.cursor = "";
-      el.style.userSelect = "";
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      area.style.cursor = "";
+      area.style.userSelect = "";
+      if (area.hasPointerCapture(e.pointerId)) area.releasePointerCapture(e.pointerId);
       // Нажатие, которым закончилась прокрутка, ничего не открывает.
       window.addEventListener("click", swallowClick, { capture: true, once: true });
       setTimeout(() => window.removeEventListener("click", swallowClick, { capture: true }), 0);
     };
 
-    el.addEventListener("pointerdown", onDown);
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onUp);
+    area.addEventListener("pointerdown", onDown);
+    area.addEventListener("pointermove", onMove);
+    area.addEventListener("pointerup", onUp);
+    area.addEventListener("pointercancel", onUp);
     return () => {
-      el.removeEventListener("pointerdown", onDown);
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onUp);
+      area.removeEventListener("pointerdown", onDown);
+      area.removeEventListener("pointermove", onMove);
+      area.removeEventListener("pointerup", onUp);
+      area.removeEventListener("pointercancel", onUp);
       window.removeEventListener("click", swallowClick, { capture: true });
     };
   }, [ref]);
