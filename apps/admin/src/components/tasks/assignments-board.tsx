@@ -23,7 +23,12 @@ import {
   BoardTaskCard,
   type CardMenu,
 } from "@/components/tasks/board-kit";
-import { NewCommentsBadge, PersonLine, TaskStatusChip } from "@/components/tasks/task-bits";
+import {
+  NewCommentsBadge,
+  PersonLine,
+  ProjectPlate,
+  TaskStatusChip,
+} from "@/components/tasks/task-bits";
 import { AskTextDialog, type Ask } from "@/components/tasks/task-card-parts";
 import { TaskModal } from "@/components/tasks/task-card";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
@@ -478,6 +483,7 @@ const StatusColumn = memo(function StatusColumn({
           <BoardTaskCard
             key={it.task.id}
             task={it.task}
+            showProject
             tz={tz}
             // Двигает постановщик только сданное на проверку.
             draggable={it.task.status === "review"}
@@ -521,6 +527,7 @@ function BatchCard({ tasks, tz, onOpen }: { tasks: TaskRow[]; tz: string; onOpen
           {formatDeadline(first.deadline, tz)}
         </p>
       )}
+      {first.project && <ProjectPlate project={first.project} />}
     </button>
   );
 }
