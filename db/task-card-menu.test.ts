@@ -172,7 +172,7 @@ describe.skipIf(!url)("меню карточки и цвет этапов (ба�
       const parent = (await create(tx, { title: "Родительская", assignees: [b] })).tasks[0];
       const child = (await create(tx, { title: "Подзадача", assignees: [b], parent_id: parent.id })).tasks[0];
       await as(tx, b);
-      expect(await failure(tx, () => tx`select task_delete(${parent.id})`)).toContain("task_forbidden");
+      expect(await failure(tx, () => tx`select task_delete(${parent.id})`)).toContain("task_delete_forbidden");
       await as(tx, d);
       expect(await failure(tx, () => tx`select task_delete(${parent.id})`)).toContain("task_not_found");
       await as(tx, a);
@@ -185,6 +185,34 @@ describe.skipIf(!url)("меню карточки и цвет этапов (ба�
       expect(
         (await tx`select 1 from notif_items where group_key like ${"task:" + parent.id + "%"}`).length,
       ).toBe(0);
+    });
+  });
+
+  test("руководитель задачи правит, но не удаляет; постановщика нет — удаляет он", async () => {
+    await scenario(async (tx) => {
+      const { a, b, d } = await people(tx);
+      await as(tx, a);
+      const t = (await create(tx, { title: "Отчёт", assignees: [b], head: d })).tasks[0];
+      const canDelete = async () =>
+        (await tx`select task_get(${t.number}::bigint)->>'can_delete' as r`)[0].r;
+      expect(await canDelete()).toBe("true");
+      await as(tx, d);
+      expect(await canDelete()).toBe("false");
+      expect(await failure(tx, () => tx`select task_delete(${t.id})`)).toContain(
+        "task_delete_forbidden",
+      );
+      // Постановщик без доступа к порталу — задача не остаётся навсегда.
+      await asServer(tx);
+      await tx`delete from user_roles where user_id = ${a}`;
+      await tx`update portal_users set status = 'blocked' where user_id = ${a}`;
+      expect((await tx`select is_portal_user(${a}) as r`)[0].r).toBe(false);
+      await as(tx, b);
+      expect(await failure(tx, () => tx`select task_delete(${t.id})`)).toContain(
+        "task_delete_forbidden",
+      );
+      await as(tx, d);
+      expect(await canDelete()).toBe("true");
+      await tx`select task_delete(${t.id})`;
     });
   });
 });

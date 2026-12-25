@@ -104,6 +104,7 @@ begin
     v := v || jsonb_build_object(
       'description', t.description,
       'deadline_rule', public.task_deadline_rule_of(t.id),
+      'can_delete', public.task_can_delete(t.id, p_uid),
       'result', case when t.result_text is not null then
                   jsonb_build_object('text', t.result_text, 'by', t.result_by, 'at', t.result_at) end,
       'parent', case when t.parent_id is null then null

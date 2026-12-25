@@ -7165,6 +7165,24 @@
     "definer": true
    }
   ],
+  "cal_event_can_delete": [
+   {
+    "args": [
+     {
+      "name": "e",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "cal_event_card": [
    {
     "args": [
@@ -16490,6 +16508,24 @@
     ],
     "roles": [
      "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "task_can_delete": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
     ],
     "definer": true
    }

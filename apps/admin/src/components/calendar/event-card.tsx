@@ -356,22 +356,27 @@ function EventCardView({
         )}
       </DialogBody>
       <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-end">
-        {e.can_edit && (
+        {(e.can_edit || e.can_delete) && (
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-            <Button
-              variant="outline"
-              disabled={busy === "delete"}
-              onClick={() => (series ? setScopeFor("delete") : void remove("single"))}
-            >
-              <Trash2 className="size-4" /> Удалить
-            </Button>
-            <Button
-              onClick={() =>
-                series ? setScopeFor("edit") : onEdit({ mode: "edit", event: e, scope: "all" })
-              }
-            >
-              <Pencil className="size-4" /> Изменить
-            </Button>
+            {/* Удаляет только организатор (решение владельца 2026-12-25). */}
+            {e.can_delete && (
+              <Button
+                variant="outline"
+                disabled={busy === "delete"}
+                onClick={() => (series ? setScopeFor("delete") : void remove("single"))}
+              >
+                <Trash2 className="size-4" /> Удалить
+              </Button>
+            )}
+            {e.can_edit && (
+              <Button
+                onClick={() =>
+                  series ? setScopeFor("edit") : onEdit({ mode: "edit", event: e, scope: "all" })
+                }
+              >
+                <Pencil className="size-4" /> Изменить
+              </Button>
+            )}
           </div>
         )}
       </DialogFooter>

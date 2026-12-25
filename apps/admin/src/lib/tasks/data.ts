@@ -604,7 +604,7 @@ export async function createTask(qc: QueryClient, t: NewTask) {
   return { ...r, tasks: r.tasks.map((x) => ({ ...x, number: Number(x.number) })) };
 }
 
-/** Удалить задачу навсегда (меню карточки на досках; постановщик). */
+/** Удалить задачу навсегда (карточка и меню карточки на досках; только постановщик). */
 export async function deleteTask(qc: QueryClient, t: Pick<TaskRow, "id" | "number">) {
   await taskRpc("task_delete", { p_task: t.id });
   qc.removeQueries({ queryKey: cardKey(t.number), exact: true });

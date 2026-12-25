@@ -2829,8 +2829,20 @@ DEPLOY.md.
   такое сообщение нельзя, удалить — можно. Актуальные определения
   `cal_event_save`, `chat_message_json`, `chat_messages_deleted_au` — здесь.
   Чек-лист — `…_m_dev_test_event_cards.sql`. Тесты — `db/calendar.test.ts`.
+  **Удаляет только тот, кто поставил** (решение владельца 2026-12-25):
+  `db/migrations/2026-12-26_o_delete_by_author.sql` — встречу (и одно
+  повторение) — организатор, задачу — постановщик; руководитель задачи,
+  ведущие проекта, `tasks.admin` и те, кому календарь открыт на правку,
+  правят, но не удаляют. Автора на портале больше нет — удаляет тот, кто может
+  править. Проверки — `cal_event_can_delete`, `task_can_delete` (внутренние),
+  в карточках — `can_delete` (по нему кнопка «Удалить»); ошибки
+  `cal_delete_forbidden`, `task_delete_forbidden`. Удаление проекта с задачами
+  — по-прежнему его владелец. Актуальные определения `cal_event_json`,
+  `cal_event_delete`, `task_delete` — здесь (`task_json` —
+  `2026-12-26_q_task_ancestors.sql`). Тесты —
+  `db/calendar.test.ts`, `db/task-card-menu.test.ts`.
   **Карточка задачи: поле «Статус» и хлебные крошки** (решение владельца
-  2026-12-25): `db/migrations/2026-12-26_o_task_ancestors.sql` — `task_json`
+  2026-12-25): `db/migrations/2026-12-26_q_task_ancestors.sql` — `task_json`
   с `p_full` (актуальное определение — здесь) отдаёт `ancestors`: все
   родительские задачи от верхней к ближайшей (номер, название, проект) —
   внутренняя `task_ancestors(задача, человек)`; невидимая человеку —
