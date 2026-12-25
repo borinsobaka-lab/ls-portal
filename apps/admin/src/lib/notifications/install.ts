@@ -9,8 +9,6 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { isInstalledDisplay } from "@/lib/pwa-install";
-
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" } | undefined>;
@@ -25,20 +23,8 @@ export type InstallPhase = "idle" | "prompting" | "installing" | "installed" | "
 /** Сколько показываем «устанавливается» после согласия — как в клиентском приложении. */
 export const INSTALL_SECONDS = 10;
 
-/** Отметка «в этом браузере портал уже установлен». */
-const INSTALLED_STORAGE = "portal.installed";
-
-function readMark(): boolean {
-  try {
-    return window.localStorage.getItem(INSTALLED_STORAGE) === "1";
-  } catch {
-    return false;
-  }
-}
-
 let deferred: InstallPromptEvent | null = null;
 let phase: InstallPhase = "idle";
-let marked = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -47,23 +33,6 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
   };
-}
-
-function setMark(value: boolean) {
-  if (marked === value) return;
-  marked = value;
-  try {
-    if (value) window.localStorage.setItem(INSTALLED_STORAGE, "1");
-    else window.localStorage.removeItem(INSTALLED_STORAGE);
-  } catch {
-    // Хранилище закрыто — отметка до перезагрузки.
-  }
-}
-
-/** Портал установлен — плашка в этом браузере больше не нужна. */
-export function markPortalInstalled() {
-  setMark(true);
-  emit();
 }
 
 function startInstalling() {
@@ -77,21 +46,13 @@ function startInstalling() {
 }
 
 if (typeof window !== "undefined") {
-  marked = readMark();
-  // На Android у значка и вкладки Chrome память общая: открыли со значка —
-  // плашки не будет и во вкладке. На iPhone память раздельная — там отметку
-  // ставит кнопка «Портал уже установлен» в инструкции.
-  if (isInstalledDisplay()) setMark(true);
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferred = e as InstallPromptEvent;
-    // Браузер предлагает установку — значит, портал не установлен (или удалён).
-    setMark(false);
     emit();
   });
   window.addEventListener("appinstalled", () => {
     deferred = null;
-    setMark(true);
     // Установили и из меню браузера, не кнопкой, — тоже показываем ход.
     startInstalling();
     emit();
@@ -112,15 +73,6 @@ export function useInstallPhase(): InstallPhase {
     subscribe,
     () => phase,
     () => "idle",
-  );
-}
-
-/** Отмечен ли портал установленным в этом браузере. */
-export function useMarkedInstalled(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => marked,
-    () => false,
   );
 }
 

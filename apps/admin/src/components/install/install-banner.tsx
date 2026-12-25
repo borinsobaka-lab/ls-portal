@@ -10,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useMarkedInstalled } from "@/lib/notifications/install";
 import {
   detectPlatform,
   isInstalledDisplay,
@@ -36,7 +35,6 @@ function usePhoneBrowser(): boolean {
       needsInstallBanner({
         platform: detectPlatform(window.navigator.userAgent, window.navigator.maxTouchPoints),
         installedDisplay: isInstalledDisplay(),
-        markedInstalled: false,
       }),
     () => false,
   );
@@ -45,14 +43,12 @@ function usePhoneBrowser(): boolean {
 /**
  * Плашка «Установите портал» в самом верху экрана телефона (решение владельца
  * 2026-12-25): пока портал открыт в браузере, а не со значка. «Установить»
- * открывает инструкцию по шагам. Закрыть плашку нельзя — она уходит, когда
- * портал установлен (lib/notifications/install.ts). Стоит в каркасе и на экране
- * входа; высота — `--install-banner-h` для страниц высотой по экрану.
+ * открывает инструкцию по шагам. Закрыть или скрыть плашку нельзя: уберут раз —
+ * и забудут про установку. Нет её только в портале, открытом со значка. Стоит
+ * в каркасе и на экране входа; высота — `--install-banner-h` для страниц высотой по экрану.
  */
 export function InstallBanner() {
-  const phoneBrowser = usePhoneBrowser();
-  const marked = useMarkedInstalled();
-  const visible = phoneBrowser && !marked;
+  const visible = usePhoneBrowser();
   const ref = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -96,7 +92,6 @@ export function InstallBanner() {
           </Button>
         </div>
       )}
-      {/* Вне плашки: она уходит в момент установки, а окно досматривают. */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="h-[92dvh] sm:h-auto">
           <DialogHeader>
@@ -111,7 +106,7 @@ export function InstallBanner() {
                 </div>
               }
             >
-              <InstallGuide onInstalled={() => setOpen(false)} />
+              <InstallGuide />
             </Suspense>
           </DialogBody>
         </DialogContent>

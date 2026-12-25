@@ -146,16 +146,14 @@ const OTHER_ANDROID_BROWSERS = new RegExp(
 );
 
 /**
- * Показывать ли плашку: только телефон и планшет, портал открыт в браузере и
- * в этом браузере не отмечено, что он уже установлен.
+ * Показывать ли плашку: телефон или планшет, портал открыт в браузере, а не со
+ * значка. Всегда, даже если портал уже установлен (решение владельца 2026-12-25).
  */
 export function needsInstallBanner(s: {
   platform: InstallPlatform;
   installedDisplay: boolean;
-  /** Отметка «портал установлен» в этом браузере (lib/notifications/install.ts). */
-  markedInstalled: boolean;
 }): boolean {
-  return s.platform !== "other" && !s.installedDisplay && !s.markedInstalled;
+  return s.platform !== "other" && !s.installedDisplay;
 }
 
 /** Часть текста шага: обычный текст, название кнопки в кавычках или браузер. */

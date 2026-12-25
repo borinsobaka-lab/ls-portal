@@ -2288,11 +2288,9 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   приложения (`apps/client/src/components/install-screen.tsx`; меняем в
   обоих), в настоящем Chrome на Android — ещё и установка в одно нажатие.
   Когда показывать — `needsInstallBanner` (`lib/pwa-install.ts` + тест).
-  Установлен: открыт со значка — плашки нет; в браузере — отметка
-  localStorage `portal.installed` (`lib/notifications/install.ts`): её ставят
-  `appinstalled`, запуск со значка на Android (память общая с Chrome) и кнопка
-  «Портал уже установлен» в инструкции (iPhone: Safari об установке не знает),
-  снимает `beforeinstallprompt` (портал удалили). Высота плашки —
+  Скрыть её нельзя и после установки — в браузере видна всегда, нет только в
+  портале, открытом со значка (решение владельца 2026-12-25: уберут раз и
+  забудут). Высота плашки —
   `--install-banner-h`: страница высотой по экрану вычитает её.
 - **Подсказка «Включите уведомления»** (решение владельца 2026-12-16) —
   `components/notifications/push-prompt.tsx` в каркасе (на телефоне внизу,
