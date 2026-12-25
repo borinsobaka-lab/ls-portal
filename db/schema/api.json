@@ -17905,6 +17905,24 @@
     "definer": true
    }
   ],
+  "task_stage_color": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_color",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "task_stage_delete": [
    {
     "args": [
@@ -23618,7 +23636,8 @@
     "title",
     "sort_order",
     "created_at",
-    "sort_mode"
+    "sort_mode",
+    "color"
    ]
   },
   "task_tag_links": {

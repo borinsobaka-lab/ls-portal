@@ -231,7 +231,13 @@ export type Project = ProjectBrief & {
 
 export type ProjectFull = Project & {
   members: { user_id: string; role: ProjectRole; source: "manual" | "unit" }[];
-  stages: { id: string; title: string; sort_mode?: "deadline" | "created" }[];
+  stages: {
+    id: string;
+    title: string;
+    sort_mode?: "deadline" | "created";
+    /** Ключ палитры; у «Входящих» и «Готово» цвет постоянный. */
+    color?: string | null;
+  }[];
 };
 
 /** Поля задачи, которую ставит регулярная. */

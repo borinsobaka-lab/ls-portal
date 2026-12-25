@@ -386,6 +386,29 @@ describe("инструменты «Задач»", () => {
     expect(String(out.warning)).toContain(id(9));
   });
 
+  test("tasks_stage_save: цвет этапа — своим вызовом, отказ виден", async () => {
+    const f = fakeCtx({
+      task_stage_color: () => null,
+      task_project_get: () => ({
+        id: id(100),
+        title: "Проект",
+        stages: [{ id: id(9), title: "Этап", color: "mint" }],
+        members: [],
+      }),
+    });
+    const args = { project_id: id(100), stage_id: id(9), color: "mint" };
+    const out = await run("tasks_stage_save", args, f.ctx);
+    expect(f.of("task_stage_color")[0].args).toEqual({ p_id: id(9), p_color: "mint" });
+    expect((out.stages as { color?: string }[])[0].color).toBe("mint");
+    const bad = fakeCtx({
+      task_stage_color: () => {
+        throw new ToolError("Нет прав");
+      },
+      task_project_get: () => ({ id: id(100), stages: [{ id: id(9) }], members: [] }),
+    });
+    await expect(run("tasks_stage_save", args, bad.ctx)).rejects.toBeInstanceOf(ToolError);
+  });
+
   test("tasks_plan_column_save: упал цвет — результат с warning", async () => {
     const f = fakeCtx({
       task_plan_column_save: () => id(9),

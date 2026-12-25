@@ -20,9 +20,9 @@ export const DONE_COLOR = "green";
 export type StageSort = "deadline" | "created";
 
 /**
- * Цвета своих этапов «Моего плана» (решение владельца 2026-12-18, по образцу
+ * Цвета своих этапов «Моего плана» и этапов проектов (решение владельца 2026-12-18, по образцу
  * его таск-трекера): полоска сверху колонки. Ключи — как в базе
- * (`task_plan_columns_color_check`).
+ * (`task_plan_columns_color_check`, `task_stages_color_check`).
  */
 export { PALETTE as STAGE_COLORS, paletteHex as stageColorHex } from "@/lib/palette";
 

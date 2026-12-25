@@ -35448,7 +35448,8 @@ begin
                                           order by case m.role when 'owner' then 0 when 'moderator' then 1 else 2 end,
                                                    m.added_at)
                            from public.task_project_members m where m.project_id = p_project), '[]'),
-    'stages', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'sort_mode', s.sort_mode)
+    'stages', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'sort_mode', s.sort_mode,
+                                                            'color', s.color)
                                          order by s.sort_order, s.created_at)
                           from public.task_stages s where s.project_id = p_project), '[]'));
 end;
@@ -36674,6 +36675,33 @@ begin
   end if;
   select * into t from public.tasks where id = p_task;
   return public.task_json(t, r.uid, true);
+end;
+$function$;
+
+-- task_stage_color(p_id uuid, p_color text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_stage_color(p_id uuid, p_color text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_project uuid;
+begin
+  if p_color is not null and p_color <> all (public.palette_colors()) then
+    raise exception 'stage_color_invalid' using errcode = '22023';
+  end if;
+  select project_id into v_project from public.task_stages where id = p_id;
+  if v_project is null then
+    raise exception 'project_not_found' using errcode = '42501';
+  end if;
+  if not public.task_project_manages(v_project, public.chat_require_portal()) then
+    raise exception 'project_forbidden' using errcode = '42501';
+  end if;
+  if p_id in (public.task_stage_edge(v_project, false), public.task_stage_edge(v_project, true)) then
+    raise exception 'stage_fixed' using errcode = '22023';
+  end if;
+  update public.task_stages set color = p_color where id = p_id;
 end;
 $function$;
 
