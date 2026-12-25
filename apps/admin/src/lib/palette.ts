@@ -51,6 +51,12 @@ export function paletteHex(key: string | null | undefined): string | null {
   return PALETTE.find((c) => c.key === k)?.hex ?? null;
 }
 
+/**
+ * Цвет иконки в тёмном меню без подложки (папки чатов): чуть светлее самого
+ * цвета — тёмные (синий, серый) на фоне меню терялись.
+ */
+export const menuIconColor = (color: string) => `color-mix(in oklab, ${color} 72%, white)`;
+
 /** Ключ по #rrggbb — у проекта хранится сам цвет; не из палитры — null. */
 export function paletteKeyOfHex(hex: string | null | undefined): PaletteKey | null {
   return PALETTE.find((c) => c.hex === hex?.toLowerCase())?.key ?? null;

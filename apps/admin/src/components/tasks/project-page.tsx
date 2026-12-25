@@ -33,6 +33,7 @@ import {
 } from "@/lib/tasks/board";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
 import { ProjectHeader } from "@/components/tasks/project-header";
+import { ProjectDangerZone } from "@/components/tasks/project-danger";
 import { ProjectSettingsDialog } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
@@ -253,7 +254,7 @@ export function ProjectPage({
             setSettings(false);
             if (asked === "settings") onSearch({ tab: "tasks", view, task });
           }}
-          danger={<DangerZone project={project} />}
+          danger={<ProjectDangerZone project={project} />}
         />
       )}
       <NewTaskDialog
@@ -749,56 +750,5 @@ function ProjectMembers({ project }: { project: ProjectFull }) {
       </div>
       {confirmDialog}
     </div>
-  );
-}
-
-function DangerZone({ project }: { project: ProjectFull }) {
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const { confirm, confirmDialog } = useConfirm();
-  return (
-    <section className="flex flex-wrap gap-2">
-      <Button
-        variant="outline"
-        onClick={() =>
-          void taskAction(qc, "task_project_archive", {
-            p_project: project.id,
-            p_archived: !project.archived_at,
-          })
-            .then(() =>
-              toast.success(project.archived_at ? "Проект возвращён из архива" : "Проект в архиве"),
-            )
-            .catch((e) => toast.error(taskErrorText(e)))
-        }
-      >
-        {project.archived_at ? "Вернуть из архива" : "В архив"}
-      </Button>
-      {project.my_role === "owner" && (
-        <Button
-          variant="ghost"
-          className="text-destructive hover:text-destructive"
-          onClick={async () => {
-            const ok = await confirm({
-              title: `Удалить проект «${project.title}»?`,
-              description:
-                "Удалятся все задачи проекта — с файлами, чек-листами, историей и обсуждениями, — шаблоны, регулярные задачи и чат проекта, у всех. Вернуть нельзя. Чтобы сохранить задачи, отправьте проект в архив.",
-              confirmLabel: "Удалить проект",
-            });
-            if (!ok) return;
-            try {
-              await taskAction(qc, "task_project_delete", { p_project: project.id });
-              void invalidateTasks(qc);
-              void qc.invalidateQueries({ queryKey: ["chat_list"] });
-              void navigate({ to: "/tasks" });
-            } catch (e) {
-              toast.error(taskErrorText(e));
-            }
-          }}
-        >
-          Удалить проект
-        </Button>
-      )}
-      {confirmDialog}
-    </section>
   );
 }

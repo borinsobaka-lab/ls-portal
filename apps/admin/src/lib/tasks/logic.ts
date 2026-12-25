@@ -73,13 +73,6 @@ export const DEADLINE_RULE_LABEL: Record<DeadlineRule, string> = {
   forbid: "Срок переносит только постановщик",
 };
 
-/**
- * Цвет иконки проекта в тёмном меню: чуть светлее самого цвета — тёмные
- * (синий, серый) на фоне меню терялись.
- */
-export const projectMenuColor = (color: string | null) =>
-  color ? `color-mix(in oklab, ${color} 72%, white)` : "#94a3b8";
-
 /** Цвет нового проекта: у проекта хранится сам #rrggbb из палитры. */
 export const DEFAULT_PROJECT_COLOR: string = paletteHex("blue")!;
 
