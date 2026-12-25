@@ -504,6 +504,12 @@ function Projects() {
           завершится. Завершённые копятся там же.
         </p>
       </Block>
+      <Block title="Чат проекта">
+        <p className="text-sm leading-relaxed">
+          Кнопка «Чат проекта» — вверху страницы. Число на ней — сколько новых сообщений вы ещё не
+          прочитали.
+        </p>
+      </Block>
       <Block title="Роли в проекте">
         <Variants
           label="Роль в проекте"
