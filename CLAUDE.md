@@ -2883,7 +2883,7 @@ DEPLOY.md.
   `cal_google_export_rows` — здесь. Настройка — DEPLOY.md, шаг 24. Чек-лист —
   `…_t_dev_test_calendar_zoom.sql`, `…_u_…`. Тесты — `db/calendar-zoom.test.ts`.
   **Звонок события: Яндекс Телемост** (решение владельца 2026-12-25):
-  `db/migrations/2026-12-26_x_calendar_telemost.sql` — третье значение
+  `db/migrations/2026-12-26_y_calendar_telemost.sql` — третье значение
   `cal_events.call_provider` = `telemost` и `telemost_user_id` (в чьём
   Телемосте; без подключения — `cal_telemost_not_connected`). Подключение —
   `cal_telemost_accounts` (ключи — шифртекстом сервера; `refresh_at` — когда
