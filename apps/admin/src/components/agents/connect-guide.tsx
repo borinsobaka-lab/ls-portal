@@ -35,9 +35,7 @@ export function ConnectGuide({ serverUrl }: { serverUrl: string }) {
             </span>
             <div className="min-w-0 flex-1 space-y-2">
               <p className="text-sm">{step.text}</p>
-              {step.copy && step.copy !== serverUrl && (
-                <CopyBox value={step.copy} label="команду" />
-              )}
+              {step.copy && step.copy !== serverUrl && <CopyBox value={step.copy} label="текст" />}
             </div>
           </li>
         ))}
