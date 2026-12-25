@@ -10,6 +10,7 @@ export function ActiveIndicator({ indicator }: { indicator: Indicator | null }) 
   return (
     <span
       aria-hidden
+      data-active-indicator
       className="pointer-events-none absolute left-0 top-0 rounded-full bg-selected btn-pressed duration-200 ease-out motion-reduce:!transition-none"
       style={{
         // Свойства перехода — в style: btn-pressed задаёт свои (более сильным
