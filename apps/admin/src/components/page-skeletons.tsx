@@ -14,6 +14,8 @@ import { FieldHint } from "@/components/ui/field-hint";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import { hasRight } from "@/lib/admin-access";
 import { DEV_STATUSES, DEV_STATUS_COLUMN, DEV_STATUS_LABEL } from "@/lib/dev/board";
 import { cn } from "@/lib/utils";
 import { KB_PLAQUE } from "@/lib/backdrop";
@@ -2220,37 +2222,35 @@ export function MessengersPageSkeleton() {
   );
 }
 
-/** «ИИ-агенты» (/agents): как подключить, мои подключения, журнал. */
-export function AgentsPageSkeleton() {
+/** «Мои подключённые» «ИИ-агентов»: как подключить, мои подключения, журнал. */
+export function MyAgentsSkeleton() {
   return (
-    <ShellSkeleton title="ИИ-агенты">
-      <div className="mx-auto max-w-3xl space-y-4">
-        <div className="space-y-4 rounded-xl border bg-background p-4 sm:p-6">
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-4 w-full max-w-md" />
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-10 w-full max-w-md max-md:h-9" />
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex gap-3">
-              <Skeleton className="size-6 rounded-full" />
-              <Skeleton className="h-4 flex-1" />
-            </div>
-          ))}
-        </div>
-        <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-4 w-full max-w-md" />
-          <AgentConnectionRowsSkeleton />
-        </div>
-        <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
-          <Skeleton className="h-5 w-24" />
-          <Skeleton className="h-4 w-full max-w-sm" />
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-9 w-full" />
-          ))}
-        </div>
+    <div className="space-y-4">
+      <div className="space-y-4 rounded-xl border bg-background p-4 sm:p-6">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-4 w-full max-w-md" />
+        <Skeleton className="h-11 w-full" />
+        <Skeleton className="h-10 w-full max-w-md max-md:h-9" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex gap-3">
+            <Skeleton className="size-6 rounded-full" />
+            <Skeleton className="h-4 flex-1" />
+          </div>
+        ))}
       </div>
-    </ShellSkeleton>
+      <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
+        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-4 w-full max-w-md" />
+        <AgentConnectionRowsSkeleton />
+      </div>
+      <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
+        <Skeleton className="h-5 w-24" />
+        <Skeleton className="h-4 w-full max-w-sm" />
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-9 w-full" />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -2277,20 +2277,49 @@ function AgentConnectionRowsSkeleton() {
   );
 }
 
-/** «ИИ-агенты сотрудников» (/agent-connections): плитки и список подключений. */
-export function AgentConnectionsPageSkeleton() {
+/** «Статистика» «ИИ-агентов»: плитки и список подключений. */
+export function AgentsStatsSkeleton() {
   return (
-    <ShellSkeleton title="ИИ-агенты сотрудников">
+    <div className="space-y-4">
+      <div className="stat-grid">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-2 rounded-lg border bg-background p-3 sm:p-4">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-8 w-16" />
+          </div>
+        ))}
+      </div>
+      <AgentConnectionRowsSkeleton />
+    </div>
+  );
+}
+
+/** «ИИ-агенты» (/agent-connections): вкладки — только суперадминистратору. */
+export function AgentConnectionsPageSkeleton() {
+  // Права есть только в браузере: на сервере и при гидратации — без вкладок.
+  const hydrated = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+  const canStats = hasRight(useAdminAccess(), "portal.admin") && hydrated;
+  const mine = useRouterState({
+    select: (s) =>
+      s.location.pathname === "/agents" || (s.location.search as { tab?: string }).tab === "mine",
+  });
+  const stats = canStats && !mine;
+  return (
+    <ShellSkeleton title="ИИ-агенты">
       <div className="mx-auto max-w-3xl space-y-4">
-        <div className="stat-grid">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="space-y-2 rounded-lg border bg-background p-3 sm:p-4">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-8 w-16" />
-            </div>
-          ))}
-        </div>
-        <AgentConnectionRowsSkeleton />
+        {canStats && (
+          <ToolbarSkeleton
+            search={false}
+            tabs={
+              <TabsSkeleton labels={["Статистика", "Мои подключённые"]} active={stats ? 0 : 1} />
+            }
+          />
+        )}
+        {stats ? <AgentsStatsSkeleton /> : <MyAgentsSkeleton />}
       </div>
     </ShellSkeleton>
   );

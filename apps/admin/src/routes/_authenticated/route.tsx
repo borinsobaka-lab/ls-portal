@@ -25,6 +25,7 @@ import { acadAccessQuery } from "@/lib/academy/data";
 import { warmShellCounts } from "@/lib/shell/counts";
 import { anMeQuery } from "@/lib/analytics/data";
 import { accessMeQuery } from "@/lib/access/data";
+import { mcpStatusQuery } from "@/lib/mcp/data";
 import { portalSettingsQuery } from "@/lib/notifications/data";
 import { setFiltersUser, urlFiltersToRestore } from "@/lib/remembered-filters";
 import { clearBootCache, restoreBootCache, saveBootCache, watchBootCache } from "@/lib/boot-cache";
@@ -123,6 +124,7 @@ const SHELL_KEYS = [
   acadAccessQuery.queryKey,
   anMeQuery.queryKey,
   accessMeQuery.queryKey,
+  mcpStatusQuery.queryKey,
   portalSettingsQuery.queryKey,
 ];
 
@@ -141,6 +143,7 @@ function warmShell(queryClient: QueryClient, fresh = false) {
   void queryClient.prefetchQuery({ ...acadAccessQuery, ...time });
   void queryClient.prefetchQuery({ ...anMeQuery, ...time });
   void queryClient.prefetchQuery({ ...accessMeQuery, ...time });
+  void queryClient.prefetchQuery({ ...mcpStatusQuery, ...time });
   void queryClient.prefetchQuery({ ...portalSettingsQuery, ...time });
   // Счётчики рейки — тем же мгновением: уходят одним запросом со счётчиками
   // «Академии» (lib/shell/counts.ts). В копию на устройстве не кладём:

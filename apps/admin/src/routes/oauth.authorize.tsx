@@ -168,7 +168,7 @@ function Consent({
             ? ` (приложение представилось как ${view.clientHost})`
             : ""}
           . Разрешайте, только если сами начали подключение. Отключить агента можно в любой момент:
-          «Мой аккаунт» → «ИИ-агенты».
+          «Управление» → «ИИ-агенты».
         </p>
         {error && <InfoNote variant="warning">{error}</InfoNote>}
         <div className="flex flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">

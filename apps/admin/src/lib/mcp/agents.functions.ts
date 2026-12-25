@@ -19,7 +19,7 @@ import { MCP_SECTIONS, openSections, type McpSection } from "./sections";
 import { newToken, tokenHash } from "./tokens.server";
 
 /**
- * Серверные функции страниц «ИИ-агенты» (`/agents`) и «Подключить ИИ-агента»
+ * Серверные функции страниц «ИИ-агенты» (`/agent-connections`) и «Подключить ИИ-агента»
  * (`/oauth/authorize`) — MCP.md. Права проверяет база от имени человека
  * (`mcp_status`, `access_me`) и ещё раз — в серверных RPC (`mcp_can_use`);
  * сервис-ключ — только для записи кода авторизации и ключа, которые браузеру

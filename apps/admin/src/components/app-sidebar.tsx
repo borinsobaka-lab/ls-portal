@@ -15,7 +15,6 @@ import {
   MANAGE_GROUPS,
   MOBILE_APP_ITEMS,
   NOTIFICATIONS_ITEMS,
-  AGENTS_ITEM,
   REQUESTS_URL,
   SCRIPTS_SETTINGS_URL,
   SCRIPTS_URL,
@@ -32,7 +31,6 @@ import {
 } from "@/lib/nav-sections";
 import { usePlaybook, useScriptAccess, useUnreadSuggestions } from "@/lib/scripts/data";
 import { kbBasesQuery } from "@/lib/kb/data";
-import { mcpStatusQuery } from "@/lib/mcp/data";
 import { KbSidebarResize } from "@/components/kb/kb-sidebar-resize";
 import { useKbSidebarWidth } from "@/components/kb/use-kb-sidebar-width";
 import { sectionIcon } from "@/lib/scripts/icons";
@@ -196,12 +194,6 @@ export function AppSidebar() {
   const kbWidth = useKbSidebarWidth();
   // Новые заявки на доработки — счётчик у пункта «Разработки».
   const openBugReports = useOpenBugReports(canOpenSection(access, "dev"));
-  // «ИИ-агенты» в меню «Уведомлений» — только тем, кому можно их подключать.
-  const { data: mcpStatus } = useQuery({
-    ...mcpStatusQuery,
-    enabled: railKey === "notifications" || isMobile,
-  });
-  const agentsAllowed = !!mcpStatus?.allowed;
   // Меню раздела `key`: блоки пунктов (у «Чатов», «Задач», «Календаря» и
   // базы знаний — свои компоненты, блоков нет); undefined — меню клуба.
   const menuFor = (key: RailSectionKey): { title: string; groups: NavGroup[] } | undefined =>
@@ -271,19 +263,7 @@ export function AppSidebar() {
                       },
                     ],
                   }
-                : key === "notifications" && agentsAllowed
-                  ? {
-                      // «ИИ-агенты» — тем, кому можно подключать агентов (MCP.md).
-                      title: "Уведомления",
-                      groups: [
-                        {
-                          key: "notifications",
-                          label: "Разделы",
-                          items: [...NOTIFICATIONS_ITEMS, AGENTS_ITEM],
-                        },
-                      ],
-                    }
-                  : SECTION_MENUS[key];
+                : SECTION_MENUS[key];
   const sectionMenu = menuFor(railKey);
   // Счётчики меню клуба — одним запросом со счётчиками каркаса. На «Обратной
   // связи» — неотработанные обращения и комментарии о тренерах на модерации
