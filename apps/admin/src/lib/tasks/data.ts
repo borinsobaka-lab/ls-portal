@@ -168,6 +168,7 @@ export function invalidateTaskEvent(
         if (!card) return true;
         return (
           (!!card.parent && "id" in card.parent && ids.has(card.parent.id)) ||
+          !!card.ancestors?.some((x) => "id" in x && ids.has(x.id)) ||
           card.subtasks.some((x) => ids.has(x.id))
         );
       },

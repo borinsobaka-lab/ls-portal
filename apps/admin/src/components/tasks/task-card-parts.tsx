@@ -1,28 +1,29 @@
 /**
- * Части карточки задачи (task-card.tsx): стадия проекта, статус списком,
- * «Передать», «Наблюдать», напоминания и окно с вопросом (причина,
+ * Части карточки задачи (task-card.tsx): стадия проекта, поле «Статус»,
+ * хлебные крошки, «Передать», «Наблюдать», напоминания и окно с вопросом (причина,
  * результат).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   Bell,
   Check,
+  ChevronRight,
   Columns3,
   Eye,
   EyeOff,
   Loader2,
-  Play,
-  RotateCcw,
+  Target,
   Trash2,
-  Undo2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { PeopleDialog } from "@/components/people/people-dialog";
-import { PropRow, TaskStatusChip } from "@/components/tasks/task-bits";
+import { ProjectTag, PropRow, TaskStatusChip } from "@/components/tasks/task-bits";
+import { TaskLink } from "@/components/tasks/task-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,14 +51,16 @@ import { projectQuery, taskAction, taskErrorText } from "@/lib/tasks/data";
 import {
   assigneeOf,
   formatMoment,
-  mainActions,
   REMINDER_OPTIONS,
   STATUS_LABEL,
   STATUS_TONE,
   statusOptions,
+  statusSteps,
+  taskCrumbs,
   taskPerms,
   type StatusAction,
 } from "@/lib/tasks/logic";
+import { closeTaskWindow } from "@/lib/tasks/task-window";
 import type { TaskFull } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -109,11 +112,12 @@ export function StageField({ task, canMove }: { task: TaskFull; canMove: boolean
 }
 
 /**
- * Статус в шапке карточки — выпадающий список (решение владельца
- * 2026-12-18): текущий статус и те, куда можно перевести задачу сейчас
- * (`statusOptions`). Главные действия — ещё и кнопками (`TaskActionButtons`).
+ * Поле «Статус» — первое в свойствах карточки (решение владельца 2026-12-25,
+ * по образцу ClickUp; раньше — список и кнопки в шапке): название статуса на
+ * его цвете — нажатие открывает список доступных (`statusOptions`), стрелка —
+ * следующий статус, галочка — сразу готово (`statusSteps`).
  */
-export function StatusSelect({
+export function StatusField({
   task,
   perms,
   onAction,
@@ -125,92 +129,166 @@ export function StatusSelect({
   disabled?: boolean;
 }) {
   const options = statusOptions(task, perms);
-  // Крупная пилюля цвета статуса (решение владельца 2026-12-18: маленький
-  // чип со стрелкой был незаметен).
-  const tone = cn("inline-flex rounded-full", STATUS_TONE_CLASS[STATUS_TONE[task.status]]);
-  const pill =
-    "h-9 items-center gap-1.5 px-4 text-sm max-md:h-8 max-md:px-3 font-semibold whitespace-nowrap";
-  if (options.length < 2)
-    return <span className={cn(tone, pill)}>{STATUS_LABEL[task.status]}</span>;
+  const { next, done } = statusSteps(task, perms);
+  const name = "h-full px-3 text-sm font-semibold whitespace-nowrap";
+  const doneTitle = !done
+    ? ""
+    : done.status === "review"
+      ? "Готово — отправить на проверку"
+      : done.action === "accept"
+        ? "Принять работу — задача завершена"
+        : "Готово — завершить задачу";
   return (
-    <span className={cn(tone, "transition-[filter] hover:brightness-95")}>
-      <Select
-        value={task.status}
-        disabled={disabled}
-        onValueChange={(v) => {
-          const o = options.find((x) => x.status === v);
-          if (o?.action) onAction(o.action);
-        }}
-      >
-        <SelectTrigger
-          aria-label="Статус задачи"
-          title="Изменить статус"
+    <PropRow icon={Target} label="Статус">
+      <div className="flex items-center gap-2">
+        <span
           className={cn(
-            pill,
-            "w-auto rounded-full border-0 bg-transparent text-inherit shadow-none focus-visible:bg-transparent focus-visible:ring-2 [&>svg]:size-4 [&>svg]:opacity-80",
+            "inline-flex h-8 items-stretch overflow-hidden rounded-md max-md:h-9",
+            STATUS_TONE_CLASS[STATUS_TONE[task.status]],
           )}
         >
-          <SelectValue>{STATUS_LABEL[task.status]}</SelectValue>
-        </SelectTrigger>
-        <SelectContent align="start">
-          {options.map((o) => (
-            <SelectItem key={o.status} value={o.status}>
-              <TaskStatusChip status={o.status} />
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </span>
+          {options.length < 2 ? (
+            <span className={cn(name, "inline-flex items-center")}>
+              {STATUS_LABEL[task.status]}
+            </span>
+          ) : (
+            <Select
+              value={task.status}
+              disabled={disabled}
+              onValueChange={(v) => {
+                const o = options.find((x) => x.status === v);
+                if (o?.action) onAction(o.action);
+              }}
+            >
+              <SelectTrigger
+                aria-label="Статус задачи"
+                title="Выбрать статус"
+                className={cn(
+                  name,
+                  "w-auto rounded-none border-0 bg-transparent text-inherit shadow-none hover:bg-black/5 focus-visible:bg-black/5 focus-visible:ring-2 focus-visible:ring-inset max-md:h-full dark:hover:bg-white/10 [&>svg]:hidden",
+                )}
+              >
+                <SelectValue>{STATUS_LABEL[task.status]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent align="start">
+                {options.map((o) => (
+                  <SelectItem key={o.status} value={o.status}>
+                    <span className="flex items-center gap-2">
+                      <TaskStatusChip status={o.status} />
+                      {o.action === "return" && (
+                        <span className="text-xs text-muted-foreground">
+                          {task.status === "review" ? "вернуть на доработку" : "вернуть в работу"}
+                        </span>
+                      )}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {next && (
+            <button
+              type="button"
+              disabled={disabled}
+              title={`Дальше: «${STATUS_LABEL[next.status]}»`}
+              aria-label={`Перевести в следующий статус: «${STATUS_LABEL[next.status]}»`}
+              className="flex w-8 items-center justify-center border-l border-current/20 transition-colors hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset disabled:opacity-50 max-md:w-10 dark:hover:bg-white/10"
+              onClick={() => onAction(next.action)}
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          )}
+        </span>
+        {done && (
+          <button
+            type="button"
+            disabled={disabled}
+            title={doneTitle}
+            aria-label={doneTitle}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground transition-colors hover:bg-emerald-600 hover:text-white focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 max-md:h-9 max-md:w-10"
+            onClick={() => onAction(done.action)}
+          >
+            <Check className="size-4" />
+          </button>
+        )}
+      </div>
+    </PropRow>
   );
 }
 
-const ACTION_ICON: Partial<Record<StatusAction, typeof Check>> = {
-  start: Play,
-  complete: Check,
-  accept: Check,
-  return: Undo2,
-  reopen: RotateCcw,
-};
-
 /**
- * «Начать», «Завершить» / «На проверку», «Принять», «Вернуть» — кнопками в
- * шапке карточки, на виду (решение владельца 2026-12-23: в списке статусов их
- * не находили). На телефоне — строкой во всю ширину под названием задачи:
- * в шапке они отнимали экран (решение владельца 2026-12-24).
+ * Хлебные крошки в шапке карточки (решение владельца 2026-12-25): проект →
+ * родительские задачи → эта (`taskCrumbs`). Нет ни проекта, ни родительской —
+ * ничего. На телефоне само название не повторяем: оно сразу под шапкой.
  */
-export function TaskActionButtons({
-  task,
-  perms,
-  onAction,
-  disabled,
-  className,
-}: {
-  task: TaskFull;
-  perms: ReturnType<typeof taskPerms>;
-  onAction: (a: StatusAction) => void;
-  disabled?: boolean;
-  className?: string;
-}) {
-  const actions = mainActions(perms);
-  if (actions.length === 0) return null;
+export function TaskCrumbs({ task }: { task: TaskFull }) {
+  const { project, ancestors } = taskCrumbs(task);
+  if (!project && ancestors.length === 0) return null;
+  const crumbs: { key: string; node: ReactNode }[] = [];
+  if (project)
+    crumbs.push({
+      key: "project",
+      node: (
+        <Link
+          to="/tasks/projects/$projectId"
+          params={{ projectId: project.id }}
+          title={`Проект «${project.title}»`}
+          className="flex min-w-0 hover:text-foreground hover:underline"
+          // Окно поверх страницы этого же проекта переход не закроет.
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey) closeTaskWindow();
+          }}
+        >
+          <ProjectTag project={project} />
+        </Link>
+      ),
+    });
+  ancestors.forEach((a, i) =>
+    crumbs.push(
+      "hidden" in a
+        ? {
+            key: `hidden-${i}`,
+            node: <span title="Эта задача вам не видна">Скрытая задача</span>,
+          }
+        : {
+            key: a.id,
+            node: (
+              <TaskLink
+                number={a.number}
+                title={a.title}
+                className="min-w-0 truncate hover:text-foreground hover:underline"
+              >
+                {a.title}
+              </TaskLink>
+            ),
+          },
+    ),
+  );
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      {actions.map((a) => {
-        const Icon = ACTION_ICON[a.action];
-        return (
-          <Button
-            key={a.action}
-            variant={a.primary && task.status !== "done" ? "default" : "outline"}
-            disabled={disabled}
-            className="max-md:flex-1"
-            onClick={() => onAction(a.action)}
-          >
-            {Icon && <Icon className="size-4" />}
-            {a.label}
-          </Button>
-        );
-      })}
-    </div>
+    <nav aria-label="Где находится задача" className="min-w-0">
+      <ol className="flex min-w-0 flex-wrap items-center gap-y-1 text-sm text-muted-foreground">
+        {crumbs.map((c, i) => (
+          <li key={c.key} className="flex max-w-64 min-w-0 items-center">
+            {c.node}
+            {/* Последняя перед названием: на телефоне названия в крошках нет. */}
+            <CrumbSeparator className={i === crumbs.length - 1 ? "max-md:hidden" : undefined} />
+          </li>
+        ))}
+        <li className="flex max-w-80 min-w-0 items-center max-md:hidden" aria-current="page">
+          <span className="truncate font-medium text-foreground" title={task.title}>
+            {task.title}
+          </span>
+        </li>
+      </ol>
+    </nav>
+  );
+}
+
+function CrumbSeparator({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("px-1.5 text-muted-foreground/60", className)}>
+      /
+    </span>
   );
 }
 

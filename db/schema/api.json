@@ -16440,6 +16440,24 @@
     "definer": true
    }
   ],
+  "task_ancestors": [
+   {
+    "args": [
+     {
+      "name": "p_task",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
   "task_brief": [
    {
     "args": [

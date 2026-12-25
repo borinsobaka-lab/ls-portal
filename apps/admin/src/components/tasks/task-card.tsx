@@ -1,9 +1,9 @@
 /**
  * Карточка задачи (решения владельца 2026-12-18, по образцу его
- * таск-трекера): модальное окно во всю высоту. Сверху — статус выпадающим
- * списком и рядом кнопки главных действий, проект и «Поделиться»;
- * номеров у задач на экране нет. Слева со своей прокруткой — название,
- * свойства строками в две колонки (люди, срок, проект, теги), описание,
+ * таск-трекера): модальное окно во всю высоту. Сверху — хлебные крошки
+ * (проект, родительские задачи) и «Поделиться»; номеров у задач на экране
+ * нет. Слева со своей прокруткой — название, свойства строками в две колонки
+ * (первым — статус со стрелкой и галочкой; люди, срок, проект, теги), описание,
  * результат, чек-листы, файлы, подзадачи, настройки; справа — комментарии и
  * события задачи одной лентой (task-comments.tsx), всегда на экране. На
  * телефоне «Задача» и «Комментарии» — по очереди, переключателем.
@@ -57,8 +57,8 @@ import {
   DelegateButton,
   Reminders,
   StageField,
-  StatusSelect,
-  TaskActionButtons,
+  StatusField,
+  TaskCrumbs,
   WatchButton,
   type Ask,
 } from "@/components/tasks/task-card-parts";
@@ -159,7 +159,7 @@ export function TaskModal({
   return (
     <Dialog open={!!number} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        // Фокус — не на первый контрол шапки (статус с обводкой фокуса).
+        // Фокус — не на первый контрол шапки (с обводкой фокуса).
         onOpenAutoFocus={(e) => e.preventDefault()}
         className="h-[94dvh] max-h-[94dvh] gap-0 p-0 sm:h-[90dvh] sm:max-h-[90dvh] sm:max-w-6xl"
       >
@@ -412,28 +412,21 @@ function TaskCardBody({
     <div className="@container/card flex h-full min-h-0 flex-col">
       {/* Комментарии справа — когда карточке хватает ширины (на странице рядом
           ещё меню), иначе вкладкой: `@4xl/card`. */}
-      {/* ---- Шапка: статус списком, кнопки действий, «Поделиться» ---- */}
+      {/* ---- Шапка: хлебные крошки, «Срочно», «Просрочена», «Поделиться» ---- */}
       <header
         className={cn(
-          "flex shrink-0 items-center gap-x-3 gap-y-2 border-b py-3 pl-4 max-md:gap-x-2.5 max-md:py-2 sm:pl-6 md:flex-wrap",
+          "flex shrink-0 items-center gap-x-3 border-b py-3 pl-4 max-md:gap-x-2.5 max-md:py-2 sm:pl-6",
           // Справа в окне — крестик.
           onClose ? "pr-14 max-md:pr-12" : "pr-4 sm:pr-6",
         )}
       >
-        <StatusSelect task={task} perms={perms} onAction={status} disabled={statusLock} />
-        <TaskActionButtons
-          task={task}
-          perms={perms}
-          onAction={status}
-          disabled={statusLock}
-          className="max-md:hidden"
-        />
-        {task.urgent && <UrgentMark />}
-        {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
+        <TaskCrumbs task={task} />
+        {task.urgent && <UrgentMark className="shrink-0" />}
+        {late && <span className="shrink-0 text-sm font-medium text-destructive">Просрочена</span>}
         <Button
           variant="ghost"
           size="sm"
-          className="ml-auto max-md:w-8 max-md:px-0"
+          className="ml-auto shrink-0 max-md:w-8 max-md:px-0"
           title="Ссылка на задачу — отправить коллеге"
           aria-label="Поделиться"
           onClick={() => void shareTask(task)}
@@ -540,13 +533,6 @@ function TaskCardBody({
                 <h2 className="text-xl font-semibold break-words">{task.title}</h2>
               )}
               <TaskOrigin task={task} canEdit={perms.edit} />
-              <TaskActionButtons
-                task={task}
-                perms={perms}
-                onAction={status}
-                disabled={statusLock}
-                className="pt-1 md:hidden"
-              />
             </section>
 
             {/* Свойства — строками «значок, подпись — значение» в две колонки
@@ -554,6 +540,7 @@ function TaskCardBody({
             <section className={cn(TASK_SECTION, "@container space-y-2")}>
               <div className="grid gap-x-8 @xl:grid-cols-2">
                 <div className="min-w-0">
+                  <StatusField task={task} perms={perms} onAction={status} disabled={statusLock} />
                   <PropRow icon={UserPen} label="Постановщик">
                     <PersonLine id={creator} />
                   </PropRow>

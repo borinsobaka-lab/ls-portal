@@ -33745,6 +33745,32 @@ begin
 end;
 $function$;
 
+-- task_ancestors(p_task uuid, p_uid uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.task_ancestors(p_task uuid, p_uid uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with recursive up as (
+    select t.parent_id as id, 1 as depth
+      from public.tasks t where t.id = p_task and t.parent_id is not null
+    union all
+    select t.parent_id, up.depth + 1
+      from up join public.tasks t on t.id = up.id
+     where t.parent_id is not null and up.depth < 50
+  )
+  select coalesce(jsonb_agg(
+           case when cardinality(public.task_roles(a.id, p_uid)) > 0 then
+             jsonb_build_object(
+               'id', a.id, 'number', a.number, 'title', a.title,
+               'project', case when a.project_id is not null
+                               then public.task_project_brief(a.project_id) end)
+           else jsonb_build_object('hidden', true) end
+           order by up.depth desc), '[]')
+    from up join public.tasks a on a.id = up.id
+$function$;
+
 -- task_brief(t tasks) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.task_brief(t tasks)
  RETURNS jsonb
@@ -35113,6 +35139,7 @@ begin
                        (select public.task_brief(pt) from public.tasks pt where pt.id = t.parent_id)
                      else jsonb_build_object('number', (select pt.number from public.tasks pt
                                                          where pt.id = t.parent_id), 'hidden', true) end,
+      'ancestors', public.task_ancestors(t.id, p_uid),
       'subtasks', coalesce((
         select jsonb_agg(public.task_brief(st) order by st.created_at, st.number)
           from public.tasks st

@@ -2838,8 +2838,17 @@ DEPLOY.md.
   в карточках — `can_delete` (по нему кнопка «Удалить»); ошибки
   `cal_delete_forbidden`, `task_delete_forbidden`. Удаление проекта с задачами
   — по-прежнему его владелец. Актуальные определения `cal_event_json`,
-  `cal_event_delete`, `task_json`, `task_delete` — здесь. Тесты —
+  `cal_event_delete`, `task_delete` — здесь (`task_json` —
+  `2026-12-26_q_task_ancestors.sql`). Тесты —
   `db/calendar.test.ts`, `db/task-card-menu.test.ts`.
+  **Карточка задачи: поле «Статус» и хлебные крошки** (решение владельца
+  2026-12-25): `db/migrations/2026-12-26_q_task_ancestors.sql` — `task_json`
+  с `p_full` (актуальное определение — здесь) отдаёт `ancestors`: все
+  родительские задачи от верхней к ближайшей (номер, название, проект) —
+  внутренняя `task_ancestors(задача, человек)`; невидимая человеку —
+  `{hidden: true}`. Статус меняют полем в свойствах карточки (список, стрелка,
+  галочка), кнопок и статуса в шапке нет — `apps/admin/CLAUDE.md`. Тесты —
+  `db/task-subtasks.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

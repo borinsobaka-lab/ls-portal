@@ -4448,14 +4448,13 @@ export function CalendarPageSkeleton() {
 
 /** Задача своей страницей (/tasks/1234): основное и боковая панель. */
 export function TaskPageSkeleton() {
-  // Как карточка (task-card.tsx): шапка со статусом, слева содержимое,
+  // Как карточка (task-card.tsx): шапка с крошками, слева содержимое,
   // справа комментарии с полем ввода внизу.
   return (
     <ShellSkeleton title="Задача">
       <div className="@container/card flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col overflow-hidden rounded-xl border bg-card">
         <div className="flex items-center gap-2 border-b px-4 py-3 sm:px-6">
-          <Skeleton className="h-5 w-16" />
-          <Skeleton className="h-5 w-24 rounded-full" />
+          <Skeleton className="h-5 w-48" />
           <Skeleton className="ml-auto h-8 w-28 rounded-full" />
         </div>
         <div className="grid min-h-0 flex-1 @4xl/card:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">

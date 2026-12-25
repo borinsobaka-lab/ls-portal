@@ -75,6 +75,11 @@ export type TaskBrief = {
   assignee_id: string | null;
 };
 
+/** Звено хлебных крошек карточки: родительская задача; hidden — человек её не видит. */
+export type TaskAncestor =
+  | { id: string; number: number; title: string; project: ProjectBrief | null }
+  | { hidden: true };
+
 export type ChecklistItem = {
   id: string;
   text: string;
@@ -117,6 +122,8 @@ export type TaskFull = TaskRow & {
   result: { text: string; by: string | null; at: string } | null;
   /** Родительская; hidden — человек её не видит (только номер). */
   parent: TaskBrief | { number: number; hidden: true } | null;
+  /** Все родительские — от самой верхней до ближайшей (хлебные крошки). */
+  ancestors?: TaskAncestor[];
   subtasks: TaskBrief[];
   /** Задача из сообщения — участнику того чата. */
   source: { chat_id: string; seq: number } | null;

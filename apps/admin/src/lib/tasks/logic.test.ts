@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   freshComments,
-  mainActions,
+  statusSteps,
+  taskCrumbs,
   batchText,
   deadlineColumn,
   eventText,
@@ -19,6 +20,7 @@ import {
   rememberedTaskFilters,
 } from "./logic";
 import { parseTaskFilters } from "./search";
+import type { TaskFull } from "./types";
 import { dayKind, parseIsDayOff, type DayKind } from "./work-calendar";
 import { yearsToLoad } from "./worker.server";
 
@@ -634,31 +636,73 @@ describe("фильтры доски в браузере", () => {
   });
 });
 
-describe("новые комментарии и кнопки шапки карточки", () => {
+describe("новые комментарии", () => {
   test("новые комментарии — только тому, кто в задаче", () => {
     expect(freshComments({ my_roles: ["watcher"], comments_new: 2 })).toBe(2);
     expect(freshComments({ my_roles: ["creator"], comments_new: 1 })).toBe(1);
     expect(freshComments({ my_roles: ["manager"], comments_new: 5 })).toBe(0);
     expect(freshComments({ my_roles: ["project"], comments_new: 5 })).toBe(0);
   });
+});
 
-  test("первая кнопка главная, «Отложить» и «Отменить» — только в списке", () => {
-    const main = (
-      status: "new" | "in_progress" | "review",
-      my_roles: ("creator" | "assignee")[],
-      requires_review = false,
-    ) =>
-      mainActions(taskPerms({ my_roles, status, requires_review })).map((a) => [
-        a.action,
-        a.primary,
-      ]);
-    expect(main("new", ["assignee"])[0]).toEqual(["start", true]);
-    expect(main("in_progress", ["assignee"], true)).toEqual([["complete", true]]);
-    expect(main("review", ["creator"], true)).toEqual([
-      ["accept", true],
-      ["return", false],
+describe("поле «Статус» карточки", () => {
+  const steps = (
+    status: "new" | "in_progress" | "review" | "done" | "deferred" | "cancelled",
+    my_roles: ("creator" | "assignee" | "coassignee" | "watcher")[],
+    requires_review = false,
+  ) => {
+    const { next, done } = statusSteps({ my_roles, status, requires_review });
+    return [next && [next.action, next.status], done && [done.action, done.status]];
+  };
+
+  test("стрелка — следующий статус, галочка — готово", () => {
+    expect(steps("new", ["assignee"])).toEqual([
+      ["start", "in_progress"],
+      ["complete", "done"],
     ]);
-    for (const st of ["new", "in_progress", "review"] as const)
-      expect(main(st, ["creator", "assignee"]).flat()).not.toContain("cancel");
+    expect(steps("deferred", ["assignee"])[0]).toEqual(["start", "in_progress"]);
+    expect(steps("in_progress", ["assignee"])[0]).toEqual(["complete", "done"]);
+  });
+
+  test("с проверкой: исполнитель сдаёт, постановщик принимает", () => {
+    expect(steps("in_progress", ["assignee"], true)).toEqual([
+      ["complete", "review"],
+      ["complete", "review"],
+    ]);
+    expect(steps("review", ["creator"], true)).toEqual([
+      ["accept", "done"],
+      ["accept", "done"],
+    ]);
+    expect(steps("review", ["assignee"], true)).toEqual([null, null]);
+  });
+
+  test("закрытая, соисполнитель, наблюдатель", () => {
+    expect(steps("done", ["creator"])).toEqual([null, null]);
+    expect(steps("cancelled", ["creator"])).toEqual([null, null]);
+    expect(steps("new", ["coassignee"])).toEqual([["start", "in_progress"], null]);
+    expect(steps("in_progress", ["coassignee"])).toEqual([null, null]);
+    expect(steps("new", ["watcher"])).toEqual([null, null]);
+  });
+});
+
+describe("хлебные крошки карточки", () => {
+  const project = (id: string) => ({ id, title: id }) as NonNullable<TaskFull["project"]>;
+  const task = (id: string, p: TaskFull["project"] = null) => ({
+    id,
+    number: 1,
+    title: id,
+    project: p,
+  });
+
+  test("без проекта и родительской — пусто", () => {
+    expect(taskCrumbs({ project: null })).toEqual({ project: null, ancestors: [] });
+  });
+  test("проект — самой верхней задачи, где он есть; иначе свой", () => {
+    const own = project("own");
+    const top = project("top");
+    expect(taskCrumbs({ project: own, ancestors: [task("a", top), task("b")] }).project).toBe(top);
+    expect(taskCrumbs({ project: own, ancestors: [{ hidden: true }, task("b")] }).project).toBe(
+      own,
+    );
   });
 });
