@@ -4473,7 +4473,7 @@ export function ProjectPageSkeleton() {
   return (
     <ShellSkeleton title="Проект" actions={["w-36"]}>
       <div className="space-y-4">
-        <Skeleton className="h-6 w-80" />
+        <Skeleton className="h-24 w-full rounded-lg" />
         <Skeleton className="h-9 w-72 rounded-full" />
         <BoardColumnsSkeleton />
       </div>
