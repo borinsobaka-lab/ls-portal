@@ -267,7 +267,7 @@ function BirthdayFields({
   };
   return (
     <DialogForm onSubmit={() => void run(date)}>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>{own ? "Мой день рождения" : "День рождения сотрудника"}</DialogTitle>
         <DialogDescription>
           Коллеги по подразделению получат утром напоминание поздравить.

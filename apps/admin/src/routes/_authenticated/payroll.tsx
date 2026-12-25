@@ -1065,7 +1065,7 @@ function EmployeePayroll({
     <>
       {/* Шапка — имя и период выплаты; роль, дата выплаты и реквизиты — в таблице
           (решение владельца 2026-11-01: карточка не влезала по высоте). */}
-      <SheetHeader className="shrink-0 border-b px-5 py-3 pr-12">
+      <SheetHeader className="shrink-0 border-b px-5 py-3 pr-14">
         <div className="flex items-center gap-2.5">
           <EmployeePhoto value={employee.photo_url} name={employee.full_name} className="size-8" />
           <div className="min-w-0">
