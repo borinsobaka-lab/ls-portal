@@ -508,6 +508,7 @@ export function formPayload(
 
 const ERRORS: Record<string, string> = {
   cal_forbidden: "Нет прав на это действие в календаре",
+  cal_delete_forbidden: "Удалить событие может только его организатор",
   cal_not_found: "Событие не найдено — возможно, его удалили",
   cal_not_attendee: "Вы не участник этой встречи",
   cal_title_required: "Напишите название",

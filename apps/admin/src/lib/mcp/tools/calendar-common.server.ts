@@ -356,6 +356,7 @@ export async function eventView(ctx: ToolContext, e: CalEvent) {
         ? remindersView(e.my_reminders, e.all_day)
         : undefined,
     can_edit: e.can_edit,
+    can_delete: e.can_delete,
     created_at: zonedIso(e.created_at, tz),
     url: eventUrl(ctx, e.id, occ),
   };

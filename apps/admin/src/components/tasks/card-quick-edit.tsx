@@ -31,7 +31,6 @@ import { AskTextDialog, type Ask } from "@/components/tasks/task-card-parts";
 import { TagPicker, TaskTagsLine } from "@/components/tasks/task-tags";
 import { Button } from "@/components/ui/button";
 import {
-  deleteTask,
   setTaskTags,
   tagsQuery,
   taskAction,
@@ -44,6 +43,7 @@ import {
 import type { ColumnAction } from "@/lib/tasks/board";
 import { assigneeOf, formatMoment, headOf, memberIds, taskPerms } from "@/lib/tasks/logic";
 import type { TaskRow } from "@/lib/tasks/types";
+import { useDeleteTask } from "@/components/tasks/use-delete-task";
 import { openTaskCopy } from "@/lib/tasks/task-window";
 import { cn } from "@/lib/utils";
 
@@ -144,21 +144,10 @@ export function CardQuickEdit({
     }
   };
 
+  const deleteWithConfirm = useDeleteTask(confirm);
+  const canDelete = full?.can_delete ?? row.my_roles.includes("creator");
   const remove = async () => {
-    const ok = await confirm({
-      title: `Удалить задачу «${row.title}»?`,
-      description:
-        "Задача удалится у всех участников вместе с комментариями, файлами и историей — вернуть её будет нельзя. Если задача просто больше не нужна, её можно отменить в карточке.",
-      confirmLabel: "Удалить",
-    });
-    if (!ok) return;
-    try {
-      await deleteTask(qc, row);
-      toast.success("Задача удалена");
-      onClose();
-    } catch (e) {
-      fail(e);
-    }
+    if (await deleteWithConfirm(row)) onClose();
   };
 
   const changeDeadline = (iso: string | null) => {
@@ -245,7 +234,7 @@ export function CardQuickEdit({
         <Pill icon={Copy} disabled={busy} onClick={() => void copy()}>
           Копировать задачу
         </Pill>
-        {perms.boss && (
+        {canDelete && (
           <Pill icon={Trash2} danger onClick={() => void remove()}>
             Удалить
           </Pill>

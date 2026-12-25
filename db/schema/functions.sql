@@ -13904,6 +13904,20 @@ begin
 end;
 $function$;
 
+-- cal_event_can_delete(e cal_events, p_uid uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.cal_event_can_delete(e cal_events, p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case
+    when p_uid is null or not public.is_portal_user(p_uid) then false
+    when e.organizer_id is not null and public.is_portal_user(e.organizer_id) then e.organizer_id = p_uid
+    else coalesce(public.cal_event_access(e, p_uid) = 'edit', false)
+  end
+$function$;
+
 -- cal_event_card(p_event uuid, p_snapshot jsonb, p_viewer uuid) — выдана: —
 CREATE OR REPLACE FUNCTION public.cal_event_card(p_event uuid, p_snapshot jsonb, p_viewer uuid)
  RETURNS jsonb
@@ -13975,6 +13989,9 @@ declare
   r record;
   v_users uuid[];
 begin
+  if not public.cal_event_can_delete(e, v_uid) then
+    raise exception 'cal_delete_forbidden' using errcode = '42501';
+  end if;
   select coalesce(array_agg(a.user_id), '{}') into v_users from public.cal_attendees a where a.event_id = e.id;
   if p_occ is not null and e.rrule is not null then
     if not exists (select 1 from public.cal_occurrences(e, p_occ, p_occ + interval '1 second') o where o = p_occ) then
@@ -14058,6 +14075,7 @@ begin
                        order by (x.user_id = e.organizer_id) desc, x.added_at)
         from public.cal_attendees x where x.event_id = e.id), '[]'::jsonb),
     'can_edit', public.cal_event_access(e, p_uid) = 'edit',
+    'can_delete', public.cal_event_can_delete(e, p_uid),
     'created_at', e.created_at);
 end;
 $function$;
@@ -33827,6 +33845,23 @@ begin
 end;
 $function$;
 
+-- task_can_delete(p_task uuid, p_uid uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.task_can_delete(p_task uuid, p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case
+    when p_uid is null or not public.is_portal_user(p_uid) then false
+    when exists (select 1 from public.task_members m
+                  where m.task_id = p_task and m.role = 'creator' and public.is_portal_user(m.user_id))
+      then exists (select 1 from public.task_members m
+                    where m.task_id = p_task and m.role = 'creator' and m.user_id = p_uid)
+    else public.task_is_manager(p_task, p_uid)
+  end
+$function$;
+
 -- task_check_item_delete(p_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_check_item_delete(p_id uuid)
  RETURNS void
@@ -34705,7 +34740,10 @@ declare
   v_uid uuid;
   v_roles text[];
 begin
-  select uid, roles into v_uid, v_roles from public.task_require(p_task, 'boss');
+  select uid, roles into v_uid, v_roles from public.task_require(p_task, 'view');
+  if not public.task_can_delete(p_task, v_uid) then
+    raise exception 'task_delete_forbidden' using errcode = '42501';
+  end if;
   -- Открытые доски участников убирают карточку сразу.
   perform public.task_broadcast(p_task);
   delete from public.tasks where id = p_task;
@@ -35067,6 +35105,7 @@ begin
     v := v || jsonb_build_object(
       'description', t.description,
       'deadline_rule', public.task_deadline_rule_of(t.id),
+      'can_delete', public.task_can_delete(t.id, p_uid),
       'result', case when t.result_text is not null then
                   jsonb_build_object('text', t.result_text, 'by', t.result_by, 'at', t.result_at) end,
       'parent', case when t.parent_id is null then null

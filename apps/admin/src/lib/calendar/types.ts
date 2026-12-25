@@ -100,6 +100,8 @@ export type CalEvent = {
   organizer_id: string | null;
   attendees: { user_id: string; response: Response }[];
   can_edit: boolean;
+  /** Удаляет только организатор (решение владельца 2026-12-25). */
+  can_delete: boolean;
   created_at: string;
 };
 

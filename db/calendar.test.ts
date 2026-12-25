@@ -595,6 +595,51 @@ describe.skipIf(!url)("календарь (база)", () => {
     });
   });
 
+  test("удаляет только организатор — и событие, и одно повторение", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c, d } = await people(tx);
+      await as(tx, a);
+      const [{ r: cal }] = await tx`select cal_calendar_save(null, ${{
+        name: "Акции",
+        access: [{ subject: "user", user_id: c, level: "edit" }],
+      }}::jsonb) as r`;
+      const ev = await save(tx, null, {
+        calendar_id: cal,
+        title: "Планёрка",
+        starts_at: "2099-11-10T07:00:00Z",
+        ends_at: "2099-11-10T08:00:00Z",
+        rrule: { freq: "daily" },
+        attendees: [b],
+      });
+      const rights = async () =>
+        (await tx`select cal_event_get(${ev}) as r`)[0].r as { can_edit: boolean; can_delete: boolean };
+      expect(await rights()).toMatchObject({ can_edit: true, can_delete: true });
+      // Участник и тот, кому календарь открыт на правку, не удаляют.
+      await as(tx, b);
+      expect(await rights()).toMatchObject({ can_edit: false, can_delete: false });
+      expect(await failure(tx, () => tx`select cal_event_delete(${ev})`)).toContain("cal_forbidden");
+      await as(tx, c);
+      expect(await rights()).toMatchObject({ can_edit: true, can_delete: false });
+      expect(await failure(tx, () => tx`select cal_event_delete(${ev})`)).toContain(
+        "cal_delete_forbidden",
+      );
+      expect(
+        await failure(tx, () => tx`select cal_event_delete(${ev}, '2099-11-11T07:00:00Z')`),
+      ).toContain("cal_delete_forbidden");
+      await as(tx, d);
+      expect(await failure(tx, () => tx`select cal_event_delete(${ev})`)).toContain("cal_forbidden");
+      // Организатора на портале больше нет — удаляет тот, кто может править.
+      await asServer(tx);
+      await tx`delete from user_roles where user_id = ${a}`;
+      await tx`update portal_users set status = 'blocked' where user_id = ${a}`;
+      await as(tx, c);
+      expect(await rights()).toMatchObject({ can_delete: true });
+      await tx`select cal_event_delete(${ev})`;
+      await asServer(tx);
+      expect((await tx`select 1 from cal_events where id = ${ev}`).length).toBe(0);
+    });
+  });
+
   test("карточка встречи — личным сообщением от того, кто позвал", async () => {
     await scenario(async (tx) => {
       const { a, b, c, d } = await people(tx);
