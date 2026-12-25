@@ -23665,7 +23665,8 @@
     "required",
     "created_by",
     "updated_by",
-    "image_path"
+    "icon",
+    "color"
    ]
   },
   "task_user_state": {

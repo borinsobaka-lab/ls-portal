@@ -8181,9 +8181,12 @@ create table task_templates (
   required text[] default '{}'::text[] not null,
   created_by uuid,
   updated_by uuid,
-  image_path text,
+  icon text,
+  color text,
+  constraint task_templates_color_check CHECK (color IS NULL OR (color = ANY (palette_colors()))),
   constraint task_templates_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint task_templates_description_check CHECK (description IS NULL OR char_length(description) <= 5000),
+  constraint task_templates_icon_check CHECK (icon IS NULL OR icon ~ '^[a-z0-9-]{1,32}$'::text),
   constraint task_templates_name_check CHECK (char_length(btrim(name)) >= 1 AND char_length(btrim(name)) <= 120),
   constraint task_templates_owner_check CHECK ((scope = 'personal'::text) = (owner_id IS NOT NULL)),
   constraint task_templates_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -8200,7 +8203,6 @@ CREATE INDEX task_templates_owner_idx ON public.task_templates USING btree (owne
 CREATE INDEX task_templates_project_idx ON public.task_templates USING btree (project_id) WHERE (project_id IS NOT NULL);
 -- RLS: включена
 CREATE TRIGGER task_templates_files_aud AFTER DELETE OR UPDATE OF task ON task_templates FOR EACH ROW EXECUTE FUNCTION task_templates_files_aud();
-CREATE TRIGGER task_templates_image_aud AFTER DELETE OR UPDATE OF image_path ON task_templates FOR EACH ROW EXECUTE FUNCTION storage_columns_purge_aud('task-files', 'image_path');
 -- права anon: нет
 -- права authenticated: нет
 

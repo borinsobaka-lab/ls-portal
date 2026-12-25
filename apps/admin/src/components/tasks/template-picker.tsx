@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ClipboardList } from "lucide-react";
 
-import { TemplateImage } from "@/components/tasks/template-image";
+import { TemplateIcon } from "@/components/tasks/template-icon";
 import { Button } from "@/components/ui/button";
 import { ListItemButton } from "@/components/ui/list-item-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,6 +16,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { templatesQuery } from "@/lib/tasks/data";
 import { matchTemplate, plainText, templateScopeText } from "@/lib/tasks/templates";
+import { templateLook } from "@/lib/tasks/template-look";
 import type { TaskTemplate } from "@/lib/tasks/types";
 
 export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }) {
@@ -26,7 +27,8 @@ export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }
   const data = all.filter((t) => t.available);
   const found = data.filter((t) => matchTemplate(t, q));
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // modal: иначе окно задачи не даёт списку крутиться колесом.
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm">
           <ClipboardList className="size-4" /> Из шаблона
@@ -53,7 +55,6 @@ export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }
           <>
             {data.length > 6 && (
               <SearchInput
-                type="search"
                 value={q}
                 onChange={setQ}
                 placeholder="Найти шаблон"
@@ -70,11 +71,7 @@ export function TemplatePicker({ onPick }: { onPick: (t: TaskTemplate) => void }
                     onPick(t);
                   }}
                 >
-                  <TemplateImage
-                    path={t.image}
-                    name={t.name}
-                    className="size-9 rounded-md text-sm"
-                  />
+                  <TemplateIcon look={templateLook(t)} className="size-9 rounded-md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{t.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">

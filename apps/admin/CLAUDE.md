@@ -2670,9 +2670,11 @@ TASKS_CHATS_PLAN.md, веха 3. Схема — корневой CLAUDE.md
     «Выбранным» и «Всем» (право `tasks.templates`). «Кому доступен» —
     `ReachTargetDialog` из «Кому можно», люди — из `ReachPeopleContext`
     (`hooks/use-reach-result.ts`), а не из `access_users`. В шапке формы —
-    кто и когда менял последним (`updated_by`). Картинка (`image`,
-    квадрат 512 px WebP в `task-files`, `lib/tasks/template-image.ts`,
-    `template-image.tsx`) — слева в карточке и в «Из шаблона»; без неё — цветные инициалы названия. «Выбрать
+    кто и когда менял последним (`updated_by`). Вид — иконка на цветной
+    подложке (решение владельца 2026-12-25, вместо картинки): `icon` / `color`,
+    наборы — общие (`mark-icon-picker.tsx`, `color-grid.tsx`), показ —
+    `template-icon.tsx`; не выбран — чек-лист на цвете от id
+    (`lib/tasks/template-look.ts`). «Выбрать
     шаблон» — окно постановки (`NewTaskDialog template`): сначала выбор
     (`template-start.tsx`) — «Упрощённый вид» (первым, зелёный;
     `template-guide.tsx`: по полю за шаг, описание шаблона сверху, «Назад» /

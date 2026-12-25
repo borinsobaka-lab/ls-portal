@@ -23,6 +23,9 @@ import {
   zMoment,
   type ToolContext,
   type ToolDef,
+  PALETTE_HELP,
+  zMarkIcon,
+  zPaletteColor,
 } from "../tool";
 import { MY_ROLE, person, resolveTasks, zNumber } from "./tasks-shared.server";
 
@@ -629,6 +632,8 @@ const templateSave = defineTool({
       .nullable()
       .optional()
       .describe("Что это за шаблон и как заполнять — Markdown; null — убрать"),
+    icon: zMarkIcon.optional().describe("Иконка шаблона в списке"),
+    color: zPaletteColor.optional().describe(`Цвет иконки шаблона: ${PALETTE_HELP}`),
     required: z
       .array(z.enum(TEMPLATE_FIELD_KEYS))
       .optional()
@@ -655,6 +660,9 @@ const templateSave = defineTool({
         project_id: scope === "project" ? (a.project_id ?? current?.project_id) : undefined,
         description: a.about === undefined ? current?.description : a.about,
         required: a.required ?? current?.required ?? [],
+        // Не передали — база оставит прежний вид.
+        icon: a.icon,
+        color: a.color,
         targets: scope === "custom" ? (a.targets ?? current?.targets ?? []) : undefined,
         // Файлы шаблона база оставляет только те, что пришли, — возвращаем прежние.
         task: { ...task, files: current?.task.files },

@@ -1,5 +1,5 @@
-/** Поле «Иконка» папки чатов и проекта: выбранная иконка и список набора с поиском. */
-import { useState } from "react";
+/** Поле «Иконка» папки чатов, проекта и шаблона задачи: выбранная иконка и список набора с поиском. */
+import { useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { MarkIcon } from "@/components/mark-icon";
@@ -13,12 +13,15 @@ export function MarkIconPicker({
   value,
   onChange,
   color,
+  preview,
 }: {
   /** Ключ иконки; null — «Папка». */
   value: string | null;
   onChange: (icon: string | null) => void;
   /** Цвет папки или проекта — иконки сразу показаны в нём. */
   color?: string | null;
+  /** Как иконка выглядит на месте — вместо иконки в рамке (шаблон задачи). */
+  preview?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -27,9 +30,11 @@ export function MarkIconPicker({
   const style = color ? { color } : undefined;
   return (
     <div className="flex items-center gap-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-md border">
-        <MarkIcon icon={current} className="size-6" style={style} />
-      </span>
+      {preview ?? (
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border">
+          <MarkIcon icon={current} className="size-6" style={style} />
+        </span>
+      )}
       {/* modal: иначе диалог глушит прокрутку списка колесом. */}
       <Popover
         modal
@@ -61,6 +66,7 @@ export function MarkIconPicker({
                 onClick={() => {
                   onChange(i.key === MARK_DEFAULT_ICON ? null : i.key);
                   setOpen(false);
+                  setQ("");
                 }}
                 className={cn(
                   "flex aspect-square items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
