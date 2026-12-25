@@ -20,6 +20,8 @@ describe("подключения ИИ-агентов", () => {
     expect(guides.map((g) => g.key)).toEqual([
       "claude",
       "chatgpt",
+      "alice",
+      "gigacowork",
       "claude-code",
       "cursor",
       "other",
@@ -31,6 +33,14 @@ describe("подключения ИИ-агентов", () => {
     expect(code.steps[0].copy).toBe(`claude mcp add --transport http ladyfitpro ${URL_}`);
     const cursor = JSON.parse(guides.find((g) => g.key === "cursor")!.steps[0].copy!);
     expect(cursor.mcpServers.ladyfitpro.url).toBe(URL_);
+  });
+
+  test("Алиса и ГигаКоворк входят по ключу", () => {
+    for (const key of ["alice", "gigacowork"] as const) {
+      const guide = clientGuides(URL_).find((g) => g.key === key)!;
+      expect(guide.needsKey).toBe(true);
+      expect(guide.steps.some((s) => s.text.includes("«Создать ключ»"))).toBe(true);
+    }
   });
 
   test("подключение ключом: заголовок Authorization", () => {
