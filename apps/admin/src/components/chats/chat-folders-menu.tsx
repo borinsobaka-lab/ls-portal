@@ -10,6 +10,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 
 import { FolderDialog } from "@/components/chats/dialogs";
@@ -36,6 +37,8 @@ import {
   SidebarNavGroup,
   SIDEBAR_NAV_LINK_CLASS,
 } from "@/components/sidebar-nav";
+import { listItemClass } from "@/components/ui/list-item-styles";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SidebarContent, SidebarMenuItem } from "@/components/ui/sidebar";
 import {
   chatErrorText,
@@ -76,7 +79,7 @@ type FolderItem = { key: FolderKey; title: string; folder?: ChatFolder };
 
 /**
  * Папки раздела «Чаты» — виды чатов (пустые виды скрыты) и свои папки; общие
- * у меню раздела и строки папок над списком на телефоне (`ChatFolderChips`).
+ * у меню раздела и строки над списком на телефоне (`ChatFolderChips`).
  */
 function useChatFolderItems() {
   const { data: all = [] } = useChatList();
@@ -99,16 +102,31 @@ function useChatFolderItems() {
   return { all, chats, folders, current, chatPath, kinds, own, unreadOf };
 }
 
+/** Число чатов с новым у вкладки, папки и кнопки папок на телефоне. */
+function UnreadCount({ value, active }: { value: number; active: boolean }) {
+  if (value === 0) return null;
+  return (
+    <span
+      className={cn(
+        "min-w-5 shrink-0 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
+        active ? "bg-white/20" : "bg-foreground/10",
+      )}
+    >
+      {value}
+    </span>
+  );
+}
+
 /**
- * Папки строкой над списком чатов на телефоне (решение владельца 2026-12-17:
- * переключать папки — не открывая меню раздела, как вкладки в мессенджерах).
- * Вид — как у табов во всех разделах (`ui/tabs-styles.ts`), строка листается вбок; у папки — число чатов с
- * новым. Создать и править папки — в меню раздела (повторное нажатие на
- * «Чаты» внизу).
+ * Строка над списком чатов на телефоне (решение владельца 2026-12-17:
+ * переключать — не открывая меню раздела, как вкладки в мессенджерах): виды
+ * чатов — табами (`ui/tabs-styles.ts`), свои папки — в списке кнопки справа
+ * (`OwnFoldersButton`, решение владельца 2026-12-25: табами строка была
+ * слишком длинной). Создать и править папки — в меню раздела (повторное
+ * нажатие на «Чаты» внизу).
  */
 export function ChatFolderChips({ className }: { className?: string }) {
-  const { current, chatPath, kinds, own, unreadOf } = useChatFolderItems();
-  const items = [...kinds, ...own];
+  const { chats, folders, current, chatPath, kinds, own, unreadOf } = useChatFolderItems();
   const rowRef = useRef<HTMLElement>(null);
   // Активную папку ищем по своему data-active, не по aria-current: его Link
   // ставит и сам, и «Все» (ссылка без параметров) активна для роутера всегда —
@@ -120,18 +138,19 @@ export function ChatFolderChips({ className }: { className?: string }) {
     "data-active",
     "chat-folders",
   );
-  if (items.length < 2) return null;
+  // Чат в нескольких папках — один раз.
+  const inOwn = new Set(folders.flatMap((f) => f.chat_ids));
+  const ownUnread = folderUnread(chats, (c) => inOwn.has(c.id));
   return (
-    <div className={cn("shrink-0 border-b p-2", className)}>
+    <div className={cn("flex shrink-0 items-center gap-2 border-b p-2", className)}>
       <nav
         ref={rowRef}
-        aria-label="Папки чатов"
-        className={cn(tabsListClass, "flex justify-start")}
+        aria-label="Виды чатов"
+        className={cn(tabsListClass, "flex min-w-0 flex-1 justify-start")}
       >
         <ActiveIndicator indicator={indicator} />
-        {items.map((it) => {
+        {kinds.map((it) => {
           const active = current === it.key;
-          const unread = unreadOf(it.key);
           return (
             <Link
               key={it.key}
@@ -146,29 +165,90 @@ export function ChatFolderChips({ className }: { className?: string }) {
                 active && "text-selected-foreground",
               )}
             >
-              {it.folder && (
-                <MarkIcon
-                  icon={it.folder.icon}
-                  className="size-4 shrink-0"
-                  style={{ color: paletteHex(it.folder.color) ?? undefined }}
-                />
-              )}
               {it.title}
-              {unread > 0 && (
-                <span
-                  className={cn(
-                    "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums",
-                    active ? "bg-white/20" : "bg-foreground/10",
-                  )}
-                >
-                  {unread}
-                </span>
-              )}
+              <UnreadCount value={unreadOf(it.key)} active={active} />
             </Link>
           );
         })}
       </nav>
+      {own.length > 0 && (
+        <OwnFoldersButton
+          own={own}
+          current={current}
+          chatPath={chatPath}
+          unread={ownUnread}
+          unreadOf={unreadOf}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * Свои папки на телефоне: кнопка с папкой и стрелкой, по нажатию — список.
+ * Открыта папка — кнопка тёмная, как активный таб, с её иконкой, названием и
+ * числом; иначе число — по всем папкам.
+ */
+function OwnFoldersButton({
+  own,
+  current,
+  chatPath,
+  unread,
+  unreadOf,
+}: {
+  own: FolderItem[];
+  current: FolderKey;
+  chatPath: string;
+  unread: number;
+  unreadOf: (key: FolderKey) => number;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = own.find((it) => it.key === current);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={selected ? `Папки, открыта «${selected.title}»` : "Папки"}
+        className={cn(
+          "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          selected
+            ? "bg-selected text-selected-foreground btn-pressed"
+            : "bg-muted text-muted-foreground",
+        )}
+      >
+        <MarkIcon
+          icon={selected?.folder?.icon}
+          className="size-4 shrink-0"
+          style={{ color: paletteHex(selected?.folder?.color) ?? undefined }}
+        />
+        {selected && <span className="max-w-24 truncate">{selected.title}</span>}
+        <UnreadCount value={selected ? unreadOf(selected.key) : unread} active={!!selected} />
+        <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 p-1">
+        <nav aria-label="Папки чатов">
+          {own.map((it) => {
+            const active = it.key === current;
+            return (
+              <Link
+                key={it.key}
+                to={chatPath}
+                search={{ f: it.key }}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setOpen(false)}
+                className={listItemClass({ active })}
+              >
+                <MarkIcon
+                  icon={it.folder?.icon}
+                  style={{ color: paletteHex(it.folder?.color) ?? undefined }}
+                />
+                <span className="min-w-0 flex-1 truncate">{it.title}</span>
+                <UnreadCount value={unreadOf(it.key)} active={false} />
+              </Link>
+            );
+          })}
+        </nav>
+      </PopoverContent>
+    </Popover>
   );
 }
 
