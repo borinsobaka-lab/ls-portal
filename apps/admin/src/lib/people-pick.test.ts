@@ -97,11 +97,13 @@ test("кого человек не видит — не «Без подразде
 
 test("роли: число кандидатов, пустых нет, фильтр — и у найденного по имени", () => {
   const roles = [
-    { id: "r1", name: "Руководитель", user_ids: ["1", "3", "чужой"] },
-    { id: "r2", name: "Партнёр", user_ids: ["чужой"] },
+    { id: "r1", name: "Руководитель", user_ids: ["1", "3", "чужой"], color: "#2563eb" },
+    { id: "r2", name: "Партнёр", user_ids: ["чужой"], color: null },
   ];
   const rows = pickRows(company);
-  expect(roleOptions(roles, rows)).toEqual([{ id: "r1", name: "Руководитель", count: 2 }]);
+  expect(roleOptions(roles, rows)).toEqual([
+    { id: "r1", name: "Руководитель", color: "#2563eb", count: 2 },
+  ]);
   const ids = (list: typeof rows, query = "") =>
     filterRows(list, units, { query, unit: null, role: roles[0].user_ids }).map((r) => r.user_id);
   expect(ids(rows)).toEqual(["1", "3"]);
