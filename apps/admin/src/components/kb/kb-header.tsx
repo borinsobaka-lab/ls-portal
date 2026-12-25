@@ -92,6 +92,8 @@ export function KbBaseTabs() {
     const el = listRef.current;
     if (!el) return;
     const update = () => {
+      // Скрытая копия строки (шапка телефона) место прокрутки не трогает.
+      if (el.clientWidth === 0) return;
       const max = el.scrollWidth - el.clientWidth;
       const start = el.scrollLeft > 1;
       const end = el.scrollLeft < max - 1;
