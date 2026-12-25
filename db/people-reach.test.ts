@@ -402,6 +402,32 @@ describe.skipIf(!url)("кому можно: роли, личные запрет�
     });
   });
 
+  test("роли для выбора людей: видимые люди, без личных и пустых ролей", async () => {
+    await scenario(async (tx) => {
+      const w = await world(tx);
+      await role(tx, "Т Пустая");
+      const [{ id: own }] = await tx`insert into access_roles (name, personal_user_id) values ('Т Личная', ${w.anna}) returning id`;
+      await give(tx, own as string, w.anna);
+      await flush(tx);
+      const get = async () => {
+        const rows = await tx`select name, array_to_json(user_ids) as ids from company_roles() where name like 'Т %'`;
+        return new Map(rows.map((r) => [r.name as string, new Set(r.ids as string[])]));
+      };
+      await as(tx, w.max);
+      let r = await get();
+      expect([...r.keys()].sort()).toEqual(["Т Администраторы", "Т УК"]);
+      expect(r.get("Т Администраторы")).toEqual(new Set([w.max, w.anna, w.seller, w.sellerDeep]));
+      // Видит только отдел продаж: чужих людей и их роли не узнать.
+      await reach(tx, w.sa, w.admins, { see: { mode: "list", targets: [{ type: "unit", id: w.sales }] } });
+      await as(tx, w.max);
+      r = await get();
+      expect([...r.keys()]).toEqual(["Т Администраторы"]);
+      expect(r.get("Т Администраторы")).toEqual(new Set([w.max, w.seller, w.sellerDeep]));
+      await as(tx, crypto.randomUUID());
+      expect(await failure(tx, () => tx`select * from company_roles()`)).toContain("forbidden");
+    });
+  });
+
   test("свои списки: только владельцу, имя не повторяется, состав заменяется целиком", async () => {
     await scenario(async (tx) => {
       const w = await world(tx);

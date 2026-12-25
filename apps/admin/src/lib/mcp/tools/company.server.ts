@@ -583,8 +583,45 @@ const absenceDelete = defineTool({
   },
 });
 
+const roles = defineTool({
+  name: "company_roles",
+  section: "company",
+  title: "Роли портала и люди с ними",
+  description: `Роли портала и сколько людей с каждой — как блок «Роли» в окне выбора людей. role_id — одна роль и её
+    люди поимённо (id и имя): удобно, чтобы добавить всех с этой ролью в задачу, чат или встречу. Людей, которых
+    сотрудник не видит («Кому можно» в ролях), здесь нет. Права роли — инструменты «Управления».`,
+  input: {
+    role_id: zId("Роль (id из этого же инструмента) — показать её людей").optional(),
+    limit: zLimit(200, 100),
+    offset: zOffset,
+  },
+  async run(a, ctx) {
+    const list =
+      (await ctx.rpc<{ id: string; name: string; user_ids: string[] }[]>("company_roles")) ?? [];
+    const brief = (r: (typeof list)[number]) => ({
+      id: r.id,
+      name: r.name,
+      people_count: r.user_ids.length,
+    });
+    if (!a.role_id) return { roles: list.map(brief) };
+    const role = list.find((r) => r.id === a.role_id);
+    if (!role) throw new ToolError("Роль с таким id не найдена или людей с ней вы не видите");
+    const names = await ctx.people(role.user_ids);
+    const people = role.user_ids
+      .map((id) => person(id, names))
+      .sort((x, y) => x.name.localeCompare(y.name, "ru") || x.id.localeCompare(y.id));
+    const page = people.slice(a.offset, a.offset + a.limit);
+    return {
+      role: brief(role),
+      people: page,
+      next_offset: nextOffset(a.offset, page.length, people.length),
+    };
+  },
+});
+
 export const COMPANY_TOOLS: ToolDef[] = [
   structure,
+  roles,
   personTool,
   online,
   birthdays,

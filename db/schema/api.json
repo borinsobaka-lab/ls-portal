@@ -10661,6 +10661,15 @@
     "definer": true
    }
   ],
+  "company_roles": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "company_structure": [
    {
     "args": [],

@@ -94,6 +94,16 @@ export const companyStructureQuery = queryOptions({
   meta: { errorMessage: "Не удалось загрузить структуру" },
 });
 
+export type CompanyRole = { id: string; name: string; user_ids: string[] };
+
+/** Роли портала и видимые люди с ними (RPC company_roles, миграция 2026-12-26_l). */
+export const companyRolesQuery = queryOptions({
+  queryKey: ["company_roles"],
+  queryFn: async () => (await unwrap<CompanyRole[] | null>(supabase.rpc("company_roles"))) ?? [],
+  staleTime: 5 * 60_000,
+  meta: { errorMessage: "Не удалось загрузить роли" },
+});
+
 /** В сети — пульс вкладки портала за последние 2 минуты (раз в минуту). */
 const ONLINE_MS = 2 * 60_000;
 
