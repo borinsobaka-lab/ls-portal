@@ -7,7 +7,8 @@
  * «Добавить этап»;
  * карточка — название, внизу слева срок (просроченный — красным) и значки
  * (описание, комментарии — красным, если есть новые, чек-лист, срочно),
- * внизу справа — аватарка исполнителя. Наведение карточку не меняет, нажатие
+ * внизу справа — аватарка исполнителя; в «Моём плане» и «Моих поручениях» под
+ * ними — плашка проекта (`showProject`, решение владельца 2026-12-25). Наведение карточку не меняет, нажатие
  * открывает задачу; в руке карточка наклоняется (`lib/board-drag.ts`). На
  * телефоне карточку тащат пальцем — подержать и повести
  * (`lib/board-touch-drag.ts`). Правая кнопка (на телефоне — подержать и
@@ -51,7 +52,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { ColorGrid } from "@/components/color-grid";
 import { CardQuickEdit, type CardMenu } from "@/components/tasks/card-quick-edit";
-import { NewCommentsBadge } from "@/components/tasks/task-bits";
+import { NewCommentsBadge, ProjectPlate } from "@/components/tasks/task-bits";
 import { TaskTagsLine } from "@/components/tasks/task-tags";
 import { BOARD_DRAG_SOURCE_CLASS, endBoardDrag, startBoardDrag } from "@/lib/board-drag";
 import {
@@ -417,6 +418,7 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   noteTone = "muted",
   noteTitle,
   avatar = "assignee",
+  showProject = false,
 }: {
   task: TaskRow;
   tz: string;
@@ -431,6 +433,8 @@ export const BoardTaskCard = memo(function BoardTaskCard({
   noteTitle?: string;
   /** Чья аватарка на карточке: в «Моём плане» исполнитель — всегда вы, там — кто поставил. */
   avatar?: "assignee" | "creator";
+  /** Плашка проекта внизу карточки: на досках, где задачи разных проектов. */
+  showProject?: boolean;
   /** Линия «встанет сюда» над карточкой (доски с порядком внутри колонки). */
   dropBefore?: boolean;
   onOpen: (n: number) => void;
@@ -626,6 +630,9 @@ export const BoardTaskCard = memo(function BoardTaskCard({
           </span>
         )}
       </div>
+      {showProject && t.project && (
+        <ProjectPlate project={t.project} className="-mx-1 mt-2 -mb-1" />
+      )}
     </div>
   );
   return (

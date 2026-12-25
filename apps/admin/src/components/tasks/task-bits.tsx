@@ -14,6 +14,7 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText, localISO } from "@/lib/people-calendar";
 import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
+import { PALETTE_TONES, paletteKeyOfHex } from "@/lib/palette";
 import { formatDeadline, isOverdue, plural, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
 import type { ProjectBrief, TaskRow, TaskStatus } from "@/lib/tasks/types";
 import type { PickPerson } from "@/lib/people-pick";
@@ -178,6 +179,35 @@ export function ProjectTag({
         style={{ color: project.color ?? "var(--muted-foreground)" }}
       />
       <span className="truncate">{project.title}</span>
+    </span>
+  );
+}
+
+/**
+ * Плашка проекта внизу карточки доски (решение владельца 2026-12-25): светлый
+ * тон цвета проекта на всю ширину, иконка и название. «Мой план» и «Мои
+ * поручения» — там рядом задачи разных проектов.
+ */
+export function ProjectPlate({
+  project,
+  className,
+}: {
+  project: Pick<ProjectBrief, "title" | "color" | "icon">;
+  className?: string;
+}) {
+  const [background, color] = PALETTE_TONES[paletteKeyOfHex(project.color) ?? "gray"];
+  return (
+    <span
+      title={`Проект: ${project.title}`}
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium",
+        className,
+      )}
+      style={{ background, color }}
+    >
+      <MarkIcon icon={project.icon} className="size-4 shrink-0" />
+      {/* Фон светлый и в тёмной теме — текст всегда тёмный. */}
+      <span className="truncate text-[#1F2937]">{project.title}</span>
     </span>
   );
 }
