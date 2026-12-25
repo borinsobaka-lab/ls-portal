@@ -6,7 +6,9 @@
  * - «Из портала в Google» — события, которые вы видите в своём календаре
  *   портала, появляются в Google: в отдельном календаре «LadyFitPro» или в
  *   основном.
- * Синхронизирует сервер (lib/calendar/google-sync.server.ts): из Google —
+ * И свой Zoom (решение владельца 2026-12-25): после него в «Звонке» события
+ * можно выбрать Zoom.
+ * Google синхронизирует сервер (lib/calendar/google-sync.server.ts): из Google —
  * раз в 5 минут, в Google — через несколько секунд после изменения.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -16,6 +18,8 @@ import { ArrowLeft, Loader2, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
+import { CallProviderIcon } from "@/components/calendar/call-provider-icon";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,7 +36,13 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { PORTAL_NAME } from "@/lib/brand";
-import { calendarsQuery, googleAccountQuery, saveGoogleSettings } from "@/lib/calendar/data";
+import {
+  calendarsQuery,
+  googleAccountQuery,
+  saveGoogleSettings,
+  zoomAccountQuery,
+  zoomConfigQuery,
+} from "@/lib/calendar/data";
 import {
   GOOGLE_RESULT_TEXT,
   googleColor,
@@ -46,6 +56,8 @@ import {
   syncGoogleCalendarNow,
 } from "@/lib/calendar/google.functions";
 import { calColor, calErrorText } from "@/lib/calendar/logic";
+import { ZOOM_RESULT_TEXT } from "@/lib/calendar/zoom";
+import { disconnectZoom, startZoomConnect } from "@/lib/calendar/zoom.functions";
 import { CALENDAR_URL } from "@/lib/nav-sections";
 import { useTaskClock } from "@/lib/tasks/data";
 import { formatMoment } from "@/lib/tasks/logic";
@@ -88,9 +100,11 @@ const toggle = (list: string[], id: string, on: boolean) =>
 
 export function CalendarIntegrationPage({
   result,
+  zoomResult,
   clearResult,
 }: {
   result: string | null;
+  zoomResult: string | null;
   clearResult: () => void;
 }) {
   const qc = useQueryClient();
@@ -108,14 +122,16 @@ export function CalendarIntegrationPage({
   // Итог входа Google — сообщением (один раз), адрес очищаем.
   const shown = useRef<string | null>(null);
   useEffect(() => {
-    if (!result || shown.current === result) return;
-    shown.current = result;
-    const text = GOOGLE_RESULT_TEXT[result] ?? GOOGLE_RESULT_TEXT.failed;
-    if (result === "ok") toast.success(text);
+    const value = result ?? zoomResult;
+    if (!value || shown.current === value) return;
+    shown.current = value;
+    const texts = result ? GOOGLE_RESULT_TEXT : ZOOM_RESULT_TEXT;
+    const text = texts[value] ?? texts.failed;
+    if (value === "ok") toast.success(text);
     else toast.error(text);
-    void qc.invalidateQueries({ queryKey: ["cal", "google"] });
+    void qc.invalidateQueries({ queryKey: ["cal", result ? "google" : "zoom"] });
     clearResult();
-  }, [result, clearResult, qc]);
+  }, [result, zoomResult, clearResult, qc]);
 
   const [connecting, setConnecting] = useState(false);
   const connect = async () => {
@@ -148,8 +164,8 @@ export function CalendarIntegrationPage({
           <CardHeader>
             <CardTitle className="text-lg">Интеграции</CardTitle>
             <CardDescription>
-              Подключите внешний календарь — события будут видны и там, и в {PORTAL_NAME}.
-              Подключение личное: его видите только вы.
+              Google Календарь — события видны и там, и в {PORTAL_NAME}. Zoom — звонок в событии
+              можно проводить в вашем Zoom. Подключения личные: их видите только вы.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -163,6 +179,7 @@ export function CalendarIntegrationPage({
                 onConnect={() => void connect()}
               />
             )}
+            <ZoomRow />
           </CardContent>
         </Card>
 
@@ -291,6 +308,96 @@ function GoogleRow({
         <InfoNote variant="warning">{account.last_error}</InfoNote>
       )}
       <DisconnectDialog open={disconnect} onClose={() => setDisconnect(false)} account={account} />
+    </div>
+  );
+}
+
+/** Zoom: подключить заранее, переподключить, отключить. */
+function ZoomRow() {
+  const qc = useQueryClient();
+  const config = useQuery(zoomConfigQuery);
+  const { data: account, isPending } = useQuery(zoomAccountQuery);
+  const { confirm, confirmDialog } = useConfirm();
+  const [busy, setBusy] = useState(false);
+  if (isPending || config.isPending) return <Skeleton className="h-20" />;
+  const enabled = config.data?.enabled ?? false;
+  const revoked = account?.status === "revoked";
+
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const { url } = await startZoomConnect({ data: { popup: false } });
+      window.location.href = url;
+    } catch (e) {
+      toast.error(calErrorText(e));
+      setBusy(false);
+    }
+  };
+  const disconnect = async () => {
+    const ok = await confirm({
+      title: "Отключить Zoom?",
+      description: account?.upcoming
+        ? `Звонки в событиях (${account.upcoming}) останутся: ссылки будут работать, но портал больше не сможет переносить и удалять их в Zoom.`
+        : "В новых событиях Zoom можно будет выбрать после повторного подключения.",
+      confirmLabel: "Отключить",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await disconnectZoom();
+      toast.success("Zoom отключён");
+      void qc.invalidateQueries({ queryKey: ["cal"] });
+    } catch (e) {
+      toast.error(calErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 rounded-lg border p-3 sm:p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <CallProviderIcon provider="zoom" className="size-10" />
+        <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">Zoom</span>
+            {account && (
+              <StatusChip tone={revoked ? "negative" : "positive"}>
+                {revoked ? "Нужно переподключить" : "Подключён"}
+              </StatusChip>
+            )}
+          </div>
+          <p className="text-xs break-words text-muted-foreground">
+            {account
+              ? (account.email ?? "Аккаунт Zoom")
+              : "Звонок в событии — в вашем Zoom: портал сам создаёт, переносит и удаляет встречу."}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(!account || revoked) && (
+            <Button disabled={!enabled || busy} onClick={() => void connect()}>
+              {busy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                !account && <Plus className="size-4" />
+              )}
+              {account ? "Переподключить" : "Подключить"}
+            </Button>
+          )}
+          {account && (
+            <Button variant="ghost" disabled={busy} onClick={() => void disconnect()}>
+              Отключить
+            </Button>
+          )}
+        </div>
+      </div>
+      {!enabled && (
+        <InfoNote variant="warning">
+          Интеграция с Zoom ещё не настроена на сервере портала — обратитесь к администратору
+          портала.
+        </InfoNote>
+      )}
+      {confirmDialog}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   rruleText,
   wallClock,
   type EventForm,
+  rangeTitle,
 } from "./logic";
 import { calendarSearch } from "./search";
 
@@ -264,5 +265,15 @@ describe("адрес и ошибки", () => {
     expect(calErrorText(new Error("cal_forbidden"))).toBe("Нет прав на это действие в календаре");
     expect(calErrorText(new Error("cal_access_forbidden"))).toContain("всей компании");
     expect(calErrorText(new Error("что-то"))).toBe("что-то");
+  });
+});
+
+describe("заголовок сетки", () => {
+  test("месяц и год; на стыке — оба", () => {
+    expect(rangeTitle("2026-12-21", "2026-12-28")).toBe("Декабрь 2026");
+    expect(rangeTitle("2026-12-01", "2027-01-01")).toBe("Декабрь 2026");
+    expect(rangeTitle("2026-12-25", "2026-12-26")).toBe("Декабрь 2026");
+    expect(rangeTitle("2026-11-30", "2026-12-07")).toBe("Ноябрь – декабрь 2026");
+    expect(rangeTitle("2026-12-28", "2027-01-04")).toBe("Декабрь 2026 – январь 2027");
   });
 });

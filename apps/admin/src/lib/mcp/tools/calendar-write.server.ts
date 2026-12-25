@@ -58,6 +58,12 @@ const zTimezone = z
 const zTitle = z.string().min(1).max(300);
 const zDescription = z.string().max(20_000);
 const zAttendees = z.array(zId("id человека из people_find")).max(200);
+const zCallProvider = z
+  .enum(["meet", "zoom"])
+  .optional()
+  .describe(
+    "Где звонок: meet — LadyFit Meet, окно портала (по умолчанию); zoom — встреча в Zoom сотрудника, он должен заранее подключить Zoom в «Календарь» → «Интеграция». Задаёт и call: true. Ссылка Zoom появляется в течение минуты — в calendar_event_get",
+  );
 const COLOR_DESCRIBE = `Свой цвет события: ${PALETTE_HELP}`;
 
 /** Напоминания по умолчанию, как в форме портала: за 15 минут; весь день — в его день в 9:00. */
@@ -103,6 +109,7 @@ const eventCreate = defineTool({
       .describe(
         "Включить в событии звонок: у участников в портале появится «Подключиться» (сам звонок агент не ведёт)",
       ),
+    call_provider: zCallProvider,
   },
   async run(a, ctx) {
     const tz = a.timezone ?? (await ctx.timeZone());
@@ -119,7 +126,8 @@ const eventCreate = defineTool({
         reminders: a.reminders ?? defaultReminders(time.allDay),
         rrule: a.repeat ? repeatToRule(a.repeat, time.startDay) : undefined,
         color: a.color,
-        video: a.call,
+        video: a.call ?? (a.call_provider ? true : undefined),
+        call_provider: a.call_provider,
       },
     });
     return eventView(ctx, await loadEvent(ctx, id));
@@ -146,6 +154,7 @@ const editFields = {
   reminders: zReminders.optional(),
   color: zPaletteColor.nullable().optional().describe(`${COLOR_DESCRIBE}; null — цвет календаря`),
   call: z.boolean().optional().describe("Включить или выключить звонок в событии"),
+  call_provider: zCallProvider,
 };
 
 type EditArgs = {
@@ -157,6 +166,7 @@ type EditArgs = {
   reminders?: number[];
   color?: string | null;
   call?: boolean;
+  call_provider?: "meet" | "zoom";
 };
 
 /** Поля правки, кроме времени, повтора и календаря, — для `cal_event_save`. */
@@ -167,6 +177,10 @@ function editPatch(a: EditArgs, current: { user_id: string }[]): Record<string, 
   if (a.reminders !== undefined) p.reminders = a.reminders;
   if (a.color !== undefined) p.color = a.color;
   if (a.call !== undefined) p.video = a.call;
+  if (a.call_provider !== undefined) {
+    p.call_provider = a.call_provider;
+    if (a.call === undefined) p.video = true;
+  }
   if (a.attendee_ids || a.add_attendee_ids || a.remove_attendee_ids) {
     const drop = new Set(a.remove_attendee_ids ?? []);
     p.attendees = [

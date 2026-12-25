@@ -5,7 +5,15 @@
  */
 import { PALETTE, paletteHex, type PaletteKey } from "@/lib/palette";
 import { addDays, hhmm, isoDow, localDay, localTime, plural, zoned } from "@/lib/tasks/logic";
-import type { CalColor, CalEvent, CalLevel, Response, RRule, RRuleFreq } from "./types";
+import type {
+  CallProvider,
+  CalColor,
+  CalEvent,
+  CalLevel,
+  Response,
+  RRule,
+  RRuleFreq,
+} from "./types";
 
 /** Цвет календаря — ключ общей палитры; незнакомый — синий. */
 export const calColor = (c: string | null | undefined): string =>
@@ -150,6 +158,22 @@ function dayTitle(day: string, withWeekday = true): string {
   const [y, m, d] = day.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d, 12));
   return (withWeekday ? DAY_FMT : SHORT_FMT).format(date);
+}
+
+const MONTH_FMT = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
+
+/**
+ * Заголовок сетки — только месяц и год (решение владельца 2026-12-25):
+ * «Декабрь 2026», на стыке — «Ноябрь – декабрь 2026», «Декабрь 2026 – январь
+ * 2027». `dayEnd` — день после последнего показанного.
+ */
+export function rangeTitle(day: string, dayEnd: string): string {
+  const first = new Date(`${day}T00:00:00Z`);
+  const last = new Date(Date.parse(`${dayEnd}T00:00:00Z`) - 86_400_000);
+  const [m1, m2] = [MONTH_FMT.format(first), MONTH_FMT.format(last)];
+  const [y1, y2] = [first.getUTCFullYear(), last.getUTCFullYear()];
+  if (last <= first || (m1 === m2 && y1 === y2)) return cap(`${m1} ${y1}`);
+  return cap(y1 === y2 ? `${m1} – ${m2} ${y1}` : `${m1} ${y1} – ${m2} ${y2}`);
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -304,6 +328,8 @@ export type EventForm = {
   color: string | null;
   /** В событии есть звонок — приглашённые видят «Подключиться». */
   video: boolean;
+  /** Где звонок: LadyFit Meet или Zoom. */
+  callProvider: CallProvider;
 };
 
 /** Длительность по умолчанию и варианты «Срока»: шаг 15 минут, до 4 часов. */
@@ -399,6 +425,7 @@ export function newEventForm(
     reminders: pick?.allDay ? [-540] : [15],
     color: null,
     video: false,
+    callProvider: "meet",
   };
 }
 
@@ -429,6 +456,7 @@ export function eventToForm(e: CalEvent, tz: string): EventForm {
     reminders: e.my_reminders ?? e.reminders,
     color: eventColorOf(e.color) ? e.color : null,
     video: e.video,
+    callProvider: e.call_provider ?? "meet",
   };
 }
 
@@ -498,6 +526,7 @@ export function formPayload(
     location: "",
     description: f.description.trim(),
     video: f.video,
+    call_provider: f.callProvider,
     color: f.color,
     attendees: f.attendees,
     reminders: f.reminders,
@@ -522,6 +551,9 @@ const ERRORS: Record<string, string> = {
   cal_personal_delete: "Личный календарь не удаляется",
   cal_google_not_connected: "Google Календарь не подключён",
   cal_google_disabled: "Интеграция с Google не настроена на сервере портала",
+  cal_zoom_not_connected: "Сначала войдите в свой Zoom или выберите LadyFit Meet",
+  cal_zoom_disabled: "Zoom не настроен на сервере портала",
+  cal_zoom_pending: "Встреча в Zoom ещё создаётся — попробуйте через минуту",
   cal_invalid: "Проверьте данные события",
   cal_call_off: "В этом событии звонок выключен",
   chat_call_disabled: "Видеозвонки не настроены на сервере",
@@ -532,3 +564,9 @@ export function calErrorText(e: unknown): string {
   const key = Object.keys(ERRORS).find((k) => msg.includes(k));
   return key ? ERRORS[key] : msg || "Не получилось";
 }
+
+/** Где идёт звонок события. */
+export const CALL_PROVIDER_LABEL: Record<CallProvider, string> = {
+  meet: "LadyFit Meet",
+  zoom: "Zoom",
+};

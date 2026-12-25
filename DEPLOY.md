@@ -844,6 +844,38 @@ GOOGLE_CALENDAR_SETUP.md.
 
 Журнал вызовов хранится 90 дней, чистит фоновый цикл портала раз в сутки.
 
+### 24. Zoom в «Календаре» (решение владельца 2026-12-25)
+
+В событии «Звонок» → «Zoom»: сотрудник один раз входит в свой Zoom, дальше
+портал сам создаёт, переносит и удаляет встречи. Без настройки ниже «Zoom»
+неактивен, звонки LadyFit Meet и остальной календарь работают как прежде.
+Нужен `ANALYTICS_SECRETS_KEY` (шаг 15): им шифруется доступ к Zoom.
+
+1. https://marketplace.zoom.us → войти в Zoom компании → «Develop» → «Build
+   App» → **General App**; управление — **User-managed**.
+2. «Basic Information»: «OAuth Redirect URL» и «OAuth Allow List» —
+   `https://portal.ladyfitpro.ru/api/calendar/zoom/callback`
+   (`ADMIN_APP_URL` + `/api/calendar/zoom/callback`).
+3. «Scopes» → добавить: `meeting:write:meeting`, `meeting:update:meeting`,
+   `meeting:delete:meeting`, `user:read:user`.
+4. Скопировать Client ID и Client Secret (раздел «Production») → Coolify →
+   портал → Environment Variables (runtime): `ZOOM_CLIENT_ID`,
+   `ZOOM_CLIENT_SECRET` (при шаге 19 — в обоих контейнерах). Redeploy.
+5. **Кому доступно.** Пока приложение не опубликовано, подключиться могут
+   только люди того аккаунта Zoom, в котором оно создано. Чтобы подключались
+   сотрудники со своими отдельными аккаунтами, приложение надо отправить на
+   проверку Zoom («Submit» в том же кабинете; политика —
+   `https://portal.ladyfitpro.ru/privacy`).
+6. **Проверка.** Сервер должен открывать Zoom: `curl -m 10 -I
+   https://api.zoom.us`. «Календарь» → «Интеграция» → «Zoom» →
+   «Подключить»; создать событие со звонком Zoom — в карточке
+   «Подключиться», встреча видна в Zoom; удалить событие — встреча исчезла и
+   там. В логе портала строк `[zoom]` с ошибками нет.
+
+Встречи ведёт фоновый цикл (раз в 10 секунд) в каждом контейнере, где заданы
+переменные. Лимит Zoom — 100 созданий и правок встреч в сутки на человека на
+бесплатном тарифе.
+
 ## Отчёт владельцу
 
 - Сервер: конфигурация, линейка, регион, IP, цена в месяц.

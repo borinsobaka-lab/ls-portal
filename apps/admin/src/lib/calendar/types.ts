@@ -49,6 +49,18 @@ export type RRule = {
   until?: string;
 };
 
+/** Где звонок события: LadyFit Meet (комната Kinescope) или Zoom. */
+export type CallProvider = "meet" | "zoom";
+
+/** Встреча Zoom события: ссылка и почему её ещё нет. */
+export type EventZoom = {
+  url: string | null;
+  state: "ready" | "pending" | "error" | "disconnected";
+  error: string | null;
+  /** В чьём аккаунте Zoom встреча. */
+  user_id: string | null;
+};
+
 export type Response = "pending" | "accepted" | "declined" | "maybe";
 
 /** Повторение события в сетке (cal_events_range). */
@@ -92,6 +104,8 @@ export type CalEvent = {
   series_id: string | null;
   original_start: string | null;
   video: boolean;
+  call_provider: CallProvider;
+  zoom: EventZoom | null;
   /** Свой цвет события (ключ палитры или прежний — `eventColorOf`); null — цвет календаря. */
   color: string | null;
   reminders: number[];

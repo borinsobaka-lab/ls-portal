@@ -2,25 +2,16 @@
  * Карточка события календаря: когда, где, участники и их ответы, мой ответ
  * «Приду / Возможно / Не приду», мои напоминания, правка и удаление
  * (повторение или вся серия). Чата у встречи нет (решение владельца
- * 2026-12-17); звонок — переключатель в событии и «Подключиться» здесь
- * (комната Kinescope одна на событие, lib/calendar/call.functions.ts).
+ * 2026-12-17); звонок — переключатель в событии и «Подключиться» здесь:
+ * LadyFit Meet — окно портала (комната Kinescope одна на событие,
+ * lib/calendar/call.functions.ts), Zoom — новая вкладка со ссылкой встречи.
  */
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  Clock,
-  Copy,
-  HelpCircle,
-  Loader2,
-  Pencil,
-  Repeat,
-  Trash2,
-  Video,
-  X,
-} from "lucide-react";
+import { Check, Clock, Copy, HelpCircle, Loader2, Pencil, Repeat, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { CallProviderIcon } from "@/components/calendar/call-provider-icon";
 import { ReminderPicker, type EventDraft } from "@/components/calendar/event-form";
 import { MarkdownDescription } from "@/components/markdown-description";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -40,9 +31,12 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calEventQuery, deleteEvent, respondEvent, saveMyReminders } from "@/lib/calendar/data";
 import { joinEventCall } from "@/lib/calendar/call.functions";
+import { syncEventZoom } from "@/lib/calendar/zoom.functions";
 import { setEventCall } from "@/lib/calendar/event-call";
 import {
+  CALL_PROVIDER_LABEL,
   calErrorText,
+  durationLabel,
   eventColor,
   eventWhen,
   RESPONSE_LABEL,
@@ -158,6 +152,10 @@ function EventCardView({
     },
     tz,
   );
+  // Сколько длится — у события со временем, через полночь видно и так.
+  const minutes = Math.round((Date.parse(e.occ_end) - Date.parse(e.occ_start)) / 60_000);
+  const duration = !e.all_day && minutes > 0 ? durationLabel(minutes) : null;
+  const zoom = e.call_provider === "zoom" ? e.zoom : null;
   const counts = e.attendees.reduce<Record<Response, number>>(
     (acc, a) => ({ ...acc, [a.response]: acc[a.response] + 1 }),
     { accepted: 0, declined: 0, maybe: 0, pending: 0 },
@@ -177,7 +175,9 @@ function EventCardView({
   // Ссылка на звонок — в буфер, чтобы отправить её и не сотруднику; браузер
   // не дал доступ к буферу — показываем её полем.
   const copyCallLink = async () => {
-    const link = joinEventCall({ data: { eventId: e.id } }).then((r) => r.link);
+    const link = zoom?.url
+      ? Promise.resolve(zoom.url)
+      : joinEventCall({ data: { eventId: e.id } }).then((r) => r.link);
     if (await copyText(link)) toast.success("Ссылка на звонок скопирована");
     else setCallLink(await link);
   };
@@ -210,7 +210,12 @@ function EventCardView({
           <span className="truncate">{e.calendar.visible ? e.calendar.name : "Приглашение"}</span>
         </div>
         <DialogTitle className="text-lg leading-snug break-words">{e.title}</DialogTitle>
-        <DialogDescription className="text-sm text-foreground">{when}</DialogDescription>
+        <DialogDescription className="text-sm text-foreground">
+          {when}
+          {duration && (
+            <span className="ml-2 text-xs whitespace-nowrap text-muted-foreground">{duration}</span>
+          )}
+        </DialogDescription>
         {series && (
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <Repeat className="size-4 shrink-0" />
@@ -227,41 +232,71 @@ function EventCardView({
         {e.video && (
           <div className="space-y-3 rounded-md border bg-muted/30 p-3">
             <p className="flex items-center gap-2 text-sm">
-              <Video className="size-5 shrink-0 text-muted-foreground" />В событии есть звонок
+              <CallProviderIcon provider={e.call_provider} />
+              Звонок в {CALL_PROVIDER_LABEL[e.call_provider]}
             </p>
-            {/* Кнопки — своей строкой: рядом с подписью они в окно не помещались. */}
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                disabled={busy === "call"}
-                onClick={() =>
-                  void run("call", async () => {
-                    const { link, title } = await joinEventCall({ data: { eventId: e.id } });
-                    setEventCall({ eventId: e.id, title, link, minimized: false, external: false });
-                    onClose();
+            {zoom && !zoom.url ? (
+              <ZoomPending
+                e={e}
+                busy={busy === "zoom"}
+                onRetry={() =>
+                  void run("zoom", async () => {
+                    const { url } = await syncEventZoom({ data: { eventId: e.id } });
+                    await qc.invalidateQueries({ queryKey: ["cal", "event"] });
+                    if (!url) throw new Error("cal_zoom_pending");
                   })
                 }
-              >
-                {busy === "call" ? (
-                  <Loader2 className="size-4 animate-spin" />
+              />
+            ) : (
+              /* Кнопки — своей строкой: рядом с подписью они в окно не помещались. */
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {zoom?.url ? (
+                  <Button asChild>
+                    <a href={zoom.url} target="_blank" rel="noreferrer">
+                      <CallProviderIcon provider="zoom" />
+                      Подключиться
+                    </a>
+                  </Button>
                 ) : (
-                  <Video className="size-4" />
+                  <Button
+                    disabled={busy === "call"}
+                    onClick={() =>
+                      void run("call", async () => {
+                        const { link, title } = await joinEventCall({ data: { eventId: e.id } });
+                        setEventCall({
+                          eventId: e.id,
+                          title,
+                          link,
+                          minimized: false,
+                          external: false,
+                        });
+                        onClose();
+                      })
+                    }
+                  >
+                    {busy === "call" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <CallProviderIcon provider="meet" />
+                    )}
+                    Подключиться
+                  </Button>
                 )}
-                Подключиться
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy === "link"}
-                title="Ссылку можно отправить и тому, кого нет в портале"
-                onClick={() => void run("link", copyCallLink)}
-              >
-                {busy === "link" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Copy className="size-4" />
-                )}
-                Скопировать ссылку
-              </Button>
-            </div>
+                <Button
+                  variant="outline"
+                  disabled={busy === "link"}
+                  title="Ссылку можно отправить и тому, кого нет в портале"
+                  onClick={() => void run("link", copyCallLink)}
+                >
+                  {busy === "link" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Copy className="size-4" />
+                  )}
+                  Скопировать ссылку
+                </Button>
+              </div>
+            )}
             {callLink && (
               <Input
                 readOnly
@@ -392,6 +427,30 @@ function EventCardView({
       />
       {confirmDialog}
     </>
+  );
+}
+
+/** Встречи Zoom ещё нет: создаётся, не вышло или Zoom отключён. */
+function ZoomPending({ e, busy, onRetry }: { e: CalEvent; busy: boolean; onRetry: () => void }) {
+  const state = e.zoom?.state ?? "pending";
+  const text =
+    state === "disconnected"
+      ? "Zoom того, кто создал звонок, отключён — ссылки нет. Подключите Zoom снова или выберите LadyFit Meet."
+      : state === "error"
+        ? "Встреча в Zoom не создалась — портал попробует ещё раз."
+        : "Встреча в Zoom создаётся, ссылка появится через минуту.";
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {state === "error" && e.can_edit && e.zoom?.error && (
+        <p className="text-xs break-words text-muted-foreground">{e.zoom.error}</p>
+      )}
+      {state !== "disconnected" && (
+        <Button variant="outline" size="sm" disabled={busy} onClick={onRetry}>
+          {busy && <Loader2 className="size-4 animate-spin" />} Создать сейчас
+        </Button>
+      )}
+    </div>
   );
 }
 

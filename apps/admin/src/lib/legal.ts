@@ -20,7 +20,7 @@ export const OPERATOR = {
 } as const;
 
 /** Дата текущей редакции политики (показывается в её шапке). */
-export const PRIVACY_UPDATED = "24 декабря 2026 г.";
+export const PRIVACY_UPDATED = "25 декабря 2026 г.";
 
 export const PRIVACY_PATH = "/privacy";
 export const ABOUT_PATH = "/about";

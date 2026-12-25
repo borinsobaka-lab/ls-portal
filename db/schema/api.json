@@ -7400,6 +7400,18 @@
     "definer": true
    }
   ],
+  "cal_event_zoom": [
+   {
+    "args": [
+     {
+      "name": "e",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "cal_events_chat_cards": [
    {
     "args": [],
@@ -7436,6 +7448,13 @@
      "authenticated",
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "cal_events_zoom": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -7809,6 +7828,141 @@
      },
      {
       "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_zoom_claim": [
+   {
+    "args": [
+     {
+      "name": "p_limit",
+      "required": false
+     },
+     {
+      "name": "p_event",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_zoom_finish": [
+   {
+    "args": [
+     {
+      "name": "p_event",
+      "required": true
+     },
+     {
+      "name": "p_user",
+      "required": true
+     },
+     {
+      "name": "p_dirty",
+      "required": true
+     },
+     {
+      "name": "p_meeting",
+      "required": true
+     },
+     {
+      "name": "p_url",
+      "required": true
+     },
+     {
+      "name": "p_error",
+      "required": false
+     },
+     {
+      "name": "p_retry_minutes",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_zoom_get": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_zoom_mark": [
+   {
+    "args": [
+     {
+      "name": "p_event",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "cal_zoom_meetings_purge": [
+   {
+    "args": [],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "cal_zoom_purge_claim": [
+   {
+    "args": [
+     {
+      "name": "p_limit",
+      "required": false
+     },
+     {
+      "name": "p_user",
+      "required": false
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_zoom_purge_finish": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_ok",
+      "required": true
+     }
+    ],
+    "roles": [
+     "service_role"
+    ],
+    "definer": true
+   }
+  ],
+  "cal_zoom_token_lease": [
+   {
+    "args": [
+     {
+      "name": "p_user",
       "required": true
      }
     ],
@@ -21503,7 +21657,9 @@
     "updated_at",
     "color",
     "call_room_id",
-    "call_room_link"
+    "call_room_link",
+    "call_provider",
+    "zoom_user_id"
    ]
   },
   "cal_google_accounts": {
@@ -21579,6 +21735,58 @@
     "user_id",
     "minutes",
     "sent_at"
+   ]
+  },
+  "cal_zoom_accounts": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "zoom_user_id",
+    "zoom_email",
+    "token_cipher",
+    "access_cipher",
+    "access_until",
+    "token_lease_until",
+    "status",
+    "last_error",
+    "connected_at",
+    "updated_at"
+   ]
+  },
+  "cal_zoom_meetings": {
+   "view": false,
+   "columns": [
+    "event_id",
+    "user_id",
+    "meeting_id",
+    "join_url",
+    "dirty_at",
+    "lease_until",
+    "retry_at",
+    "attempts",
+    "last_error",
+    "updated_at"
+   ]
+  },
+  "cal_zoom_oauth_states": {
+   "view": false,
+   "columns": [
+    "state_hash",
+    "user_id",
+    "popup",
+    "expires_at"
+   ]
+  },
+  "cal_zoom_purge": {
+   "view": false,
+   "columns": [
+    "id",
+    "user_id",
+    "meeting_id",
+    "queued_at",
+    "lease_until",
+    "retry_at",
+    "attempts"
    ]
   },
   "cash_operations": {

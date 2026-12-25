@@ -5,11 +5,12 @@
  * «Открыть встречу» ведёт туда же, куда уведомление: «Календарь» с карточкой.
  */
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, CalendarOff, Repeat, Users, Video } from "lucide-react";
+import { CalendarDays, CalendarOff, Repeat, Users } from "lucide-react";
 
+import { CallProviderIcon } from "@/components/calendar/call-provider-icon";
 import { MarkdownDescription } from "@/components/markdown-description";
 import { Button } from "@/components/ui/button";
-import { eventWhen, rruleText } from "@/lib/calendar/logic";
+import { CALL_PROVIDER_LABEL, eventWhen, rruleText } from "@/lib/calendar/logic";
 import type { ChatEventCard } from "@/lib/chats/types";
 import { useTaskClock } from "@/lib/tasks/data";
 import { cn } from "@/lib/utils";
@@ -52,7 +53,8 @@ export function EventMessage({ event: e }: { event: ChatEventCard }) {
             )}
             {e.video && (
               <p className="flex items-center gap-1.5">
-                <Video className="size-4 shrink-0" />В событии есть звонок
+                <CallProviderIcon provider={e.call_provider ?? "meet"} className="size-4" />
+                Звонок в {CALL_PROVIDER_LABEL[e.call_provider ?? "meet"]}
               </p>
             )}
             <p className="flex items-center gap-1.5">

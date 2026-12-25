@@ -16,6 +16,8 @@ import { unwrap } from "@/lib/query";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { useShellPart } from "@/lib/shell/counts";
 import type { GoogleAccount, GoogleOccurrence } from "./google";
+import type { ZoomAccount } from "./zoom";
+import { getZoomConfig } from "./zoom.functions";
 import type {
   CalEvent,
   CalInvite,
@@ -135,6 +137,20 @@ export const calSourceOptionsQuery = queryOptions({
 export const googleAccountQuery = queryOptions({
   queryKey: ["cal", "google", "account"],
   queryFn: () => calRpc<GoogleAccount | null>("cal_google_get"),
+  staleTime: 30_000,
+});
+
+/** Настроен ли Zoom на сервере портала. */
+export const zoomConfigQuery = queryOptions({
+  queryKey: ["cal", "zoom", "config"],
+  queryFn: () => getZoomConfig(),
+  staleTime: 5 * 60_000,
+});
+
+/** Подключение Zoom человека (null — не подключён). */
+export const zoomAccountQuery = queryOptions({
+  queryKey: ["cal", "zoom", "account"],
+  queryFn: () => calRpc<ZoomAccount | null>("cal_zoom_get"),
   staleTime: 30_000,
 });
 

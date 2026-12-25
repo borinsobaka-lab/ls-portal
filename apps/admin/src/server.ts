@@ -2,6 +2,7 @@ import { startAccessSync } from "./lib/access/sync.server";
 import { kickAnalyticsJob, startAnalyticsJobs } from "./lib/analytics/server/jobs.server";
 import { kickOnecWorker, startOnecWorker } from "./lib/analytics/server/onec.server";
 import { runGoogleSync, startCalendarGoogleSync } from "./lib/calendar/google-sync.server";
+import { startCalendarZoomSync } from "./lib/calendar/zoom-sync.server";
 import { startMessengerBot } from "./lib/messengers/worker.server";
 import { startChatCallSweep } from "./lib/chats/calls-sweep.server";
 import { startChatScheduledWorker } from "./lib/chats/scheduled.server";
@@ -30,6 +31,8 @@ startPortalEmailWorker();
 startTaskWorker();
 // Календарь ↔ Google Календарь у тех, кто подключил (раз в 15 с — кому пора).
 startCalendarGoogleSync();
+// Звонки событий в Zoom: создать, обновить и удалить встречи (раз в 10 с).
+startCalendarZoomSync();
 // Видеозвонки чатов: сроки звонков и удаление комнат Kinescope.
 startChatCallSweep();
 startChatScheduledWorker();
