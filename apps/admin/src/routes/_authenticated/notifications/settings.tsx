@@ -22,8 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatusChip } from "@/components/ui/status-chip";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
 import { supabase } from "@/integrations/supabase/client";
+import { hasRight } from "@/lib/admin-access";
 import { PORTAL_NAME } from "@/lib/brand";
 import { messengerStatusQuery } from "@/lib/messengers/data";
 import { unwrap } from "@/lib/query";
@@ -422,7 +424,10 @@ function DndCard({ settings, update }: { settings: PortalSettings; update: Updat
 // ---- Что и куда присылать ----------------------------------------------------
 
 function KindsCard({ settings, update }: { settings: PortalSettings; update: Update }) {
-  const kinds = NOTIF_KINDS.filter((k) => !k.hidden);
+  const access = useAdminAccess();
+  const kinds = NOTIF_KINDS.filter(
+    (k) => !k.hidden && (!k.right || hasRight(access, k.right) || hasRight(access, "portal.admin")),
+  );
   const groups = [...new Set(kinds.map((k) => k.group))];
   const set = (key: string, channel: NotifChannel, on: boolean) =>
     void update({ prefs: withChannel(settings.prefs, key, channel, on) });

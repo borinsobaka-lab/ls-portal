@@ -6,7 +6,9 @@
  * кто протестировал и кто ещё тестирует. Чек-лист сворачивается (решение
  * владельца 2026-12-17): свёрнутый — название, мой прогресс и люди коротко,
  * раскрытые помнятся на устройстве; внизу карточки — кнопка «Развернуть» /
- * «Свернуть» (решение владельца 2026-12-23: стрелки у названия не хватало). Логика — lib/dev/tests.ts, схема —
+ * «Свернуть» (решение владельца 2026-12-23: стрелки у названия не хватало).
+ * На десктопе карточки по две в ряд, под каждой — комментарии (решения
+ * владельца 2026-12-25, dev-test-comments.tsx). Логика — lib/dev/tests.ts, схема —
  * db/migrations/2026-12-16_zzzzzz_dev_test_plans.sql.
  */
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +18,7 @@ import { ru } from "date-fns/locale";
 import { Bug, CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
+import { DevTestComments } from "@/components/dev/dev-test-comments";
 import { DevTestsSkeleton } from "@/components/page-skeletons";
 import { PersonChip } from "@/components/people/person-card";
 import { Button } from "@/components/ui/button";
@@ -102,7 +105,16 @@ function useOpenPlans() {
   return { isOpen: (id: string) => open.includes(id), set };
 }
 
-export function DevTests({ plans, pending }: { plans: DevTestPlan[]; pending: boolean }) {
+export function DevTests({
+  plans,
+  pending,
+  focus,
+}: {
+  plans: DevTestPlan[];
+  pending: boolean;
+  /** Чек-лист и комментарий из уведомления. */
+  focus?: { plan?: string; comment?: string };
+}) {
   const actions = useDevTestActions();
   const openPlans = useOpenPlans();
   if (pending) return <DevTestsSkeleton />;
@@ -113,33 +125,38 @@ export function DevTests({ plans, pending }: { plans: DevTestPlan[]; pending: bo
       </InfoNote>
     );
   return (
-    <div className="space-y-3">
-      {plans.map((plan) => (
-        <DevTestCard
-          key={plan.id}
-          plan={plan}
-          open={openPlans.isOpen(plan.id)}
-          onOpenChange={(v) => openPlans.set(plan.id, v)}
-          onCheck={(id, v) => void actions.check(id, v)}
-          onFinish={(v) => {
-            void actions.finish(plan.id, v).then((ok) => {
-              if (ok && v) toast.success(`Спасибо! Тестирование «${plan.title}» закончено`);
-            });
-          }}
-        />
-      ))}
+    <div className="@container/tests">
+      <div className="grid grid-cols-1 items-start gap-3 @3xl/tests:grid-cols-2">
+        {plans.map((plan) => (
+          <DevTestCard
+            key={plan.id}
+            plan={plan}
+            focusComment={focus?.plan === plan.id ? focus.comment : undefined}
+            open={openPlans.isOpen(plan.id)}
+            onOpenChange={(v) => openPlans.set(plan.id, v)}
+            onCheck={(id, v) => void actions.check(id, v)}
+            onFinish={(v) => {
+              void actions.finish(plan.id, v).then((ok) => {
+                if (ok && v) toast.success(`Спасибо! Тестирование «${plan.title}» закончено`);
+              });
+            }}
+          />
+        ))}
+      </div>
     </div>
   );
 }
 
 function DevTestCard({
   plan,
+  focusComment,
   open,
   onOpenChange,
   onCheck,
   onFinish,
 }: {
   plan: DevTestPlan;
+  focusComment?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCheck: (itemId: string, checked: boolean) => void;
@@ -162,7 +179,7 @@ function DevTestCard({
       <section
         ref={cardRef}
         aria-label={`Что тестировать: ${plan.title}`}
-        className="scroll-mt-36 rounded-lg border bg-background shadow-xs sm:scroll-mt-28"
+        className="@container/plan min-w-0 scroll-mt-36 rounded-lg border bg-background shadow-xs sm:scroll-mt-28"
       >
         <CollapsibleTrigger className="group/plan flex w-full cursor-pointer items-start gap-3 rounded-lg p-4 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronDown className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]/plan:-rotate-90" />
@@ -192,7 +209,7 @@ function DevTestCard({
         </CollapsibleTrigger>
 
         {!open && (
-          <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:pl-12">
+          <div className="grid gap-3 px-4 pb-4 @lg/plan:grid-cols-2 @lg/plan:pl-12">
             <PeopleSummary title="Протестировали" people={people.finished} empty="Пока никто" />
             <PeopleSummary
               title="Ещё тестируют"
@@ -276,13 +293,14 @@ function DevTestCard({
             <Bug className="mt-0.5 size-4 shrink-0" />
             <span>
               Главное — ваши впечатления: что удобно, что неудобно или непонятно, чего не хватает.
-              Пишите их через «Сообщить об ошибке» (кнопка с жучком в правом нижнем углу любого
-              раздела, в «Чатах» — вверху над списком; на телефоне — в меню под вашим именем),
-              ошибки — тоже туда, со скриншотом. Всё попадёт в «Доработки» ниже.
+              Пишите их в комментариях ниже. Ошибки и идеи со скриншотом присылайте кнопкой «Идея
+              или ошибка» — она в оранжевой полосе вверху раздела, который тестируете (в остальных
+              разделах — кнопка с жучком внизу справа, на телефоне — в меню под вашим именем). Они
+              попадут в «Доработки».
             </span>
           </InfoNote>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @lg/plan:grid-cols-2">
             <PeopleList title="Протестировали" people={people.finished} empty="Пока никто" />
             <PeopleList
               title="Ещё тестируют"
@@ -292,6 +310,8 @@ function DevTestCard({
             />
           </div>
         </CollapsibleContent>
+
+        <DevTestComments plan={plan} focusId={focusComment} />
 
         <div className="px-4 pb-4">
           <Button

@@ -18,7 +18,7 @@ describe("фильтр «Уведомлений» по разделам", () => 
     const sections = notifSectionFilters();
     for (const k of NOTIF_KINDS.filter((x) => !x.hidden)) {
       const section = k.key.split(".")[0];
-      if (section === "portal") continue;
+      if (section === "portal" || section === "dev") continue;
       expect(sections.find((s) => s.value === section)?.label).toBe(k.group);
     }
     // Служебное уведомление портала — без своего пункта, видно во «Всех».

@@ -25,7 +25,7 @@ export function BugReportButton({
   className?: string;
   /**
    * header — кружок с обводкой в шапке, как прочие кнопки шапки (страницы во всю высоту: чаты);
-   * stripe — компактная оранжевая кнопка с подписью в полосе «Раздел в разработке»
+   * stripe — компактная оранжевая кнопка «Идея или ошибка» в полосе «Раздел в разработке»
    * (решение владельца 2026-12-17, components/preview-mark.tsx);
    * menu — половина полоски под профилем в меню телефона (mobile-sections-menu.tsx),
    * вид задаёт меню.
@@ -33,7 +33,14 @@ export function BugReportButton({
   variant?: "floating" | "header" | "stripe" | "menu";
 }) {
   const [open, setOpen] = useState(false);
-  const label = variant === "menu" ? "Нашли ошибку?" : "Сообщить об ошибке";
+  // Фокус-группе (полоса раздела в разработке) — не только ошибки, но и идеи
+  // (решение владельца 2026-12-25).
+  const idea = variant === "stripe";
+  const label = idea
+    ? "Идея или ошибка"
+    : variant === "menu"
+      ? "Нашли ошибку?"
+      : "Сообщить об ошибке";
   return (
     <>
       <button
@@ -68,7 +75,7 @@ export function BugReportButton({
         <DialogContent className="sm:max-w-lg">
           {open && (
             <Suspense fallback={<div className="h-80" />}>
-              <BugReportForm onDone={() => setOpen(false)} />
+              <BugReportForm idea={idea} onDone={() => setOpen(false)} />
             </Suspense>
           )}
         </DialogContent>

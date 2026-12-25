@@ -20,6 +20,19 @@ export type DevTestPerson = {
   finished_at: string | null;
 };
 
+export type DevTestComment = {
+  id: string;
+  plan_id: string;
+  author_id: string | null;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  can_edit: boolean;
+  can_delete: boolean;
+};
+
+export type DevTestCommentsPage = { items: DevTestComment[]; has_more: boolean };
+
 export type DevTestPlan = {
   id: string;
   title: string;
@@ -28,6 +41,9 @@ export type DevTestPlan = {
   finished_at: string | null;
   items: DevTestItem[];
   people: DevTestPerson[];
+  comments_count: number;
+  /** Два последних комментария, от старых к новым. */
+  comments: DevTestComment[];
 };
 
 /** Описание пункта — строками (пустые не показываем). */
@@ -125,6 +141,9 @@ const ERRORS: Record<string, string> = {
   dev_test_incomplete: "Отметьте все пункты, прежде чем закончить",
   dev_test_finished: "Тестирование закончено — сначала вернитесь к нему",
   dev_test_not_found: "Чек-лист не найден — обновите страницу",
+  dev_comment_empty: "Напишите комментарий",
+  dev_comment_too_long: "Комментарий слишком длинный — не больше 5000 знаков",
+  dev_comment_not_found: "Комментарий уже удалён",
   forbidden: "Нет доступа к разделу «Разработка»",
 };
 
@@ -132,6 +151,23 @@ export function devTestErrorText(message: string): string {
   const key = Object.keys(ERRORS).find((k) => message.includes(k));
   return key ? ERRORS[key] : message;
 }
+
+/** Текст комментария кусками: адреса — ссылками (точка и скобка в конце — не адрес). */
+export function commentParts(body: string): { text: string; href?: string }[] {
+  const parts: { text: string; href?: string }[] = [];
+  let from = 0;
+  for (const m of body.matchAll(/https?:\/\/[^\s<>"«»]+/g)) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, "");
+    if (m.index > from) parts.push({ text: body.slice(from, m.index) });
+    parts.push({ text: url, href: url });
+    from = m.index + url.length;
+  }
+  if (from < body.length) parts.push({ text: body.slice(from) });
+  return parts;
+}
+
+/** Есть ли что раскрывать кнопкой «Показать все». */
+export const hasHiddenComments = (plan: DevTestPlan) => plan.comments_count > plan.comments.length;
 
 /** Ключ запроса чек-листов (сбрасывается вместе с доской «Разработки»). */
 export const DEV_TESTS_KEY = ["portal_bug_reports", "dev-tests"] as const;

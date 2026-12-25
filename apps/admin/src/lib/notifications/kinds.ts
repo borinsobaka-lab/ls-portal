@@ -9,6 +9,8 @@
  * умолчанию»): уведомления приходят всегда — пуш по умолчанию включён у всех
  * видов, выключить вид человек может сам в настройках.
  */
+import type { AccessRight } from "@/lib/access/logic";
+
 export type NotifKind = {
   key: string;
   /** Блок в настройках. */
@@ -16,6 +18,8 @@ export type NotifKind = {
   label: string;
   hint?: string;
   defaultPush: boolean;
+  /** Показывать в настройках только людям с этим правом (и суперадминистратору). */
+  right?: AccessRight;
   /** Не показывать в настройках (служебные). */
   hidden?: boolean;
 };
@@ -202,6 +206,14 @@ export const NOTIF_KINDS: NotifKind[] = [
     label: "ИИ-агент подключён к порталу",
     hint: "Когда к порталу от вашего имени подключается новый ИИ-агент",
     defaultPush: true,
+  },
+  {
+    key: "dev.comment",
+    group: "Разработка",
+    label: "Новые комментарии в «Что тестировать»",
+    hint: "Под чек-листами, где вы уже писали",
+    defaultPush: true,
+    right: "preview.dev",
   },
 ];
 

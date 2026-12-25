@@ -159,6 +159,16 @@ export function notifView(item: Source): NotifView {
       overdue: false,
     };
   }
+  if (item.kind === "dev.comment") {
+    return {
+      ...base,
+      kicker: "Комментарий в «Что тестировать»",
+      subject: afterActor(item) ?? item.title,
+      details: [],
+      quote: body ? { label: null, text: body } : null,
+      overdue: false,
+    };
+  }
   if (item.kind === "chat.channel") {
     return {
       ...base,

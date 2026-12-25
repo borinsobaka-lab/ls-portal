@@ -16,9 +16,9 @@ const sectionOf = (kind: string) => kind.split(".")[0];
 
 /**
  * Разделы без своего пункта фильтра: редкие служебные уведомления портала
- * («К вашему аккаунту подключён ИИ-агент») видны во «Всех».
+ * («К вашему аккаунту подключён ИИ-агент») и комментарии фокус-группы видны во «Всех».
  */
-const UNFILTERED_SECTIONS: ReadonlySet<string> = new Set(["portal"]);
+const UNFILTERED_SECTIONS: ReadonlySet<string> = new Set(["portal", "dev"]);
 
 /** Разделы для фильтра — в порядке настроек, без служебных. */
 export function notifSectionFilters(): NotifSectionFilter[] {
