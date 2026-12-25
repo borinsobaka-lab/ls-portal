@@ -274,7 +274,7 @@ function EventFormBody({
   return (
     <>
       <DialogForm onSubmit={submit}>
-        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {editing?.rrule && scope === "all"

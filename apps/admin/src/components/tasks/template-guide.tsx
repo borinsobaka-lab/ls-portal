@@ -111,7 +111,7 @@ export function TemplateGuide({
         if (Date.now() - shownAt.current > DOUBLE_CLICK_MS) finish(form);
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Новая задача</DialogTitle>
         <DialogDescription className="break-words">Шаблон «{template.name}»</DialogDescription>
         <div className="mt-3 flex items-center gap-3">

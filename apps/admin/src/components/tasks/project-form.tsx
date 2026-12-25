@@ -279,7 +279,7 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Новый проект</DialogTitle>
         <DialogDescription>Общая доска задач, участники и чат.</DialogDescription>
       </DialogHeader>
@@ -367,7 +367,7 @@ function ProjectSettingsForm({
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Настройки проекта</DialogTitle>
         <DialogDescription>{project.title}</DialogDescription>
       </DialogHeader>

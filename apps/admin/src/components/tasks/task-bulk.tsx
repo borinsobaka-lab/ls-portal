@@ -223,7 +223,7 @@ export function BulkBar({ tasks, onClear }: { tasks: TaskRow[]; onClear: () => v
       />
       <Dialog open={!!failed} onOpenChange={(o) => !o && setFailed(null)}>
         <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-lg">
-          <DialogHeader className="border-b px-4 py-4 sm:px-6">
+          <DialogHeader>
             <DialogTitle>Не изменено: {tasksWord(failed?.length ?? 0)}</DialogTitle>
             <DialogDescription>
               Остальные изменены. Эти остались как были — причина под каждой.
@@ -307,7 +307,7 @@ function BulkDeadlineForm({
         onApply(deadline, reason.trim());
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Срок для {tasksWord(count)}</DialogTitle>
         <DialogDescription>Один срок всем выбранным задачам.</DialogDescription>
       </DialogHeader>

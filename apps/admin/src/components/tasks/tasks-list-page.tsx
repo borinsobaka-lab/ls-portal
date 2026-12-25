@@ -343,7 +343,7 @@ function SaveFilterForm({ filters, onClose }: { filters: TaskFilters; onClose: (
         }
       }}
     >
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
+      <DialogHeader>
         <DialogTitle>Сохранить фильтр</DialogTitle>
       </DialogHeader>
       <DialogBody>

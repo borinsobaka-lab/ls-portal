@@ -36,7 +36,7 @@ export function InvitesDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-lg">
-        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+        <DialogHeader>
           <DialogTitle>Ждут ответа</DialogTitle>
           <DialogDescription>
             Приглашения на встречи, на которые вы ещё не ответили.

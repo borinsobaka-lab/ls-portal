@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Cat, RefreshCw, Sun, X } from "lucide-react";
+import { Cat, RefreshCw, Sun } from "lucide-react";
 import { StudioSwitcher } from "@/components/studio-switcher";
 import { Button } from "@/components/ui/button";
 import { HelpButton } from "@/components/help/help-button";
@@ -28,6 +28,8 @@ import { useKbDarkTheme } from "@/lib/kb/theme";
 import { kbBaseIdOf, railSectionKey } from "@/lib/nav-sections";
 import { PreviewStripeHere } from "@/components/preview-mark";
 import { MOBILE_HEADER_ICON, MobileHeader } from "@/components/mobile-header";
+import { WINDOW_CLOSE_PLACE } from "@/components/ui/window-button-place";
+import { WindowButton, WindowCloseIcon } from "@/components/ui/window-button";
 import { cn } from "@/lib/utils";
 import { useClubHeader } from "@/hooks/use-clubs-open";
 import { AnalyticsPresence } from "@/components/analytics/presence";
@@ -448,9 +450,10 @@ export function AdminShell({
               <KateChat heightClass="h-dvh md:h-[min(80vh,720px)]" fullscreenOnMobile />
             </Suspense>
             {/* Во весь экран подложки не видно — закрыть окно иначе нечем. */}
-            <DialogPrimitive.Close className="absolute right-2 top-2 z-20 inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden">
-              <X className="h-5 w-5" />
-              <span className="sr-only">Закрыть</span>
+            <DialogPrimitive.Close asChild>
+              <WindowButton className={cn(WINDOW_CLOSE_PLACE, "z-20 md:hidden")}>
+                <WindowCloseIcon />
+              </WindowButton>
             </DialogPrimitive.Close>
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
