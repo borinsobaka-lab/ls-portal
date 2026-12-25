@@ -1,6 +1,7 @@
 /**
  * Чаты портала — типы ответов базы (db/migrations/2026-11-08_chats.sql).
  */
+import type { RRule } from "@/lib/calendar/types";
 import type { Messenger } from "@/lib/messengers/types";
 import type { CallEndReason } from "./call-logic";
 
@@ -154,7 +155,31 @@ export type ChatMessage = {
   ack?: { count: number; total: number; mine: boolean } | null;
   /** Опрос (сообщение «Опрос: …»). */
   poll?: ChatPoll | null;
+  /** Карточка встречи: личное приглашение от того, кто позвал. */
+  event?: ChatEventCard | null;
 };
+
+type ChatEventBase = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+  day_from: string;
+  day_to: string;
+  rrule: RRule | null;
+};
+/** cancelled — встречи больше нет, closed — человека из неё убрали: данные на прежний момент. */
+export type ChatEventCard =
+  | (ChatEventBase & { state: "cancelled" | "closed" })
+  | (ChatEventBase & {
+      state: "active";
+      /** Изменённое повторение серии — его начало (адрес карточки). */
+      at: string | null;
+      video: boolean;
+      description: string | null;
+      attendees: number;
+    });
 
 export type ChatPoll = {
   question: string;

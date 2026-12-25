@@ -566,7 +566,9 @@ export function ChatView({
   const editLast = useStableCallback(() => {
     const last = [...messages]
       .reverse()
-      .find((m) => m.author_id === me && m.kind === "text" && !m.deleted && !isLocal(m));
+      .find(
+        (m) => m.author_id === me && m.kind === "text" && !m.event && !m.deleted && !isLocal(m),
+      );
     if (last) actions.edit(last);
   });
   const cancelReply = useCallback(() => setReplyTo(null), []);

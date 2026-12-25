@@ -13904,6 +13904,52 @@ begin
 end;
 $function$;
 
+-- cal_event_card(p_event uuid, p_snapshot jsonb, p_viewer uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_event_card(p_event uuid, p_snapshot jsonb, p_viewer uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  e public.cal_events;
+begin
+  select * into e from public.cal_events where id = p_event;
+  if e.id is null then
+    return coalesce(p_snapshot, '{}'::jsonb) || jsonb_build_object('id', p_event, 'state', 'cancelled');
+  end if;
+  if public.cal_event_access(e, p_viewer) is null then
+    return coalesce(p_snapshot, '{}'::jsonb) || jsonb_build_object('id', p_event, 'state', 'closed');
+  end if;
+  return public.cal_event_card_snapshot(e) || jsonb_build_object(
+    'id', e.id,
+    'state', 'active',
+    -- Изменённое повторение серии — адрес с `at`, как в уведомлении.
+    'at', case when e.series_id is not null then e.starts_at end,
+    'video', e.video,
+    'description', left(e.description, 500),
+    'attendees', (select count(*) from public.cal_attendees a where a.event_id = e.id));
+end;
+$function$;
+
+-- cal_event_card_snapshot(e cal_events) — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_event_card_snapshot(e cal_events)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'title', e.title,
+    'start', e.starts_at,
+    'end', e.ends_at,
+    'all_day', e.all_day,
+    'day_from', (e.starts_at at time zone e.tz)::date,
+    'day_to', case when e.all_day then ((e.ends_at at time zone e.tz) - interval '1 minute')::date
+                   else (e.ends_at at time zone e.tz)::date end,
+    'rrule', e.rrule)
+$function$;
+
 -- cal_event_colors() — выдана: authenticated, service_role
 CREATE OR REPLACE FUNCTION public.cal_event_colors()
  RETURNS text[]
@@ -14289,8 +14335,61 @@ begin
       null, v_uid, null, false, true);
   end loop;
 
+  -- Новым участникам — личное сообщение с карточкой встречи от того, кто позвал.
+  perform public.cal_event_send_cards(n.id, v_uid, v_added);
+
   perform public.cal_broadcast(n.id, v_removed);
   return n.id;
+end;
+$function$;
+
+-- cal_event_send_cards(p_event uuid, p_author uuid, p_users uuid[]) — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_event_send_cards(p_event uuid, p_author uuid, p_users uuid[])
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  e public.cal_events;
+  m public.chat_messages;
+  v_user uuid;
+  v_chat uuid;
+  v_seq bigint;
+  v_text text;
+begin
+  select * into e from public.cal_events where id = p_event;
+  if e.id is null then
+    return;
+  end if;
+  -- По порядку id: две встречи с теми же людьми не ждут друг друга по кругу.
+  for v_user in
+    select distinct u from unnest(coalesce(p_users, '{}'::uuid[])) u where u is distinct from p_author order by u
+  loop
+    select c.id into v_chat from public.chat_chats c
+     where c.direct_key = least(p_author::text, v_user::text) || ':' || greatest(p_author::text, v_user::text);
+    if v_chat is null then
+      continue when not public.access_reach_ok(p_author, 'message', v_user);
+      v_chat := public.chat_open_direct(v_user);
+    end if;
+    continue when public.chat_direct_closed(v_chat, p_author);
+
+    -- Текст — для списка чатов, поиска, ответа, пересылки и ИИ-агентов.
+    v_text := 'Приглашаю на встречу «' || e.title || '»' || E'\n'
+      || public.cal_when_text(e.starts_at, e.ends_at, e.all_day, e.tz, v_user)
+      || case when e.rrule is not null then ' · повторяется' else '' end;
+    update public.chat_chats set last_seq = last_seq + 1 where id = v_chat returning last_seq into v_seq;
+    insert into public.chat_messages (chat_id, seq, author_id, body_text, cal_event_id, cal_event_card)
+    values (v_chat, v_seq, p_author, v_text, e.id, public.cal_event_card_snapshot(e))
+    returning * into m;
+    update public.chat_chats
+       set last_message = jsonb_build_object('seq', m.seq, 'author_id', p_author, 'kind', 'text',
+                                             'text', public.chat_preview_text(v_text, '[]'::jsonb)),
+           last_message_at = m.created_at, updated_at = now()
+     where id = v_chat;
+    perform public.chat_sender_read(v_chat, p_author, m.seq);
+    perform public.chat_broadcast(v_chat, jsonb_build_object('type', 'message', 'seq', m.seq));
+  end loop;
 end;
 $function$;
 
@@ -14314,6 +14413,32 @@ begin
   return jsonb_build_object(
     'changed', v_changed,
     'cancelled', greatest(coalesce(cardinality(e.exdates), 0) - v_changed, 0));
+end;
+$function$;
+
+-- cal_events_chat_cards() — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_events_chat_cards()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r record;
+begin
+  if tg_op = 'DELETE' then
+    -- Снимок — последним состоянием; кого убрали из встречи раньше, у того прежний.
+    update public.chat_messages m
+       set cal_event_card = public.cal_event_card_snapshot(old)
+     where m.cal_event_id = old.id
+       and exists (select 1 from public.chat_members cm
+                     join public.cal_attendees a on a.event_id = old.id and a.user_id = cm.user_id
+                    where cm.chat_id = m.chat_id and cm.user_id is distinct from m.author_id);
+  end if;
+  for r in select m.chat_id, m.seq from public.chat_messages m where m.cal_event_id = old.id loop
+    perform public.chat_broadcast(r.chat_id, jsonb_build_object('type', 'edit', 'seq', r.seq));
+  end loop;
+  return case when tg_op = 'DELETE' then old else new end;
 end;
 $function$;
 
@@ -17949,6 +18074,9 @@ AS $function$
     'mention_all', m.mention_all,
     'forward', m.forward,
     'via', m.via,
+    -- Карточка встречи (личное сообщение участнику от того, кто позвал).
+    'event', case when m.cal_event_id is not null and m.deleted_at is null
+                  then public.cal_event_card(m.cal_event_id, m.cal_event_card, p_viewer) end,
     'reply', case when m.reply_to_seq is null then null else (
       select jsonb_build_object(
         'seq', r.seq,
@@ -18063,6 +18191,9 @@ AS $function$
 begin
   delete from public.chat_polls where message_id = new.id;
   delete from public.chat_message_acks where message_id = new.id;
+  if new.cal_event_id is not null then
+    update public.chat_messages set cal_event_id = null, cal_event_card = null where id = new.id;
+  end if;
   perform public.notif_scrub_deleted(
     array(select m.user_id from public.chat_members m where m.chat_id = new.chat_id),
     '/chats/' || new.chat_id || '?m=' || new.seq,
