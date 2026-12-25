@@ -17815,6 +17815,20 @@
     "definer": true
    }
   ],
+  "task_projects_reorder": [
+   {
+    "args": [
+     {
+      "name": "p_ids",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "task_projects_units_resync": [
    {
     "args": [],
@@ -24006,6 +24020,14 @@
     "role",
     "source",
     "added_at"
+   ]
+  },
+  "task_project_order": {
+   "view": false,
+   "columns": [
+    "user_id",
+    "project_id",
+    "sort_order"
    ]
   },
   "task_projects": {

@@ -133,6 +133,40 @@ describe.skipIf(!url)("проекты, шаблоны, регулярные за
     };
   };
 
+  test("порядок проектов в меню — свой у каждого, чужой закрытый не попадает", async () => {
+    await scenario(async (tx) => {
+      const { a, b } = await people(tx);
+      await as(tx, b);
+      const hidden = await project(tx, { title: "Закрытый Бориса" });
+      await as(tx, a);
+      const one = await project(tx, { title: "А", visibility: "open" });
+      const two = await project(tx, { title: "Б", visibility: "open" });
+      const three = await project(tx, { title: "В", visibility: "open" });
+      const mine = [one, two, three];
+      const order = async () => {
+        const [{ l }] = await tx`select task_projects_list() as l`;
+        return (l as { id: string }[]).map((p) => p.id).filter((id) => [...mine, hidden].includes(id));
+      };
+      expect(await order()).toEqual([one, two, three]);
+      await tx`select task_projects_reorder(${[three, hidden, one, two]}::uuid[])`;
+      expect(await order()).toEqual([three, one, two]);
+      // Новый — после расставленных; не присланный — после присланных.
+      const fresh = await project(tx, { title: "0 новый", visibility: "open" });
+      mine.push(fresh);
+      expect(await order()).toEqual([three, one, two, fresh]);
+      await tx`select task_projects_reorder(${[fresh, two]}::uuid[])`;
+      expect(await order()).toEqual([fresh, two, three, one]);
+      expect(await failure(tx, () => tx`select 1 from task_project_order`)).toContain("permission denied");
+
+      await as(tx, b);
+      // У Бориса порядок Анны не действует — по названию.
+      expect((await order()).filter((id) => id !== hidden)).toEqual([fresh, one, two, three]);
+      await asServer(tx);
+      const [{ n }] = await tx`select count(*)::int as n from task_project_order where project_id = ${hidden}`;
+      expect(n).toBe(0);
+    });
+  });
+
   test("иконка проекта: в списке, у задачи и в календаре; старая вкладка её не сбрасывает", async () => {
     await scenario(async (tx) => {
       const { a } = await people(tx);

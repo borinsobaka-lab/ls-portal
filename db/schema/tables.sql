@@ -8095,6 +8095,21 @@ CREATE INDEX task_project_members_user_idx ON public.task_project_members USING 
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица task_project_order
+create table task_project_order (
+  user_id uuid not null,
+  project_id uuid not null,
+  sort_order integer not null,
+  constraint task_project_order_pkey PRIMARY KEY (user_id, project_id),
+  constraint task_project_order_project_id_fkey FOREIGN KEY (project_id) REFERENCES task_projects(id) ON DELETE CASCADE,
+  constraint task_project_order_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+CREATE INDEX task_project_order_project_idx ON public.task_project_order USING btree (project_id);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица task_projects
 create table task_projects (
   id uuid default gen_random_uuid() not null,
