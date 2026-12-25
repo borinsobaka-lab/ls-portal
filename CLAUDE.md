@@ -2792,6 +2792,11 @@ DEPLOY.md.
   новой миграцией и в `palette.ts` (сверяет `palette.test.ts`). Чек-лист —
   `2026-12-26_i_dev_test_icons.sql`. Тесты —
   `db/chat-folders-round-calls.test.ts`, `db/task-projects.test.ts`.
+  Цвет этапов проекта (решение владельца 2026-12-25):
+  `db/migrations/2026-12-26_j_task_stage_color.sql` — `task_stages.color` (ключ
+  палитры, null — без цвета), RPC `task_stage_color` (ведущий проекта; у
+  «Входящих» и «Готово» цвет постоянный — `stage_fixed`); актуальное
+  определение `task_project_get` — здесь. Тесты — `db/task-boards.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

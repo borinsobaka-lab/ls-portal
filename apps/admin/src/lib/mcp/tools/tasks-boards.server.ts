@@ -99,6 +99,7 @@ async function projectView(ctx: ToolContext, id: string) {
     stages: stages.map((s, i) => ({
       id: s.id,
       title: s.title,
+      color: s.color ?? undefined,
       cards_order: s.sort_mode === "created" ? "по дате создания" : "по сроку",
       fixed: i === 0 || i === stages.length - 1 ? true : undefined,
     })),
@@ -468,6 +469,7 @@ function stagesView(ctx: ToolContext, p: ProjectFull) {
     stages: stages.map((s, i) => ({
       id: s.id,
       title: s.title,
+      color: s.color ?? undefined,
       cards_order: s.sort_mode === "created" ? "по дате создания" : "по сроку",
       fixed: i === 0 || i === stages.length - 1 ? true : undefined,
     })),
@@ -481,21 +483,31 @@ const stageSave = defineTool({
   section: "tasks",
   title: "Добавить или изменить этап проекта",
   description: `Этап канбана проекта: новый (без stage_id, нужен title; встаёт перед «Готово», до 20 этапов) или
-    правка существующего (stage_id): новое название и порядок карточек в этапе (cards_order: deadline — по сроку,
-    created — по дате создания). Первый этап «Входящие» и последний «Готово» постоянные — их нельзя
-    переименовать, только сменить порядок карточек. Может владелец, модератор или «Администратор задач».
-    Возвращает этапы проекта; warning — этап сохранён, а порядок карточек нет (повторите с этим stage_id).`,
+    правка существующего (stage_id): новое название, цвет полоски (color, null — убрать) и порядок карточек в этапе
+    (cards_order: deadline — по сроку, created — по дате создания). Первый этап «Входящие» и последний «Готово» постоянные — их нельзя
+    переименовать и перекрасить, только сменить порядок карточек. Может владелец, модератор или «Администратор задач».
+    Возвращает этапы проекта; warning — этап сохранён, а цвет или порядок карточек нет (повторите с этим
+    stage_id).`,
   write: true,
   input: {
     project_id: zProject,
     stage_id: zId("id этапа из tasks_project_get — изменить его").optional(),
     title: z.string().min(1).max(60).optional().describe("Название этапа (обязательно для нового)"),
+    color: zPaletteColor
+      .nullable()
+      .optional()
+      .describe(`Цвет полоски этапа (null — убрать): ${PALETTE_HELP}`),
     cards_order: z.enum(["deadline", "created"]).optional().describe("Порядок карточек в этапе"),
   },
   async run(a, ctx) {
     if (!a.stage_id && !a.title) throw new ToolError("Для нового этапа нужно название (title)");
-    if (a.stage_id && a.title === undefined && a.cards_order === undefined) {
-      throw new ToolError("Не передано, что изменить: title или cards_order");
+    if (
+      a.stage_id &&
+      a.title === undefined &&
+      a.color === undefined &&
+      a.cards_order === undefined
+    ) {
+      throw new ToolError("Не передано, что изменить: title, color или cards_order");
     }
     let id = a.stage_id ?? null;
     if (a.stage_id) {
@@ -511,16 +523,29 @@ const stageSave = defineTool({
         p_title: a.title,
       });
     }
-    // Этап уже сохранён: сбой второго шага — не ошибка всего вызова (повтор создал бы дубль).
-    let warning: string | undefined;
+    // Этап уже сохранён: сбой следующего шага — не ошибка всего вызова (повтор создал бы дубль).
+    const failed: string[] = [];
+    let saved = a.title !== undefined;
+    if (a.color !== undefined && id) {
+      try {
+        await ctx.rpc("task_stage_color", { p_id: id, p_color: a.color });
+        saved = true;
+      } catch (e) {
+        if (!saved) throw e;
+        failed.push(`цвет не изменён (color): ${errorText(e)}`);
+      }
+    }
     if (a.cards_order !== undefined && id) {
       try {
         await ctx.rpc("task_stage_sort", { p_id: id, p_mode: a.cards_order });
       } catch (e) {
-        if (a.title === undefined) throw e;
-        warning = `Этап сохранён, но порядок карточек не изменён: ${errorText(e)}. Повторите с stage_id = ${id} и только cards_order — новый этап не создавайте`;
+        if (!saved) throw e;
+        failed.push(`порядок карточек не изменён (cards_order): ${errorText(e)}`);
       }
     }
+    const warning = failed.length
+      ? `Этап сохранён, но ${failed.join("; ")}. Повторите с stage_id = ${id} и только этими полями — новый этап не создавайте`
+      : undefined;
     return {
       stage_id: id,
       warning,

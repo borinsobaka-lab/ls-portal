@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
-import { textOnColor } from "@/lib/palette";
+import { PALETTE_TONES, paletteKeyOfHex } from "@/lib/palette";
 import { MarkIcon } from "@/components/mark-icon";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -158,6 +158,8 @@ export function ProjectPage({
       </AdminShell>
     );
 
+  const iconTone = PALETTE_TONES[paletteKeyOfHex(project.color) ?? "gray"];
+
   return (
     <AdminShell
       title={project.title}
@@ -189,10 +191,7 @@ export function ProjectPage({
             <span className="inline-flex items-center gap-2">
               <span
                 className="flex size-9 shrink-0 items-center justify-center rounded-full"
-                style={{
-                  background: project.color ?? "var(--muted-foreground)",
-                  color: textOnColor(project.color ?? ""),
-                }}
+                style={{ background: iconTone[0], color: iconTone[1] }}
               >
                 <MarkIcon icon={project.icon} className="size-5" />
               </span>
@@ -495,6 +494,11 @@ function Board({
           tz={tz}
           dragRef={dragRef}
           actions={actionsOf(s, i)}
+          onColor={
+            manage && i > 0 && i < stages.length - 1
+              ? (color) => void call("task_stage_color", { p_id: s.id, p_color: color })
+              : undefined
+          }
           renaming={renaming === s.id}
           onRename={(title) => {
             setRenaming(null);
@@ -569,6 +573,7 @@ const StageColumn = memo(function StageColumn({
   tz,
   dragRef,
   actions,
+  onColor,
   renaming,
   onRename,
   onCancelRename,
@@ -590,6 +595,8 @@ const StageColumn = memo(function StageColumn({
   tz: string;
   dragRef: DragRef;
   actions: ReturnType<typeof stageActions> | undefined;
+  /** Цвет меняет ведущий проекта — кроме «Входящих» и «Готово». */
+  onColor: ((color: string | null) => void) | undefined;
   renaming: boolean;
   onRename: (title: string) => void;
   onCancelRename: () => void;
@@ -618,7 +625,8 @@ const StageColumn = memo(function StageColumn({
     <BoardColumn
       title={stage.title}
       tip={stage.id === first ? TIPS.inbox : stage.id === last ? TIPS.done : undefined}
-      color={stage.id === first ? INBOX_COLOR : stage.id === last ? DONE_COLOR : null}
+      color={stage.id === first ? INBOX_COLOR : stage.id === last ? DONE_COLOR : stage.color}
+      onColor={onColor}
       count={list.length}
       over={over}
       actions={actions}
