@@ -93,7 +93,7 @@ export function BoardColumn({
   title: string;
   /** Как работает этап с заложенной логикой — «?» после названия. */
   tip?: ReactNode;
-  /** Цвет этапа (ключ `STAGE_COLORS`) — полоска сверху колонки. */
+  /** Цвет этапа (ключ палитры, lib/palette.ts) — полоска сверху колонки. */
   color?: string | null;
   /** Можно выбрать цвет — блок «Изменить цвет этапа» в «⋯». */
   onColor?: (color: string | null) => void;

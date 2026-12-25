@@ -324,7 +324,9 @@ describe("группировка списка", () => {
     patch: { project?: string; assignee?: string; status?: string; deadline?: string | null },
   ) => ({
     title,
-    project: patch.project ? { id: patch.project, title: patch.project, color: null } : null,
+    project: patch.project
+      ? { id: patch.project, title: patch.project, color: null, icon: null }
+      : null,
     members: patch.assignee ? [{ user_id: patch.assignee, role: "assignee" as const }] : [],
     status: (patch.status ?? "new") as "new",
     deadline: patch.deadline ?? null,
@@ -565,9 +567,9 @@ describe("меню карточки и цвет этапа", () => {
 
   test("цвет этапа по ключу", async () => {
     const { stageColorHex, STAGE_COLORS } = await import("./board");
-    expect(STAGE_COLORS).toHaveLength(10);
+    expect(STAGE_COLORS).toHaveLength(20);
     expect(stageColorHex("green")).toBe("#74cc9a");
-    expect(stageColorHex("teal")).toBeNull();
+    expect(stageColorHex("нет")).toBeNull();
     expect(stageColorHex(null)).toBeNull();
   });
 });

@@ -2,19 +2,10 @@
  * Календарь портала — типы ответов RPC `cal_*`
  * (db/migrations/2026-11-08_zzzzzzzzzzz_calendar.sql).
  */
-export type CalColor =
-  | "blue"
-  | "sky"
-  | "teal"
-  | "green"
-  | "lime"
-  | "amber"
-  | "orange"
-  | "red"
-  | "pink"
-  | "purple"
-  | "violet"
-  | "gray";
+import type { PaletteKey } from "@/lib/palette";
+
+/** Ключ палитры портала; у давних календарей — и прежние amber, violet. */
+export type CalColor = PaletteKey | "amber" | "violet";
 
 export type CalLevel = "view" | "edit" | "manage";
 
@@ -43,7 +34,7 @@ export type CalendarFull = Calendar & { access: CalAccessRow[] | null };
 export type CalSourceOptions = {
   company: boolean;
   units: string[];
-  projects: { id: string; title: string; color: string | null }[];
+  projects: { id: string; title: string; color: string | null; icon: string | null }[];
 };
 
 export type RRuleFreq = "daily" | "workdays" | "weekly" | "monthly" | "yearly";
@@ -73,7 +64,7 @@ export type CalOccurrence = {
   location: string | null;
   calendar_id: string;
   color: CalColor;
-  /** Свой цвет события (ключ EVENT_COLORS); null — цвет календаря. */
+  /** Свой цвет события (ключ палитры или прежний — `eventColorOf`); null — цвет календаря. */
   event_color: string | null;
   recurring: boolean;
   video: boolean;
@@ -101,7 +92,7 @@ export type CalEvent = {
   series_id: string | null;
   original_start: string | null;
   video: boolean;
-  /** Свой цвет события (ключ EVENT_COLORS); null — цвет календаря. */
+  /** Свой цвет события (ключ палитры или прежний — `eventColorOf`); null — цвет календаря. */
   color: string | null;
   reminders: number[];
   my_reminders: number[] | null;

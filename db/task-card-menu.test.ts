@@ -122,7 +122,7 @@ describe.skipIf(!url)("меню карточки и цвет этапов (ба�
       await tx`select task_plan_column_color(${col.id}, 'green')`;
       const [{ plan: p2 }] = await tx`select task_plan_get() as plan`;
       expect((p2 as { columns: { id: string; color: string | null }[] }).columns[0].color).toBe("green");
-      expect(await failure(tx, () => tx`select task_plan_column_color(${col.id}, 'teal')`)).toContain(
+      expect(await failure(tx, () => tx`select task_plan_column_color(${col.id}, 'azure')`)).toContain(
         "task_plan_column_invalid",
       );
       await tx`select task_plan_column_color(${col.id}, null)`;
@@ -150,7 +150,7 @@ describe.skipIf(!url)("меню карточки и цвет этапов (ба�
       expect(await failure(tx, () => tx`select task_plan_stage_color('review', 'red')`)).toContain(
         "task_plan_column_invalid",
       );
-      expect(await failure(tx, () => tx`select task_plan_stage_color('inbox', 'teal')`)).toContain(
+      expect(await failure(tx, () => tx`select task_plan_stage_color('inbox', 'azure')`)).toContain(
         "task_plan_column_invalid",
       );
       await tx`select task_plan_stage_color('inbox', null)`;

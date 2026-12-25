@@ -17,6 +17,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { markIcon } from "@/components/mark-icon";
 import type { NavIcon } from "@/components/nav-icon";
 import {
   ChecklistMinimalistic,
@@ -42,7 +43,7 @@ import {
   taskFiltersQuery,
   useTaskCounters,
 } from "@/lib/tasks/data";
-import { cleanFilters } from "@/lib/tasks/logic";
+import { cleanFilters, projectMenuColor } from "@/lib/tasks/logic";
 import type { Project, TaskFilters } from "@/lib/tasks/types";
 
 const same = (a: TaskFilters, b: TaskFilters) =>
@@ -117,7 +118,7 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
     const on = location.pathname === `/tasks/projects/${p.id}`;
     return (
       <SidebarMenuItem key={p.id}>
-        {/* У проекта вместо иконки — точка его цвета, свечение того же цвета. */}
+        {/* Иконка проекта — его цвета, свечение того же цвета. */}
         <SidebarNavButton active={on} className={p.my_role ? undefined : "text-white/60"}>
           <Link
             to="/tasks/projects/$projectId"
@@ -127,7 +128,8 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
             title={p.my_role ? undefined : "Открытый проект — вы не участник"}
           >
             <SidebarNavContent
-              marker={p.color ?? "#94a3b8"}
+              icon={markIcon(p.icon)}
+              color={projectMenuColor(p.color)}
               active={on}
               title={p.title}
               badge={p.my_role ? p.overdue_count : undefined}

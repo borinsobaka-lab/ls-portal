@@ -1,5 +1,5 @@
 /**
- * Проект (TASKS_CHATS_PLAN.md, 4.10): название, вид, цвет, закрытый или
+ * Проект (TASKS_CHATS_PLAN.md, 4.10): название, вид, цвет, иконка, закрытый или
  * открытый, правило срока и «Требует проверки» для новых задач, состав из
  * подразделения оргструктуры. Новый проект — окном (`NewProjectDialog`),
  * настройки — тоже окном (`ProjectSettingsDialog`).
@@ -7,10 +7,12 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { DescriptionField } from "@/components/description-field";
+import { MarkIconPicker } from "@/components/mark-icon-picker";
 import { PeopleField } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,9 +36,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { companyStructureQuery, unitChildren } from "@/lib/company";
+import { paletteHex, paletteKeyOfHex } from "@/lib/palette";
 import { remindRequired } from "@/lib/required-fields";
 import { invalidateTaskRefs, invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
-import { DEADLINE_RULE_LABEL, PROJECT_COLORS, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
+import { DEADLINE_RULE_LABEL, DEFAULT_PROJECT_COLOR, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
 import type { DeadlineRule, Project, ProjectKind } from "@/lib/tasks/types";
 
 const NONE = "none";
@@ -54,6 +57,7 @@ type Values = {
   description: string;
   kind: ProjectKind;
   color: string;
+  icon: string | null;
   visibility: "closed" | "open";
   deadline_rule: DeadlineRule;
   requires_review: boolean;
@@ -67,7 +71,8 @@ const fromProject = (p?: Project): Values => ({
   title: p?.title ?? "",
   description: p?.description ?? "",
   kind: p?.kind ?? "project",
-  color: p?.color ?? PROJECT_COLORS[0],
+  color: p?.color ?? DEFAULT_PROJECT_COLOR,
+  icon: p?.icon ?? null,
   visibility: p?.visibility ?? "closed",
   deadline_rule: p?.deadline_rule ?? "reason",
   requires_review: p?.requires_review ?? false,
@@ -82,6 +87,7 @@ const toPayload = (v: Values) => ({
   description: v.description.trim(),
   kind: v.kind,
   color: v.color,
+  icon: v.icon ?? "",
   visibility: v.visibility,
   deadline_rule: v.deadline_rule,
   requires_review: v.requires_review,
@@ -139,21 +145,14 @@ function ProjectFields({
         />
       </FormField>
       <FormField label="Цвет" htmlFor={null}>
-        <div className="flex flex-wrap gap-2">
-          {PROJECT_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-label={`Цвет ${c}`}
-              aria-pressed={v.color === c}
-              onClick={() => set({ color: c })}
-              className="flex size-8 items-center justify-center rounded-full ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-foreground/60"
-              style={{ background: c }}
-            >
-              {v.color === c && <Check className="size-4 text-white" />}
-            </button>
-          ))}
-        </div>
+        <ColorGrid
+          required
+          value={paletteKeyOfHex(v.color)}
+          onChange={(c) => set({ color: paletteHex(c) ?? v.color })}
+        />
+      </FormField>
+      <FormField label="Иконка" htmlFor={null}>
+        <MarkIconPicker value={v.icon} color={v.color} onChange={(icon) => set({ icon })} />
       </FormField>
       <FormField
         label="Описание"

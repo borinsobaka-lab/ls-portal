@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,7 +38,6 @@ import {
 } from "@/lib/kb/data";
 import {
   findTagByName,
-  KB_TAG_COLORS,
   KB_TAG_MAX_LENGTH,
   kbTagColor,
   KB_TAGS_PER_ARTICLE,
@@ -57,43 +57,6 @@ import { cn } from "@/lib/utils";
  */
 
 const chipBase = cn(statusChipBase, statusChipSize.default);
-
-/**
- * Выбор цвета тега (решение владельца 2026-10-25): кружки готового набора
- * (KB_TAG_COLORS) — текст тега этим цветом, подложка светлее.
- */
-function KbTagColorPicker({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: KbTagColor | null | undefined;
-  onChange: (color: KbTagColor) => void;
-  disabled?: boolean;
-}) {
-  const current = kbTagColor(value).key;
-  return (
-    <div role="radiogroup" aria-label="Цвет тега" className="flex flex-wrap gap-1.5">
-      {KB_TAG_COLORS.map((c) => (
-        <button
-          key={c.key}
-          type="button"
-          role="radio"
-          aria-checked={current === c.key}
-          aria-label={c.label}
-          title={c.label}
-          disabled={disabled}
-          onClick={() => onChange(c.key)}
-          className={cn(
-            "size-6 cursor-pointer rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-default motion-reduce:hover:scale-100",
-            c.dot,
-            current === c.key && "ring-2 ring-ring ring-offset-2 ring-offset-background",
-          )}
-        />
-      ))}
-    </div>
-  );
-}
 
 /** Тег-пилюля: «#Касса»; со ссылкой — на главную базы со статьями этого тега. */
 export function KbTagChip({
@@ -298,9 +261,9 @@ export function KbTagsField({
                     </CommandItem>
                   ))}
                   {name && !existing && (
-                    <div className="flex items-center gap-2 px-2 pt-2 pb-1">
-                      <span className="text-xs text-muted-foreground">Цвет</span>
-                      <KbTagColorPicker value={newColor} onChange={setNewColor} />
+                    <div className="space-y-1.5 px-2 pt-2 pb-1">
+                      <p className="text-xs text-muted-foreground">Цвет</p>
+                      <ColorGrid required value={newColor} onChange={setNewColor} />
                     </div>
                   )}
                   {name && !existing && (
@@ -492,9 +455,10 @@ function TagRow({
             #
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-auto p-3">
-          <KbTagColorPicker
-            value={tag.color}
+        <PopoverContent align="start" className="w-64 p-3">
+          <ColorGrid
+            required
+            value={tag.color ?? "gray"}
             onChange={(c) => {
               onRecolor(c);
               setColorOpen(false);

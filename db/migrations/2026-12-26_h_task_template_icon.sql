@@ -2,9 +2,9 @@
 -- Вид шаблона задачи — иконка на цветной подложке вместо картинки (решение
 -- владельца 2026-12-25; картинка — 2026-12-25_zzzz_task_template_image.sql).
 --
--- task_templates.icon — ключ иконки из набора портала (список —
--- apps/admin/src/lib/tasks/template-look.ts), color — ключ общей палитры
--- меток; null — вид подбирает портал. Картинки шаблонов больше не нужны:
+-- task_templates.icon — ключ набора портала (apps/admin/src/lib/mark-icons.ts),
+-- color — ключ общей палитры (palette_colors(), 2026-12-26_h_palette_mark_icons.sql);
+-- null — вид подбирает портал. Картинки шаблонов больше не нужны:
 -- файлы уходят в очередь стирания, колонка image_path удалена.
 --
 -- Действующие определения task_template_save, task_templates_list,
@@ -17,16 +17,15 @@ alter table public.task_templates add column if not exists color text;
 
 alter table public.task_templates drop constraint if exists task_templates_icon_check;
 alter table public.task_templates add constraint task_templates_icon_check
-  check (icon is null or icon ~ '^[a-z][a-z0-9-]{0,39}$');
+  check (icon is null or icon ~ '^[a-z0-9-]{1,32}$');
 alter table public.task_templates drop constraint if exists task_templates_color_check;
 alter table public.task_templates add constraint task_templates_color_check
-  check (color is null or color in ('green', 'yellow', 'orange', 'red', 'purple',
-                                    'blue', 'sky', 'lime', 'pink', 'gray'));
+  check (color is null or color = any (public.palette_colors()));
 
 comment on column public.task_templates.icon is
-  'Иконка шаблона: ключ из lib/tasks/template-look.ts портала; null — по умолчанию';
+  'Иконка шаблона: ключ lib/mark-icons.ts портала; null — чек-лист';
 comment on column public.task_templates.color is
-  'Цвет подложки иконки: ключ общей палитры меток; null — подбирает портал';
+  'Цвет подложки иконки: ключ palette_colors(); null — подбирает портал';
 
 do $$
 begin

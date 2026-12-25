@@ -10,11 +10,9 @@
  * Запуск: bun run scripts/gen-nav-icons.ts. Добавляя пункт меню — допиши
  * иконку в ICONS (имя как на solar-icons.vercel.app, путь — категория в пакете).
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-
-import { TEMPLATE_ICON_KEYS } from "../src/lib/tasks/template-look";
 
 const ICONS: Record<string, string> = {
   Alarm: "time",
@@ -161,16 +159,18 @@ const shell = new Set(
   ),
 );
 
-const blocks: string[] = [];
-const more: string[] = [];
-for (const [name, category] of Object.entries(ICONS)) {
+const block = async (name: string, category: string) => {
   const mod = await import(`@solar-icons/react/ssr/${category}/${name}`);
   const variants = Object.entries(WEIGHTS)
     .map(([key, weight]) => `    ${key}: ${render(mod.default, weight)},`)
     .join("\n");
-  (shell.has(name) ? blocks : more).push(
-    `export const ${name} = /* @__PURE__ */ navIcon("${name}", {\n${variants}\n});`,
-  );
+  return `export const ${name} = /* @__PURE__ */ navIcon("${name}", {\n${variants}\n});`;
+};
+
+const blocks: string[] = [];
+const more: string[] = [];
+for (const [name, category] of Object.entries(ICONS)) {
+  (shell.has(name) ? blocks : more).push(await block(name, category));
 }
 
 for (const name of shell) if (!(name in ICONS)) throw new Error(`нет иконки ${name} в ICONS`);
@@ -189,6 +189,60 @@ ${list.join("\n\n")}
   );
 write("nav-icons", "Иконки рейки и меню разделов: Solar — грузятся с первой страницей.", blocks);
 write("nav-icons-more", "Остальные иконки Solar — отдельным чанком, вместе с разделами.", more);
+// Иконки, которые есть только в выборе иконки папки чатов и проекта
+// (lib/mark-icons.ts) — отдельным чанком: грузится, когда такую иконку
+// показывают или открыли выбор.
+const PICK: Record<string, string> = {
+  Basketball: "sports",
+  Bookmark: "school",
+  Box: "ui",
+  Calculator: "school",
+  Camera: "video",
+  CartLarge: "shopping",
+  Clapperboard: "video",
+  Compass: "map",
+  Confetti: "ui",
+  CupHot: "food",
+  Delivery: "ui",
+  Gallery: "video",
+  Global: "map",
+  HeartPulse: "medicine",
+  Hourglass: "time",
+  Inbox: "messages",
+  Key: "security",
+  Laptop: "devices",
+  Layers: "tools",
+  Leaf: "nature",
+  Like: "like",
+  LockKeyhole: "security",
+  MagicStick: "ui",
+  MedalRibbonStar: "like",
+  MedicalKit: "medicine",
+  Meditation: "sports",
+  Microphone: "video",
+  MusicNote: "video",
+  PaintRoller: "tools",
+  Palette: "tools",
+  Printer: "devices",
+  Routing2: "map",
+  Running2: "sports",
+  Safe2: "money",
+  Shop: "shopping",
+  SmileCircle: "faces",
+  Stopwatch: "time",
+  Stretching: "sports",
+  Suitcase: "nature",
+  Swimming: "sports",
+  TShirt: "ui",
+  Videocamera: "video",
+};
+const pick: string[] = [];
+for (const [name, category] of Object.entries(PICK)) {
+  if (name in ICONS) throw new Error(`${name} уже есть в ICONS — убрать из PICK`);
+  pick.push(await block(name, category));
+}
+write("nav-icons-pick", "Иконки Solar для выбора иконки папки чатов и проекта.", pick);
+
 // Залитые значки списка чатов (решение владельца 2026-12-24: тонкие контурные
 // терялись) — одно начертание Bold, отдельным файлом у раздела «Чаты».
 const SOLID: Record<string, string> = {
@@ -217,36 +271,4 @@ import { solidIcon } from "@/components/nav-icon";
 ${solid.join("\n\n")}
 `,
 );
-// Иконки шаблонов задач (решение владельца 2026-12-25) — одно начертание
-// BoldDuotone, отдельным чанком: список — lib/tasks/template-look.ts.
-const SOLAR = "node_modules/@solar-icons/react/dist/esm/ssr";
-const pascal = (key: string) => key.replace(/(^|-)([a-z])/g, (_, __, c: string) => c.toUpperCase());
-const forTemplates: string[] = [];
-for (const key of TEMPLATE_ICON_KEYS) {
-  const name = pascal(key);
-  const category = readdirSync(SOLAR).find((d) =>
-    ["js", "mjs"].some((ext) => existsSync(`${SOLAR}/${d}/${name}.${ext}`)),
-  );
-  if (!category) throw new Error(`нет иконки Solar ${name} (${key})`);
-  const mod = await import(`@solar-icons/react/ssr/${category}/${name}`);
-  forTemplates.push(
-    `  "${key}": solidIcon("${name}Duotone", ${render(mod.default, "BoldDuotone")}),`,
-  );
-}
-writeFileSync(
-  "src/components/tasks/template-icons.tsx",
-  `/**
- * Иконки шаблонов задач — Solar, начертание BoldDuotone; грузить только
- * динамическим импортом (template-icon.tsx).
- * Файл сгенерирован scripts/gen-nav-icons.ts — руками не править.
- */
-import { solidIcon } from "@/components/nav-icon";
-
-export const TEMPLATE_ICONS: Record<string, ReturnType<typeof solidIcon>> = {
-${forTemplates.join("\n")}
-};
-`,
-);
-console.log(
-  `иконок: ${blocks.length + more.length} (каркас ${blocks.length}), шаблонов задач: ${forTemplates.length}`,
-);
+console.log(`иконок: ${blocks.length + more.length} (каркас ${blocks.length})`);

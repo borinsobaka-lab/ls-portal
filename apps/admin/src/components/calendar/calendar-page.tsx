@@ -14,6 +14,7 @@ import type { DateSelectArg, EventChangeArg, EventClickArg, EventInput } from "@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { textOnColor } from "@/lib/palette";
 import { AdminShell } from "@/components/admin-shell";
 import { CalendarDialog } from "@/components/calendar/calendar-dialog";
 import type { GridApi } from "@/components/calendar/calendar-grid";
@@ -40,14 +41,7 @@ import {
   useCalendarOverlays,
   useCalendarPrefs,
 } from "@/lib/calendar/data";
-import {
-  calErrorText,
-  eventColor,
-  fromWallClock,
-  textOnColor,
-  wallClock,
-  wallDay,
-} from "@/lib/calendar/logic";
+import { calErrorText, eventColor, fromWallClock, wallClock, wallDay } from "@/lib/calendar/logic";
 import {
   googleColor,
   googlePrefKey,

@@ -39,7 +39,7 @@ export type ExportEvent = {
   rrule: RRule | null;
   exdates: string[];
   video: boolean;
-  /** Свой цвет события (ключ EVENT_COLORS) или null. */
+  /** Свой цвет события (ключ палитры или прежний) или null. */
   color?: string | null;
   reminders: number[] | null;
   off_weekdays: string[] | null;

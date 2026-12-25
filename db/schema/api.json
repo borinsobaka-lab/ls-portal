@@ -8910,6 +8910,10 @@
      {
       "name": "p_color",
       "required": false
+     },
+     {
+      "name": "p_icon",
+      "required": false
      }
     ],
     "roles": [
@@ -13773,6 +13777,16 @@
      "authenticated"
     ],
     "definer": true
+   }
+  ],
+  "palette_colors": [
+   {
+    "args": [],
+    "roles": [
+     "authenticated",
+     "service_role"
+    ],
+    "definer": false
    }
   ],
   "pay_scheme_amount": [
@@ -21467,7 +21481,8 @@
     "sort_order",
     "chat_ids",
     "created_at",
-    "color"
+    "color",
+    "icon"
    ]
   },
   "chat_member_sources": {
@@ -23550,7 +23565,8 @@
     "archived_at",
     "created_by",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "icon"
    ]
   },
   "task_recurrences": {

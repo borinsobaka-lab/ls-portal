@@ -20,7 +20,11 @@ import { DescriptionField } from "@/components/description-field";
 import { ProjectTag, TASK_SECTION } from "@/components/tasks/task-bits";
 import { TaskDraftDetails, TaskDraftMain } from "@/components/tasks/task-draft-fields";
 import { TaskUploadsSection } from "@/components/tasks/task-uploads";
-import { TemplateLookField } from "@/components/tasks/template-look-field";
+import { ColorGrid } from "@/components/color-grid";
+import { MarkIconPicker } from "@/components/mark-icon-picker";
+import { TemplateIcon } from "@/components/tasks/template-icon";
+import { markIconKey } from "@/lib/mark-icons";
+import { paletteHex } from "@/lib/palette";
 import { useTaskDraft } from "@/components/tasks/use-task-draft";
 import { Button } from "@/components/ui/button";
 import {
@@ -215,13 +219,27 @@ function TemplateForm({
                 </FormField>
               )}
             </div>
-            <FormField
-              label="Иконка и цвет"
-              htmlFor={null}
-              hint="По ним шаблон проще найти в списке."
-            >
-              <TemplateLookField value={look} onChange={setLook} />
-            </FormField>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Цвет" htmlFor={null}>
+                <ColorGrid
+                  required
+                  value={look.color}
+                  onChange={(color) => setLook({ ...look, color })}
+                />
+              </FormField>
+              <FormField
+                label="Иконка"
+                htmlFor={null}
+                hint="По иконке и цвету шаблон проще найти в списке."
+              >
+                <MarkIconPicker
+                  value={look.icon}
+                  color={paletteHex(look.color)}
+                  onChange={(icon) => setLook({ ...look, icon: markIconKey(icon) })}
+                  preview={<TemplateIcon look={look} />}
+                />
+              </FormField>
+            </div>
             {scope === "project" && (
               <FormField
                 label="Проект"

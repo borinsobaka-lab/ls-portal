@@ -2,11 +2,11 @@ import { z } from "zod/v4";
 
 import {
   DEADLINE_RULE_LABEL,
-  PROJECT_COLORS,
   PROJECT_KIND_LABEL,
   PROJECT_ROLE_LABEL,
   planColumnCards,
 } from "@/lib/tasks/logic";
+import { PALETTE } from "@/lib/palette";
 import type { Project, ProjectFull } from "@/lib/tasks/types";
 
 import { zonedIso } from "../time";
@@ -16,8 +16,11 @@ import {
   ToolError,
   zId,
   zLimit,
+  zMarkIcon,
   type ToolContext,
   type ToolDef,
+  PALETTE_HELP,
+  zPaletteColor,
 } from "../tool";
 import {
   completeOrder,
@@ -79,6 +82,7 @@ async function projectView(ctx: ToolContext, id: string) {
     ...projectBrief(p, ctx),
     description: p.description,
     color: p.color,
+    icon: p.icon ?? undefined,
     deadline_rule: DEADLINE_RULE_LABEL[p.deadline_rule] ?? p.deadline_rule,
     new_tasks_require_review: p.requires_review || undefined,
     unit: p.unit_id
@@ -223,10 +227,8 @@ const projectBoard = defineTool({
 // ================================================================ проекты: действия
 
 const zColor = z
-  .enum(PROJECT_COLORS as [string, ...string[]])
-  .describe(
-    "Цвет проекта: #3e63dd синий, #0d9488 бирюзовый, #16a34a зелёный, #ca8a04 жёлтый, #ea580c оранжевый, #dc2626 красный, #db2777 розовый, #7c3aed фиолетовый, #475569 серый",
-  );
+  .enum(PALETTE.map((c) => c.hex) as [string, ...string[]])
+  .describe(`Цвет проекта: ${PALETTE.map((c) => `${c.hex} ${c.label.toLowerCase()}`).join(", ")}`);
 
 const projectSave = defineTool({
   name: "tasks_project_save",
@@ -253,6 +255,7 @@ const projectSave = defineTool({
       .optional()
       .describe("Вид: project — проект, department — отдел, city — город"),
     color: zColor.nullable().optional().describe("Цвет проекта; null — без цвета"),
+    icon: zMarkIcon.optional().describe("Иконка проекта; folder — обычная папка"),
     visibility: z
       .enum(["closed", "open"])
       .optional()
@@ -305,6 +308,7 @@ const projectSave = defineTool({
       p.members = a.member_ids;
     }
     if (a.kind !== undefined) p.kind = a.kind;
+    if (a.icon !== undefined) p.icon = a.icon;
     if (a.visibility !== undefined) p.visibility = a.visibility;
     if (a.deadline_rule !== undefined) p.deadline_rule = a.deadline_rule;
     if (a.requires_review !== undefined) p.requires_review = a.requires_review;
@@ -624,19 +628,6 @@ const setStage = defineTool({
 
 // ================================================================ «Мой план»
 
-const PLAN_COLORS = [
-  "green",
-  "yellow",
-  "orange",
-  "red",
-  "purple",
-  "blue",
-  "sky",
-  "lime",
-  "pink",
-  "gray",
-] as const;
-
 type PlanCard = {
   column_id: string | null;
   sort_order: number;
@@ -929,7 +920,10 @@ const planColumnSave = defineTool({
   input: {
     column_id: zId("id своего этапа из tasks_plan — изменить его").optional(),
     title: z.string().min(1).max(40).optional().describe("Название этапа (обязательно для нового)"),
-    color: z.enum(PLAN_COLORS).nullable().optional().describe("Цвет полоски этапа; null — убрать"),
+    color: zPaletteColor
+      .nullable()
+      .optional()
+      .describe(`Цвет полоски этапа (null — убрать): ${PALETTE_HELP}`),
   },
   async run(a, ctx) {
     if (!a.column_id && !a.title) throw new ToolError("Для нового этапа нужно название (title)");

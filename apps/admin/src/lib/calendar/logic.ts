@@ -3,33 +3,46 @@
  * для сетки (FullCalendar работает в «стенном» времени UTC, пояс считаем
  * сами), подписи повторов, напоминаний и времени события, форма события.
  */
+import { PALETTE, paletteHex, type PaletteKey } from "@/lib/palette";
 import { addDays, hhmm, isoDow, localDay, localTime, plural, zoned } from "@/lib/tasks/logic";
 import type { CalColor, CalEvent, CalLevel, Response, RRule, RRuleFreq } from "./types";
 
-export const CAL_COLORS: Record<CalColor, { label: string; solid: string }> = {
-  blue: { label: "Синий", solid: "#3b82f6" },
-  sky: { label: "Голубой", solid: "#0ea5e9" },
-  teal: { label: "Бирюзовый", solid: "#14b8a6" },
-  green: { label: "Зелёный", solid: "#22c55e" },
-  lime: { label: "Салатовый", solid: "#84cc16" },
-  amber: { label: "Жёлтый", solid: "#f59e0b" },
-  orange: { label: "Оранжевый", solid: "#f97316" },
-  red: { label: "Красный", solid: "#ef4444" },
-  pink: { label: "Розовый", solid: "#ec4899" },
-  purple: { label: "Фиолетовый", solid: "#a855f7" },
-  violet: { label: "Индиго", solid: "#6366f1" },
-  gray: { label: "Серый", solid: "#64748b" },
-};
-export const CAL_COLOR_KEYS = Object.keys(CAL_COLORS) as CalColor[];
-export const calColor = (c: string | null | undefined) =>
-  CAL_COLORS[(c as CalColor) in CAL_COLORS ? (c as CalColor) : "blue"].solid;
+/** Цвет календаря — ключ общей палитры; незнакомый — синий. */
+export const calColor = (c: string | null | undefined): string =>
+  paletteHex(c) ?? paletteHex("blue")!;
 
 /**
- * Цвет события (решение владельца 2026-12-17) — палитра Google Календаря.
- * Хранится ключ (`cal_events.color`, список — `cal_event_colors()` в базе),
- * null — цвет календаря. `google` — ближайший colorId события Google (1…11).
+ * Цвет события — ключ палитры портала (`cal_events.color`, список —
+ * `cal_event_colors()` в базе), null — цвет календаря. `google` — ближайший
+ * colorId события Google (1…11).
  */
-export const EVENT_COLORS: { key: string; name: string; hex: string; google: string }[] = [
+type EventColor = { key: string; name: string; hex: string; google: string };
+
+const GOOGLE_COLOR: Record<PaletteKey, string> = {
+  green: "2",
+  yellow: "5",
+  orange: "6",
+  red: "4",
+  purple: "1",
+  blue: "9",
+  sky: "7",
+  lime: "2",
+  pink: "4",
+  gray: "8",
+  mint: "2",
+  sand: "5",
+  peach: "4",
+  rose: "4",
+  lilac: "1",
+  indigo: "9",
+  teal: "7",
+  olive: "2",
+  plum: "3",
+  coffee: "8",
+};
+
+/** Цвета Google Календаря, которые выбирали до 2026-12-25: у старых событий остаются. */
+const OLD_EVENT_COLORS: EventColor[] = [
   { key: "radicchio", name: "Радиккио", hex: "#AD1457", google: "11" },
   { key: "cherry", name: "Цветущая вишня", hex: "#D81B60", google: "11" },
   { key: "flamingo", name: "Фламинго", hex: "#E67C73", google: "4" },
@@ -55,7 +68,12 @@ export const EVENT_COLORS: { key: string; name: string; hex: string; google: str
   { key: "birch", name: "Берёза", hex: "#A79B8E", google: "8" },
   { key: "cocoa", name: "Какао", hex: "#795548", google: "8" },
 ];
-const EVENT_COLOR_BY_KEY = new Map(EVENT_COLORS.map((c) => [c.key, c]));
+const EVENT_COLOR_BY_KEY = new Map<string, EventColor>([
+  ...OLD_EVENT_COLORS.map((c) => [c.key, c] as const),
+  ...PALETTE.map(
+    (c) => [c.key, { key: c.key, name: c.label, hex: c.hex, google: GOOGLE_COLOR[c.key] }] as const,
+  ),
+]);
 export const eventColorOf = (key: string | null | undefined) =>
   key ? EVENT_COLOR_BY_KEY.get(key) : undefined;
 /** Цвет события на сетке и в карточке: свой или цвет календаря. */
@@ -63,14 +81,6 @@ export const eventColor = (
   eventKey: string | null | undefined,
   calendarKey: string | null | undefined,
 ) => eventColorOf(eventKey)?.hex ?? calColor(calendarKey);
-
-/** Текст на заливке цветом: тёмный на светлых (банан, лимон…), белый на остальных. */
-export function textOnColor(hex: string): string {
-  const n = parseInt(hex.slice(1, 7), 16);
-  if (Number.isNaN(n)) return "#fff";
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.62 ? "#1F2937" : "#fff";
-}
 
 export const LEVEL_LABEL: Record<CalLevel, string> = {
   view: "Смотрит",
@@ -290,7 +300,7 @@ export type EventForm = {
   description: string;
   attendees: string[];
   reminders: number[];
-  /** Ключ EVENT_COLORS; null — цвет календаря. */
+  /** Ключ палитры или прежний; null — цвет календаря. */
   color: string | null;
   /** В событии есть звонок — приглашённые видят «Подключиться». */
   video: boolean;

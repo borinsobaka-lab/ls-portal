@@ -14,6 +14,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
+import { textOnColor } from "@/lib/palette";
+import { MarkIcon } from "@/components/mark-icon";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
 import { MarkdownDescription } from "@/components/markdown-description";
@@ -186,9 +188,14 @@ export function ProjectPage({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className="inline-flex items-center gap-2">
               <span
-                className="size-3 rounded-full"
-                style={{ background: project.color ?? "var(--muted-foreground)" }}
-              />
+                className="flex size-9 shrink-0 items-center justify-center rounded-full"
+                style={{
+                  background: project.color ?? "var(--muted-foreground)",
+                  color: textOnColor(project.color ?? ""),
+                }}
+              >
+                <MarkIcon icon={project.icon} className="size-5" />
+              </span>
               {PROJECT_KIND_LABEL[project.kind]}
             </span>
             <StatusChip tone={project.visibility === "open" ? "info" : "neutral"}>

@@ -5,6 +5,7 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { AlertTriangle, CalendarOff, MessageSquare, Pencil, Plus, X } from "lucide-react";
 
+import { MarkIcon } from "@/components/mark-icon";
 import { PeopleDialog } from "@/components/people/people-dialog";
 import { StaffAvatar } from "@/components/employee-photo";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText, localISO } from "@/lib/people-calendar";
 import { useAbsences, useTodayISO } from "@/lib/people-calendar-data";
 import { formatDeadline, isOverdue, plural, STATUS_LABEL, STATUS_TONE } from "@/lib/tasks/logic";
-import type { TaskRow, TaskStatus } from "@/lib/tasks/types";
+import type { ProjectBrief, TaskRow, TaskStatus } from "@/lib/tasks/types";
 import type { PickPerson } from "@/lib/people-pick";
 import type { Reach } from "@/lib/people-reach";
 import { cn } from "@/lib/utils";
@@ -161,20 +162,20 @@ export function DeadlineText({
   );
 }
 
-/** Проект задачи: цветная точка и название. */
+/** Проект задачи: иконка его цвета и название. */
 export function ProjectTag({
   project,
   className,
 }: {
-  project: { title: string; color: string | null };
+  project: Pick<ProjectBrief, "title" | "color" | "icon">;
   className?: string;
 }) {
   return (
     <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", className)}>
-      <span
-        aria-hidden
-        className="size-2.5 shrink-0 rounded-full"
-        style={{ background: project.color ?? "var(--muted-foreground)" }}
+      <MarkIcon
+        icon={project.icon}
+        className="size-4 shrink-0"
+        style={{ color: project.color ?? "var(--muted-foreground)" }}
       />
       <span className="truncate">{project.title}</span>
     </span>

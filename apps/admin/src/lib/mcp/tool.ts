@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod/v4";
 
+import { MARK_ICONS, type MarkIconKey } from "@/lib/mark-icons";
+import { PALETTE, PALETTE_KEYS } from "@/lib/palette";
+
 import type { ToolDescriptor } from "./protocol";
 import type { McpSection } from "./sections";
 
@@ -224,6 +227,12 @@ export function collectIds(value: unknown, keys: RegExp, out = new Set<string>()
 
 /** id строки базы (uuid). */
 export const zId = (what: string) => z.guid().describe(what);
+/** Иконка папки чатов или проекта — ключ набора `lib/mark-icons.ts`. */
+/** Цвет из палитры портала (`lib/palette.ts`). */
+export const zPaletteColor = z.enum(PALETTE_KEYS);
+export const PALETTE_HELP = PALETTE.map((c) => `${c.key} — ${c.label.toLowerCase()}`).join(", ");
+
+export const zMarkIcon = z.enum(MARK_ICONS.map((i) => i.key) as [MarkIconKey, ...MarkIconKey[]]);
 export const zLimit = (max: number, def: number) =>
   z.number().int().min(1).max(max).default(def).describe(`Сколько строк вернуть (до ${max})`);
 /**

@@ -200,7 +200,13 @@ export type TaskFilters = {
 
 // ---- Проекты (веха 4) ----------------------------------------------------------
 
-export type ProjectBrief = { id: string; title: string; color: string | null };
+export type ProjectBrief = {
+  id: string;
+  title: string;
+  color: string | null;
+  /** Ключ `lib/mark-icons.ts`, null — «Папка». */
+  icon: string | null;
+};
 export type ProjectKind = "department" | "city" | "project";
 export type ProjectRole = "owner" | "moderator" | "member";
 
@@ -332,7 +338,7 @@ export type SavedFilter = { id: string; name: string; params: TaskFilters; sort_
 export type PlanColumn = {
   id: string;
   title: string;
-  /** Цвет этапа — ключ `STAGE_COLORS` (lib/tasks/board.ts); null — без цвета. */
+  /** Цвет этапа — ключ палитры, lib/palette.ts; null — без цвета. */
   color?: string | null;
 };
 export type PlanCard = {

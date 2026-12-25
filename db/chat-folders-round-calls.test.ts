@@ -132,6 +132,22 @@ describe.skipIf(!url)("папки, кружочки и звонок на тел�
         await failure(tx, () => tx`select chat_folder_save(${one}, 'Один', '{}'::uuid[], null, '#fff')`),
       ).toContain("chat_folder_color_invalid");
 
+      // Иконка: null — прежняя, пусто и «folder» — обычная папка, чужой вид ключа — отказ.
+      const icon = async () =>
+        (await tx`select icon from chat_folders_list() where id = ${one}`)[0].icon as string | null;
+      expect(await icon()).toBeNull();
+      await tx`select chat_folder_save(${one}, 'Один', '{}'::uuid[], null, null, 'rocket')`;
+      await tx`select chat_folder_save(${one}, 'Один', '{}'::uuid[])`;
+      expect(await icon()).toBe("rocket");
+      for (const none of ["", "folder"]) {
+        await tx`select chat_folder_save(${one}, 'Один', '{}'::uuid[], null, null, 'rocket')`;
+        await tx`select chat_folder_save(${one}, 'Один', '{}'::uuid[], null, null, ${none})`;
+        expect(await icon()).toBeNull();
+      }
+      expect(
+        await failure(tx, () => tx`select chat_folder_save(${one}, 'Один', '{}'::uuid[], null, null, '<svg>')`),
+      ).toContain("chat_folder_icon_invalid");
+
       // Порядок: не названная в списке папка — после названных.
       await tx`select chat_folders_reorder(${[three_, one]}::uuid[])`;
       expect((await list()).map((f: string[]) => f[0])).toEqual(["Три", "Один", "Два"]);

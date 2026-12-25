@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { DescriptionField } from "@/components/description-field";
 import { PeopleField } from "@/components/tasks/task-bits";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,6 @@ import {
   calErrorText,
   durationLabel,
   durationOptions,
-  EVENT_COLORS,
   eventColorOf,
   formWhenText,
   eventToForm,
@@ -724,8 +724,8 @@ function WhenField({
 }
 
 /**
- * Цвет события: кнопка с кружком текущего цвета, по нажатию — палитра
- * кружочками (как в Google Календаре). «По умолчанию» — цвет календаря.
+ * Цвет события: кнопка с кружком текущего цвета, по нажатию — палитра портала.
+ * «По умолчанию» — цвет календаря.
  */
 function ColorPicker({
   value,
@@ -760,37 +760,8 @@ function ColorPicker({
           <ChevronDown className="size-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-3">
-        <div className="grid grid-cols-6 gap-2">
-          {EVENT_COLORS.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              title={c.name}
-              aria-label={c.name}
-              aria-pressed={current?.key === c.key}
-              onClick={() => pick(c.key)}
-              className="flex size-8 items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              style={{ backgroundColor: c.hex }}
-            >
-              {current?.key === c.key && <Check className="size-4 text-white" strokeWidth={3} />}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          aria-pressed={!current}
-          onClick={() => pick(null)}
-          className={cn(
-            "mt-3 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent",
-            !current && "bg-muted font-medium",
-          )}
-        >
-          {dot(calColor(calendarColor))}
-          По умолчанию
-          <span className="text-xs text-muted-foreground">— цвет календаря</span>
-          {!current && <Check className="ml-auto size-4" />}
-        </button>
+      <PopoverContent align="end" className="w-64 p-3">
+        <ColorGrid value={value} clearLabel="Как у календаря" onChange={pick} />
       </PopoverContent>
     </Popover>
   );

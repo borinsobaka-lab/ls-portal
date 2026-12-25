@@ -351,7 +351,16 @@ GoTrue и видит только хук писем — в браузер он �
   залитая цветом клуба с цветным свечением. Всё это —
   `components/sidebar-nav.tsx` (`SidebarNavGroup`, `SidebarNavLink`, для
   ссылок с `search`/`params` — `SidebarNavButton` + `SidebarNavContent`,
-  свечение — `NavIconGlow`; у проекта вместо иконки — точка его цвета).
+  свечение — `NavIconGlow`; у проекта и своей папки чатов — выбранная иконка его цвета).
+- **Выбор цвета — один компонент** (решение владельца 2026-12-25):
+  `components/color-grid.tsx` по палитре `lib/palette.ts` (10 цветов и ещё 10 по
+  «Показать больше»; ключи — и в базе, `palette_colors()`): папки и темы чатов,
+  этапы досок, проекты, теги задач и базы знаний, календари, события. Новый
+  выбор цвета — только им; любой цвет (роли, клубы, базы знаний, тренировки) —
+  `ui/color-input.tsx`. Значок и текст на заливке — `textOnColor`.
+- **Выбор иконки** — `components/mark-icon-picker.tsx` (100 иконок Solar,
+  ключи — `lib/mark-icons.ts`, показ — `MarkIcon`; рисунки
+  `nav-icons-pick.tsx` генерирует `scripts/gen-nav-icons.ts`, отдельный чанк).
   Пользуются меню клуба и разделов (`app-sidebar.tsx`), «Чаты»
   (`chat-folders-menu.tsx`), «Задачи» (`tasks-menu.tsx`), иконки разделов
   дерева базы знаний. Новое меню раздела — только из этих компонентов, иконки
@@ -2663,11 +2672,9 @@ TASKS_CHATS_PLAN.md, веха 3. Схема — корневой CLAUDE.md
     (`hooks/use-reach-result.ts`), а не из `access_users`. В шапке формы —
     кто и когда менял последним (`updated_by`). Вид — иконка на цветной
     подложке (решение владельца 2026-12-25, вместо картинки): `icon` / `color`,
-    100 иконок Solar BoldDuotone — список `lib/tasks/template-look.ts`,
-    рисунки `template-icons.tsx` (отдельный чанк, пишет
-    `scripts/gen-nav-icons.ts`), цвета — общая палитра `lib/palette.ts`; показ —
-    `template-icon.tsx`, выбор — `template-look-field.tsx`; не выбран — чек-лист
-    на цвете от id. «Выбрать
+    наборы — общие (`mark-icon-picker.tsx`, `color-grid.tsx`), показ —
+    `template-icon.tsx`; не выбран — чек-лист на цвете от id
+    (`lib/tasks/template-look.ts`). «Выбрать
     шаблон» — окно постановки (`NewTaskDialog template`): сначала выбор
     (`template-start.tsx`) — «Упрощённый вид» (первым, зелёный;
     `template-guide.tsx`: по полю за шаг, описание шаблона сверху, «Назад» /
