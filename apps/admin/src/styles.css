@@ -996,9 +996,9 @@ input[type="number"]::-webkit-outer-spin-button {
    при оттягивании ехали шапка, нижняя панель и фильтры — «как веб-страница»).
    Документ под каркасом не прокручивается и не тянется; прокрутка и
    «резинка» — только у рабочей области, до документа не доходят
-   (overscroll contain). Страница с закреплёнными фильтрами
-   (.mobile-sticky-bar) на телефоне не тянется совсем: иначе плашка уезжала
-   вниз вместе с содержимым. */
+   (overscroll contain). На телефоне рабочая область не тянется совсем:
+   шапка раздела (MobileHeader) и закреплённые фильтры лежат внутри её
+   прокрутки, и «резинка» iOS оттягивала их вместе с содержимым. */
 html:has([data-app-shell]),
 html:has([data-app-shell]) body {
   height: 100%;
@@ -1009,7 +1009,7 @@ html:has([data-app-shell]) body {
   overscroll-behavior-y: contain;
 }
 @media (max-width: 767px) {
-  .admin-main:has(.mobile-sticky-bar) {
+  [data-app-shell] .admin-main {
     overscroll-behavior-y: none;
   }
 }
@@ -1078,6 +1078,8 @@ html:has([data-app-shell]) body {
 .cal-grid .fc .fc-scroller-liquid-absolute {
   padding-bottom: var(--fab-clear);
   scrollbar-width: none;
+  /* Без «резинки» iOS: часы уезжали от шапки с днями, между ними — дыра. */
+  overscroll-behavior: none;
 }
 /* Запас под кнопками — фон раздела, а не белое поле: блок заканчивается
    вместе с содержимым своей рамкой со скруглением (решение владельца
