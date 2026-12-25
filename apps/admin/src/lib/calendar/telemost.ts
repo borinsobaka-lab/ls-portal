@@ -1,7 +1,7 @@
 /**
  * Яндекс Телемост в «Календаре» — логика без сети (+ тест telemost.test.ts).
  * Сервер — telemost-api.server.ts и telemost-sync.server.ts, база —
- * db/migrations/2026-12-26_v_calendar_telemost.sql.
+ * db/migrations/2026-12-26_x_calendar_telemost.sql.
  */
 
 /** Ссылка встречи — только https и только Телемост: её открывают участники. */

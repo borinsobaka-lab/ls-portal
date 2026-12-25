@@ -2,7 +2,7 @@
  * Яндекс Телемост в «Календаре» — серверные функции: вход (ссылка OAuth с
  * одноразовым state, 10 минут), отключение и «создать ссылку события сейчас».
  * Возврат из входа — `routes/api/calendar/telemost/callback.ts`, схема —
- * db/migrations/2026-12-26_v_calendar_telemost.sql.
+ * db/migrations/2026-12-26_x_calendar_telemost.sql.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { randomBytes } from "node:crypto";

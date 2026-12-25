@@ -2877,7 +2877,7 @@ DEPLOY.md.
   `cal_google_export_rows` — здесь. Настройка — DEPLOY.md, шаг 24. Чек-лист —
   `…_t_dev_test_calendar_zoom.sql`, `…_u_…`. Тесты — `db/calendar-zoom.test.ts`.
   **Звонок события: Яндекс Телемост** (решение владельца 2026-12-25):
-  `db/migrations/2026-12-26_v_calendar_telemost.sql` — третье значение
+  `db/migrations/2026-12-26_x_calendar_telemost.sql` — третье значение
   `cal_events.call_provider` = `telemost` и `telemost_user_id` (в чьём
   Телемосте; без подключения — `cal_telemost_not_connected`). Подключение —
   `cal_telemost_accounts` (ключи — шифртекстом сервера; `refresh_at` — когда
@@ -2889,7 +2889,7 @@ DEPLOY.md.
   Актуальные определения `cal_event_save`, `cal_event_occurrence_save`,
   `cal_event_json` (`telemost`), `cal_event_call_join`,
   `cal_google_export_rows` (`call_provider`) — здесь. Настройка — DEPLOY.md,
-  шаг 25. Чек-лист — `…_w_dev_test_calendar_telemost.sql`. Тесты —
+  шаг 25. Чек-лист — `…_y_dev_test_calendar_telemost.sql`. Тесты —
   `db/calendar-telemost.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
