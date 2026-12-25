@@ -594,4 +594,96 @@ describe.skipIf(!url)("календарь (база)", () => {
       ).toEqual(["r3"]);
     });
   });
+
+  test("карточка встречи — личным сообщением от того, кто позвал", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c, d } = await people(tx);
+      const cards = async (viewer: string, peer: string) => {
+        await as(tx, viewer);
+        const [{ id }] = await tx`select chat_open_direct(${peer}) as id`;
+        const rows = await tx`select chat_messages_page(${id}) as r`;
+        return rows
+          .map((x) => x.r as { event: Record<string, unknown> | null })
+          .filter((m) => m.event);
+      };
+      await as(tx, a);
+      const [{ id: ev }] = await tx`select cal_event_save(null, ${{
+        title: "Планёрка",
+        starts_at: "2027-01-12T07:00:00Z",
+        ends_at: "2027-01-12T08:00:00Z",
+        attendees: [b],
+      }}::jsonb) as id`;
+
+      const [m, ...rest] = (await cards(b, a)) as Record<string, never>[];
+      expect(rest).toEqual([]);
+      expect(m).toMatchObject({
+        author_id: a,
+        kind: "text",
+        text: "Приглашаю на встречу «Планёрка»\n12.01, 10:00–11:00",
+        event: { id: ev, state: "active", title: "Планёрка", at: null, attendees: 2 },
+      });
+      const [{ r: unread }] = await tx`select chat_unread_summary() as r`;
+      expect(unread.messages).toBe(1);
+
+      // Одно уведомление — приглашение, без второго о сообщении; себе — ничего.
+      await asServer(tx);
+      expect(
+        (await tx`select user_id, kind from notif_items`).map((x) => [x.user_id, x.kind]),
+      ).toEqual([[b, "cal.invite"]]);
+      expect((await tx`select 1 from chat_chats where kind = 'self'`).length).toBe(0);
+
+      // Перенос: второго сообщения нет, карточка — с новым временем. Позвали ещё — ему одному.
+      await as(tx, a);
+      await tx`select cal_event_save(${ev}, ${{
+        starts_at: "2027-01-13T07:00:00Z",
+        ends_at: "2027-01-13T08:00:00Z",
+        attendees: [b, c],
+      }}::jsonb)`;
+      const moved = await cards(b, a);
+      expect(moved.length).toBe(1);
+      expect(moved[0].event).toMatchObject({ day_from: "2027-01-13", attendees: 3 });
+      expect((await cards(c, a)).length).toBe(1);
+      expect((await cards(d, a)).length).toBe(0);
+
+      // Убрали из встречи — новых данных не видит, и после отмены — прежний снимок.
+      await as(tx, a);
+      await tx`select cal_event_save(${ev}, ${{ title: "Тайное", attendees: [b] }}::jsonb)`;
+      const closed = await cards(c, a);
+      expect(closed[0].event).toMatchObject({ state: "closed", title: "Планёрка" });
+      expect(closed[0].event).not.toHaveProperty("attendees");
+      await as(tx, a);
+      await tx`select cal_event_delete(${ev})`;
+      expect((await cards(b, a))[0].event).toMatchObject({ state: "cancelled", title: "Тайное" });
+      expect((await cards(c, a))[0].event).toMatchObject({ state: "cancelled", title: "Планёрка" });
+
+      // Удалённое сообщение — без карточки и её снимка.
+      const [sent] = (await cards(a, b)) as unknown as { id: string }[];
+      await tx`select chat_delete_message(${sent.id})`;
+      await asServer(tx);
+      const [row] =
+        await tx`select cal_event_id, cal_event_card from chat_messages where id = ${sent.id}`;
+      expect(row).toEqual({ cal_event_id: null, cal_event_card: null });
+    });
+  });
+
+  test("карточка встречи: кому нельзя писать — встреча есть, сообщения нет", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c } = await people(tx);
+      await asServer(tx);
+      await tx`insert into access_reach_targets (user_id, kind, target_user_id) values (${a}, 'message', ${b})`;
+      await tx`select access_reach_compile(array[${a}]::uuid[])`;
+      await as(tx, a);
+      const [{ id: ev }] = await tx`select cal_event_save(null, ${{
+        title: "Встреча",
+        starts_at: "2027-01-12T07:00:00Z",
+        attendees: [b, c],
+      }}::jsonb) as id`;
+      await asServer(tx);
+      expect((await tx`select user_id from cal_attendees where event_id = ${ev}`).length).toBe(3);
+      const got = await tx`select cm.user_id from chat_messages m
+         join chat_members cm on cm.chat_id = m.chat_id and cm.user_id <> m.author_id
+        where m.cal_event_id = ${ev}`;
+      expect(got.map((x) => x.user_id)).toEqual([c]);
+    });
+  });
 });
