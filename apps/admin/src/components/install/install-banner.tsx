@@ -77,15 +77,14 @@ export function InstallBanner() {
           ref={ref}
           role="region"
           aria-label="Установка портала"
-          className="flex shrink-0 items-center gap-3 bg-[#1a2027] px-3 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-2 text-white"
+          className="flex shrink-0 items-center gap-2 bg-[#1a2027] px-3 pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pb-1.5 text-white"
         >
-          <img src="/icon-192.png?v=7" alt="" className="size-9 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm leading-tight font-semibold">Установите приложение</p>
-            <p className="mt-0.5 text-xs leading-tight text-white/70">Значок и уведомления</p>
-          </div>
+          <img src="/icon-192.png?v=7" alt="" className="size-7 shrink-0" />
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold max-[359px]:text-xs">
+            Установите приложение
+          </p>
           <Button
-            size="sm"
+            size="xs"
             variant="secondary"
             aria-haspopup="dialog"
             className="shrink-0"
