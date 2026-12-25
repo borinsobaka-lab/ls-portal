@@ -480,13 +480,13 @@ export function MenuSkeleton({ items = 6 }: { items?: number }) {
 }
 
 /** Разделы рейки (иконка + подпись) на тёмном фоне — пока не пришли права. */
-export function RailSkeleton({ items }: { items: number }) {
+export function RailSkeleton({ items, iconOnly }: { items: number; iconOnly?: boolean }) {
   return (
     <>
       {Array.from({ length: items }).map((_, i) => (
         <div key={i} className="flex w-full flex-col items-center gap-1.5 py-2" aria-hidden="true">
           <Skeleton className="size-5 rounded-full bg-white/10" />
-          <Skeleton className="h-2.5 w-10 bg-white/10" />
+          {!iconOnly && <Skeleton className="h-2.5 w-10 bg-white/10" />}
         </div>
       ))}
     </>
@@ -513,7 +513,7 @@ export function AppShellSkeleton() {
             <div className="flex w-full justify-center py-2">
               <Skeleton className="size-9 rounded-full bg-white/10" />
             </div>
-            <RailSkeleton items={2} />
+            <RailSkeleton items={2} iconOnly />
             <div className="flex justify-center">
               <RailVersion />
             </div>

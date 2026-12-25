@@ -11,12 +11,15 @@ function RailItem({
   section,
   active,
   badge,
+  iconOnly,
   onNavigate,
 }: {
   section: RailSection;
   active: boolean;
   /** Счётчик на иконке («Клуб» — неотработанные заявки клиентов). */
   badge?: number;
+  /** Без подписи: название — в подсказке и для экранного диктора. */
+  iconOnly?: boolean;
   onNavigate?: () => void;
 }) {
   const content = (
@@ -47,15 +50,17 @@ function RailItem({
           />
         )}
       </span>
-      <span
-        className={cn(
-          "line-clamp-2 w-full text-center text-[11px] leading-tight break-words",
-          "hyphens-manual",
-          active ? "font-semibold text-white" : "font-medium text-white/70",
-        )}
-      >
-        {section.title}
-      </span>
+      {!iconOnly && (
+        <span
+          className={cn(
+            "line-clamp-2 w-full text-center text-[11px] leading-tight break-words",
+            "hyphens-manual",
+            active ? "font-semibold text-white" : "font-medium text-white/70",
+          )}
+        >
+          {section.title}
+        </span>
+      )}
     </>
   );
   const itemClass =
@@ -96,7 +101,8 @@ function RailItem({
 
 /**
  * Рейка разделов — узкая колонка слева от бокового меню: иконка и подпись
- * под ней. Меню справа — пункты клуба («Клуб» — всё, что относится к
+ * под ней (у нижних «Уведомлений» и «Управления» — только иконка: экономим
+ * высоту, решение владельца 2026-12-25). Меню справа — пункты клуба («Клуб» — всё, что относится к
  * студии, и общие для студий «Сотрудники») или своё меню раздела
  * («Мобильное приложение», «База знаний», «Управление») — общее для всех
  * студий. На телефоне рейки нет — разделы в нижней панели (mobile-nav.tsx).
@@ -106,9 +112,9 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
 
   // Пока права грузятся — скелетоны на месте разделов: иначе рейка сначала
   // пустая, а потом разделы «выпрыгивают».
-  const renderGroup = (entries: RailEntry[] | null, count: number) =>
+  const renderGroup = (entries: RailEntry[] | null, count: number, iconOnly = false) =>
     !entries ? (
-      <RailSkeleton items={count} />
+      <RailSkeleton items={count} iconOnly={iconOnly} />
     ) : (
       entries.map(({ section, badge }) => (
         <RailItem
@@ -116,6 +122,7 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
           section={section}
           active={section.key === activeKey}
           badge={badge}
+          iconOnly={iconOnly}
           onNavigate={onNavigate}
         />
       ))
@@ -136,7 +143,7 @@ export function AppRail({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       {/* Внизу: «Управление» и в самом низу — кто вошёл (аватарка, по нажатию — выход). */}
       <div className="flex w-full flex-col items-center gap-1 border-t border-white/10 pt-2">
-        {renderGroup(admin, ADMIN_SECTIONS.length)}
+        {renderGroup(admin, ADMIN_SECTIONS.length, true)}
         <RailAccount />
       </div>
     </nav>
