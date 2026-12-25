@@ -4,7 +4,15 @@ import { tagDiff } from "@/lib/kb/tags";
 
 import { blocksToMarkdown, type MergeResult } from "../markdown";
 import { zonedIso } from "../time";
-import { defineTool, ToolError, zId, type ToolContext, type ToolDef } from "../tool";
+import {
+  defineTool,
+  PALETTE_HELP,
+  ToolError,
+  zId,
+  zPaletteColor,
+  type ToolContext,
+  type ToolDef,
+} from "../tool";
 import {
   baseWithLevel,
   canEdit,
@@ -102,18 +110,6 @@ const ICON_HELP = `Иконка раздела (папки верхнего ур
   .join(", ")}`;
 const iconValue = (icon: string | null | undefined) =>
   icon === undefined ? undefined : icon === "folder" ? null : icon;
-
-const TAG_COLORS = [
-  "gray",
-  "red",
-  "orange",
-  "yellow",
-  "green",
-  "teal",
-  "blue",
-  "purple",
-  "pink",
-] as const;
 
 const zText = z.string().max(300_000);
 const zDraftVersion = z
@@ -789,7 +785,7 @@ const tagSave = defineTool({
     tag_id: zId("Тег для изменения — id из kb_tags; без него создаётся новый").optional(),
     base_id: zBase("База нового тега").optional(),
     name: z.string().min(1).max(60).optional().describe("Название тега"),
-    color: z.enum(TAG_COLORS).optional().describe("Цвет плашки тега"),
+    color: zPaletteColor.optional().describe(`Цвет плашки тега: ${PALETTE_HELP}`),
   },
   async run(a, ctx) {
     let tag: TagRow;

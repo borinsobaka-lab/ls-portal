@@ -133,6 +133,29 @@ describe.skipIf(!url)("проекты, шаблоны, регулярные за
     };
   };
 
+  test("иконка проекта: в списке, у задачи и в календаре; старая вкладка её не сбрасывает", async () => {
+    await scenario(async (tx) => {
+      const { a } = await people(tx);
+      await as(tx, a);
+      const pr = await project(tx, { title: "Казань", color: "#16a34a", icon: "city" });
+      const r = await create(tx, { title: "Афиша", assignees: [a], project_id: pr });
+      const icons = async () => {
+        const [{ l }] = await tx`select task_projects_list() as l`;
+        const [{ o }] = await tx`select cal_source_options() as o`;
+        const t = (await get(tx, r.tasks[0].number)) as unknown as { project: { icon: string | null } };
+        return [l[0].icon, o.projects[0].icon, t.project.icon];
+      };
+      expect(await icons()).toEqual(["city", "city", "city"]);
+      await tx`select task_project_save(${pr}, ${{ title: "Казань", color: "#16a34a" }}::jsonb)`;
+      expect(await icons()).toEqual(["city", "city", "city"]);
+      await tx`select task_project_save(${pr}, ${{ title: "Казань", icon: "" }}::jsonb)`;
+      expect(await icons()).toEqual([null, null, null]);
+      expect(
+        await failure(tx, () => tx`select task_project_save(${pr}, ${{ title: "Казань", icon: "Город!" }}::jsonb)`),
+      ).toContain("project_icon_invalid");
+    });
+  });
+
   test("проект: владелец, стадии, чат, закрытый и открытый, задачи видят участники", async () => {
     await scenario(async (tx) => {
       const { a, b, c, d } = await people(tx);

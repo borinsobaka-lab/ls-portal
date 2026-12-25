@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { MarkIcon } from "@/components/mark-icon";
 import {
   BellOffSolid,
   Buildings2Solid,
@@ -591,12 +592,11 @@ const ChatListRow = memo(function ChatListRow({
                       }
                     >
                       <span className="w-4">{inside && <Check className="size-4" />}</span>
-                      {f.color && (
-                        <span
-                          className="size-2.5 shrink-0 rounded-full"
-                          style={{ background: paletteHex(f.color) ?? undefined }}
-                        />
-                      )}
+                      <MarkIcon
+                        icon={f.icon}
+                        className="size-4 shrink-0"
+                        style={{ color: paletteHex(f.color) ?? "var(--muted-foreground)" }}
+                      />
                       {f.title}
                     </ContextMenuItem>
                   );

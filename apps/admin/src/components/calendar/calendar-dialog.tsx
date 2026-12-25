@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, FolderOpen, Globe, Loader2, Plus, Trash2, User, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DescriptionField } from "@/components/description-field";
 import { MarkdownDescription } from "@/components/markdown-description";
@@ -41,7 +42,7 @@ import {
   deleteCalendar,
   saveCalendar,
 } from "@/lib/calendar/data";
-import { CAL_COLOR_KEYS, CAL_COLORS, calErrorText, LEVEL_LABEL } from "@/lib/calendar/logic";
+import { calErrorText, LEVEL_LABEL } from "@/lib/calendar/logic";
 import type { CalAccessRow, CalColor, CalLevel, CalendarFull } from "@/lib/calendar/types";
 import { companyStructureQuery, unitChildren } from "@/lib/company";
 import { cn } from "@/lib/utils";
@@ -114,7 +115,7 @@ function CalendarForm({
   const qc = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   const [name, setName] = useState(value?.name ?? "");
-  const [color, setColor] = useState<CalColor>(value?.color ?? "teal");
+  const [color, setColor] = useState<CalColor>(value?.color ?? "green");
   const [description, setDescription] = useState(value?.description ?? "");
   const [access, setAccess] = useState<CalAccessRow[]>(value?.access ?? []);
   const [busy, setBusy] = useState(false);
@@ -187,24 +188,7 @@ function CalendarForm({
           />
         </FormField>
         <FormField label="Цвет" htmlFor={null}>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Цвет">
-            {CAL_COLOR_KEYS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={color === c}
-                aria-label={CAL_COLORS[c].label}
-                title={CAL_COLORS[c].label}
-                disabled={!manage}
-                className="flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-shadow aria-checked:ring-2 aria-checked:ring-foreground"
-                style={{ backgroundColor: CAL_COLORS[c].solid }}
-                onClick={() => setColor(c)}
-              >
-                {color === c && <Check className="size-4 text-white" />}
-              </button>
-            ))}
-          </div>
+          <ColorGrid required value={color} disabled={!manage} onChange={setColor} />
         </FormField>
         <FormField
           label="Описание"

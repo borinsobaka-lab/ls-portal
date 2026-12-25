@@ -85,7 +85,7 @@ describe("таблица регулярных", () => {
         mine: false,
         owner_id: "анна",
         task: { title: "Касса", assignees: ["борис", "я"] },
-        project: { id: "p1", title: "Казань", color: null },
+        project: { id: "p1", title: "Казань", color: null, icon: null },
         next_run_at: "2026-12-25T06:00:00Z",
       },
     ),

@@ -1,14 +1,18 @@
 import { z } from "zod/v4";
 
-import { CAL_COLOR_KEYS } from "@/lib/calendar/logic";
-import type { CalColor, CalendarFull } from "@/lib/calendar/types";
+import type { CalendarFull } from "@/lib/calendar/types";
 
-import { defineTool, ToolError, zId, type ToolContext, type ToolDef } from "../tool";
+import {
+  defineTool,
+  PALETTE_HELP,
+  ToolError,
+  zId,
+  zPaletteColor,
+  type ToolContext,
+  type ToolDef,
+} from "../tool";
 import {
   accessToRows,
-  CAL_COLOR_HELP,
-  EVENT_COLOR_HELP,
-  EVENT_COLOR_KEYS,
   eventUrl,
   eventView,
   LEVEL_HELP,
@@ -54,8 +58,7 @@ const zTimezone = z
 const zTitle = z.string().min(1).max(300);
 const zDescription = z.string().max(20_000);
 const zAttendees = z.array(zId("id человека из people_find")).max(200);
-const zColor = z.enum(EVENT_COLOR_KEYS);
-const COLOR_DESCRIBE = `Свой цвет события: ${EVENT_COLOR_HELP}`;
+const COLOR_DESCRIBE = `Свой цвет события: ${PALETTE_HELP}`;
 
 /** Напоминания по умолчанию, как в форме портала: за 15 минут; весь день — в его день в 9:00. */
 const defaultReminders = (allDay: boolean) => (allDay ? [-540] : [15]);
@@ -92,7 +95,7 @@ const eventCreate = defineTool({
         `${zReminders.description}. По умолчанию — за 15 минут, у события на весь день — в его день в 9:00`,
       ),
     repeat: zRepeat.optional(),
-    color: zColor.optional().describe(`${COLOR_DESCRIBE}. Без него — цвет календаря`),
+    color: zPaletteColor.optional().describe(`${COLOR_DESCRIBE}. Без него — цвет календаря`),
     call: z
       .boolean()
       .optional()
@@ -140,7 +143,7 @@ const editFields = {
   add_attendee_ids: zAttendees.optional().describe("Пригласить ещё этих людей"),
   remove_attendee_ids: zAttendees.optional().describe("Убрать этих участников"),
   reminders: zReminders.optional(),
-  color: zColor.nullable().optional().describe(`${COLOR_DESCRIBE}; null — цвет календаря`),
+  color: zPaletteColor.nullable().optional().describe(`${COLOR_DESCRIBE}; null — цвет календаря`),
   call: z.boolean().optional().describe("Включить или выключить звонок в событии"),
 };
 
@@ -379,9 +382,7 @@ const eventSetReminders = defineTool({
 
 // ================================================================ общие календари
 
-const zCalColor = z
-  .enum(CAL_COLOR_KEYS as [CalColor, ...CalColor[]])
-  .describe(`Цвет календаря: ${CAL_COLOR_HELP}`);
+const zCalColor = zPaletteColor.describe(`Цвет календаря: ${PALETTE_HELP}`);
 const ACCESS_HELP = `access — кому открыт: вся компания (нужно право «Календари компании»), подразделение (своё или
   ниже — руководителю и заместителю), участники проекта (сотрудник — участник проекта), отдельный сотрудник
   (кого можно звать на встречи); что доступно сотруднику — calendar_access_options. ${LEVEL_HELP}`;

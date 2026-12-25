@@ -1,11 +1,19 @@
 import { z } from "zod/v4";
 
 import { sourceText } from "@/lib/chats/content";
-import { TOPIC_COLORS } from "@/lib/chats/topics";
 import type { ChatFolder, ChatSource } from "@/lib/chats/types";
 
 import { zonedIso } from "../time";
-import { defineTool, ToolError, zId, zMoment, type ToolDef } from "../tool";
+import {
+  defineTool,
+  PALETTE_HELP,
+  ToolError,
+  zId,
+  zMarkIcon,
+  zMoment,
+  zPaletteColor,
+  type ToolDef,
+} from "../tool";
 import { chatName, chatType, chatUrl, explain, loadChat, zChat } from "./chats-common.server";
 
 /** Отказ второго шага действия — словами, для warning в ответе. */
@@ -360,11 +368,6 @@ const deleteChat = defineTool({
 
 // ---------------------------------------------------------------- темы
 
-const COLORS = Object.keys(TOPIC_COLORS) as [string, ...string[]];
-const COLOR_HELP = Object.entries(TOPIC_COLORS)
-  .map(([key, c]) => `${key} — ${c.label.toLowerCase()}`)
-  .join(", ");
-
 const topicSave = defineTool({
   name: "chats_topic_save",
   section: "chats",
@@ -379,7 +382,7 @@ const topicSave = defineTool({
     chat_id: zChat(" группы — для новой темы").optional(),
     topic_id: zId("id темы из chats_get — изменить её").optional(),
     title: z.string().min(1).max(100).optional().describe("Название темы"),
-    color: z.enum(COLORS).optional().describe(`Цвет темы: ${COLOR_HELP}`),
+    color: zPaletteColor.optional().describe(`Цвет темы: ${PALETTE_HELP}`),
     closed: z.boolean().optional().describe("Закрыть тему (только при изменении)"),
   },
   async run(a, ctx) {
@@ -420,25 +423,12 @@ const topicSave = defineTool({
 
 // ---------------------------------------------------------------- папки
 
-const FOLDER_COLORS = [
-  "green",
-  "yellow",
-  "orange",
-  "red",
-  "purple",
-  "blue",
-  "sky",
-  "lime",
-  "pink",
-  "gray",
-] as const;
-
 const folderSave = defineTool({
   name: "chats_folder_save",
   section: "chats",
   title: "Создать или изменить папку чатов",
   description: `Своя папка сотрудника в разделе «Чаты» (до 20 папок, видит только он). Без folder_id — новая папка
-    (нужен title). С folder_id — изменить: title, color, chat_ids — список чатов папки ЦЕЛИКОМ (заменяет прежний;
+    (нужен title). С folder_id — изменить: title, color, icon, chat_ids — список чатов папки ЦЕЛИКОМ (заменяет прежний;
     чтобы добавить один чат, возьмите текущие из chats_folders и допишите). Чаты, где сотрудник не участник, в
     папку не попадут.`,
   write: true,
@@ -446,7 +436,8 @@ const folderSave = defineTool({
     folder_id: zId("id папки из chats_folders — изменить её").optional(),
     title: z.string().min(1).max(40).optional().describe("Название папки"),
     chat_ids: z.array(zChat()).max(500).optional().describe("Чаты папки — список целиком"),
-    color: z.enum(FOLDER_COLORS).optional().describe("Цвет папки"),
+    color: zPaletteColor.optional().describe(`Цвет папки: ${PALETTE_HELP}`),
+    icon: zMarkIcon.optional().describe("Иконка папки; folder — обычная папка"),
   },
   async run(a, ctx) {
     let title = a.title;
@@ -466,11 +457,18 @@ const folderSave = defineTool({
       p_chat_ids: chatIds ?? [],
       p_sort_order: null,
       p_color: a.color ?? null,
+      p_icon: a.icon ?? null,
     });
     const saved = ((await ctx.rpc<ChatFolder[] | null>("chat_folders_list")) ?? []).find(
       (f) => f.id === id,
     );
-    return { id, title: saved?.title, color: saved?.color, chats: saved?.chat_ids.length ?? 0 };
+    return {
+      id,
+      title: saved?.title,
+      color: saved?.color,
+      icon: saved?.icon ?? undefined,
+      chats: saved?.chat_ids.length ?? 0,
+    };
   },
 });
 

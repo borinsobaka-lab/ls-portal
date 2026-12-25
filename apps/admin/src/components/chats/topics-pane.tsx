@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { BellOffSolid, LockKeyholeSolid } from "@/components/chats/solid-icons";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -48,14 +49,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { chatTime, chatTitle, systemText } from "@/lib/chats/content";
 import { chatErrorText, chatRpc, createTopic, deleteTopic, updateTopic } from "@/lib/chats/data";
 import { shortName, usePeople } from "@/lib/chats/people";
-import {
-  canCreateTopic,
-  canManageTopic,
-  TOPIC_COLOR_KEYS,
-  TOPIC_COLORS,
-  topicColor,
-  topicsOf,
-} from "@/lib/chats/topics";
+import { canCreateTopic, canManageTopic, topicColor, topicsOf } from "@/lib/chats/topics";
 import type { ChatRow } from "@/lib/chats/types";
 import { cn } from "@/lib/utils";
 
@@ -464,23 +458,7 @@ function TopicForm({
           />
         </FormField>
         <FormField label="Цвет" htmlFor={null}>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Цвет темы">
-            {TOPIC_COLOR_KEYS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={color === c}
-                aria-label={TOPIC_COLORS[c].label}
-                title={TOPIC_COLORS[c].label}
-                className="flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-background aria-checked:ring-2 aria-checked:ring-foreground"
-                style={{ backgroundColor: TOPIC_COLORS[c].hex }}
-                onClick={() => setColor(c)}
-              >
-                {color === c && <Check className="size-4 text-white" />}
-              </button>
-            ))}
-          </div>
+          <ColorGrid required value={color} onChange={setColor} />
         </FormField>
       </DialogBody>
       <DialogFooter>

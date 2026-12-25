@@ -3,8 +3,8 @@
  * — «Все чаты», «Личные», «Группы»… (виды чатов), блок «Папки» — свои
  * папки и «Новая папка». У пункта — число чатов с непрочитанным; правой
  * кнопкой — «Прочитать всё» (Д.3), у своей папки — «Изменить» и «Удалить».
- * Блоки не сворачиваются. Выбранное — в адресе `?f=`. Свои папки — своего
- * цвета (`lib/palette.ts`), порядок — нажать, удержать и перетащить
+ * Блоки не сворачиваются. Выбранное — в адресе `?f=`. Свои папки — со
+ * своей иконкой (`lib/mark-icons.ts`) и цвета (`lib/palette.ts`), порядок — нажать, удержать и перетащить
  * (hooks/use-press-sort.ts) или «Выше» / «Ниже» в меню папки.
  */
 import { useMemo, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { FolderDialog } from "@/components/chats/dialogs";
+import { MarkIcon, markIcon } from "@/components/mark-icon";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
   ContextMenu,
@@ -28,7 +29,7 @@ import {
   UserSpeakRounded,
   UsersGroupRounded,
 } from "@/components/nav-icons";
-import { AddCircle, Folder, FolderOpen, User } from "@/components/nav-icons-more";
+import { AddCircle, FolderOpen, User } from "@/components/nav-icons-more";
 import {
   SidebarNavButton,
   SidebarNavContent,
@@ -145,9 +146,9 @@ export function ChatFolderChips({ className }: { className?: string }) {
                 active && "text-selected-foreground",
               )}
             >
-              {it.folder?.color && (
-                <Folder
-                  active
+              {it.folder && (
+                <MarkIcon
+                  icon={it.folder.icon}
                   className="size-4 shrink-0"
                   style={{ color: paletteHex(it.folder.color) ?? undefined }}
                 />
@@ -222,7 +223,7 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const row = (it: Item) => {
     const unread = unreadOf(it.key);
-    const icon = ICONS[it.key as keyof typeof ICONS] ?? Folder;
+    const icon = it.folder ? markIcon(it.folder.icon) : ICONS[it.key as keyof typeof ICONS];
     const active = current === it.key;
     const color = paletteHex(it.folder?.color);
     const index = it.folder ? ownIds.indexOf(it.key) : -1;

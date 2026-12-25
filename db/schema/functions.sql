@@ -13913,7 +13913,7 @@ AS $function$
   select array['radicchio', 'cherry', 'flamingo', 'tomato', 'tangerine', 'pumpkin', 'mango',
                'banana', 'citron', 'avocado', 'pistachio', 'basil', 'sage', 'eucalyptus',
                'peacock', 'cobalt', 'blueberry', 'lavender', 'wisteria', 'grape', 'amethyst',
-               'graphite', 'birch', 'cocoa']
+               'graphite', 'birch', 'cocoa'] || public.palette_colors()
 $function$;
 
 -- cal_event_delete(p_id uuid, p_occ timestamp with time zone) — выдана: authenticated, service_role
@@ -15105,7 +15105,7 @@ begin
                 where m.user_id = v_uid and m.member_role in ('head', 'deputy')
                   and (m.unit_id = u.id or m.unit_id = any (u.path)))), '[]'::jsonb),
     'projects', coalesce((
-      select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'color', p.color) order by lower(p.title))
+      select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'color', p.color, 'icon', p.icon) order by lower(p.title))
         from public.task_projects p
        where p.archived_at is null
          and exists (select 1 from public.task_project_members pm
@@ -17407,8 +17407,8 @@ AS $function$
   delete from public.chat_folders where id = p_id and user_id = auth.uid()
 $function$;
 
--- chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer, p_color text) — выдана: authenticated
-CREATE OR REPLACE FUNCTION public.chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer DEFAULT NULL::integer, p_color text DEFAULT NULL::text)
+-- chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer, p_color text, p_icon text) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.chat_folder_save(p_id uuid, p_title text, p_chat_ids uuid[], p_sort_order integer DEFAULT NULL::integer, p_color text DEFAULT NULL::text, p_icon text DEFAULT NULL::text)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -17418,15 +17418,18 @@ declare
   v_uid uuid := public.chat_require_portal();
   v_title text := btrim(coalesce(p_title, ''));
   v_color text := nullif(p_color, '');
+  v_icon text := nullif(nullif(p_icon, ''), 'folder');
   v_ids uuid[];
   v_id uuid;
 begin
   if char_length(v_title) not between 1 and 40 then
     raise exception 'chat_folder_title_invalid' using errcode = '22023';
   end if;
-  if v_color is not null and v_color not in
-     ('green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'gray') then
+  if v_color is not null and v_color <> all (public.palette_colors()) then
     raise exception 'chat_folder_color_invalid' using errcode = '22023';
+  end if;
+  if v_icon is not null and v_icon !~ '^[a-z0-9-]{1,32}$' then
+    raise exception 'chat_folder_icon_invalid' using errcode = '22023';
   end if;
   select coalesce(array_agg(distinct x), '{}') into v_ids
     from unnest(coalesce(p_chat_ids, '{}')) x
@@ -17435,15 +17438,16 @@ begin
     if (select count(*) from public.chat_folders where user_id = v_uid) >= 20 then
       raise exception 'chat_too_many_folders' using errcode = '22023';
     end if;
-    insert into public.chat_folders (user_id, title, chat_ids, color, sort_order)
-    values (v_uid, v_title, v_ids, v_color,
+    insert into public.chat_folders (user_id, title, chat_ids, color, icon, sort_order)
+    values (v_uid, v_title, v_ids, v_color, v_icon,
             coalesce(p_sort_order, (select coalesce(max(sort_order), 0) + 1 from public.chat_folders
                                      where user_id = v_uid)))
     returning id into v_id;
   else
     update public.chat_folders
        set title = v_title, chat_ids = v_ids, sort_order = coalesce(p_sort_order, sort_order),
-           color = case when p_color is null then color else v_color end
+           color = case when p_color is null then color else v_color end,
+           icon = case when p_icon is null then icon else v_icon end
      where id = p_id and user_id = v_uid
     returning id into v_id;
     if v_id is null then
@@ -17456,7 +17460,7 @@ $function$;
 
 -- chat_folders_list() — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.chat_folders_list()
- RETURNS TABLE(id uuid, title text, sort_order integer, chat_ids uuid[], color text)
+ RETURNS TABLE(id uuid, title text, sort_order integer, chat_ids uuid[], color text, icon text)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
@@ -17465,7 +17469,7 @@ AS $function$
          array(select x from unnest(f.chat_ids) x
                 where exists (select 1 from public.chat_members cm
                                where cm.chat_id = x and cm.user_id = auth.uid())),
-         f.color
+         f.color, f.icon
     from public.chat_folders f
    where f.user_id = auth.uid()
    order by f.sort_order, f.created_at
@@ -27828,6 +27832,17 @@ begin
 end;
 $function$;
 
+-- palette_colors() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.palette_colors()
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select array['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'gray',
+               'green-dark', 'yellow-dark', 'orange-dark', 'red-dark', 'purple-dark', 'blue-dark',
+               'teal', 'lime-dark', 'pink-dark', 'gray-dark']
+$function$;
+
 -- pay_scheme_amount(p_min_amount numeric, p_min_up_to integer, p_per_person numeric, p_bonuses jsonb, p_people integer) — выдана: anon, authenticated, service_role
 CREATE OR REPLACE FUNCTION public.pay_scheme_amount(p_min_amount numeric, p_min_up_to integer, p_per_person numeric, p_bonuses jsonb, p_people integer)
  RETURNS numeric
@@ -35059,8 +35074,7 @@ AS $function$
 declare
   v_uid uuid := public.chat_require_portal();
 begin
-  if p_color is not null and p_color not in ('green', 'yellow', 'orange', 'red', 'purple',
-                                             'blue', 'sky', 'lime', 'pink', 'gray') then
+  if p_color is not null and p_color <> all (public.palette_colors()) then
     raise exception 'task_plan_column_invalid' using errcode = '22023';
   end if;
   update public.task_plan_columns set color = p_color where id = p_id and user_id = v_uid;
@@ -35314,8 +35328,7 @@ declare
   v_uid uuid := public.chat_require_portal();
 begin
   if p_stage is null or p_stage not in ('inbox', 'done')
-     or (p_color is not null and p_color not in ('green', 'yellow', 'orange', 'red', 'purple',
-                                                 'blue', 'sky', 'lime', 'pink', 'gray')) then
+     or (p_color is not null and p_color <> all (public.palette_colors())) then
     raise exception 'task_plan_column_invalid' using errcode = '22023';
   end if;
   if p_color is null then
@@ -35351,7 +35364,7 @@ CREATE OR REPLACE FUNCTION public.task_project_brief(p_project uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select jsonb_build_object('id', p.id, 'title', p.title, 'color', p.color)
+  select jsonb_build_object('id', p.id, 'title', p.title, 'color', p.color, 'icon', p.icon)
     from public.task_projects p where p.id = p_project
 $function$;
 
@@ -35471,7 +35484,7 @@ CREATE OR REPLACE FUNCTION public.task_project_json(pr task_projects, p_uid uuid
  SET search_path TO 'public'
 AS $function$
   select jsonb_build_object(
-    'id', pr.id, 'title', pr.title, 'description', pr.description, 'color', pr.color,
+    'id', pr.id, 'title', pr.title, 'description', pr.description, 'color', pr.color, 'icon', pr.icon,
     'kind', pr.kind, 'visibility', pr.visibility, 'deadline_rule', pr.deadline_rule,
     'requires_review', pr.requires_review, 'unit_id', pr.unit_id, 'unit_scope', pr.unit_scope,
     'with_subunits', pr.with_subunits, 'chat_id', pr.chat_id, 'archived_at', pr.archived_at,
@@ -35609,6 +35622,7 @@ declare
   v_uid uuid := public.chat_require_portal();
   v_id uuid := p_id;
   v_title text := btrim(coalesce(p->>'title', ''));
+  v_icon text := nullif(nullif(p->>'icon', ''), 'folder');
   v_chat uuid;
   i integer := 0;
   s text;
@@ -35616,10 +35630,13 @@ begin
   if char_length(v_title) not between 1 and 120 then
     raise exception 'project_title_invalid' using errcode = '22023';
   end if;
+  if v_icon is not null and v_icon !~ '^[a-z0-9-]{1,32}$' then
+    raise exception 'project_icon_invalid' using errcode = '22023';
+  end if;
   if v_id is null then
-    insert into public.task_projects (title, description, color, kind, visibility, deadline_rule,
+    insert into public.task_projects (title, description, color, icon, kind, visibility, deadline_rule,
                                       requires_review, unit_id, unit_scope, with_subunits, created_by)
-    values (v_title, nullif(btrim(coalesce(p->>'description', '')), ''), nullif(p->>'color', ''),
+    values (v_title, nullif(btrim(coalesce(p->>'description', '')), ''), nullif(p->>'color', ''), v_icon,
             coalesce(nullif(p->>'kind', ''), 'project'), coalesce(nullif(p->>'visibility', ''), 'closed'),
             coalesce(nullif(p->>'deadline_rule', ''), 'reason'),
             coalesce((p->>'requires_review')::boolean, false), nullif(p->>'unit_id', '')::uuid,
@@ -35660,6 +35677,8 @@ begin
      set title = v_title,
          description = nullif(btrim(coalesce(p->>'description', '')), ''),
          color = nullif(p->>'color', ''),
+         -- Старая вкладка портала иконку не присылает — остаётся прежняя.
+         icon = case when p ? 'icon' then v_icon else icon end,
          kind = coalesce(nullif(p->>'kind', ''), kind),
          visibility = coalesce(nullif(p->>'visibility', ''), visibility),
          deadline_rule = coalesce(nullif(p->>'deadline_rule', ''), deadline_rule),
@@ -36859,8 +36878,7 @@ begin
   if v_name = '' then
     raise exception 'task_tag_invalid' using errcode = '22023';
   end if;
-  if p_color is not null and p_color not in
-     ('gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink') then
+  if p_color is not null and p_color <> all (public.palette_colors()) then
     raise exception 'task_tag_invalid' using errcode = '22023';
   end if;
   if p_id is null then

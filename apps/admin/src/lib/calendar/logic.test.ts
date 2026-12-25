@@ -7,6 +7,7 @@ import {
   durationLabel,
   durationOptions,
   eventColor,
+  eventColorOf,
   eventWhen,
   formPayload,
   formProblem,
@@ -15,7 +16,6 @@ import {
   newEventForm,
   reminderLabel,
   rruleText,
-  textOnColor,
   wallClock,
   type EventForm,
 } from "./logic";
@@ -238,10 +238,9 @@ describe("срок, цвет, звонок", () => {
     const p = formPayload(base({ color: "tomato", video: true }), TZ);
     expect([p.color, p.video, p.location]).toEqual(["tomato", true, ""]);
     expect(eventColor("tomato", "blue")).toBe("#D50000");
+    expect(eventColorOf("teal")?.hex).toBe("#0d9488");
     expect(eventColor(null, "blue")).toBe(calColor("blue"));
     expect(eventColor("нет-такого", "green")).toBe(calColor("green"));
-    expect(textOnColor("#F6BF26")).toBe("#1F2937");
-    expect(textOnColor("#D50000")).toBe("#fff");
   });
 });
 

@@ -159,16 +159,18 @@ const shell = new Set(
   ),
 );
 
-const blocks: string[] = [];
-const more: string[] = [];
-for (const [name, category] of Object.entries(ICONS)) {
+const block = async (name: string, category: string) => {
   const mod = await import(`@solar-icons/react/ssr/${category}/${name}`);
   const variants = Object.entries(WEIGHTS)
     .map(([key, weight]) => `    ${key}: ${render(mod.default, weight)},`)
     .join("\n");
-  (shell.has(name) ? blocks : more).push(
-    `export const ${name} = /* @__PURE__ */ navIcon("${name}", {\n${variants}\n});`,
-  );
+  return `export const ${name} = /* @__PURE__ */ navIcon("${name}", {\n${variants}\n});`;
+};
+
+const blocks: string[] = [];
+const more: string[] = [];
+for (const [name, category] of Object.entries(ICONS)) {
+  (shell.has(name) ? blocks : more).push(await block(name, category));
 }
 
 for (const name of shell) if (!(name in ICONS)) throw new Error(`нет иконки ${name} в ICONS`);
@@ -187,6 +189,60 @@ ${list.join("\n\n")}
   );
 write("nav-icons", "Иконки рейки и меню разделов: Solar — грузятся с первой страницей.", blocks);
 write("nav-icons-more", "Остальные иконки Solar — отдельным чанком, вместе с разделами.", more);
+// Иконки, которые есть только в выборе иконки папки чатов и проекта
+// (lib/mark-icons.ts) — отдельным чанком: грузится, когда такую иконку
+// показывают или открыли выбор.
+const PICK: Record<string, string> = {
+  Basketball: "sports",
+  Bookmark: "school",
+  Box: "ui",
+  Calculator: "school",
+  Camera: "video",
+  CartLarge: "shopping",
+  Clapperboard: "video",
+  Compass: "map",
+  Confetti: "ui",
+  CupHot: "food",
+  Delivery: "ui",
+  Gallery: "video",
+  Global: "map",
+  HeartPulse: "medicine",
+  Hourglass: "time",
+  Inbox: "messages",
+  Key: "security",
+  Laptop: "devices",
+  Layers: "tools",
+  Leaf: "nature",
+  Like: "like",
+  LockKeyhole: "security",
+  MagicStick: "ui",
+  MedalRibbonStar: "like",
+  MedicalKit: "medicine",
+  Meditation: "sports",
+  Microphone: "video",
+  MusicNote: "video",
+  PaintRoller: "tools",
+  Palette: "tools",
+  Printer: "devices",
+  Routing2: "map",
+  Running2: "sports",
+  Safe2: "money",
+  Shop: "shopping",
+  SmileCircle: "faces",
+  Stopwatch: "time",
+  Stretching: "sports",
+  Suitcase: "nature",
+  Swimming: "sports",
+  TShirt: "ui",
+  Videocamera: "video",
+};
+const pick: string[] = [];
+for (const [name, category] of Object.entries(PICK)) {
+  if (name in ICONS) throw new Error(`${name} уже есть в ICONS — убрать из PICK`);
+  pick.push(await block(name, category));
+}
+write("nav-icons-pick", "Иконки Solar для выбора иконки папки чатов и проекта.", pick);
+
 // Залитые значки списка чатов (решение владельца 2026-12-24: тонкие контурные
 // терялись) — одно начертание Bold, отдельным файлом у раздела «Чаты».
 const SOLID: Record<string, string> = {
