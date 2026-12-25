@@ -21,6 +21,7 @@ import { keepPreviousData, queryOptions, useQuery, type QueryClient } from "@tan
 import { useCallback, useMemo, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
+import { celebrate } from "@/lib/confetti";
 import { playSound } from "@/lib/sounds";
 import { useRealtimeConnected } from "@/lib/chats/realtime-state";
 import { usePortalSettings } from "@/lib/notifications/data";
@@ -647,9 +648,10 @@ export const setTaskStatus = (
       p_action: action,
       p_comment: comment ?? null,
     });
-    // Задача выполнена (не «На проверку», не отмена) — звук.
+    // Задача выполнена (не «На проверку», не отмена) — звук и конфетти.
     if (card?.status === "done" && (action === "complete" || action === "accept")) {
       void playSound("success");
+      celebrate();
     }
     return card;
   });
