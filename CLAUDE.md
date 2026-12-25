@@ -2306,7 +2306,7 @@ DEPLOY.md.
   чат); актуальное определение — здесь. Тесты — `db/chats.test.ts`,
   `db/chat-topics.test.ts`.
   Число на кнопке «Чат проекта» (решение владельца 2026-12-25):
-  `db/migrations/2026-12-26_v_chat_unread_projects.sql` —
+  `db/migrations/2026-12-26_x_chat_unread_projects.sql` —
   `chat_unread_summary` (актуальное определение — здесь) отдаёт и `projects`
   (id чата проекта → новых сообщений, до 100, и у чата без звука): часть
   `chats` общего запроса счётчиков, отдельного запроса нет. Тесты —
