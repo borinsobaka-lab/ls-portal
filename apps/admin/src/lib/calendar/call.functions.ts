@@ -35,7 +35,7 @@ export const joinEventCall = createServerFn({ method: "POST" })
       };
       const { title, provider } = result;
       if (result.link) return { link: result.link, title, provider };
-      if (provider === "zoom") throw new Error("cal_zoom_pending");
+      if (provider !== "meet") throw new Error(`cal_${provider}_pending`);
       if (!kinescopeConfigured() || !hasSupabaseAdmin()) throw new Error("chat_call_disabled");
 
       const admin = getSupabaseAdmin();

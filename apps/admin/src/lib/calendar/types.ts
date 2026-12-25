@@ -49,15 +49,25 @@ export type RRule = {
   until?: string;
 };
 
-/** Где звонок события: LadyFitPro (комната Kinescope) или Zoom. */
-export type CallProvider = "meet" | "zoom";
+/** Где звонок события: LadyFitPro (комната Kinescope), Zoom или Яндекс Телемост. */
+export type CallProvider = "meet" | "zoom" | "telemost";
 
-/** Встреча Zoom события: ссылка и почему её ещё нет. */
-export type EventZoom = {
+/** Подключение Zoom или Телемоста человека (RPC cal_zoom_get / cal_telemost_get). */
+export type CallAccount = {
+  email: string | null;
+  status: "ok" | "revoked";
+  last_error: string | null;
+  connected_at: string;
+  /** Предстоящих событий со встречей в этом аккаунте. */
+  upcoming: number;
+};
+
+/** Встреча события в Zoom или Телемосте: ссылка и почему её ещё нет. */
+export type EventMeeting = {
   url: string | null;
   state: "ready" | "pending" | "error" | "disconnected";
   error: string | null;
-  /** В чьём аккаунте Zoom встреча. */
+  /** В чьём аккаунте встреча. */
   user_id: string | null;
 };
 
@@ -105,7 +115,8 @@ export type CalEvent = {
   original_start: string | null;
   video: boolean;
   call_provider: CallProvider;
-  zoom: EventZoom | null;
+  zoom: EventMeeting | null;
+  telemost: EventMeeting | null;
   /** Свой цвет события (ключ палитры или прежний — `eventColorOf`); null — цвет календаря. */
   color: string | null;
   reminders: number[];

@@ -111,6 +111,7 @@ import { Route as AuthenticatedAccessRolesIndexRouteImport } from './routes/_aut
 import { Route as AuthenticatedAcademyReviewIndexRouteImport } from './routes/_authenticated/academy/review/index'
 import { Route as AuthenticatedAcademyCoursesIndexRouteImport } from './routes/_authenticated/academy/courses/index'
 import { Route as ApiCalendarZoomCallbackRouteImport } from './routes/api/calendar/zoom/callback'
+import { Route as ApiCalendarTelemostCallbackRouteImport } from './routes/api/calendar/telemost/callback'
 import { Route as ApiCalendarGoogleCallbackRouteImport } from './routes/api/calendar/google/callback'
 import { Route as ApiAnalyticsVkCallbackIdRouteImport } from './routes/api/analytics/vk-callback/$id'
 import { Route as ApiAnalyticsV1SplatRouteImport } from './routes/api/analytics/v1/$'
@@ -737,6 +738,12 @@ const ApiCalendarZoomCallbackRoute = ApiCalendarZoomCallbackRouteImport.update({
   path: '/api/calendar/zoom/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCalendarTelemostCallbackRoute =
+  ApiCalendarTelemostCallbackRouteImport.update({
+    id: '/api/calendar/telemost/callback',
+    path: '/api/calendar/telemost/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiCalendarGoogleCallbackRoute =
   ApiCalendarGoogleCallbackRouteImport.update({
     id: '/api/calendar/google/callback',
@@ -1300,6 +1307,7 @@ export interface FileRoutesByFullPath {
   '/api/analytics/v1/$': typeof ApiAnalyticsV1SplatRoute
   '/api/analytics/vk-callback/$id': typeof ApiAnalyticsVkCallbackIdRoute
   '/api/calendar/google/callback': typeof ApiCalendarGoogleCallbackRoute
+  '/api/calendar/telemost/callback': typeof ApiCalendarTelemostCallbackRoute
   '/api/calendar/zoom/callback': typeof ApiCalendarZoomCallbackRoute
   '/academy/courses/': typeof AuthenticatedAcademyCoursesIndexRoute
   '/academy/review/': typeof AuthenticatedAcademyReviewIndexRoute
@@ -1473,6 +1481,7 @@ export interface FileRoutesByTo {
   '/api/analytics/v1/$': typeof ApiAnalyticsV1SplatRoute
   '/api/analytics/vk-callback/$id': typeof ApiAnalyticsVkCallbackIdRoute
   '/api/calendar/google/callback': typeof ApiCalendarGoogleCallbackRoute
+  '/api/calendar/telemost/callback': typeof ApiCalendarTelemostCallbackRoute
   '/api/calendar/zoom/callback': typeof ApiCalendarZoomCallbackRoute
   '/academy/courses': typeof AuthenticatedAcademyCoursesIndexRoute
   '/academy/review': typeof AuthenticatedAcademyReviewIndexRoute
@@ -1648,6 +1657,7 @@ export interface FileRoutesById {
   '/api/analytics/v1/$': typeof ApiAnalyticsV1SplatRoute
   '/api/analytics/vk-callback/$id': typeof ApiAnalyticsVkCallbackIdRoute
   '/api/calendar/google/callback': typeof ApiCalendarGoogleCallbackRoute
+  '/api/calendar/telemost/callback': typeof ApiCalendarTelemostCallbackRoute
   '/api/calendar/zoom/callback': typeof ApiCalendarZoomCallbackRoute
   '/_authenticated/academy/courses/': typeof AuthenticatedAcademyCoursesIndexRoute
   '/_authenticated/academy/review/': typeof AuthenticatedAcademyReviewIndexRoute
@@ -1823,6 +1833,7 @@ export interface FileRouteTypes {
     | '/api/analytics/v1/$'
     | '/api/analytics/vk-callback/$id'
     | '/api/calendar/google/callback'
+    | '/api/calendar/telemost/callback'
     | '/api/calendar/zoom/callback'
     | '/academy/courses/'
     | '/academy/review/'
@@ -1996,6 +2007,7 @@ export interface FileRouteTypes {
     | '/api/analytics/v1/$'
     | '/api/analytics/vk-callback/$id'
     | '/api/calendar/google/callback'
+    | '/api/calendar/telemost/callback'
     | '/api/calendar/zoom/callback'
     | '/academy/courses'
     | '/academy/review'
@@ -2170,6 +2182,7 @@ export interface FileRouteTypes {
     | '/api/analytics/v1/$'
     | '/api/analytics/vk-callback/$id'
     | '/api/calendar/google/callback'
+    | '/api/calendar/telemost/callback'
     | '/api/calendar/zoom/callback'
     | '/_authenticated/academy/courses/'
     | '/_authenticated/academy/review/'
@@ -2227,6 +2240,7 @@ export interface RootRouteChildren {
   ApiAnalyticsV1SplatRoute: typeof ApiAnalyticsV1SplatRoute
   ApiAnalyticsVkCallbackIdRoute: typeof ApiAnalyticsVkCallbackIdRoute
   ApiCalendarGoogleCallbackRoute: typeof ApiCalendarGoogleCallbackRoute
+  ApiCalendarTelemostCallbackRoute: typeof ApiCalendarTelemostCallbackRoute
   ApiCalendarZoomCallbackRoute: typeof ApiCalendarZoomCallbackRoute
 }
 
@@ -2944,6 +2958,13 @@ declare module '@tanstack/react-router' {
       path: '/api/calendar/zoom/callback'
       fullPath: '/api/calendar/zoom/callback'
       preLoaderRoute: typeof ApiCalendarZoomCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/calendar/telemost/callback': {
+      id: '/api/calendar/telemost/callback'
+      path: '/api/calendar/telemost/callback'
+      fullPath: '/api/calendar/telemost/callback'
+      preLoaderRoute: typeof ApiCalendarTelemostCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/calendar/google/callback': {
@@ -3809,6 +3830,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAnalyticsV1SplatRoute: ApiAnalyticsV1SplatRoute,
   ApiAnalyticsVkCallbackIdRoute: ApiAnalyticsVkCallbackIdRoute,
   ApiCalendarGoogleCallbackRoute: ApiCalendarGoogleCallbackRoute,
+  ApiCalendarTelemostCallbackRoute: ApiCalendarTelemostCallbackRoute,
   ApiCalendarZoomCallbackRoute: ApiCalendarZoomCallbackRoute,
 }
 export const routeTree = rootRouteImport

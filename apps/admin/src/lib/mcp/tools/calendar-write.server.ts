@@ -59,10 +59,10 @@ const zTitle = z.string().min(1).max(300);
 const zDescription = z.string().max(20_000);
 const zAttendees = z.array(zId("id человека из people_find")).max(200);
 const zCallProvider = z
-  .enum(["meet", "zoom"])
+  .enum(["meet", "zoom", "telemost"])
   .optional()
   .describe(
-    "Где звонок: meet — LadyFitPro, окно портала (по умолчанию); zoom — встреча в Zoom сотрудника, он должен заранее подключить Zoom в «Календарь» → «Интеграция». Задаёт и call: true. Ссылка Zoom появляется в течение минуты — в calendar_event_get",
+    "Где звонок: meet — LadyFitPro, окно портала (по умолчанию); zoom — встреча в Zoom сотрудника, telemost — в его Яндекс Телемосте; Zoom и Телемост он должен заранее подключить в «Календарь» → «Интеграция». Задаёт и call: true. Ссылка Zoom или Телемоста появляется в течение минуты — в calendar_event_get",
   );
 const COLOR_DESCRIBE = `Свой цвет события: ${PALETTE_HELP}`;
 
@@ -166,7 +166,7 @@ type EditArgs = {
   reminders?: number[];
   color?: string | null;
   call?: boolean;
-  call_provider?: "meet" | "zoom";
+  call_provider?: "meet" | "zoom" | "telemost";
 };
 
 /** Поля правки, кроме времени, повтора и календаря, — для `cal_event_save`. */

@@ -328,7 +328,7 @@ export type EventForm = {
   color: string | null;
   /** В событии есть звонок — приглашённые видят «Подключиться». */
   video: boolean;
-  /** Где звонок: LadyFitPro или Zoom. */
+  /** Где звонок: LadyFitPro, Zoom или Телемост. */
   callProvider: CallProvider;
 };
 
@@ -554,6 +554,9 @@ const ERRORS: Record<string, string> = {
   cal_zoom_not_connected: "Сначала войдите в свой Zoom или выберите LadyFitPro",
   cal_zoom_disabled: "Zoom не настроен на сервере портала",
   cal_zoom_pending: "Встреча в Zoom ещё создаётся — попробуйте через минуту",
+  cal_telemost_not_connected: "Сначала войдите в свой Яндекс Телемост или выберите LadyFitPro",
+  cal_telemost_disabled: "Телемост не настроен на сервере портала",
+  cal_telemost_pending: "Ссылка Телемоста ещё создаётся — попробуйте через минуту",
   cal_invalid: "Проверьте данные события",
   cal_call_off: "В этом событии звонок выключен",
   chat_call_disabled: "Видеозвонки не настроены на сервере",
@@ -569,4 +572,9 @@ export function calErrorText(e: unknown): string {
 export const CALL_PROVIDER_LABEL: Record<CallProvider, string> = {
   meet: "LadyFitPro",
   zoom: "Zoom",
+  telemost: "Телемост",
 };
+
+/** «Звонок в …» — заголовок карточки события и сообщения о встрече. */
+export const callTitle = (p: CallProvider) =>
+  `Звонок в ${p === "telemost" ? "Телемосте" : CALL_PROVIDER_LABEL[p]}`;

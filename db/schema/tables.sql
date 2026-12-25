@@ -3546,8 +3546,9 @@ create table cal_events (
   call_room_link text,
   call_provider text default 'meet'::text not null,
   zoom_user_id uuid,
+  telemost_user_id uuid,
   constraint cal_events_calendar_id_fkey FOREIGN KEY (calendar_id) REFERENCES cal_calendars(id) ON DELETE CASCADE,
-  constraint cal_events_call_provider_check CHECK (call_provider = ANY (ARRAY['meet'::text, 'zoom'::text])),
+  constraint cal_events_call_provider_check CHECK (call_provider = ANY (ARRAY['meet'::text, 'zoom'::text, 'telemost'::text])),
   constraint cal_events_call_room_check CHECK ((call_room_id IS NULL) = (call_room_link IS NULL) AND (call_room_link IS NULL OR char_length(call_room_link) <= 1000)),
   constraint cal_events_color_check CHECK (color IS NULL OR (color = ANY (cal_event_colors()))),
   constraint cal_events_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -3569,6 +3570,7 @@ CREATE INDEX cal_events_starts_idx ON public.cal_events USING btree (starts_at);
 CREATE TRIGGER cal_events_chat_cards_au AFTER UPDATE OF title ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_chat_cards();
 CREATE TRIGGER cal_events_chat_cards_bd BEFORE DELETE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_chat_cards();
 CREATE TRIGGER cal_events_cleanup_ad AFTER DELETE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_cleanup_ad();
+CREATE TRIGGER cal_events_telemost_aiu AFTER INSERT OR UPDATE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_telemost();
 CREATE TRIGGER cal_events_zoom_aiu AFTER INSERT OR UPDATE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_zoom();
 CREATE TRIGGER cal_google_mark_event_aiud AFTER INSERT OR DELETE OR UPDATE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_google_mark_event();
 -- права anon: нет
@@ -3678,6 +3680,68 @@ create table cal_reminder_log (
   constraint cal_reminder_log_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
 CREATE INDEX cal_reminder_log_sent_idx ON public.cal_reminder_log USING btree (sent_at);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_telemost_accounts
+create table cal_telemost_accounts (
+  user_id uuid not null,
+  yandex_user_id text,
+  yandex_login text,
+  token_cipher text not null,
+  access_cipher text not null,
+  access_until timestamp with time zone not null,
+  refresh_at timestamp with time zone not null,
+  token_lease_until timestamp with time zone,
+  status text default 'ok'::text not null,
+  last_error text,
+  connected_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint cal_telemost_accounts_last_error_check CHECK (last_error IS NULL OR char_length(last_error) <= 500),
+  constraint cal_telemost_accounts_pkey PRIMARY KEY (user_id),
+  constraint cal_telemost_accounts_status_check CHECK (status = ANY (ARRAY['ok'::text, 'revoked'::text])),
+  constraint cal_telemost_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_telemost_meetings
+create table cal_telemost_meetings (
+  event_id uuid not null,
+  user_id uuid not null,
+  meeting_id text,
+  join_url text,
+  lease_until timestamp with time zone,
+  retry_at timestamp with time zone,
+  attempts integer default 0 not null,
+  last_error text,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint cal_telemost_meetings_event_id_fkey FOREIGN KEY (event_id) REFERENCES cal_events(id) ON DELETE CASCADE,
+  constraint cal_telemost_meetings_join_url_check CHECK (join_url IS NULL OR char_length(join_url) <= 1000),
+  constraint cal_telemost_meetings_last_error_check CHECK (last_error IS NULL OR char_length(last_error) <= 500),
+  constraint cal_telemost_meetings_pkey PRIMARY KEY (event_id)
+);
+CREATE INDEX cal_telemost_meetings_user_idx ON public.cal_telemost_meetings USING btree (user_id);
+CREATE INDEX cal_telemost_meetings_wait_idx ON public.cal_telemost_meetings USING btree (created_at) WHERE (join_url IS NULL);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
+-- Таблица cal_telemost_oauth_states
+create table cal_telemost_oauth_states (
+  state_hash text not null,
+  user_id uuid not null,
+  popup boolean default false not null,
+  expires_at timestamp with time zone not null,
+  constraint cal_telemost_oauth_states_pkey PRIMARY KEY (state_hash),
+  constraint cal_telemost_oauth_states_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
 -- RLS: включена
 -- права anon: нет
 -- права authenticated: нет
