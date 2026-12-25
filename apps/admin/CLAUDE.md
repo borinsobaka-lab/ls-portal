@@ -211,7 +211,8 @@ AI-переменные (`AI_GATEWAY_*`, `AI_CHAT_MODEL`, `AI_TRANSCRIBE_MODEL`)
 `mailto:` + `MAIL_FROM`), `PUSH_WORKER=off` — не рассылать с этого сервера.
 Google Календарь (DEPLOY.md, шаг 21): `GOOGLE_CALENDAR_CLIENT_ID`,
 `GOOGLE_CALENDAR_CLIENT_SECRET`. Zoom (шаг 24): `ZOOM_CLIENT_ID`,
-`ZOOM_CLIENT_SECRET`. ИИ-агенты по MCP (DEPLOY.md, шаг 23):
+`ZOOM_CLIENT_SECRET`. Яндекс Телемост (шаг 25): `TELEMOST_CLIENT_ID`,
+`TELEMOST_CLIENT_SECRET`. ИИ-агенты по MCP (DEPLOY.md, шаг 23):
 `SUPABASE_JWT_SECRET` — без неё MCP выключен.
 «Аналитика» (DEPLOY.md, шаг 15): `ANALYTICS_SECRETS_KEY` (шифрование ключей
 интеграций), `ANALYTICS_JOBS=off` — не выполнять её фоновые задачи на этом
@@ -2959,10 +2960,19 @@ TASKS_CHATS_PLAN.md, этап 2, блок 7. Схема — корневой CLA
   Zoom не подключён — вход отдельным окном (`startZoomConnect({ popup })`),
   возврат `/api/calendar/zoom/callback` сообщает форме через
   `BroadcastChannel` и закрывается: заполненное событие не теряется; заранее
-  — «Интеграция» (`ZoomRow` в `integration-page.tsx`). Сервер —
+  — «Интеграция» (`CallAccountRow` в `integration-page.tsx`). Сервер —
   `lib/calendar/zoom-api.server.ts` (вход, ключи, API), `zoom-sync.server.ts`
   (цикл раз в 10 с, `syncZoomEvent` сразу после сохранения), `zoom.functions.ts`;
   логика — `zoom.ts` (+ тест). `ZOOM_ORIGIN` — только проверка на заглушке.
+- **Звонок в Яндекс Телемосте** (решение владельца 2026-12-25; DEPLOY.md, шаг
+  25): третья кнопка под «Звонком», устроено как Zoom — файлы `telemost*.ts`
+  рядом. Общее для внешних сервисов — `lib/calendar/call-accounts.ts`
+  (`CALL_ACCOUNTS`, `eventMeeting`): форма, карточка и «Интеграция»
+  (`CallAccountRow`) берут всё оттуда, новый сервис — ещё одна запись; ответ
+  окна входа — `oauth-window.server.ts`. У встречи Телемоста нет названия и
+  времени, удалить её через API нельзя: ссылка создаётся один раз. Ключ
+  обновления живёт столько же, сколько основной, — цикл продлевает заранее
+  (`refresh_at`). `TELEMOST_ORIGIN` — только проверка на заглушке.
 - **Вид сетки** (решения владельца 2026-12-24, не откатывать): столбец сегодня не закрашен — в «3 днях»
   и «Неделе» число в розовом кружке шапки (`cal-today-mark`), в «Дне» не
   отмечаем, «Месяц» — прежний кружок. Свёрнутая панель задач — вертикально

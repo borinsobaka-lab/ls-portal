@@ -13882,6 +13882,10 @@ begin
     return jsonb_build_object('event_id', e.id, 'title', e.title, 'provider', 'zoom',
                               'link', public.cal_event_zoom(e)->>'url', 'needs_room', false);
   end if;
+  if e.call_provider = 'telemost' then
+    return jsonb_build_object('event_id', e.id, 'title', e.title, 'provider', 'telemost',
+                              'link', public.cal_event_telemost(e)->>'url', 'needs_room', false);
+  end if;
   return jsonb_build_object('event_id', e.id, 'title', e.title, 'provider', 'meet',
                             'link', e.call_room_link, 'needs_room', e.call_room_link is null);
 end;
@@ -14073,6 +14077,7 @@ begin
     'rrule', e.rrule, 'series_id', e.series_id, 'original_start', e.original_start,
     'video', e.video, 'call_provider', e.call_provider,
     'zoom', case when e.video and e.call_provider = 'zoom' then public.cal_event_zoom(e) end,
+    'telemost', case when e.video and e.call_provider = 'telemost' then public.cal_event_telemost(e) end,
     'color', e.color, 'reminders', to_jsonb(e.reminders),
     'my_reminders', case when a.user_id is not null then to_jsonb(coalesce(a.reminders, e.reminders)) end,
     'my_response', a.response,
@@ -14125,10 +14130,12 @@ begin
   end if;
   insert into public.cal_events
     (id, calendar_id, title, description, location, all_day, starts_at, ends_at, tz, rrule, exdates,
-     series_id, original_start, video, reminders, organizer_id, created_by, color, call_provider, zoom_user_id)
+     series_id, original_start, video, reminders, organizer_id, created_by, color, call_provider, zoom_user_id,
+     telemost_user_id)
   values (v_new, s.calendar_id, s.title, s.description, s.location, s.all_day, p_occ,
           p_occ + (s.ends_at - s.starts_at), s.tz, null, '{}', s.id, p_occ, s.video, s.reminders,
-          s.organizer_id, auth.uid(), s.color, s.call_provider, s.zoom_user_id);
+          s.organizer_id, auth.uid(), s.color, s.call_provider, s.zoom_user_id,
+          s.telemost_user_id);
   insert into public.cal_attendees (event_id, user_id, response, responded_at, reminders)
   select v_new, a.user_id, a.response, a.responded_at, a.reminders
     from public.cal_attendees a where a.event_id = s.id;
@@ -14246,18 +14253,18 @@ begin
       raise exception 'cal_invalid' using errcode = '22023';
     end if;
   end if;
-  -- Где звонок: LadyFit Meet или Zoom. Zoom выбирает тот, кто его подключил, —
-  -- встреча создаётся в его аккаунте; дальше событие правит любой, кому можно.
+  -- Где звонок: LadyFitPro, Zoom или Яндекс Телемост. Zoom и Телемост выбирает
+  -- тот, кто их подключил, — встреча создаётся в его аккаунте; дальше событие правит любой, кому можно.
   if p ? 'call_provider' then
     n.call_provider := coalesce(nullif(p->>'call_provider', ''), 'meet');
-    if n.call_provider not in ('meet', 'zoom') then
+    if n.call_provider not in ('meet', 'zoom', 'telemost') then
       raise exception 'cal_invalid' using errcode = '22023';
     end if;
   end if;
   if not n.video then
     n.call_provider := 'meet';
   end if;
-  if n.call_provider = 'meet' then
+  if n.call_provider <> 'zoom' then
     n.zoom_user_id := null;
   elsif n.zoom_user_id is null
         -- Zoom того, кто выбрал, отключён, а ссылки так и нет — звонок берёт на себя тот, кто правит.
@@ -14271,7 +14278,21 @@ begin
     end if;
     n.zoom_user_id := v_uid;
   end if;
-  -- Звонок выключили или он теперь в Zoom — комнату Kinescope удалит уборка звонков.
+  if n.call_provider <> 'telemost' then
+    n.telemost_user_id := null;
+  elsif n.telemost_user_id is null
+        -- Телемост того, кто выбрал, отключён, а ссылки так и нет — как у Zoom.
+        or (not exists (select 1 from public.cal_telemost_accounts z
+                         where z.user_id = n.telemost_user_id and z.status = 'ok')
+            and exists (select 1 from public.cal_telemost_accounts z where z.user_id = v_uid and z.status = 'ok')
+            and not exists (select 1 from public.cal_telemost_meetings m
+                             where m.event_id in (n.id, n.series_id) and m.join_url is not null)) then
+    if not exists (select 1 from public.cal_telemost_accounts z where z.user_id = v_uid and z.status = 'ok') then
+      raise exception 'cal_telemost_not_connected' using errcode = '22023';
+    end if;
+    n.telemost_user_id := v_uid;
+  end if;
+  -- Звонок выключили или он теперь не в портале — комнату Kinescope удалит уборка звонков.
   if (not n.video or n.call_provider <> 'meet') and n.call_room_id is not null then
     insert into public.chat_call_room_purge (call_id, room_id) values (n.id, n.call_room_id)
     on conflict do nothing;
@@ -14329,7 +14350,8 @@ begin
            all_day = n.all_day, starts_at = n.starts_at, ends_at = n.ends_at, tz = n.tz, rrule = n.rrule,
            exdates = n.exdates, video = n.video, reminders = n.reminders, updated_at = n.updated_at,
            color = n.color, call_room_id = n.call_room_id, call_room_link = n.call_room_link,
-           call_provider = n.call_provider, zoom_user_id = n.zoom_user_id
+           call_provider = n.call_provider, zoom_user_id = n.zoom_user_id,
+           telemost_user_id = n.telemost_user_id
      where id = n.id;
   end if;
 
@@ -14469,6 +14491,29 @@ begin
 end;
 $function$;
 
+-- cal_event_telemost(e cal_events) — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_event_telemost(e cal_events)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'url', m.join_url,
+    'state', case when m.join_url is not null then 'ready'
+                  when z.user_id is null or z.status <> 'ok' then 'disconnected'
+                  when m.last_error is not null then 'error'
+                  else 'pending' end,
+    'error', m.last_error,
+    'user_id', coalesce(m.user_id, e.telemost_user_id))
+    from (select 1) one
+    left join lateral (
+      select x.* from public.cal_telemost_meetings x
+       where x.event_id in (e.id, e.series_id)
+       order by (x.event_id = e.id) desc limit 1) m on true
+    left join public.cal_telemost_accounts z on z.user_id = coalesce(m.user_id, e.telemost_user_id)
+$function$;
+
 -- cal_event_zoom(e cal_events) — выдана: —
 CREATE OR REPLACE FUNCTION public.cal_event_zoom(e cal_events)
  RETURNS jsonb
@@ -14593,6 +14638,36 @@ begin
            order by o.occ)
       from ev
       cross join lateral public.cal_occurrences(ev.r, p_from, p_to) o(occ)), '[]'::jsonb);
+end;
+$function$;
+
+-- cal_events_telemost() — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_events_telemost()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_child uuid;
+begin
+  if tg_op = 'INSERT' then
+    if new.video and new.call_provider = 'telemost' then
+      perform public.cal_telemost_mark(new.id);
+    end if;
+    return null;
+  end if;
+  if (new.call_provider <> 'telemost' and old.call_provider <> 'telemost')
+     or (new.video, new.call_provider, new.telemost_user_id)
+        is not distinct from (old.video, old.call_provider, old.telemost_user_id) then
+    return null;
+  end if;
+  perform public.cal_telemost_mark(new.id);
+  -- Изменённые повторения шли по ссылке серии — теперь, может быть, нужны свои.
+  for v_child in select c.id from public.cal_events c where c.series_id = new.id loop
+    perform public.cal_telemost_mark(v_child);
+  end loop;
+  return null;
 end;
 $function$;
 
@@ -14745,8 +14820,13 @@ begin
                'day_to', ((e.ends_at at time zone e.tz) - interval '1 minute')::date,
                'rrule', e.rrule, 'exdates', to_jsonb(e.exdates),
                'video', e.video,
-               'call_url', case when e.video and e.call_provider = 'zoom' then (
+               'call_provider', e.call_provider,
+               'call_url', case when not e.video then null when e.call_provider = 'zoom' then (
                  select z.join_url from public.cal_zoom_meetings z
+                  where z.event_id in (e.id, e.series_id) and z.join_url is not null
+                  order by (z.event_id = e.id) desc limit 1)
+                 when e.call_provider = 'telemost' then (
+                 select z.join_url from public.cal_telemost_meetings z
                   where z.event_id in (e.id, e.series_id) and z.join_url is not null
                   order by (z.event_id = e.id) desc limit 1) end, 'color', e.color,
                'reminders', to_jsonb(coalesce(e.my_reminders, e.reminders)),
@@ -15352,6 +15432,132 @@ begin
          and exists (select 1 from public.task_project_members pm
                       where pm.project_id = p.id and pm.user_id = v_uid)), '[]'::jsonb));
 end;
+$function$;
+
+-- cal_telemost_claim(p_limit integer, p_event uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.cal_telemost_claim(p_limit integer DEFAULT 10, p_event uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v jsonb;
+begin
+  with pick as (
+    select m.event_id
+      from public.cal_telemost_meetings m
+      join public.cal_telemost_accounts z on z.user_id = m.user_id and z.status = 'ok'
+     where m.join_url is null
+       and (m.lease_until is null or m.lease_until < now())
+       and (case when p_event is null then m.attempts < 12 and (m.retry_at is null or m.retry_at <= now())
+                 else m.event_id = p_event
+                      or m.event_id = (select c.series_id from public.cal_events c where c.id = p_event) end)
+     order by m.created_at
+     limit greatest(1, least(p_limit, 100))
+     for update of m skip locked
+  ), upd as (
+    update public.cal_telemost_meetings m set lease_until = now() + interval '2 minutes'
+      from pick where m.event_id = pick.event_id
+    returning m.event_id, m.user_id
+  )
+  select coalesce(jsonb_agg(to_jsonb(upd)), '[]'::jsonb) into v from upd;
+  return v;
+end;
+$function$;
+
+-- cal_telemost_finish(p_event uuid, p_user uuid, p_meeting text, p_url text, p_error text, p_retry_minutes integer) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.cal_telemost_finish(p_event uuid, p_user uuid, p_meeting text, p_url text, p_error text DEFAULT NULL::text, p_retry_minutes integer DEFAULT 5)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if p_error is not null then
+    update public.cal_telemost_meetings
+       set lease_until = null, attempts = attempts + 1, last_error = left(p_error, 500),
+           retry_at = now() + make_interval(mins => greatest(1, p_retry_minutes)), updated_at = now()
+     where event_id = p_event and user_id = p_user and join_url is null;
+  else
+    update public.cal_telemost_meetings
+       set meeting_id = p_meeting, join_url = p_url, lease_until = null, retry_at = null, attempts = 0,
+           last_error = null, updated_at = now()
+     where event_id = p_event and user_id = p_user and join_url is null;
+    if found then
+      -- Ссылка появилась — её надо передать и в Google Календарь участников.
+      update public.cal_events set updated_at = now() where id = p_event or series_id = p_event;
+    end if;
+  end if;
+  if exists (select 1 from public.cal_events where id = p_event) then
+    perform public.cal_broadcast(p_event);
+  end if;
+end;
+$function$;
+
+-- cal_telemost_get() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.cal_telemost_get()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  z public.cal_telemost_accounts;
+begin
+  select * into z from public.cal_telemost_accounts where user_id = v_uid;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'email', z.yandex_login, 'status', z.status, 'last_error', z.last_error, 'connected_at', z.connected_at,
+    'upcoming', (select count(*) from public.cal_telemost_meetings m join public.cal_events e on e.id = m.event_id
+                  where m.user_id = v_uid and m.join_url is not null
+                    and (e.ends_at >= now()
+                         or (e.rrule is not null
+                             and (nullif(e.rrule->>'until', '') is null
+                                  or (e.rrule->>'until')::date >= (now() at time zone e.tz)::date)))));
+end;
+$function$;
+
+-- cal_telemost_mark(p_event uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.cal_telemost_mark(p_event uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  e public.cal_events;
+begin
+  select * into e from public.cal_events where id = p_event;
+  if e.id is null then
+    return;
+  end if;
+  if not e.video or e.call_provider <> 'telemost' or e.telemost_user_id is null
+     or (e.series_id is not null and exists (
+           select 1 from public.cal_events s
+            where s.id = e.series_id and s.video and s.call_provider = 'telemost')) then
+    delete from public.cal_telemost_meetings where event_id = e.id;
+    return;
+  end if;
+  delete from public.cal_telemost_meetings where event_id = e.id and user_id <> e.telemost_user_id;
+  insert into public.cal_telemost_meetings (event_id, user_id) values (e.id, e.telemost_user_id)
+  on conflict (event_id) do nothing;
+end;
+$function$;
+
+-- cal_telemost_token_lease(p_user uuid) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.cal_telemost_token_lease(p_user uuid)
+ RETURNS text
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  update public.cal_telemost_accounts set token_lease_until = now() + interval '40 seconds'
+   where user_id = p_user and status = 'ok' and (token_lease_until is null or token_lease_until < now())
+  returning token_cipher;
 $function$;
 
 -- cal_tick(p_now timestamp with time zone) — выдана: service_role

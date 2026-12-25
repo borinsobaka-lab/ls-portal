@@ -16,9 +16,10 @@ import { unwrap } from "@/lib/query";
 import { LIVE_GUARD_MS } from "@/lib/shell/batch";
 import { useShellPart } from "@/lib/shell/counts";
 import type { GoogleAccount, GoogleOccurrence } from "./google";
-import type { ZoomAccount } from "./zoom";
+import { getTelemostConfig } from "./telemost.functions";
 import { getZoomConfig } from "./zoom.functions";
 import type {
+  CallAccount,
   CalEvent,
   CalInvite,
   CalLayer,
@@ -150,7 +151,21 @@ export const zoomConfigQuery = queryOptions({
 /** Подключение Zoom человека (null — не подключён). */
 export const zoomAccountQuery = queryOptions({
   queryKey: ["cal", "zoom", "account"],
-  queryFn: () => calRpc<ZoomAccount | null>("cal_zoom_get"),
+  queryFn: () => calRpc<CallAccount | null>("cal_zoom_get"),
+  staleTime: 30_000,
+});
+
+/** Настроен ли Яндекс Телемост на сервере портала. */
+export const telemostConfigQuery = queryOptions({
+  queryKey: ["cal", "telemost", "config"],
+  queryFn: () => getTelemostConfig(),
+  staleTime: 5 * 60_000,
+});
+
+/** Подключение Телемоста человека (null — не подключён). */
+export const telemostAccountQuery = queryOptions({
+  queryKey: ["cal", "telemost", "account"],
+  queryFn: () => calRpc<CallAccount | null>("cal_telemost_get"),
   staleTime: 30_000,
 });
 

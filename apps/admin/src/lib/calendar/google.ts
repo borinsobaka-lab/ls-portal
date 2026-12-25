@@ -11,9 +11,9 @@
  * - `fromGoogleEvent` — событие Google → строка `cal_google_events`; наше
  *   же выгруженное и отклонённое не загружаем.
  */
-import type { RRule } from "./types";
+import type { CallProvider, RRule } from "./types";
 import { marked } from "marked";
-import { eventColorOf, normalizeMonthdays } from "./logic";
+import { callTitle, eventColorOf, normalizeMonthdays } from "./logic";
 import { localDay, localTime, zoned } from "@/lib/tasks/logic";
 
 /** Метка выгруженного порталом события в Google (extendedProperties.private). */
@@ -39,8 +39,9 @@ export type ExportEvent = {
   rrule: RRule | null;
   exdates: string[];
   video: boolean;
-  /** Звонок в Zoom — ссылка на встречу. */
+  /** Звонок в Zoom или Телемосте — ссылка на встречу. */
   call_url?: string | null;
+  call_provider?: CallProvider;
   /** Свой цвет события (ключ палитры или прежний) или null. */
   color?: string | null;
   reminders: number[] | null;
@@ -194,7 +195,7 @@ export function toGoogleEvent(
   const notes = [
     ev.description?.trim() ? descriptionHtml(ev.description) : null,
     ev.call_url
-      ? `<p>Звонок в Zoom: <a href="${escapeHtml(ev.call_url)}">${escapeHtml(ev.call_url)}</a></p>`
+      ? `<p>${callTitle(ev.call_provider ?? "zoom")}: <a href="${escapeHtml(ev.call_url)}">${escapeHtml(ev.call_url)}</a></p>`
       : null,
     link
       ? `<p>Событие в ${escapeHtml(portal.name)}: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`

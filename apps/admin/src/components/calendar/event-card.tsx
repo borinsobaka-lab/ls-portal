@@ -4,7 +4,7 @@
  * (повторение или вся серия). Чата у встречи нет (решение владельца
  * 2026-12-17); звонок — переключатель в событии и «Подключиться» здесь:
  * LadyFitPro — окно портала (комната Kinescope одна на событие,
- * lib/calendar/call.functions.ts), Zoom — новая вкладка со ссылкой встречи.
+ * lib/calendar/call.functions.ts), Zoom и Телемост — новая вкладка со ссылкой встречи.
  */
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,10 +31,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calEventQuery, deleteEvent, respondEvent, saveMyReminders } from "@/lib/calendar/data";
 import { joinEventCall } from "@/lib/calendar/call.functions";
-import { syncEventZoom } from "@/lib/calendar/zoom.functions";
+import { CALL_ACCOUNTS, eventMeeting, type ExternalProvider } from "@/lib/calendar/call-accounts";
 import { setEventCall } from "@/lib/calendar/event-call";
 import {
   CALL_PROVIDER_LABEL,
+  callTitle,
   calErrorText,
   durationLabel,
   eventColor,
@@ -42,7 +43,7 @@ import {
   RESPONSE_LABEL,
   rruleText,
 } from "@/lib/calendar/logic";
-import type { CalEvent, Response } from "@/lib/calendar/types";
+import type { CalEvent, EventMeeting, Response } from "@/lib/calendar/types";
 import { copyText } from "@/lib/copy-text";
 import { useTaskClock } from "@/lib/tasks/data";
 
@@ -155,7 +156,7 @@ function EventCardView({
   // Сколько длится — у события со временем, через полночь видно и так.
   const minutes = Math.round((Date.parse(e.occ_end) - Date.parse(e.occ_start)) / 60_000);
   const duration = !e.all_day && minutes > 0 ? durationLabel(minutes) : null;
-  const zoom = e.call_provider === "zoom" ? e.zoom : null;
+  const meeting = eventMeeting(e);
   const counts = e.attendees.reduce<Record<Response, number>>(
     (acc, a) => ({ ...acc, [a.response]: acc[a.response] + 1 }),
     { accepted: 0, declined: 0, maybe: 0, pending: 0 },
@@ -175,8 +176,8 @@ function EventCardView({
   // Ссылка на звонок — в буфер, чтобы отправить её и не сотруднику; браузер
   // не дал доступ к буферу — показываем её полем.
   const copyCallLink = async () => {
-    const link = zoom?.url
-      ? Promise.resolve(zoom.url)
+    const link = meeting?.url
+      ? Promise.resolve(meeting.url)
       : joinEventCall({ data: { eventId: e.id } }).then((r) => r.link);
     if (await copyText(link)) toast.success("Ссылка на звонок скопирована");
     else setCallLink(await link);
@@ -233,26 +234,28 @@ function EventCardView({
           <div className="space-y-3 rounded-md border bg-muted/30 p-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <CallProviderIcon provider={e.call_provider} />
-              Звонок в {CALL_PROVIDER_LABEL[e.call_provider]}
+              {callTitle(e.call_provider)}
             </h3>
-            {zoom && !zoom.url ? (
-              <ZoomPending
-                e={e}
-                busy={busy === "zoom"}
-                onRetry={() =>
-                  void run("zoom", async () => {
-                    const { url } = await syncEventZoom({ data: { eventId: e.id } });
+            {e.call_provider !== "meet" && !meeting?.url ? (
+              <MeetingPending
+                provider={e.call_provider}
+                meeting={meeting}
+                canEdit={e.can_edit}
+                busy={busy === "meeting"}
+                onRetry={(provider) =>
+                  void run("meeting", async () => {
+                    const { url } = await CALL_ACCOUNTS[provider].sync(e.id);
                     await qc.invalidateQueries({ queryKey: ["cal", "event"] });
-                    if (!url) throw new Error("cal_zoom_pending");
+                    if (!url) throw new Error(`cal_${provider}_pending`);
                   })
                 }
               />
             ) : (
               /* Кнопки — своей строкой: рядом с подписью они в окно не помещались. */
               <div className="flex flex-col gap-2 sm:flex-row">
-                {zoom?.url ? (
+                {meeting?.url ? (
                   <Button asChild>
-                    <a href={zoom.url} target="_blank" rel="noreferrer">
+                    <a href={meeting.url} target="_blank" rel="noreferrer">
                       Подключиться
                     </a>
                   </Button>
@@ -425,23 +428,37 @@ function EventCardView({
   );
 }
 
-/** Встречи Zoom ещё нет: создаётся, не вышло или Zoom отключён. */
-function ZoomPending({ e, busy, onRetry }: { e: CalEvent; busy: boolean; onRetry: () => void }) {
-  const state = e.zoom?.state ?? "pending";
+/** Встречи в Zoom или Телемосте ещё нет: создаётся, не вышло или сервис отключён. */
+function MeetingPending({
+  provider,
+  meeting,
+  canEdit,
+  busy,
+  onRetry,
+}: {
+  provider: ExternalProvider;
+  meeting: EventMeeting | null;
+  canEdit: boolean;
+  busy: boolean;
+  onRetry: (provider: ExternalProvider) => void;
+}) {
+  const state = meeting?.state ?? "pending";
+  const { where } = CALL_ACCOUNTS[provider];
+  const label = CALL_PROVIDER_LABEL[provider];
   const text =
     state === "disconnected"
-      ? "Zoom того, кто создал звонок, отключён — ссылки нет. Подключите Zoom снова или выберите LadyFitPro."
+      ? `${label} того, кто создал звонок, отключён — ссылки нет. Подключите ${label} снова или выберите LadyFitPro.`
       : state === "error"
-        ? "Встреча в Zoom не создалась — портал попробует ещё раз."
-        : "Встреча в Zoom создаётся, ссылка появится через минуту.";
+        ? `Встреча в ${where} не создалась — портал попробует ещё раз.`
+        : `Встреча в ${where} создаётся, ссылка появится через минуту.`;
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">{text}</p>
-      {state === "error" && e.can_edit && e.zoom?.error && (
-        <p className="text-xs break-words text-muted-foreground">{e.zoom.error}</p>
+      {state === "error" && canEdit && meeting?.error && (
+        <p className="text-xs break-words text-muted-foreground">{meeting.error}</p>
       )}
       {state !== "disconnected" && (
-        <Button variant="outline" size="sm" disabled={busy} onClick={onRetry}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => onRetry(provider)}>
           {busy && <Loader2 className="size-4 animate-spin" />} Создать сейчас
         </Button>
       )}
