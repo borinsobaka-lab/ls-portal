@@ -501,16 +501,16 @@ function TaskCardBody({
         <div
           ref={scrollRef}
           className={cn(
-            "min-h-0 overflow-y-auto px-4 py-5 max-md:py-4 sm:px-6",
+            "min-h-0 overflow-y-auto px-4 pt-2 pb-5 max-md:pb-4 sm:px-6",
             pane !== "task" && "@max-4xl/card:hidden",
           )}
         >
           {/* Название прокрутилось вверх — компактная закреплённая строка с
               ним; нажатие возвращает к началу задачи (решение владельца
               2026-12-18). */}
-          {/* -top-5 — вровень с краем колонки: иначе строка липнет под её
-              отступом py-5 и над ней видна щель с текстом. */}
-          <div className="sticky -top-5 z-20 h-0 max-md:-top-4">
+          {/* -top-2 — вровень с краем колонки: иначе строка липнет под её
+              отступом pt-2 и над ней видна щель с текстом. */}
+          <div className="sticky -top-2 z-20 h-0">
             <button
               type="button"
               tabIndex={titleHidden ? 0 : -1}
@@ -529,7 +529,8 @@ function TaskCardBody({
             </button>
           </div>
           <div className="divide-y">
-            <section ref={titleRef} className={cn(TASK_SECTION, "space-y-2")}>
+            {/* Отступы у названия меньше, чем у разделов (решение владельца 2026-12-25). */}
+            <section ref={titleRef} className="space-y-1 pb-2">
               {editTitle !== null ? (
                 <Input
                   autoFocus

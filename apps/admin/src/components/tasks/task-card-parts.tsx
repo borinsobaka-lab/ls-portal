@@ -3,7 +3,7 @@
  * хлебные крошки, «Передать», «Наблюдать», напоминания и окно с вопросом (причина,
  * результат).
  */
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,6 +47,7 @@ import {
 import { STATUS_TONE_CLASS } from "@/components/ui/status-chip-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { remindRequired } from "@/lib/required-fields";
+import { DONE_COLOR, stageColorHex } from "@/lib/tasks/board";
 import { projectQuery, taskAction, taskErrorText } from "@/lib/tasks/data";
 import {
   assigneeOf,
@@ -205,7 +206,9 @@ export function StatusField({
             disabled={disabled}
             title={doneTitle}
             aria-label={doneTitle}
-            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground transition-colors hover:bg-emerald-600 hover:text-white focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 max-md:h-9 max-md:w-10"
+            // Зелёный — тот же, что у этапа «Готово» на досках.
+            style={{ "--done": stageColorHex(DONE_COLOR) } as CSSProperties}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground transition-colors hover:bg-(--done) hover:text-white focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 max-md:h-9 max-md:w-10"
             onClick={() => onAction(done.action)}
           >
             <Check className="size-4" />
