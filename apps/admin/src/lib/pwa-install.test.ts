@@ -223,16 +223,15 @@ describe("detectInstalledDisplay", () => {
 });
 
 describe("needsInstallBanner", () => {
-  const phone = { platform: "ios" as const, installedDisplay: false, markedInstalled: false };
+  const phone = { platform: "ios" as const, installedDisplay: false };
 
   test("телефон, портал в браузере — показываем", () => {
     expect(needsInstallBanner(phone)).toBe(true);
     expect(needsInstallBanner({ ...phone, platform: "android" })).toBe(true);
   });
 
-  test("установленный, отмеченный установленным и компьютер — нет", () => {
+  test("открыт со значка и компьютер — нет", () => {
     expect(needsInstallBanner({ ...phone, installedDisplay: true })).toBe(false);
-    expect(needsInstallBanner({ ...phone, markedInstalled: true })).toBe(false);
     expect(needsInstallBanner({ ...phone, platform: "other" })).toBe(false);
   });
 });
