@@ -36465,11 +36465,42 @@ declare
 begin
   return coalesce((
     select jsonb_agg(public.task_project_json(pr, v_uid)
-                     order by pr.archived_at nulls first, lower(pr.title))
+                     order by pr.archived_at nulls first, o.sort_order nulls last, lower(pr.title))
       from public.task_projects pr
+      left join public.task_project_order o on o.project_id = pr.id and o.user_id = v_uid
      where v_admin or pr.visibility = 'open'
         or exists (select 1 from public.task_project_members m
                     where m.project_id = pr.id and m.user_id = v_uid)), '[]');
+end;
+$function$;
+
+-- task_projects_reorder(p_ids uuid[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_projects_reorder(p_ids uuid[])
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+  v_admin boolean := public.access_has_right(v_uid, 'tasks.admin');
+begin
+  -- Только видимые человеку проекты; расставленные раньше, но не присланные
+  -- (архивные, появились в другой вкладке), — после присланных.
+  with ordered as (
+    select pr.id, row_number() over (
+             order by array_position(p_ids, pr.id) nulls last, o.sort_order, lower(pr.title), pr.id) as n
+      from public.task_projects pr
+      left join public.task_project_order o on o.project_id = pr.id and o.user_id = v_uid
+     where (pr.id = any (p_ids) or o.project_id is not null)
+       and (v_admin or pr.visibility = 'open'
+            or exists (select 1 from public.task_project_members m
+                        where m.project_id = pr.id and m.user_id = v_uid))
+  )
+  insert into public.task_project_order as t (user_id, project_id, sort_order)
+  select v_uid, id, n from ordered
+  on conflict (user_id, project_id) do update set sort_order = excluded.sort_order
+   where t.sort_order is distinct from excluded.sort_order;
 end;
 $function$;
 
