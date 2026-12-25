@@ -44,6 +44,7 @@ import {
   useTaskClock,
   useWorkCalendar,
 } from "@/lib/tasks/data";
+import { celebrate } from "@/lib/confetti";
 import { playSound } from "@/lib/sounds";
 import { remindRequired } from "@/lib/required-fields";
 import { plural } from "@/lib/tasks/logic";
@@ -78,7 +79,10 @@ export function BulkBar({ tasks, onClear }: { tasks: TaskRow[]; onClear: () => v
         p_reason: reason,
       });
       void invalidateTasks(qc);
-      if (r.ok > 0 && patch.status === "complete") void playSound("success");
+      if (r.ok > 0 && patch.status === "complete") {
+        void playSound("success");
+        celebrate();
+      }
       if (r.failed.length === 0) {
         toast.success(`Изменено: ${tasksWord(r.ok)}`);
         onClear();
