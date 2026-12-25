@@ -329,6 +329,17 @@ export function messageView(m: ChatMessage, o: ViewOptions) {
           })),
         }
       : undefined,
+    // Приглашение на встречу карточкой: событие — calendar_event_get по event_id.
+    meeting: m.event
+      ? {
+          event_id: m.event.id,
+          title: m.event.title,
+          start: zonedIso(m.event.start, o.tz),
+          end: zonedIso(m.event.end, o.tz),
+          cancelled: m.event.state === "cancelled" || undefined,
+          unavailable: m.event.state === "closed" || undefined,
+        }
+      : undefined,
     // «Прочитал» у поста канала: сколько отметили и отметил ли сотрудник.
     read_confirm: m.ack
       ? {

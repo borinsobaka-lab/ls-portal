@@ -7165,6 +7165,38 @@
     "definer": true
    }
   ],
+  "cal_event_card": [
+   {
+    "args": [
+     {
+      "name": "p_event",
+      "required": true
+     },
+     {
+      "name": "p_snapshot",
+      "required": true
+     },
+     {
+      "name": "p_viewer",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "cal_event_card_snapshot": [
+   {
+    "args": [
+     {
+      "name": "e",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": false
+   }
+  ],
   "cal_event_colors": [
    {
     "args": [],
@@ -7315,6 +7347,26 @@
     "definer": true
    }
   ],
+  "cal_event_send_cards": [
+   {
+    "args": [
+     {
+      "name": "p_event",
+      "required": true
+     },
+     {
+      "name": "p_author",
+      "required": true
+     },
+     {
+      "name": "p_users",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
   "cal_event_series_changes": [
    {
     "args": [
@@ -7327,6 +7379,13 @@
      "authenticated",
      "service_role"
     ],
+    "definer": true
+   }
+  ],
+  "cal_events_chat_cards": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -21669,7 +21728,9 @@
     "deleted_at",
     "ack_required",
     "ack_reminded_at",
-    "via"
+    "via",
+    "cal_event_id",
+    "cal_event_card"
    ]
   },
   "chat_pins": {

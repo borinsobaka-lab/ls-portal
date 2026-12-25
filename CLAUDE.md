@@ -2603,7 +2603,7 @@ DEPLOY.md.
   портала и видимые вызывающему люди с ней — из `access_reach_rights.keys`;
   без личных ролей; любому `is_portal_user`), блок «Роли» под
   подразделениями, инструмент MCP `company_roles`; цвет роли (точка перед
-  названием) — `2026-12-26_m_company_roles_color.sql`, актуальное определение —
+  названием) — `2026-12-26_n_company_roles_color.sql`, актуальное определение —
   там. Тесты — `db/people-reach.test.ts`.
   **«Руководитель задачи»** (решение владельца 2026-12-24):
   `db/migrations/2026-12-24_zzzzzzzzzzzz_task_head.sql` — роль `head` в
@@ -2815,6 +2815,20 @@ DEPLOY.md.
   палитры, null — без цвета), RPC `task_stage_color` (ведущий проекта; у
   «Входящих» и «Готово» цвет постоянный — `stage_fixed`); актуальное
   определение `task_project_get` — здесь. Тесты — `db/task-boards.test.ts`.
+  **Карточка встречи личным сообщением** (решение владельца 2026-12-25):
+  `db/migrations/2026-12-26_l_calendar_chat_cards.sql` — каждому новому
+  участнику от того, кто его позвал, — сообщение в личную переписку портала
+  (`cal_event_send_cards` из `cal_event_save`): `chat_messages.cal_event_id`
+  (без внешнего ключа) и снимок `cal_event_card`; `event` в
+  `chat_message_json` — действующие данные встречи (`cal_event_card`:
+  `state` active / cancelled / closed — отменена / больше не видна, тогда по
+  снимку). Правка и удаление события обновляют карточку в открытой переписке
+  (`cal_events_chat_cards`). Отдельного уведомления о таком сообщении нет —
+  уходит `cal.invite`; кому писать нельзя («Кому можно», закрытая переписка) —
+  только уведомление. Портал — `components/chats/event-message.tsx`; изменить
+  такое сообщение нельзя, удалить — можно. Актуальные определения
+  `cal_event_save`, `chat_message_json`, `chat_messages_deleted_au` — здесь.
+  Чек-лист — `…_m_dev_test_event_cards.sql`. Тесты — `db/calendar.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

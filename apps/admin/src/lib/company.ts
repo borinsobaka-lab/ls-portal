@@ -102,7 +102,7 @@ export type CompanyRole = {
   color: string | null;
 };
 
-/** Роли портала и видимые люди с ними (RPC company_roles, миграция 2026-12-26_m). */
+/** Роли портала и видимые люди с ними (RPC company_roles, миграция 2026-12-26_n). */
 export const companyRolesQuery = queryOptions({
   queryKey: ["company_roles"],
   queryFn: async () => (await unwrap<CompanyRole[] | null>(supabase.rpc("company_roles"))) ?? [],

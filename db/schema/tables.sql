@@ -3563,6 +3563,8 @@ CREATE INDEX cal_events_series_idx ON public.cal_events USING btree (series_id) 
 CREATE INDEX cal_events_single_ends_idx ON public.cal_events USING btree (ends_at) WHERE (rrule IS NULL);
 CREATE INDEX cal_events_starts_idx ON public.cal_events USING btree (starts_at);
 -- RLS: включена
+CREATE TRIGGER cal_events_chat_cards_au AFTER UPDATE OF title ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_chat_cards();
+CREATE TRIGGER cal_events_chat_cards_bd BEFORE DELETE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_chat_cards();
 CREATE TRIGGER cal_events_cleanup_ad AFTER DELETE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_events_cleanup_ad();
 CREATE TRIGGER cal_google_mark_event_aiud AFTER INSERT OR DELETE OR UPDATE ON cal_events FOR EACH ROW EXECUTE FUNCTION cal_google_mark_event();
 -- права anon: нет
@@ -4010,6 +4012,8 @@ create table chat_messages (
   ack_required boolean default false not null,
   ack_reminded_at timestamp with time zone,
   via text,
+  cal_event_id uuid,
+  cal_event_card jsonb,
   constraint chat_messages_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE SET NULL,
   constraint chat_messages_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_chats(id) ON DELETE CASCADE,
   constraint chat_messages_chat_id_seq_key UNIQUE (chat_id, seq),
@@ -4019,6 +4023,7 @@ create table chat_messages (
   constraint chat_messages_via_check CHECK (via IS NULL OR (via = ANY (ARRAY['telegram'::text, 'max'::text])))
 );
 CREATE INDEX chat_messages_attachments_idx ON public.chat_messages USING gin (attachments jsonb_path_ops);
+CREATE INDEX chat_messages_cal_event_idx ON public.chat_messages USING btree (cal_event_id) WHERE (cal_event_id IS NOT NULL);
 CREATE INDEX chat_messages_chat_created_idx ON public.chat_messages USING btree (chat_id, created_at);
 CREATE UNIQUE INDEX chat_messages_client_uidx ON public.chat_messages USING btree (chat_id, client_id) WHERE (client_id IS NOT NULL);
 CREATE INDEX chat_messages_created_idx ON public.chat_messages USING btree (created_at);
