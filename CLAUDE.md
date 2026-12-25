@@ -2852,6 +2852,24 @@ DEPLOY.md.
   Пустые поля свойств свёрнуты под «Показать больше» (решение владельца
   2026-12-25, база не менялась); чек-лист —
   `2026-12-26_r_dev_test_task_fields.sql`.
+  **Звонок события: LadyFit Meet или Zoom** (решение владельца 2026-12-25):
+  `db/migrations/2026-12-26_s_calendar_zoom.sql` — `cal_events.call_provider`
+  (`meet` — комната Kinescope, `zoom`) и `zoom_user_id` (в чьём Zoom встреча —
+  кто выбрал; без подключения — `cal_zoom_not_connected`; правит событие и
+  коллега без Zoom). Подключение человека — `cal_zoom_accounts` (ключи —
+  шифртекстом сервера, ANALYTICS_SECRETS_KEY; Zoom меняет постоянный ключ при
+  каждом обновлении — обновляет один контейнер под `cal_zoom_token_lease`),
+  вход — `cal_zoom_oauth_states`. Встреча — `cal_zoom_meetings` (строка на
+  событие, у серии одна; изменённое повторение — по ссылке серии): нужна ли
+  она и есть ли что передать (`dirty_at`), решают триггеры на `cal_events`;
+  строка ушла (событие удалено, звонок выключен) — встреча в `cal_zoom_purge`,
+  сервер удаляет её в Zoom. Браузеру — `cal_zoom_get`; серверу —
+  `cal_zoom_claim` / `_finish`, `cal_zoom_purge_claim` / `_finish`. Таблицы
+  закрыты браузеру. Актуальные определения `cal_event_save`,
+  `cal_event_occurrence_save`, `cal_event_json` (`call_provider`, `zoom`),
+  `cal_event_call_join`, `cal_event_call_set_room`, `cal_event_card`,
+  `cal_google_export_rows` — здесь. Настройка — DEPLOY.md, шаг 24. Чек-лист —
+  `…_t_dev_test_calendar_zoom.sql`. Тесты — `db/calendar-zoom.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

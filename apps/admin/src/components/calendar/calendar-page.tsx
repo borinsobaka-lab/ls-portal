@@ -41,7 +41,14 @@ import {
   useCalendarOverlays,
   useCalendarPrefs,
 } from "@/lib/calendar/data";
-import { calErrorText, eventColor, fromWallClock, wallClock, wallDay } from "@/lib/calendar/logic";
+import {
+  calErrorText,
+  eventColor,
+  fromWallClock,
+  rangeTitle,
+  wallClock,
+  wallDay,
+} from "@/lib/calendar/logic";
 import {
   googleColor,
   googlePrefKey,
@@ -104,7 +111,6 @@ export function CalendarPage({
   const [range, setRange] = useState<{
     from: string;
     to: string;
-    title: string;
     day: string;
     dayEnd: string;
   } | null>(null);
@@ -166,7 +172,7 @@ export function CalendarPage({
     [occurrences, overlays, prefs.hidden, prefs.layers, tz, name, googleEvents, google],
   );
 
-  const onRange = (r: { start: Date; end: Date; title: string; day: string; dayEnd: string }) => {
+  const onRange = (r: { start: Date; end: Date; day: string; dayEnd: string }) => {
     // Запас в день по краям: события «весь день» в других поясах.
     const from = fromWallClock(r.start, tz);
     const to = fromWallClock(r.end, tz);
@@ -175,7 +181,6 @@ export function CalendarPage({
     setRange({
       from: from.toISOString(),
       to: to.toISOString(),
-      title: r.title,
       day: r.day,
       dayEnd: r.dayEnd,
     });
@@ -290,9 +295,6 @@ export function CalendarPage({
             телефоне закреплена под шапкой. */}
         <TableToolbar sticky>
           <div className="toolbar-full flex min-w-0 flex-1 items-center gap-2">
-            <Button variant="outline" onClick={() => api.current?.today()}>
-              Сегодня
-            </Button>
             <div className="flex shrink-0 items-center">
               <Button
                 variant="ghost"
@@ -311,9 +313,16 @@ export function CalendarPage({
                 <ChevronRight className="size-5" />
               </Button>
             </div>
-            <h2 className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase md:text-lg">
-              {range?.title ?? ""}
+            <h2 className="min-w-0 truncate text-base font-semibold md:text-lg">
+              {range ? rangeTitle(range.day, range.dayEnd) : ""}
             </h2>
+            <Button
+              variant="outline"
+              className="ml-auto shrink-0 md:ml-2"
+              onClick={() => api.current?.today()}
+            >
+              Сегодня
+            </Button>
           </div>
           <SegmentedControl
             aria-label="Вид"

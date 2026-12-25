@@ -341,7 +341,15 @@ export async function eventView(ctx: ToolContext, e: CalEvent) {
       : undefined,
     description: e.description,
     location: e.location,
-    call: e.video ? "в событии включён звонок — подключаются в портале" : undefined,
+    call: !e.video
+      ? undefined
+      : e.call_provider !== "zoom"
+        ? "звонок LadyFit Meet — подключаются в портале"
+        : e.zoom?.url
+          ? `звонок в Zoom: ${e.zoom.url}`
+          : e.zoom?.state === "disconnected"
+            ? "звонок в Zoom — ссылки нет: Zoom организатора звонка отключён"
+            : "звонок в Zoom — ссылка создаётся, появится в течение минуты",
     color: e.color,
     organizer: person(e.organizer_id, names),
     attendees: e.attendees.map((a) => ({

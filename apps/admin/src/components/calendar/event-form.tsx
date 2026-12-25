@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Loader2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { CallProviderPicker } from "@/components/calendar/call-provider";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ColorGrid } from "@/components/color-grid";
 import { DescriptionField } from "@/components/description-field";
@@ -59,6 +60,7 @@ import {
   type EventForm,
 } from "@/lib/calendar/logic";
 import type { CalEvent, RRuleFreq } from "@/lib/calendar/types";
+import { syncEventZoom } from "@/lib/calendar/zoom.functions";
 import { useChatCallsEnabled } from "@/lib/chats/calls-config";
 import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText } from "@/lib/people-calendar";
@@ -81,7 +83,7 @@ const TIPS = {
     "Им придёт приглашение «Приду / Не приду» и напоминания. Встреча будет и в их календаре.",
   reminders: "Придут уведомлением в портале и пушем. Участник может поменять свои.",
   video:
-    "Видеовстреча прямо в портале: у события появится кнопка «Подключиться» — у вас и у приглашённых.",
+    "Видеовстреча: у события появится кнопка «Подключиться» — у вас и у приглашённых. LadyFit Meet открывается в портале, Zoom — в приложении или на сайте Zoom.",
   color: "Каким цветом событие видно в календаре. По умолчанию — цвет календаря.",
 };
 
@@ -225,6 +227,12 @@ function EventFormBody({
         }
         id = await saveEvent(qc, editing.id, p);
         toast.success("Сохранено");
+      }
+      if (f.video && f.callProvider === "zoom") {
+        // Ссылка Zoom — сразу; не вышло — причина будет в карточке события.
+        const { url } = await syncEventZoom({ data: { eventId: id } }).catch(() => ({ url: null }));
+        if (!url) toast.warning("Встреча в Zoom пока не создана — подробности в карточке события");
+        void qc.invalidateQueries({ queryKey: ["cal", "event"] });
       }
       onSaved?.(id, f.calendarId);
       onClose();
@@ -468,19 +476,26 @@ function EventFormBody({
             </div>
           </FormField>
 
-          <SwitchRow
-            title="Звонок"
-            tip={TIPS.video}
-            hint={
-              f.video
-                ? callsEnabled
-                  ? "Участники увидят в событии кнопку «Подключиться»"
-                  : "Видеозвонки ещё не настроены на сервере портала — кнопка появится, когда их включат"
-                : undefined
-            }
-            checked={f.video}
-            onCheckedChange={(video) => set({ video })}
-          />
+          <div className="space-y-2">
+            <SwitchRow
+              title="Звонок"
+              tip={TIPS.video}
+              checked={f.video}
+              onCheckedChange={(video) => set({ video })}
+            />
+            {f.video && (
+              <CallProviderPicker
+                value={f.callProvider}
+                keepZoom={
+                  !!editing?.video &&
+                  editing.call_provider === "zoom" &&
+                  editing.zoom?.state !== "disconnected"
+                }
+                meetEnabled={callsEnabled}
+                onChange={(callProvider) => set({ callProvider })}
+              />
+            )}
+          </div>
 
           <FormField label="Описание" optional htmlFor="cal-description">
             <DescriptionField

@@ -9,7 +9,13 @@
  */
 import { useEffect, useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
-import type { DateSelectArg, EventChangeArg, EventClickArg, EventInput } from "@fullcalendar/core";
+import type {
+  DateSelectArg,
+  EventChangeArg,
+  EventClickArg,
+  EventContentArg,
+  EventInput,
+} from "@fullcalendar/core";
 import ruLocale from "@fullcalendar/core/locales/ru";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, { Draggable } from "@fullcalendar/interaction";
@@ -19,7 +25,41 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import { wallClock } from "@/lib/calendar/logic";
 import type { CalView } from "@/lib/calendar/types";
 
+const LIST_DAY = new Intl.DateTimeFormat("ru-RU", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
 const WEEKDAY = new Intl.DateTimeFormat("ru-RU", { weekday: "short", timeZone: "UTC" });
+
+/** «10:00–11:00»; у события без длительности — «10:00». */
+const timeRange = (text: string) => text.replace(/\s+-\s+/, "–");
+
+/**
+ * Плашка события: сначала название, под ним время — мельче и тоньше (решение
+ * владельца 2026-12-25). Не помещаются две строки — только название: решает
+ * сама плашка по своей высоте (styles.css, `.cal-ev-body`).
+ */
+function eventContent(arg: EventContentArg) {
+  const time = timeRange(arg.timeText);
+  if (arg.event.allDay || !time || arg.view.type.startsWith("list")) return true;
+  if (arg.view.type.startsWith("dayGrid")) {
+    return (
+      <>
+        <div className="fc-daygrid-event-dot" style={{ borderColor: arg.borderColor }} />
+        <div className="fc-event-title">{arg.event.title}</div>
+        <div className="fc-event-time">{time}</div>
+      </>
+    );
+  }
+  return (
+    <div className="cal-ev-body">
+      <div className="fc-event-title">{arg.event.title || time}</div>
+      {arg.event.title && <div className="fc-event-time">{time}</div>}
+    </div>
+  );
+}
 
 export type GridApi = { prev: () => void; next: () => void; today: () => void };
 
@@ -38,7 +78,7 @@ export default function CalendarGrid({
   view: CalView;
   tz: string;
   events: EventInput[];
-  onRange: (r: { start: Date; end: Date; title: string; day: string; dayEnd: string }) => void;
+  onRange: (r: { start: Date; end: Date; day: string; dayEnd: string }) => void;
   onSelect: (arg: DateSelectArg) => void;
   onEventClick: (arg: EventClickArg) => void;
   onEventChange: (arg: EventChangeArg) => void;
@@ -106,11 +146,19 @@ export default function CalendarGrid({
         height="100%"
         firstDay={1}
         nowIndicator
+        // Текущее время — плашкой в столбце часов, напротив красной линии.
+        nowIndicatorContent={(arg) =>
+          arg.isAxis ? (
+            <span className="cal-now-time">{arg.date.toISOString().slice(11, 16)}</span>
+          ) : null
+        }
         scrollTime="08:00:00"
         allDayText="Весь день"
         // Сегодня в «3 днях» и «Неделе» — число в кружке, как в «Месяце»; в
         // «Дне» день один, отмечать нечего (решение владельца 2026-12-24).
         dayHeaderContent={(arg) => {
+          // «Список»: в шапке раздела теперь только месяц — число пишем здесь.
+          if (arg.view.type.startsWith("list")) return LIST_DAY.format(arg.date);
           if (!arg.view.type.startsWith("timeGrid")) return arg.text;
           const day = arg.date.getUTCDate();
           const mark = arg.isToday && arg.view.type !== "timeGridDay";
@@ -131,15 +179,15 @@ export default function CalendarGrid({
         slotLabelFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
         noEventsText="Событий нет"
         events={events}
-        // Длинное название в сетке обрезается — целиком оно в подсказке.
+        eventContent={eventContent}
+        // Длинное название обрезается, времени на узкой плашке нет — всё в подсказке.
         eventDidMount={(arg) => {
-          arg.el.title = arg.event.title;
+          arg.el.title = [arg.event.title, timeRange(arg.timeText)].filter(Boolean).join("\n");
         }}
         datesSet={(arg) =>
           onRange({
             start: arg.start,
             end: arg.end,
-            title: arg.view.title,
             day: arg.view.currentStart.toISOString().slice(0, 10),
             dayEnd: arg.view.currentEnd.toISOString().slice(0, 10),
           })

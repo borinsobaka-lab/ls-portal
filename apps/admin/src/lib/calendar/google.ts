@@ -39,6 +39,8 @@ export type ExportEvent = {
   rrule: RRule | null;
   exdates: string[];
   video: boolean;
+  /** Звонок в Zoom — ссылка на встречу. */
+  call_url?: string | null;
   /** Свой цвет события (ключ палитры или прежний) или null. */
   color?: string | null;
   reminders: number[] | null;
@@ -191,6 +193,9 @@ export function toGoogleEvent(
   // Описание — Markdown из редактора портала; Google показывает HTML.
   const notes = [
     ev.description?.trim() ? descriptionHtml(ev.description) : null,
+    ev.call_url
+      ? `<p>Звонок в Zoom: <a href="${escapeHtml(ev.call_url)}">${escapeHtml(ev.call_url)}</a></p>`
+      : null,
     link
       ? `<p>Событие в ${escapeHtml(portal.name)}: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`
       : `<p>Событие из ${escapeHtml(portal.name)}.</p>`,
