@@ -2602,8 +2602,9 @@ DEPLOY.md.
   `db/migrations/2026-12-26_l_company_roles.sql` — RPC `company_roles()` (роль
   портала и видимые вызывающему люди с ней — из `access_reach_rights.keys`;
   без личных ролей; любому `is_portal_user`), блок «Роли» под
-  подразделениями, инструмент MCP `company_roles`. Тесты —
-  `db/people-reach.test.ts`.
+  подразделениями, инструмент MCP `company_roles`; цвет роли (точка перед
+  названием) — `2026-12-26_n_company_roles_color.sql`, актуальное определение —
+  там. Тесты — `db/people-reach.test.ts`.
   **«Руководитель задачи»** (решение владельца 2026-12-24):
   `db/migrations/2026-12-24_zzzzzzzzzzzz_task_head.sql` — роль `head` в
   `task_members` (не больше одного, необязателен): права как у постановщика

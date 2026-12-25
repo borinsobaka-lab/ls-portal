@@ -409,6 +409,7 @@ describe.skipIf(!url)("кому можно: роли, личные запрет�
       const [{ id: own }] = await tx`insert into access_roles (name, personal_user_id) values ('Т Личная', ${w.anna}) returning id`;
       await give(tx, own as string, w.anna);
       await flush(tx);
+      await tx`update access_roles set color = case when name = 'Т Администраторы' then '#2563eb' end where name like 'Т %'`;
       const get = async () => {
         const rows = await tx`select name, array_to_json(user_ids) as ids from company_roles() where name like 'Т %'`;
         return new Map(rows.map((r) => [r.name as string, new Set(r.ids as string[])]));
@@ -416,6 +417,8 @@ describe.skipIf(!url)("кому можно: роли, личные запрет�
       await as(tx, w.max);
       let r = await get();
       expect([...r.keys()].sort()).toEqual(["Т Администраторы", "Т УК"]);
+      const colors = await tx`select name, color from company_roles() where name like 'Т %' order by name`;
+      expect(colors.map((c) => c.color)).toEqual(["#2563eb", null]);
       expect(r.get("Т Администраторы")).toEqual(new Set([w.max, w.anna, w.seller, w.sellerDeep]));
       // Видит только отдел продаж: чужих людей и их роли не узнать.
       await reach(tx, w.sa, w.admins, { see: { mode: "list", targets: [{ type: "unit", id: w.sales }] } });

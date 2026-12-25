@@ -130,14 +130,19 @@ export function unitOptions(units: CompanyUnit[], rows: PickRow[]): UnitOption[]
   return out;
 }
 
-export type RoleOption = { id: string; name: string; count: number };
+export type RoleOption = { id: string; name: string; color: string | null; count: number };
 
 /** Роли с числом кандидатов; без кандидатов — нет. */
 export function roleOptions(roles: CompanyRole[], rows: PickRow[]): RoleOption[] {
   return roles
     .map((r) => {
       const has = new Set(r.user_ids);
-      return { id: r.id, name: r.name, count: rows.filter((p) => has.has(p.companyId)).length };
+      return {
+        id: r.id,
+        name: r.name,
+        color: r.color,
+        count: rows.filter((p) => has.has(p.companyId)).length,
+      };
     })
     .filter((r) => r.count > 0);
 }

@@ -30,6 +30,7 @@ import {
 import { toast } from "sonner";
 
 import { useConfirm } from "@/components/confirm-dialog";
+import { RoleDot } from "@/components/access/parts";
 import { StaffAvatar } from "@/components/employee-photo";
 import { PersonCardDialog } from "@/components/people/person-card";
 import { Button } from "@/components/ui/button";
@@ -521,7 +522,7 @@ function ScopePane({
   const options = useMemo(() => unitOptions(units, free), [units, free]);
   const byRole = useMemo(() => roleOptions(roles, free), [roles, free]);
   const noUnit = free.filter((r) => r.unitIds.length === 0 && !r.hidden).length;
-  const row = (s: Scope, name: string, count: number, depth = 0) => {
+  const row = (s: Scope, name: string, count: number, depth = 0, dot?: ReactNode) => {
     const on =
       scope.type === s.type && (s.type === "all" || (scope as { id?: string }).id === s.id);
     return (
@@ -536,6 +537,7 @@ function ScopePane({
           on && "bg-muted font-medium",
         )}
       >
+        {dot}
         <span className="min-w-0 flex-1 truncate" title={name}>
           {name}
         </span>
@@ -574,7 +576,9 @@ function ScopePane({
       {byRole.length > 0 && (
         <>
           <PaneTitle icon={ShieldCheck}>Роли</PaneTitle>
-          {byRole.map((r) => row({ type: "role", id: r.id }, r.name, r.count))}
+          {byRole.map((r) =>
+            row({ type: "role", id: r.id }, r.name, r.count, 0, <RoleDot color={r.color} />),
+          )}
         </>
       )}
     </nav>
