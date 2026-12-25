@@ -177,7 +177,7 @@ export type ChatEventCard =
       /** Изменённое повторение серии — его начало (адрес карточки). */
       at: string | null;
       video: boolean;
-      call_provider: "meet" | "zoom";
+      call_provider: "meet" | "zoom" | "telemost";
       description: string | null;
       attendees: number;
     });

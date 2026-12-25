@@ -4,16 +4,6 @@
  * zoom-sync.server.ts, база — db/migrations/2026-12-26_s_calendar_zoom.sql.
  */
 
-/** Подключение Zoom человека (RPC cal_zoom_get; null — не подключён). */
-export type ZoomAccount = {
-  email: string | null;
-  status: "ok" | "revoked";
-  last_error: string | null;
-  connected_at: string;
-  /** Предстоящих событий со встречей в этом Zoom. */
-  upcoming: number;
-};
-
 /** Событие, встречу которого надо создать или обновить (cal_zoom_claim). */
 export type ZoomJob = {
   event_id: string;

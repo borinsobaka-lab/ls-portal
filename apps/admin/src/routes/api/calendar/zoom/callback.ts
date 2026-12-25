@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { getSupabaseAdmin } from "@/integrations/supabase/client.server";
-import { portalUrl } from "@/lib/calendar/google-api.server";
+import { oauthBack, oauthClosing } from "@/lib/calendar/oauth-window.server";
 import { ZOOM_CHANNEL, ZOOM_RESULT_TEXT } from "@/lib/calendar/zoom";
 import {
   zoomConfigured,
@@ -20,7 +20,15 @@ export const Route = createFileRoute("/api/calendar/zoom/callback")({
     handlers: {
       GET: async ({ request }) => {
         let popup = false;
-        const back = (result: string) => (popup ? closing(result) : redirect(result));
+        const back = (result: string) =>
+          popup
+            ? oauthClosing({
+                title: "Zoom",
+                texts: ZOOM_RESULT_TEXT,
+                channel: ZOOM_CHANNEL,
+                result,
+              })
+            : oauthBack("zoom", result);
         if (!zoomConfigured()) return back("failed");
         const q = new URL(request.url).searchParams;
         const state = q.get("state") ?? "";
@@ -78,27 +86,3 @@ export const Route = createFileRoute("/api/calendar/zoom/callback")({
     },
   },
 });
-
-function redirect(result: string) {
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: `${portalUrl() ?? ""}/calendar/integration?zoom=${result}`,
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-/** `result` — только ключ ZOOM_RESULT_TEXT, введённого человеком в странице нет. */
-function closing(result: string) {
-  const text = ZOOM_RESULT_TEXT[result] ?? ZOOM_RESULT_TEXT.failed;
-  return new Response(
-    `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zoom</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f5f6f8;color:#1a2027;text-align:center;padding:24px;box-sizing:border-box}p{margin:0 0 4px}small{color:#6b7280;font-size:14px}</style></head>
-<body><div><p><b>${text}</b></p><small>Это окно можно закрыть и вернуться к событию.</small></div>
-<script>try{new BroadcastChannel(${JSON.stringify(ZOOM_CHANNEL)}).postMessage(${JSON.stringify(result)})}catch(e){}setTimeout(function(){window.close()},${result === "ok" ? 600 : 4000})</script></body></html>`,
-    {
-      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-    },
-  );
-}

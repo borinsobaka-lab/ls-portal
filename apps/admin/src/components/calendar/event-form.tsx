@@ -60,7 +60,7 @@ import {
   type EventForm,
 } from "@/lib/calendar/logic";
 import type { CalEvent, RRuleFreq } from "@/lib/calendar/types";
-import { syncEventZoom } from "@/lib/calendar/zoom.functions";
+import { CALL_ACCOUNTS, eventMeeting } from "@/lib/calendar/call-accounts";
 import { useChatCallsEnabled } from "@/lib/chats/calls-config";
 import { usePeople } from "@/lib/chats/people";
 import { absenceOn, absenceText } from "@/lib/people-calendar";
@@ -83,7 +83,7 @@ const TIPS = {
     "Им придёт приглашение «Приду / Не приду» и напоминания. Встреча будет и в их календаре.",
   reminders: "Придут уведомлением в портале и пушем. Участник может поменять свои.",
   video:
-    "Видеовстреча: у события появится кнопка «Подключиться» — у вас и у приглашённых. LadyFitPro открывается в портале, Zoom — в приложении или на сайте Zoom.",
+    "Видеовстреча: у события появится кнопка «Подключиться» — у вас и у приглашённых. LadyFitPro открывается в портале, Zoom и Телемост — в своём приложении или в браузере.",
   color: "Каким цветом событие видно в календаре. По умолчанию — цвет календаря.",
 };
 
@@ -228,10 +228,14 @@ function EventFormBody({
         id = await saveEvent(qc, editing.id, p);
         toast.success("Сохранено");
       }
-      if (f.video && f.callProvider === "zoom") {
-        // Ссылка Zoom — сразу; не вышло — причина будет в карточке события.
-        const { url } = await syncEventZoom({ data: { eventId: id } }).catch(() => ({ url: null }));
-        if (!url) toast.warning("Встреча в Zoom пока не создана — подробности в карточке события");
+      if (f.video && f.callProvider !== "meet") {
+        // Ссылка на встречу — сразу; не вышло — причина будет в карточке события.
+        const service = CALL_ACCOUNTS[f.callProvider];
+        const { url } = await service.sync(id).catch(() => ({ url: null }));
+        if (!url)
+          toast.warning(
+            `Встреча в ${service.where} пока не создана — подробности в карточке события`,
+          );
         void qc.invalidateQueries({ queryKey: ["cal", "event"] });
       }
       onSaved?.(id, f.calendarId);
@@ -486,10 +490,10 @@ function EventFormBody({
             {f.video && (
               <CallProviderPicker
                 value={f.callProvider}
-                keepZoom={
-                  !!editing?.video &&
-                  editing.call_provider === "zoom" &&
-                  editing.zoom?.state !== "disconnected"
+                keep={
+                  editing?.video && eventMeeting(editing)?.state !== "disconnected"
+                    ? editing.call_provider
+                    : null
                 }
                 meetEnabled={callsEnabled}
                 onChange={(callProvider) => set({ callProvider })}

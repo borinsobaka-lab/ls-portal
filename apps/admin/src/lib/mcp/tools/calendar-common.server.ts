@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { reminderLabel, rruleText } from "@/lib/calendar/logic";
+import { CALL_PROVIDER_LABEL, callTitle, reminderLabel, rruleText } from "@/lib/calendar/logic";
 import type {
   CalAccessRow,
   CalEvent,
@@ -299,6 +299,16 @@ export function seriesTimeChanged(
   );
 }
 
+/** Звонок в Zoom или Телемосте словами: ссылка или почему её ещё нет. */
+function externalCall(e: CalEvent): string {
+  const m = e.call_provider === "telemost" ? e.telemost : e.zoom;
+  const where = callTitle(e.call_provider).replace("Звонок", "звонок");
+  if (m?.url) return `${where}: ${m.url}`;
+  return m?.state === "disconnected"
+    ? `${where} — ссылки нет: ${CALL_PROVIDER_LABEL[e.call_provider]} организатора звонка отключён`
+    : `${where} — ссылка создаётся, появится в течение минуты`;
+}
+
 /** Карточка события для модели. */
 export async function eventView(ctx: ToolContext, e: CalEvent) {
   const [names, tz] = await Promise.all([
@@ -343,13 +353,9 @@ export async function eventView(ctx: ToolContext, e: CalEvent) {
     location: e.location,
     call: !e.video
       ? undefined
-      : e.call_provider !== "zoom"
+      : e.call_provider === "meet"
         ? "звонок LadyFitPro — подключаются в портале"
-        : e.zoom?.url
-          ? `звонок в Zoom: ${e.zoom.url}`
-          : e.zoom?.state === "disconnected"
-            ? "звонок в Zoom — ссылки нет: Zoom организатора звонка отключён"
-            : "звонок в Zoom — ссылка создаётся, появится в течение минуты",
+        : externalCall(e),
     color: e.color,
     organizer: person(e.organizer_id, names),
     attendees: e.attendees.map((a) => ({
