@@ -31,7 +31,14 @@ export const KEY_TERMS: { value: string; label: string; days: number | null }[] 
   { value: "none", label: "Без срока", days: null },
 ];
 
-export type GuideKey = "claude" | "chatgpt" | "claude-code" | "cursor" | "other";
+export type GuideKey =
+  | "claude"
+  | "chatgpt"
+  | "alice"
+  | "gigacowork"
+  | "claude-code"
+  | "cursor"
+  | "other";
 
 export type ClientGuide = {
   key: GuideKey;
@@ -69,6 +76,49 @@ export function clientGuides(serverUrl: string): ClientGuide[] {
         { text: "Вход — OAuth: откроется портал — выберите разделы и нажмите «Разрешить»." },
       ],
     },
+    // Алиса и ГигаКоворк входят только по ключу: OAuth своих серверов у них нет.
+    {
+      key: "alice",
+      label: "Алиса (Яндекс)",
+      needsKey: true,
+      steps: [
+        {
+          text: "Нажмите здесь, на портале, «Создать ключ» и скопируйте ключ: Алиса входит по нему.",
+        },
+        {
+          text: "Откройте alice.yandex.ru или приложение «Алиса AI», включите режим «Действуй!» → «Плагины» → «Новый плагин» («+»). Нужна подписка «Алиса Плюс».",
+        },
+        {
+          text: "Название — «LadyFitPro», описание и инструкция — «Задачи, чаты, календарь и база знаний портала LadyFitPro». В «Адрес MCP-сервера» вставьте адрес сервера.",
+          copy: serverUrl,
+        },
+        {
+          text: "В «Дополнительно» оставьте протокол Streamable HTTP, способ авторизации — «API-токен», имя HTTP-заголовка — Authorization, а в шаблон заголовка вставьте строку как есть, со скобками.",
+          copy: "Bearer {token}",
+        },
+        { text: "В «Токен аккаунта» вставьте ключ и нажмите «Создать»." },
+      ],
+    },
+    {
+      key: "gigacowork",
+      label: "ГигаКоворк (Сбер)",
+      needsKey: true,
+      steps: [
+        {
+          text: "Подключается ГигаКоворк — платформа ИИ-агентов Сбера для бизнеса. В обычный ГигаЧат свой сервер MCP добавить нельзя.",
+        },
+        {
+          text: "Нажмите здесь, на портале, «Создать ключ» и скопируйте ключ: ГигаКоворк входит по нему.",
+        },
+        {
+          text: "В ГигаКоворке откройте «Управление расширениями» → «Коннекторы» → «Создать коннектор». Тип подключения — Streamable HTTP, тип аутентификации — «Токен доступа», адрес MCP-сервера — адрес портала.",
+          copy: serverUrl,
+        },
+        {
+          text: "Нажмите «Добавить» и вставьте свой ключ в окне входа. «Добавить и войти в аккаунт» не выбирайте: тогда вся компания работала бы от вашего имени.",
+        },
+      ],
+    },
     {
       key: "claude-code",
       label: "Claude Code",
@@ -95,7 +145,7 @@ export function clientGuides(serverUrl: string): ClientGuide[] {
     },
     {
       key: "other",
-      label: "Другой агент",
+      label: "Другой",
       needsKey: true,
       steps: [
         { text: "Адрес сервера MCP (Streamable HTTP).", copy: serverUrl },
