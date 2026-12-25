@@ -206,15 +206,18 @@ function OneTapInstall() {
   return (
     <div className="space-y-3 rounded-lg bg-muted p-4 text-center">
       {(canInstall || phase === "prompting") && (
-        <Button
-          size="lg"
-          className="w-full"
-          disabled={phase === "prompting"}
-          onClick={() => void promptInstall()}
-        >
-          {phase === "prompting" ? <Loader2 className="animate-spin" /> : <Download />}
-          Установить портал
-        </Button>
+        <>
+          <p className="text-base font-semibold">Нажмите кнопку</p>
+          <Button
+            size="lg"
+            className="w-full"
+            disabled={phase === "prompting"}
+            onClick={() => void promptInstall()}
+          >
+            {phase === "prompting" ? <Loader2 className="animate-spin" /> : <Download />}
+            Установить портал
+          </Button>
+        </>
       )}
       <p className="text-sm text-muted-foreground">
         {phase === "failed"

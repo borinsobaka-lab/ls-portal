@@ -1,7 +1,7 @@
 /**
  * Установка портала как приложения (PWA). Chrome и Edge присылают
- * `beforeinstallprompt` один раз при загрузке страницы — ловим его сразу при
- * загрузке модуля (его импортируют каркас и экран входа), а кнопка
+ * `beforeinstallprompt` один раз при загрузке страницы — ловим его сразу
+ * (`watchInstall`: каркас и плашка, она и на экране входа), а кнопка
  * «Установить» показывает окно установки позже: на компьютере — в настройках
  * уведомлений и в подсказке, на телефоне — в инструкции
  * (components/install/install-guide.tsx). Safari и iPhone этого события не
@@ -45,7 +45,16 @@ function startInstalling() {
   }, INSTALL_SECONDS * 1000);
 }
 
-if (typeof window !== "undefined") {
+let watching = false;
+
+/**
+ * Слушать события установки. Зовут каркас и плашка при загрузке своего
+ * модуля: событие приходит рано и один раз. Просто `import` этого файла не
+ * годится — сборка выбрасывает импорт без использования (`sideEffects: false`).
+ */
+export function watchInstall() {
+  if (watching || typeof window === "undefined") return;
+  watching = true;
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferred = e as InstallPromptEvent;

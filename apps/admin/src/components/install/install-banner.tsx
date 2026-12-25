@@ -10,12 +10,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { watchInstall } from "@/lib/notifications/install";
 import {
   detectPlatform,
   isInstalledDisplay,
   needsInstallBanner,
   STANDALONE_DISPLAY_QUERY,
 } from "@/lib/pwa-install";
+
+// Ловим разрешение Chrome на установку сразу, до открытия инструкции.
+watchInstall();
 
 // Инструкция со скриншотами — отдельным чанком: грузится по нажатию.
 const loadGuide = () => import("@/components/install/install-guide");
