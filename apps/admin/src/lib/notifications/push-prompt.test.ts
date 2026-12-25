@@ -5,8 +5,6 @@ import { dismissUntil, pushPromptStep } from "./push-prompt";
 const base = {
   permission: "default" as const,
   subscribed: false,
-  ios: false,
-  installed: false,
   dismissedUntil: null,
   now: 1_000_000,
 };
@@ -24,15 +22,8 @@ describe("подсказка «включите уведомления»", () =>
     expect(pushPromptStep({ ...base, permission: null })).toBeNull();
     expect(pushPromptStep({ ...base, subscribed: null })).toBeNull();
   });
-  test("iPhone во вкладке Safari — сначала установка", () => {
-    expect(pushPromptStep({ ...base, permission: "unsupported", ios: true })).toBe("install-ios");
-    expect(
-      pushPromptStep({ ...base, permission: "unsupported", ios: true, installed: true }),
-    ).toBeNull();
+  test("не поддерживаются (iPhone во вкладке Safari) — молчим: есть плашка установки", () => {
     expect(pushPromptStep({ ...base, permission: "unsupported" })).toBeNull();
-  });
-  test("iPhone с экрана «Домой» — включить", () => {
-    expect(pushPromptStep({ ...base, ios: true, installed: true })).toBe("enable");
   });
   test("«Позже» — неделю тихо", () => {
     const until = dismissUntil(base.now);

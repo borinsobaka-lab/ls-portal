@@ -35,6 +35,7 @@ import { usePreloadSections } from "@/hooks/use-preload-sections";
 import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
 import { PortalBackground } from "@/components/notifications/portal-background";
 import { PushPrompt } from "@/components/notifications/push-prompt";
+import { InstallBanner } from "@/components/install/install-banner";
 import { useEventCall } from "@/lib/calendar/event-call";
 import { useTaskCopy, useTaskWindow } from "@/lib/tasks/task-window";
 
@@ -342,6 +343,8 @@ function AuthenticatedLayout() {
       >
         <AppSidebar />
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-xl">
+          {/* Телефон, портал открыт в браузере: «Установите портал». */}
+          <InstallBanner />
           {/* Обёртка держит место страницы: если страница на кадр ничего не
               нарисовала (переход, редирект), нижняя панель телефона остаётся
               внизу, а не подпрыгивает к верху экрана. */}

@@ -290,7 +290,7 @@ export function CalendarPage({
       {/* Высота — до края экрана: сетка уходит под кнопки в правом нижнем
           углу и нижнюю панель телефона, запас под них — в конце её прокрутки
           (--fab-clear, styles.css). На телефоне 4,25rem — шапка и отступ. */}
-      <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
+      <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px)-var(--install-banner-h,0px))] max-md:min-h-[20rem]">
         {/* Период и вид — на белой плашке, как фильтры во всех разделах; на
             телефоне закреплена под шапкой. */}
         <TableToolbar sticky>
