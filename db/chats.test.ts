@@ -485,7 +485,7 @@ describe.skipIf(!url)("чаты (база)", () => {
       );
       await as(tx, b);
       // Число новых сообщений для названия вкладки: два чата по одному.
-      expect((await tx`select chat_unread_summary() as s`)[0].s).toEqual({ chats: 2, muted: 0, messages: 2 });
+      expect((await tx`select chat_unread_summary() as s`)[0].s).toEqual({ chats: 2, muted: 0, messages: 2, projects: {} });
       const [f] = await tx`select * from chat_folders_list()`;
       expect(f.chat_ids.sort()).toEqual([ab, cb].sort());
       expect((await tx`select chat_mark_all_read(${[ab, cb]}::uuid[]) as n`)[0].n).toBe(2);
