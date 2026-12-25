@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
-import { textOnColor } from "@/lib/palette";
+import { PALETTE_TONES, paletteKeyOfHex } from "@/lib/palette";
 import { MarkIcon } from "@/components/mark-icon";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -158,6 +158,8 @@ export function ProjectPage({
       </AdminShell>
     );
 
+  const iconTone = PALETTE_TONES[paletteKeyOfHex(project.color) ?? "gray"];
+
   return (
     <AdminShell
       title={project.title}
@@ -189,10 +191,7 @@ export function ProjectPage({
             <span className="inline-flex items-center gap-2">
               <span
                 className="flex size-9 shrink-0 items-center justify-center rounded-full"
-                style={{
-                  background: project.color ?? "var(--muted-foreground)",
-                  color: textOnColor(project.color ?? ""),
-                }}
+                style={{ background: iconTone[0], color: iconTone[1] }}
               >
                 <MarkIcon icon={project.icon} className="size-5" />
               </span>
