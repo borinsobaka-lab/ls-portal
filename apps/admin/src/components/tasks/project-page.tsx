@@ -11,14 +11,11 @@
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, Plus, Settings, UserMinus, UserPlus } from "lucide-react";
+import { Plus, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
-import { PALETTE_TONES, paletteKeyOfHex } from "@/lib/palette";
-import { MarkIcon } from "@/components/mark-icon";
 import { AdminShell } from "@/components/admin-shell";
 import { useConfirm } from "@/components/confirm-dialog";
-import { MarkdownDescription } from "@/components/markdown-description";
 import { TableToolbar, ToolbarReset, ToolbarSearch } from "@/components/table-toolbar";
 import {
   AddStageTile,
@@ -35,6 +32,7 @@ import {
   stageActions,
 } from "@/lib/tasks/board";
 import { taskFilterItems, useTaskFilterRefs } from "@/components/tasks/task-filters";
+import { ProjectHeader } from "@/components/tasks/project-header";
 import { ProjectSettingsDialog } from "@/components/tasks/project-form";
 import { PeopleField, PersonLine } from "@/components/tasks/task-bits";
 import { NewTaskDialog } from "@/components/tasks/task-form";
@@ -70,10 +68,8 @@ import {
 import {
   cleanFilters,
   rememberedTaskFilters,
-  DEADLINE_RULE_LABEL,
   groupTasks,
   hasExtraFilters,
-  PROJECT_KIND_LABEL,
   PROJECT_ROLE_LABEL,
   taskColumnSort,
   taskPerms,
@@ -158,11 +154,9 @@ export function ProjectPage({
       </AdminShell>
     );
 
-  const iconTone = PALETTE_TONES[paletteKeyOfHex(project.color) ?? "gray"];
-
   return (
     <AdminShell
-      title={project.title}
+      title="Проект"
       actions={
         project.my_role && !project.archived_at ? (
           <Button onClick={() => setCreating(true)}>
@@ -186,51 +180,7 @@ export function ProjectPage({
       }
     >
       <div className="space-y-3">
-        <div className="space-y-2 rounded-lg border bg-background p-3 sm:px-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className="inline-flex items-center gap-2">
-              <span
-                className="flex size-9 shrink-0 items-center justify-center rounded-full"
-                style={{ background: iconTone[0], color: iconTone[1] }}
-              >
-                <MarkIcon icon={project.icon} className="size-5" />
-              </span>
-              {PROJECT_KIND_LABEL[project.kind]}
-            </span>
-            <StatusChip tone={project.visibility === "open" ? "info" : "neutral"}>
-              {project.visibility === "open" ? "Открытый" : "Закрытый"}
-            </StatusChip>
-            {project.archived_at && <StatusChip tone="warning">В архиве</StatusChip>}
-            {project.my_role && (
-              <span className="text-muted-foreground">
-                Вы — {PROJECT_ROLE_LABEL[project.my_role].toLowerCase()}
-              </span>
-            )}
-            <span className="text-muted-foreground">
-              {DEADLINE_RULE_LABEL[project.deadline_rule]}
-            </span>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {project.can_manage && (
-                <Button variant="outline" size="sm" onClick={() => setSettings(true)}>
-                  <Settings className="size-4" /> Настройки
-                </Button>
-              )}
-              {project.chat_id && project.my_role && (
-                <Button size="sm" asChild>
-                  <Link to="/chats/$chatId" params={{ chatId: project.chat_id }}>
-                    <MessageSquare className="size-4" /> Чат проекта
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </div>
-          {project.description && (
-            <MarkdownDescription
-              text={project.description}
-              className="max-w-3xl text-muted-foreground"
-            />
-          )}
-        </div>
+        <ProjectHeader project={project} onSettings={() => setSettings(true)} />
 
         <Tabs value={tab} onValueChange={(t) => onSearch({ tab: t as ProjectTab, view, task })}>
           <TableToolbar
