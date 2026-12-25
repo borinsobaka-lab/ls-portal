@@ -4742,6 +4742,27 @@ CREATE INDEX dev_test_checks_user_idx ON public.dev_test_checks USING btree (use
 -- права authenticated: нет
 
 -- ======================================================================
+-- Таблица dev_test_comments
+create table dev_test_comments (
+  id uuid default gen_random_uuid() not null,
+  plan_id uuid not null,
+  author_id uuid,
+  body text not null,
+  client_id uuid,
+  created_at timestamp with time zone default now() not null,
+  edited_at timestamp with time zone,
+  constraint dev_test_comments_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id) ON DELETE SET NULL,
+  constraint dev_test_comments_body_check CHECK (char_length(body) >= 1 AND char_length(body) <= 5000),
+  constraint dev_test_comments_pkey PRIMARY KEY (id),
+  constraint dev_test_comments_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES dev_test_plans(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX dev_test_comments_client_idx ON public.dev_test_comments USING btree (author_id, client_id) WHERE (client_id IS NOT NULL);
+CREATE INDEX dev_test_comments_plan_idx ON public.dev_test_comments USING btree (plan_id, created_at DESC, id DESC);
+-- RLS: включена
+-- права anon: нет
+-- права authenticated: нет
+
+-- ======================================================================
 -- Таблица dev_test_finishes
 create table dev_test_finishes (
   plan_id uuid not null,

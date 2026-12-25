@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 
 import { StaffAvatar } from "@/components/employee-photo";
+import { CodeSquare } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
 import type { NotifItem } from "@/lib/notifications/data";
 import type { NotifSectionKey } from "@/lib/notifications/present";
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
 /** Значок вида: по нему видно, что случилось, ещё до чтения. */
 const KIND_ICON: Record<string, typeof Bell> = {
   "portal.agent": Bot,
+  "dev.comment": MessageSquare,
   "task.comment": MessageSquare,
   "task.review": Eye,
   "task.status": RefreshCw,
@@ -73,6 +75,7 @@ const SECTION_ICON: Record<NotifSectionKey, typeof Bell> = {
   company: Cake,
   analytics: BarChart3,
   account: Bot,
+  dev: CodeSquare,
   other: Bell,
 };
 

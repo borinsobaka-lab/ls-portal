@@ -12,6 +12,7 @@ export type NotifSectionKey =
   | "company"
   | "analytics"
   | "account"
+  | "dev"
   | "other";
 
 export type NotifSection = { key: NotifSectionKey; label: string };
@@ -23,6 +24,7 @@ const SECTIONS: Record<NotifSectionKey, NotifSection> = {
   company: { key: "company", label: "Компания" },
   analytics: { key: "analytics", label: "Аналитика" },
   account: { key: "account", label: "Мой аккаунт" },
+  dev: { key: "dev", label: "Разработка" },
   other: { key: "other", label: "Портал" },
 };
 
@@ -36,6 +38,7 @@ export function notifSection(kind: string): NotifSection {
   if (prefix === "inbox") return SECTIONS.analytics;
   // Про саму учётную запись: подключён ИИ-агент (MCP.md).
   if (prefix === "portal") return SECTIONS.account;
+  if (prefix === "dev") return SECTIONS.dev;
   return SECTIONS.other;
 }
 

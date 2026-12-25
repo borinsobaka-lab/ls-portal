@@ -34,9 +34,16 @@ function submitErrorText(message: string): string {
  * сообщением: по ним проще повторить ошибку. К сообщению — до 5 скриншотов
  * и видео (components/bug-report-files.tsx; кнопкой, вставкой Ctrl+V в поле,
  * перетаскиванием в окно), без текста с файлом — тоже можно. Разбирает суперадминистратор —
- * «Управление» → «Сообщения об ошибках».
+ * «Разработка» → «Доработки». `idea` — из кнопки фокус-группы «Идея или
+ * ошибка»: то же окно, но зовёт писать и предложения.
  */
-export default function BugReportForm({ onDone }: { onDone: () => void }) {
+export default function BugReportForm({
+  onDone,
+  idea = false,
+}: {
+  onDone: () => void;
+  idea?: boolean;
+}) {
   // Страница — на момент открытия окна.
   const location = useRouterState({ select: (s) => s.location });
   const [page] = useState(() => ({
@@ -50,7 +57,11 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
 
   const submit = async () => {
     if (!message.trim() && uploads.files.length === 0) {
-      setError("Опишите, что не так, или приложите скриншот");
+      setError(
+        idea
+          ? "Опишите идею или ошибку либо приложите скриншот"
+          : "Опишите, что не так, или приложите скриншот",
+      );
       return;
     }
     if (uploads.failed) {
@@ -86,10 +97,12 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Сообщить об ошибке</DialogTitle>
+        <DialogTitle>{idea ? "Идея или ошибка" : "Сообщить об ошибке"}</DialogTitle>
         <DialogDescription>
-          Опишите, что не работает или что нужно исправить, и приложите скриншот или видео. Страницу
-          мы запомнили сами.
+          {idea
+            ? "Расскажите, что улучшить или что не работает, и приложите скриншот или видео."
+            : "Опишите, что не работает или что нужно исправить, и приложите скриншот или видео."}{" "}
+          Страницу мы запомнили сами.
         </DialogDescription>
       </DialogHeader>
       <DialogForm onSubmit={() => void submit()}>
@@ -111,7 +124,11 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
               </span>
               <span className="block break-all">{page.path}</span>
             </InfoNote>
-            <FormField label="Что случилось" required={uploads.items.length === 0} error={error}>
+            <FormField
+              label={idea ? "Ваша идея или что случилось" : "Что случилось"}
+              required={uploads.items.length === 0}
+              error={error}
+            >
               <Textarea
                 autoFocus
                 rows={6}
@@ -128,7 +145,11 @@ export default function BugReportForm({ onDone }: { onDone: () => void }) {
                   if (error) setError(null);
                   void uploads.add(files);
                 }}
-                placeholder="Например: нажимаю «Опубликовать», а статья остаётся черновиком"
+                placeholder={
+                  idea
+                    ? "Например: хочу видеть срок задачи прямо в списке"
+                    : "Например: нажимаю «Опубликовать», а статья остаётся черновиком"
+                }
               />
             </FormField>
             <FormField label="Скриншот или видео">

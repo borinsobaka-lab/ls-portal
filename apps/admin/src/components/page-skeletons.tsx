@@ -2125,6 +2125,17 @@ export function DevBoardSkeleton() {
 /** «Что тестировать» «Разработки»: чек-лист с пунктами и кнопкой. */
 export function DevTestsSkeleton() {
   return (
+    <div className="@container/tests">
+      <div className="grid grid-cols-1 gap-3 @3xl/tests:grid-cols-2">
+        <DevTestCardSkeleton />
+        <DevTestCardSkeleton />
+      </div>
+    </div>
+  );
+}
+
+function DevTestCardSkeleton() {
+  return (
     <div className="space-y-4 rounded-lg border bg-background p-4">
       <Skeleton className="h-5 w-40" />
       <Skeleton className="h-1.5 w-full rounded-full" />

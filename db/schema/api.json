@@ -10840,6 +10840,98 @@
     "definer": true
    }
   ],
+  "dev_test_comment_add": [
+   {
+    "args": [
+     {
+      "name": "p_plan",
+      "required": true
+     },
+     {
+      "name": "p_body",
+      "required": true
+     },
+     {
+      "name": "p_client_id",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_test_comment_delete": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_test_comment_edit": [
+   {
+    "args": [
+     {
+      "name": "p_id",
+      "required": true
+     },
+     {
+      "name": "p_body",
+      "required": true
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
+  "dev_test_comment_json": [
+   {
+    "args": [
+     {
+      "name": "c",
+      "required": true
+     },
+     {
+      "name": "p_uid",
+      "required": true
+     }
+    ],
+    "roles": [],
+    "definer": true
+   }
+  ],
+  "dev_test_comments_list": [
+   {
+    "args": [
+     {
+      "name": "p_plan",
+      "required": true
+     },
+     {
+      "name": "p_before",
+      "required": false
+     },
+     {
+      "name": "p_limit",
+      "required": false
+     }
+    ],
+    "roles": [
+     "authenticated"
+    ],
+    "definer": true
+   }
+  ],
   "dev_test_finish": [
    {
     "args": [
@@ -10864,6 +10956,13 @@
     "roles": [
      "authenticated"
     ],
+    "definer": true
+   }
+  ],
+  "dev_tests_broadcast": [
+   {
+    "args": [],
+    "roles": [],
     "definer": true
    }
   ],
@@ -21884,6 +21983,18 @@
     "item_id",
     "user_id",
     "checked_at"
+   ]
+  },
+  "dev_test_comments": {
+   "view": false,
+   "columns": [
+    "id",
+    "plan_id",
+    "author_id",
+    "body",
+    "client_id",
+    "created_at",
+    "edited_at"
    ]
   },
   "dev_test_finishes": {
