@@ -136,12 +136,65 @@ export function taskBrief(t: TaskRow, names: Record<string, string>, tz: string,
   };
 }
 
-/** Задача по номеру (как открывает её портал: отмечает просмотренной). */
+/**
+ * Задача по номеру целиком. Агенту база не отмечает её просмотренной
+ * (`task_get` смотрит на `mcp_request()`): «новое» гасит только человек.
+ */
 export async function loadTask(ctx: ToolContext, number: number): Promise<TaskFull> {
   const task = await ctx.rpc<TaskFull | null>("task_get", { p_number: number });
   if (!task) throw new ToolError("Задача не найдена или нет доступа");
   return task;
 }
+
+export type TaskRef = { number: number; id: string; title: string };
+
+/** Номера → id и названия одним запросом (до 200); чего сотрудник не видит — в `missing`. */
+export async function resolveTasks(
+  ctx: ToolContext,
+  numbers: readonly number[],
+): Promise<{ found: TaskRef[]; missing: number[] }> {
+  const unique = [...new Set(numbers)];
+  if (unique.length === 0) return { found: [], missing: [] };
+  const rows =
+    (await ctx.rpc<TaskRef[] | null>("task_ids_by_numbers", { p_numbers: unique })) ?? [];
+  const byNumber = new Map(rows.map((r) => [Number(r.number), { ...r, number: Number(r.number) }]));
+  return {
+    found: unique.flatMap((n) => byNumber.get(n) ?? []),
+    missing: unique.filter((n) => !byNumber.has(n)),
+  };
+}
+
+/** Задача по номеру, когда нужны только id и название (действие над задачей). */
+export async function resolveTask(ctx: ToolContext, number: number): Promise<TaskRef> {
+  const { found } = await resolveTasks(ctx, [number]);
+  if (!found[0]) throw new ToolError("Задача не найдена или нет доступа");
+  return found[0];
+}
+
+/**
+ * Полный порядок из названного: названные — по порядку (без повторов и
+ * чужих), остальные — следом в прежнем порядке.
+ */
+export function completeOrder(named: readonly string[], all: readonly string[]): string[] {
+  const known = new Set(all);
+  const head = [...new Set(named)].filter((id) => known.has(id));
+  const taken = new Set(head);
+  return [...head, ...all.filter((id) => !taken.has(id))];
+}
+
+/** Страница списка: строки и сколько осталось после неё. */
+export function pageOf<T>(rows: readonly T[], offset: number, limit: number) {
+  const items = rows.slice(offset, offset + limit);
+  const left = Math.max(rows.length - offset - items.length, 0);
+  return { items, total: rows.length, has_more: left > 0, next_offset: offset + items.length };
+}
+
+export const zOffset = z
+  .number()
+  .int()
+  .min(0)
+  .default(0)
+  .describe("Сколько строк пропустить (следующая страница)");
 
 export async function taskView(ctx: ToolContext, t: TaskFull) {
   const [names, tz] = await Promise.all([

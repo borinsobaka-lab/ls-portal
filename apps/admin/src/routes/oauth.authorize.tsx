@@ -105,9 +105,15 @@ function Consent({
   search: Record<string, unknown>;
 }) {
   const [access, setAccess] = useState<AgentAccess>({
-    sections: view.requested.sections.length > 0 ? view.requested.sections : view.openSections,
+    // «Управление» (пользователи, роли, оргструктура) по умолчанию не отмечено,
+    // даже если приложение просит всё: агент читает тексты, написанные другими
+    // людьми, и такое право ему дают только осознанно.
+    sections: (view.requested.sections.length > 0
+      ? view.requested.sections
+      : view.openSections
+    ).filter((s) => s !== "manage"),
     canWrite: view.requested.write,
-    compact: false,
+    compact: true,
   });
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);

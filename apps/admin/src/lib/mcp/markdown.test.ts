@@ -139,7 +139,10 @@ describe("Markdown → документ BlockNote", () => {
     const md = blocksToMarkdown(doc);
     expect(md).toContain("## Раздел");
     expect(md).toContain("{{block:img-1 картинка «a.webp, Схема зала»}}");
-    expect(md).toContain("{{block:col-1 колонки текст: Левая}}");
+    // Колонки — парой меток, текст внутри виден и правится.
+    expect(md).toContain(
+      "{{block:col-1 колонки}}\n\n{{block:c1 колонка}}\n\nЛевая\n\n{{/block:c1}}\n\n{{/block:col-1}}",
+    );
 
     const edited = md.replace("## Раздел", "## Раздел\n\nНовый абзац.");
     const next = markdownToBlocks(edited, doc);

@@ -82,12 +82,26 @@ async function normalizeUnhandledResponse(request: Request, response: Response) 
   return errorResponse(request);
 }
 
+// Страницу согласия «Подключить ИИ-агента» нельзя показывать внутри чужой
+// страницы: «Разрешить» там выдаёт доступ к порталу от имени человека.
+function forbidFraming(request: Request, response: Response): Response {
+  if (new URL(request.url).pathname !== "/oauth/authorize") return response;
+  const headers = new Headers(response.headers);
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeUnhandledResponse(request, response);
+      return forbidFraming(request, await normalizeUnhandledResponse(request, response));
     } catch (error) {
       console.error(error);
       return errorResponse(request);

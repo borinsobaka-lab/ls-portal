@@ -19,7 +19,9 @@ import {
   membersView,
   NOTIFY_LABEL,
   person,
+  resolveTask,
   zNumber,
+  zOffset,
   type TaskFull,
 } from "./tasks-shared.server";
 
@@ -45,8 +47,8 @@ async function peopleView(ctx: ToolContext, number: number) {
   return { ...ref(ctx, t), ...membersView(t.members ?? [], names) };
 }
 
-async function checklistsView(ctx: ToolContext, number: number) {
-  const t = await loadTask(ctx, number);
+/** Чек-листы задачи для ответа; `t` — уже загруженная (и поправленная на месте) задача. */
+async function checklistsView(ctx: ToolContext, t: TaskFull) {
   const names = await ctx.people(collectIds(t.checklists, /^assignee_id$/));
   return {
     ...ref(ctx, t),
@@ -167,7 +169,7 @@ const setHead = defineTool({
       .describe("Руководитель задачи — id из people_find; null — снять"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     await ctx.rpc("task_set_head", { p_task: task.id, p_user: a.user_id });
     return peopleView(ctx, a.number);
   },
@@ -188,7 +190,7 @@ const delegate = defineTool({
     reason: z.string().max(500).optional().describe("Причина передачи — видна в истории задачи"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     await ctx.rpc("task_delegate", {
       p_task: task.id,
       p_user: a.user_id,
@@ -211,7 +213,7 @@ const watch = defineTool({
     on: z.boolean().describe("true — наблюдать, false — перестать"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     await ctx.rpc("task_watch", { p_task: task.id, p_on: a.on });
     const next = await loadTask(ctx, a.number);
     return { ...ref(ctx, next), watching: (next.my_roles ?? []).includes("watcher") };
@@ -231,7 +233,7 @@ const setNotify = defineTool({
     level: z.enum(["all", "mine", "none"]).describe("Уровень уведомлений"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     await ctx.rpc("task_set_notify", { p_task: task.id, p_level: a.level });
     return { ...ref(ctx, task), my_notifications: NOTIFY_LABEL[a.level] };
   },
@@ -253,7 +255,7 @@ const setResult = defineTool({
     text: z.string().max(5000).describe("Текст результата; пустая строка — убрать"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     const next = await ctx.rpc<TaskFull>("task_set_result", { p_task: task.id, p_text: a.text });
     return {
       ...ref(ctx, task),
@@ -308,8 +310,9 @@ const checklistSave = defineTool({
   title: "Добавить или переименовать чек-лист",
   description: `Новый чек-лист в задаче (без checklist_id; сразу с пунктами — items) или новое название
     существующего (checklist_id из tasks_get). Может постановщик, руководитель, исполнитель и соисполнитель.
-    Исполнитель пункта, которого нет в задаче, становится соисполнителем и получает уведомление. Возвращает все
-    чек-листы задачи с id.`,
+    Исполнитель пункта, которого нет в задаче, становится соисполнителем и получает уведомление. Чек-лист с
+    пунктами создаётся целиком: отказ на любом пункте (например, этому человеку сотрудник не может ставить
+    задачи) — не создано ничего, повторите с исправленными пунктами. Возвращает все чек-листы задачи с id.`,
   write: true,
   input: {
     number: zNumber,
@@ -327,29 +330,30 @@ const checklistSave = defineTool({
       .describe("Пункты нового чек-листа (при переименовании не передаются)"),
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
     if (a.checklist_id) {
-      findChecklist(task, a.checklist_id);
       if (a.items?.length) {
         throw new ToolError(
           "Пункты в существующий чек-лист добавляет tasks_check_item_save — здесь только название",
         );
       }
-    }
-    const id = await ctx.rpc<string>("task_checklist_save", {
-      p_task: task.id,
-      p_id: a.checklist_id ?? null,
-      p_title: a.title,
-    });
-    for (const item of a.items ?? []) {
-      await ctx.rpc("task_check_item_save", {
-        p_checklist: id,
-        p_id: null,
-        p_text: item.text,
-        p_assignee: item.assignee_id ?? null,
+      const task = await loadTask(ctx, a.number);
+      const list = findChecklist(task, a.checklist_id);
+      await ctx.rpc("task_checklist_save", {
+        p_task: task.id,
+        p_id: a.checklist_id,
+        p_title: a.title,
       });
+      list.title = a.title.trim();
+      return { checklist_id: list.id, ...(await checklistsView(ctx, task)) };
     }
-    return { checklist_id: id, ...(await checklistsView(ctx, a.number)) };
+    const task = await resolveTask(ctx, a.number);
+    // Одной транзакцией: упал пункт — нет и чек-листа (ни половины, ни дубля при повторе).
+    const id = await ctx.rpc<string>("task_checklist_create", {
+      p_task: task.id,
+      p_title: a.title,
+      p_items: (a.items ?? []).map((i) => ({ text: i.text, assignee_id: i.assignee_id ?? null })),
+    });
+    return { checklist_id: id, ...(await checklistsView(ctx, await loadTask(ctx, a.number))) };
   },
 });
 
@@ -366,9 +370,11 @@ const checklistDelete = defineTool({
     checklist_id: zId("id чек-листа из tasks_get"),
   },
   async run(a, ctx) {
-    findChecklist(await loadTask(ctx, a.number), a.checklist_id);
+    const task = await loadTask(ctx, a.number);
+    findChecklist(task, a.checklist_id);
     await ctx.rpc("task_checklist_delete", { p_id: a.checklist_id });
-    return checklistsView(ctx, a.number);
+    task.checklists = task.checklists.filter((c) => c.id !== a.checklist_id);
+    return checklistsView(ctx, task);
   },
 });
 
@@ -421,7 +427,19 @@ const checkItemSave = defineTool({
       p_text: text,
       p_assignee: assignee,
     });
-    return { item_id: id, ...(await checklistsView(ctx, a.number)) };
+    // Ответ собираем из уже загруженной задачи — без второго чтения карточки.
+    const list = findChecklist(task, checklist);
+    const saved = list.items.find((i) => i.id === id);
+    if (saved) Object.assign(saved, { text: text.trim(), assignee_id: assignee });
+    else
+      list.items.push({
+        id,
+        text: text.trim(),
+        assignee_id: assignee,
+        done_at: null,
+        done_by: null,
+      });
+    return { item_id: id, ...(await checklistsView(ctx, task)) };
   },
 });
 
@@ -439,9 +457,11 @@ const checkItemToggle = defineTool({
     done: z.boolean().default(true).describe("true — выполнен, false — снять отметку"),
   },
   async run(a, ctx) {
-    findItem(await loadTask(ctx, a.number), a.item_id);
+    const task = await loadTask(ctx, a.number);
+    const { item } = findItem(task, a.item_id);
     await ctx.rpc("task_check_item_toggle", { p_id: a.item_id, p_done: a.done });
-    return checklistsView(ctx, a.number);
+    item.done_at = a.done ? (item.done_at ?? new Date().toISOString()) : null;
+    return checklistsView(ctx, task);
   },
 });
 
@@ -458,9 +478,11 @@ const checkItemDelete = defineTool({
     item_id: zId("id пункта из tasks_get"),
   },
   async run(a, ctx) {
-    findItem(await loadTask(ctx, a.number), a.item_id);
+    const task = await loadTask(ctx, a.number);
+    const { list } = findItem(task, a.item_id);
     await ctx.rpc("task_check_item_delete", { p_id: a.item_id });
-    return checklistsView(ctx, a.number);
+    list.items = list.items.filter((i) => i.id !== a.item_id);
+    return checklistsView(ctx, task);
   },
 });
 
@@ -626,18 +648,18 @@ const reminderSet = defineTool({
     if (!a.remind_at === !a.before_deadline_minutes) {
       throw new ToolError("Передайте одно из двух: remind_at или before_deadline_minutes");
     }
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     await ctx.rpc("task_reminder_set", {
       p_task: task.id,
       p_remind_at: a.remind_at ?? null,
       p_before_minutes: a.before_deadline_minutes ?? null,
     });
-    return remindersView(ctx, a.number);
+    return remindersView(ctx, await loadTask(ctx, a.number));
   },
 });
 
-async function remindersView(ctx: ToolContext, number: number) {
-  const [t, tz] = await Promise.all([loadTask(ctx, number), ctx.timeZone()]);
+async function remindersView(ctx: ToolContext, t: TaskFull) {
+  const tz = await ctx.timeZone();
   return {
     ...ref(ctx, t),
     my_reminders: (t.reminders ?? [])
@@ -667,11 +689,15 @@ const reminderDelete = defineTool({
       throw new ToolError("У сотрудника нет такого напоминания по этой задаче");
     }
     await ctx.rpc("task_reminder_delete", { p_id: a.reminder_id });
-    return remindersView(ctx, a.number);
+    task.reminders = task.reminders.filter((r) => r.id !== a.reminder_id);
+    return remindersView(ctx, task);
   },
 });
 
 // ================================================================ история, счётчики
+
+/** Сколько последних событий отдаёт `task_history`. */
+const HISTORY_CAP = 500;
 
 const history = defineTool({
   name: "tasks_history",
@@ -680,15 +706,18 @@ const history = defineTool({
   description: `Кто и что менял в задаче, от новых событий к старым: постановка, смена статуса, срока, людей,
     проекта и стадии, отметки чек-листа, файлы, результат, теги. У события — кто (actor), когда, что произошло
     словами и причина или комментарий (reason: причина переноса срока, что исправить при возврате, причина
-    передачи). Комментарии задачи — в tasks_comments.`,
+    передачи). has_more — есть более ранние: следующая страница — offset = next_offset. Портал хранит в выдаче
+    последние 500 событий задачи. Комментарии задачи — в tasks_comments.`,
   input: {
     number: zNumber,
     limit: zLimit(500, 50),
+    offset: zOffset,
   },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     const events = (await ctx.rpc<TaskEvent[] | null>("task_history", { p_task: task.id })) ?? [];
-    const shown = events.slice(0, a.limit);
+    const shown = events.slice(a.offset, a.offset + a.limit);
+    const left = events.length - a.offset - shown.length;
     const [names, tz] = await Promise.all([
       ctx.people(collectIds(shown, /^(actor_id|user_id|from|to)$/)),
       ctx.timeZone(),
@@ -696,13 +725,19 @@ const history = defineTool({
     const name = (id: string) => names[id] ?? "Сотрудник";
     return {
       task: { number: task.number, title: task.title },
+      has_more: left > 0 || undefined,
+      next_offset: left > 0 ? a.offset + shown.length : undefined,
+      // База отдаёт не больше 500 последних событий: дошли до конца выдачи — раньше могло быть ещё.
+      older_not_available:
+        left <= 0 && events.length >= HISTORY_CAP
+          ? "показаны последние 500 событий задачи — более ранние не выдаются"
+          : undefined,
       events: shown.map((e) => ({
         at: zonedIso(e.created_at, tz),
         actor: e.actor_id ? name(e.actor_id) : "Портал",
         what: eventText(e, name, tz),
         reason: e.reason,
       })),
-      has_more: events.length > shown.length || undefined,
     };
   },
 });
@@ -755,7 +790,7 @@ const remove = defineTool({
   destructive: true,
   input: { number: zNumber },
   async run(a, ctx) {
-    const task = await loadTask(ctx, a.number);
+    const task = await resolveTask(ctx, a.number);
     await ctx.rpc("task_delete", { p_task: task.id });
     return { deleted: true, number: task.number, title: task.title };
   },
@@ -780,11 +815,12 @@ const fileDelete = defineTool({
     if (!file)
       throw new ToolError("В этой задаче нет такого файла — id файлов смотрите в tasks_get");
     await ctx.rpc("task_file_delete", { p_id: a.file_id });
-    const next = await loadTask(ctx, a.number);
     return {
-      ...ref(ctx, next),
+      ...ref(ctx, task),
       deleted: file.name,
-      files: (next.files ?? []).map((f) => ({ id: f.id, name: f.name })),
+      files: (task.files ?? [])
+        .filter((f) => f.id !== a.file_id)
+        .map((f) => ({ id: f.id, name: f.name })),
     };
   },
 });

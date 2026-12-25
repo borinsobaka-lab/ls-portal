@@ -226,12 +226,19 @@ export function collectIds(value: unknown, keys: RegExp, out = new Set<string>()
 export const zId = (what: string) => z.guid().describe(what);
 export const zLimit = (max: number, def: number) =>
   z.number().int().min(1).max(max).default(def).describe(`Сколько строк вернуть (до ${max})`);
-/** Момент времени: ISO 8601 со смещением («2026-12-25T10:00:00+03:00»). */
+/**
+ * Момент времени: ISO 8601 ОБЯЗАТЕЛЬНО со смещением («2026-12-25T10:00:00+03:00»
+ * или «…Z»). Без смещения сервер прочитал бы время как UTC, и «10:00» у
+ * сотрудника в Москве стало бы 13:00 — поэтому такое значение не принимаем.
+ */
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/;
+export const isMoment = (v: string) => MOMENT.test(v) && !Number.isNaN(Date.parse(v));
 export const zMoment = (what: string) =>
   z
     .string()
-    .refine((v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) && !Number.isNaN(Date.parse(v)), {
-      message: "нужен момент времени ISO 8601 со смещением, например 2026-12-25T10:00:00+03:00",
+    .refine(isMoment, {
+      message:
+        "нужен момент времени ISO 8601 со смещением часового пояса, например 2026-12-25T10:00:00+03:00 (пояс сотрудника — в portal_me)",
     })
     .describe(`${what} — ISO 8601 со смещением, например 2026-12-25T10:00:00+03:00`);
 /** Дата: ГГГГ-ММ-ДД. */

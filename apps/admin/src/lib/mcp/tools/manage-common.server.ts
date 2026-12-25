@@ -18,7 +18,7 @@ import type { ReachKind, ReachTarget } from "@/lib/people-reach";
 
 import { dbErrorText, type DbError } from "../errors";
 import { zonedIso } from "../time";
-import { ToolError, zId, zMoment, type ToolContext } from "../tool";
+import { prune, ToolError, zId, zMoment, type ToolContext } from "../tool";
 
 /**
  * Общее для инструментов «Управления» (`manage_*`): права страниц, чтение
@@ -45,6 +45,51 @@ export async function rows<T>(query: Query): Promise<T[]> {
   if (error) throw new ToolError(dbErrorText(error));
   return (data ?? []) as T[];
 }
+
+// ---------------------------------------------------------------- размер ответа
+
+/** Сколько знаков строк отдаём за раз: с запасом до общего предела ответа (60 000). */
+export const PAGE_CHARS = 50_000;
+
+/** Размер значения в ответе инструмента (пустые поля не считаются — их уберёт `prune`). */
+export const answerSize = (value: unknown) => JSON.stringify(prune(value) ?? null).length;
+
+/**
+ * Первые строки страницы, которые помещаются в `budget` знаков; хотя бы одна.
+ * Остальные — следующей страницей (has_more / next_offset считают от длины ответа).
+ */
+export function fitRows<T>(items: T[], budget = PAGE_CHARS): T[] {
+  const out: T[] = [];
+  let used = 0;
+  for (const item of items) {
+    const size = answerSize(item) + 1;
+    if (out.length && used + size > budget) break;
+    used += size;
+    out.push(item);
+  }
+  return out;
+}
+
+/** Признак продолжения списка — ставится в ответе ПЕРЕД строками. */
+export function pageInfo(total: number, offset: number, shown: number) {
+  const next = offset + shown;
+  return {
+    total,
+    has_more: next < total || undefined,
+    next_offset: next < total ? next : undefined,
+  };
+}
+
+// ---------------------------------------------------------------- свои данные
+
+/** Поля, которые `access_user_save` не меняет у самого себя (кроме суперадминистратора). */
+export const SELF_LOCKED: Record<string, string> = {
+  user_type: "тип",
+  position_id: "должность",
+  access_until: "«Доступ до»",
+};
+export const selfLockedFields = (p: Record<string, unknown>) =>
+  Object.keys(SELF_LOCKED).filter((key) => key in p);
 
 // ---------------------------------------------------------------- справочники
 

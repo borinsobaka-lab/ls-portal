@@ -3,7 +3,7 @@ import { z } from "zod/v4";
 import type { KbBase, KbTreeNode } from "@/lib/kb/types";
 
 import { dbErrorText, type DbError } from "../errors";
-import { blocksToMarkdown, markdownToBlocks, type Block } from "../markdown";
+import { mergeMarkdownDoc, type Block } from "../markdown";
 import { zonedIso } from "../time";
 import { ToolError, type ToolContext } from "../tool";
 
@@ -23,6 +23,19 @@ export async function rows<T>(query: Reply<T[]>): Promise<T[]> {
   const { data, error } = await query;
   if (error) throw new ToolError(dbErrorText(error));
   return data ?? [];
+}
+
+/**
+ * Все строки запроса: PostgREST отдаёт не больше 1000 за ответ и молча режет
+ * остальное — листаем по 1000. `page` получает границы и обязан задать порядок.
+ */
+export async function allRows<T>(page: (from: number, to: number) => Reply<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const part = await rows(page(from, from + 999));
+    out.push(...part);
+    if (part.length < 1000) return out;
+  }
 }
 
 /** Ответ записи без строк (upsert, delete): ошибка базы — отказом инструмента. */
@@ -191,6 +204,17 @@ export type Draft = {
   updated_at: string;
 };
 
+/** Есть ли черновик, кто и когда правил — без текста (он бывает большим). */
+export async function loadDraftMeta(
+  ctx: ToolContext,
+  nodeId: string,
+): Promise<Omit<Draft, "content"> | null> {
+  const [draft] = await rows<Omit<Draft, "content">>(
+    ctx.db.from("kb_drafts").select("node_id, updated_by, updated_at").eq("node_id", nodeId),
+  );
+  return draft ?? null;
+}
+
 export async function loadDraft(ctx: ToolContext, nodeId: string): Promise<Draft | null> {
   const [draft] = await rows<Draft>(
     ctx.db
@@ -259,6 +283,9 @@ export const WITHHELD_NOTE =
 
 // ---------------------------------------------------------------- длинный текст частями
 
+/** Больше знаков за вызов нельзя: с названием, оглавлением и ссылками ответ должен уложиться в предел. */
+export const MAX_PART_CHARS = 40_000;
+
 export const zOffset = z
   .number()
   .int()
@@ -271,48 +298,66 @@ export const zMaxChars = z
   .number()
   .int()
   .min(1000)
-  .max(50_000)
+  .max(MAX_PART_CHARS)
   .default(30_000)
-  .describe("Сколько знаков текста вернуть за вызов (до 50 000)");
+  .describe(`Сколько знаков текста вернуть за вызов (до ${MAX_PART_CHARS})`);
 
-/** Заголовки Markdown с позицией в тексте — оглавление длинной статьи. */
+/** Заголовки Markdown с позицией в тексте — короткое оглавление длинной статьи. */
 function outline(md: string): { heading: string; offset: number }[] {
   const out: { heading: string; offset: number }[] = [];
   const re = /^(#{1,6}) +(.+)$/gm;
-  for (let m = re.exec(md); m && out.length < 200; m = re.exec(md)) {
-    out.push({ heading: `${m[1]} ${m[2].trim()}`.slice(0, 160), offset: m.index });
+  for (let m = re.exec(md); m && out.length < 60; m = re.exec(md)) {
+    out.push({ heading: `${m[1]} ${m[2].trim()}`.slice(0, 80), offset: m.index });
   }
   return out;
 }
 
 /**
- * Часть текста: рвётся по границе блока (пустая строка), чтобы не резать
- * абзац и таблицу. Длинному тексту в первой части — оглавление с позициями.
+ * Часть текста. Рвётся только по границе блока (пустая строка), а внутри
+ * очень большого блока (таблица) — по границе строки; текст не подрезается.
+ * `join_next` говорит, чем склеить часть со следующей, — склейка всех частей
+ * даёт исходный текст знак в знак.
  */
 export function pageText(md: string, offset: number, maxChars: number) {
   const total = md.length;
   const start = Math.min(offset, total);
-  let end = Math.min(start + maxChars, total);
-  if (end < total) {
-    const cut = md.lastIndexOf("\n\n", end);
-    if (cut > start + maxChars / 2) end = cut;
+  let end = total;
+  let next = total;
+  let join: string | undefined;
+  if (start + maxChars < total) {
+    const limit = start + maxChars;
+    const block = md.lastIndexOf("\n\n", limit);
+    const line = md.lastIndexOf("\n", limit);
+    // Граница блока — если часть выйдет не меньше половины окна; иначе граница строки.
+    const half = start + maxChars / 2;
+    const atBlock = block > half || (block > start && line <= half);
+    if (atBlock) {
+      end = block;
+      next = block + 2;
+      join = "пустой строкой (два перевода строки)";
+    } else if (line > start) {
+      end = line;
+      next = line + 1;
+      join = "одним переводом строки (часть оборвана внутри большого блока — таблицы или списка)";
+    } else {
+      end = limit;
+      next = limit;
+      join = "без разделителя (часть оборвана посреди строки)";
+    }
   }
-  const text = md.slice(start, end).trim();
-  // Следующая часть — с первого знака после разрыва.
-  let next = end;
-  while (next < total && md[next] === "\n") next += 1;
   const more = next < total;
   return {
-    text,
+    text: md.slice(start, end),
     total_chars: total,
     part: start > 0 || more ? `знаки ${start}–${end} из ${total}` : undefined,
     next_offset: more ? next : undefined,
+    join_next: more ? join : undefined,
     outline: more && start === 0 ? outline(md) : undefined,
   };
 }
 
 export const PARTS_HELP =
-  "Длинный текст приходит частями: next_offset в ответе — передайте его в offset, чтобы получить продолжение; outline — заголовки с позициями (offset), по ним можно перейти сразу к нужному месту.";
+  "Длинный текст приходит частями: next_offset в ответе — передайте его в offset, чтобы получить продолжение; join_next — чем склеить эту часть со следующей; outline — заголовки с позициями (offset), по ним можно перейти сразу к нужному месту.";
 
 // ---------------------------------------------------------------- Markdown → документ
 
@@ -330,61 +375,25 @@ const MD_TYPES = new Set([
 
 const isBlock = (v: unknown): v is Block =>
   !!v && typeof v === "object" && typeof (v as { type?: unknown }).type === "string";
-const kids = (b: Block): Block[] => (Array.isArray(b.children) ? b.children.filter(isBlock) : []);
-
-/** Как блок выглядит в Markdown сам по себе, без вложенных. */
-const signature = (b: Block) => `${b.type}\n${blocksToMarkdown([{ ...b, children: [] }])}`;
 
 function walk(blocks: unknown, visit: (b: Block) => void) {
   if (!Array.isArray(blocks)) return;
   for (const b of blocks) {
     if (!isBlock(b)) continue;
     visit(b);
-    // Внутрь блока-метки (колонки, спойлер) Markdown не заглядывает.
-    if (MD_TYPES.has(b.type)) walk(b.children, visit);
+    walk(b.children, visit);
   }
 }
 
 /**
- * Markdown агента → документ статьи. Поверх `markdownToBlocks` (метки
- * `{{block:id}}` возвращают картинки и файлы, совпавший текст — прежние id):
- * блок, который в Markdown не изменился, берётся из прежнего документа
- * целиком — с цветом, выравниванием, подчёркиванием, шириной колонок
- * таблицы, которых в Markdown нет. Правка одного абзаца не сбрасывает
- * оформление остальной статьи.
+ * Markdown агента → документ статьи (`mergeMarkdownDoc`): блок, который в
+ * Markdown не изменился, остаётся прежним целиком — с цветом, выравниванием,
+ * подчёркиванием, шириной колонок таблицы; изменённый наследует id и
+ * оформление; метки `{{block:id}}` возвращают картинки и файлы. Текст из
+ * kb_draft_get без правок даёт тот же документ.
  */
-export function mergeMarkdown(markdown: string, previous: unknown): Block[] {
-  const next = markdownToBlocks(markdown, previous);
-  const byId = new Map<string, Block>();
-  const bySig = new Map<string, Block[]>();
-  walk(previous, (b) => {
-    if (typeof b.id === "string") byId.set(b.id, b);
-    if (b.type === "table" || b.type === "divider") {
-      const key = signature(b);
-      bySig.set(key, [...(bySig.get(key) ?? []), b]);
-    }
-  });
-  const used = new Set<string>();
-  const keep = (blocks: Block[]): Block[] =>
-    blocks.map((block) => {
-      if (!MD_TYPES.has(block.type)) return block;
-      const children = keep(kids(block));
-      const old = byId.get(block.id);
-      if (old && old !== block && old.type === block.type) {
-        used.add(old.id);
-        return signature(old) === signature(block)
-          ? { ...block, props: old.props, content: old.content, children }
-          : { ...block, children };
-      }
-      // Таблица и разделитель получают новый id — прежние находятся по виду.
-      const same = bySig.get(signature(block))?.find((b) => !used.has(b.id));
-      if (same) {
-        used.add(same.id);
-        return { ...same, children };
-      }
-      return { ...block, children };
-    });
-  return keep(next);
+export function mergeMarkdown(markdown: string, previous: unknown) {
+  return mergeMarkdownDoc(markdown, previous);
 }
 
 const SPECIAL_LABEL: Record<string, string> = {
@@ -396,6 +405,7 @@ const SPECIAL_LABEL: Record<string, string> = {
   gallery: "картинки в ряд",
   embed: "видео с сервиса",
   columns: "колонки",
+  column: "колонка",
   toggleListItem: "спойлер",
 };
 
@@ -418,8 +428,44 @@ export function hasFiles(doc: unknown): boolean {
   return JSON.stringify(doc ?? null).includes("kbfile:");
 }
 
+const TEMPLATE_FILE = /kbfile:templates\//;
+
+/**
+ * Документ шаблона для новой статьи: блоки с файлами из папки шаблона
+ * (`kbfile:templates/…`) читатели статьи не увидели бы — вместо них абзац с
+ * предупреждением. Сколько заменено — `replaced`.
+ */
+export function withoutTemplateFiles(doc: unknown[]): { doc: unknown[]; replaced: number } {
+  let replaced = 0;
+  const clean = (blocks: unknown[]): unknown[] =>
+    blocks.map((raw) => {
+      if (!isBlock(raw)) return raw;
+      const { children, ...own } = raw;
+      if (!MD_TYPES.has(raw.type) && TEMPLATE_FILE.test(JSON.stringify(own))) {
+        replaced += 1;
+        const props = (raw.props ?? {}) as Record<string, unknown>;
+        const name = [props.name, props.caption].find((v) => typeof v === "string" && v.trim());
+        return {
+          id: raw.id,
+          type: "paragraph",
+          props: { textColor: "default", backgroundColor: "default", textAlignment: "left" },
+          content: [
+            {
+              type: "text",
+              text: `[Здесь в шаблоне ${SPECIAL_LABEL[raw.type] ?? "файл"}${name ? ` «${String(name)}»` : ""} — загрузите в портале]`,
+              styles: { italic: true },
+            },
+          ],
+          children: [],
+        };
+      }
+      return Array.isArray(children) ? { ...own, children: clean(children) } : raw;
+    });
+  return { doc: clean(doc), replaced };
+}
+
 export const MARKDOWN_HELP =
-  "Текст — Markdown: заголовки #, ##, ###, списки, чек-листы «- [ ]», таблицы, **жирный**, *курсив*, ссылки; упомянуть человека — [@Имя](mention:id) (id из people_find). Картинки, файлы, видео, колонки и спойлеры статьи видны строками-метками {{block:id …}}: оставьте метку на месте (её можно переставить) — блок сохранится; уберёте метку — блок будет удалён из статьи. Новые картинки и файлы агент добавить не может — их загружают в портале.";
+  "Текст — Markdown: заголовки #, ##, ###, списки, чек-листы «- [ ]», таблицы, **жирный**, *курсив*, ссылки; упомянуть человека — [@Имя](mention:id) (id из people_find). Картинки, файлы, видео видны строками-метками {{block:id …}}, колонки и спойлеры — парой меток {{block:id …}} … {{/block:id}} с их текстом между ними (его можно править). Оставьте метки на месте (их можно переставить) — блок сохранится; уберёте метку — блок будет удалён из статьи. Новые картинки и файлы агент добавить не может — их загружают в портале.";
 
 // ---------------------------------------------------------------- вид строки
 

@@ -5,10 +5,14 @@ import { ACADEMY_BUILDER_TOOLS } from "./academy-builder.server";
 import {
   ATTEMPT_HELP,
   courseUrl,
+  LESSON_PARTS_HELP,
+  lessonPage,
   PROGRESS_HELP,
   QUESTION_KIND_LABEL,
   read,
   zCourseId,
+  zLessonMaxChars,
+  zLessonOffset,
 } from "./academy-common.server";
 import { ACADEMY_TEAM_TOOLS } from "./academy-team.server";
 
@@ -226,20 +230,33 @@ const lesson = defineTool({
   description: `Текст урока курса в Markdown — чтобы пересказать, найти ответ на вопрос сотрудника или помочь
     разобраться в материале. Картинки, файлы и видео урока видны метками {{block:…}} — смотреть их в портале.
     Открыт ученику (если шаг не закрыт порядком прохождения) и команде «Академии». Чтение урока агентом НЕ
-    отмечает его пройденным. ${SELF_STUDY} step_id — из academy_course.`,
-  input: { step_id: zId("id урока — поле step_id из academy_course") },
+    отмечает его пройденным. ${LESSON_PARTS_HELP} ${SELF_STUDY} step_id — из academy_course.`,
+  input: {
+    step_id: zId("id урока — поле step_id из academy_course или academy_course_full"),
+    offset: zLessonOffset,
+    max_chars: zLessonMaxChars,
+  },
   async run(a, ctx) {
     const row = await ctx.rpc<{ id: string; title: string; content: unknown; course_id: string }>(
       "acad_lesson",
       { p_step: a.step_id },
     );
+    // Версия текста — для правки (academy_lesson_save / _edit); таблицу шагов читает только команда.
+    const { data: meta } = await ctx.db
+      .from("acad_steps")
+      .select("content_updated_at")
+      .eq("id", row.id)
+      .maybeSingle<{ content_updated_at: string | null }>();
+    const page = lessonPage(blocksToMarkdown(row.content), a.offset, a.max_chars);
     return {
       step_id: row.id,
       course_id: row.course_id,
       title: row.title,
-      text: blocksToMarkdown(row.content) || "(урок пока пуст)",
       url: courseUrl.learner(ctx, row.course_id, row.id),
       note: "Урок не отмечен пройденным: «Изучено» сотрудник нажимает сам в портале",
+      version: meta?.content_updated_at,
+      ...page,
+      text: page.text || (page.total_chars === 0 ? "(урок пока пуст)" : ""),
     };
   },
 });

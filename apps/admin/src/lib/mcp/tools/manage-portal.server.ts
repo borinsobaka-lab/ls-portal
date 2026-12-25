@@ -19,6 +19,7 @@ import { isMcpSection, MCP_SECTION_LABEL } from "../sections";
 import { zonedIso } from "../time";
 import { defineTool, ToolError, zId, zLimit, type ToolContext, type ToolDef } from "../tool";
 import {
+  fitRows,
   loadCatalog,
   loadKbBaseNames,
   loadStudios,
@@ -96,7 +97,7 @@ const log = defineTool({
     структуре, от новых к старым. У строки «Права пересчитаны» — что у человека добавилось (added) и что ушло (removed).
     Фильтры: человек (user_id — история в его карточке), вид изменений, поиск по тексту. Весь журнал открыт с правом
     «Журнал изменений доступа» или «Создаёт и меняет роли»; историю одного человека видит и тот, кто им управляет.
-    Просматриваются последние 1000 записей; постранично — offset.`,
+    Просматриваются последние 1000 записей; постранично — next_offset (длинная страница может вернуть меньше limit).`,
   rights: ["audit.view", "roles.manage", "users.manage"],
   input: {
     user_id: zId("Только записи об этом человеке (id из manage_users_list)").optional(),
@@ -132,14 +133,15 @@ const log = defineTool({
             .toLowerCase()
             .includes(term)),
     );
-    const page = found.slice(a.offset, a.offset + a.limit);
+    const slice = found.slice(a.offset, a.offset + a.limit);
     const names = {
       studio: nameMap(studios, (s) => s.name),
       kbBase: nameMap(bases, (b) => b.title),
       perm: new Map(catalog.map((p) => [p.key, p.label])),
     };
-    return {
-      entries: page.map((r) => {
+    // Записи, что помещаются в ответ: остальные — следующей страницей.
+    const page = fitRows(
+      slice.map((r) => {
         const diff =
           r.action === "effective"
             ? effectiveDiff(
@@ -162,9 +164,13 @@ const log = defineTool({
           removed: diff?.removed,
         };
       }),
-      has_more: found.length > a.offset + page.length || undefined,
-      next_offset: found.length > a.offset + page.length ? a.offset + page.length : undefined,
+    );
+    const more = found.length > a.offset + page.length;
+    return {
+      has_more: more || undefined,
+      next_offset: more ? a.offset + page.length : undefined,
       url: ctx.link(a.user_id ? `/access/users/${a.user_id}` : "/access/log"),
+      entries: page,
     };
   },
 });
@@ -442,13 +448,29 @@ const kbDelete = defineTool({
   section: "manage",
   title: "Удалить базу знаний",
   description: `Удаляет базу знаний навсегда — вместе со всеми её папками и статьями, файлами, историей публикаций,
-    отметками о прочтении и выданными доступами. Вернуть нельзя (корзины у базы нет). Перед вызовом убедитесь у
-    сотрудника, что он хочет удалить именно эту базу.`,
+    отметками о прочтении и выданными доступами. Необратимо: корзины у базы нет. confirm_title — точное название
+    базы (manage_kb_bases): спросите его у сотрудника, не подставляйте сами.`,
   write: true,
   destructive: true,
   rights: KB_RIGHTS,
-  input: { base_id: zKbBase },
+  input: {
+    base_id: zKbBase,
+    confirm_title: z
+      .string()
+      .min(1)
+      .max(300)
+      .describe("Точное название удаляемой базы — подтверждение, что удаляется именно она"),
+  },
   async run(a, ctx) {
+    const found = await rows<{ id: string; title: string }>(
+      ctx.db.from("kb_bases").select("id, title").eq("id", a.base_id),
+    );
+    if (!found[0]) throw new ToolError("База знаний не найдена или нет прав на её удаление");
+    if (found[0].title.trim() !== a.confirm_title.trim()) {
+      throw new ToolError(
+        "База не удалена: confirm_title не совпал с её названием. Уточните у сотрудника, какую базу удалить",
+      );
+    }
     const removed = await rows<{ id: string; title: string }>(
       ctx.db.from("kb_bases").delete().eq("id", a.base_id).select("id, title"),
     );

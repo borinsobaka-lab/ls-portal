@@ -50,6 +50,27 @@ export const zOccurrence = (what: string) =>
 
 export const zEventId = zId("id события — поле event_id из calendar_events или calendar_invites");
 
+/** Последний день периода [from, to) в поясе — слои по дням не должны захватывать день после. */
+export const lastDayOf = (to: string, tz: string) => localDay(new Date(Date.parse(to) - 1), tz);
+
+/** Выполнить по очереди не больше `limit` задач сразу. */
+export async function pooled<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await run(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 /** «Сегодня» в поясе. */
 export const todayIn = (tz: string) => localDay(new Date(), tz);
 
@@ -245,6 +266,47 @@ export const remindersView = (minutes: number[] | null | undefined, allDay: bool
 /** Событие по id (и повторению серии); нет доступа — отказ базы. */
 export const loadEvent = (ctx: ToolContext, id: string, occ?: string | null) =>
   ctx.rpc<CalEvent>("cal_event_get", { p_id: id, p_occ: occ ?? null });
+
+/** Повторение серии, которое назвал агент, должно существовать: база молча вернула бы первое. */
+export function requireOccurrence(e: CalEvent, occurrence: string | undefined) {
+  if (e.rrule && occurrence && Date.parse(e.occ_start) !== Date.parse(occurrence)) {
+    throw new ToolError(
+      "У события нет повторения в этот момент — возьмите occurrence из calendar_events",
+    );
+  }
+}
+
+/** Сколько у серии изменённых и отменённых повторений (их сбросит смена времени серии). */
+export const seriesChanges = (ctx: ToolContext, id: string) =>
+  ctx.rpc<{ changed: number; cancelled: number }>("cal_event_series_changes", { p_id: id });
+
+const stable = (v: unknown): string =>
+  v && typeof v === "object" && !Array.isArray(v)
+    ? `{${Object.entries(v)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, x]) => `${k}:${stable(x)}`)
+        .join(",")}}`
+    : JSON.stringify(v ?? null);
+
+/**
+ * Сбросит ли правка серии её отдельные повторения — как решает `cal_event_save`:
+ * изменились начало, конец, «весь день», пояс или правило повтора.
+ */
+export function seriesTimeChanged(
+  e: Pick<CalEvent, "rrule" | "starts_at" | "ends_at" | "all_day" | "tz">,
+  p: Record<string, unknown>,
+): boolean {
+  if (!e.rrule) return false;
+  const moment = (key: "starts_at" | "ends_at") =>
+    typeof p[key] === "string" && Date.parse(p[key]) !== Date.parse(e[key]);
+  return (
+    moment("starts_at") ||
+    moment("ends_at") ||
+    (typeof p.all_day === "boolean" && p.all_day !== e.all_day) ||
+    (typeof p.tz === "string" && p.tz !== e.tz) ||
+    ("rrule" in p && stable(p.rrule) !== stable(e.rrule))
+  );
+}
 
 /** Карточка события для модели. */
 export async function eventView(ctx: ToolContext, e: CalEvent) {

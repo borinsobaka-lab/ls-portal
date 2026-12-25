@@ -17,6 +17,7 @@ import {
   loadUnits,
   nameMap,
   permissionsView,
+  person,
   REACH_KINDS,
   REACH_TITLE,
   ROLES_RIGHTS,
@@ -91,10 +92,39 @@ function reachToDb(input: ReachInput) {
   return out;
 }
 
-async function loadRole(ctx: ToolContext, roleId: string): Promise<AccessRole> {
+const ROLE_NOT_FOUND = "Роль не найдена — id ролей смотрите в manage_roles_list";
+
+type RoleBase = Pick<
+  AccessRole,
+  "id" | "name" | "description" | "color" | "locked" | "permissions"
+>;
+
+/** Роль с правами — прямым чтением под RLS: без счётчиков всех ролей (`access_roles_list`). */
+async function loadRole(ctx: ToolContext, roleId: string): Promise<RoleBase> {
+  const [found, permissions] = await Promise.all([
+    rows<Omit<RoleBase, "permissions">>(
+      ctx.db
+        .from("access_roles")
+        .select("id, name, description, color, locked")
+        .eq("id", roleId)
+        .is("personal_user_id", null),
+    ),
+    rows<RolePerm>(
+      ctx.db
+        .from("access_role_permissions")
+        .select("perm_key, target_id, level")
+        .eq("role_id", roleId),
+    ),
+  ]);
+  if (!found[0]) throw new ToolError(ROLE_NOT_FOUND);
+  return { ...found[0], permissions };
+}
+
+/** Роль со счётчиками и «можно ли выдать» — для карточки. */
+async function loadRoleFull(ctx: ToolContext, roleId: string): Promise<AccessRole> {
   const roles = (await ctx.rpc<AccessRole[]>("access_roles_list")) ?? [];
   const role = roles.find((r) => r.id === roleId);
-  if (!role) throw new ToolError("Роль не найдена — id ролей смотрите в manage_roles_list");
+  if (!role) throw new ToolError(ROLE_NOT_FOUND);
   return role;
 }
 
@@ -242,7 +272,7 @@ const get = defineTool({
   rights: VIEW_RIGHTS,
   input: { role_id: zRole },
   async run(a, ctx) {
-    return roleView(ctx, await loadRole(ctx, a.role_id));
+    return roleView(ctx, await loadRoleFull(ctx, a.role_id));
   },
 });
 
@@ -260,7 +290,8 @@ const create = defineTool({
   title: "Создать роль",
   description: `Создаёт роль — набор прав из каталога (manage_permissions_catalog). Роль сама никому не выдана: её
     назначают через manage_role_assign. Разделы клуба (club.*) требуют право studio.tier. Роль с правом portal.admin
-    создаёт только суперадминистратор. Название уникально. Можно сразу задать «Кому можно» (reach). Возвращает карточку
+    создаёт только суперадминистратор; остальные добавляют в роль только права, которые есть у них самих. Название
+    уникально. Можно сразу задать «Кому можно» (reach). Возвращает карточку
     созданной роли.`,
   write: true,
   rights: ROLES_RIGHTS,
@@ -283,7 +314,7 @@ const create = defineTool({
         ...(a.reach ? { reach: reachToDb(a.reach) } : {}),
       },
     });
-    return roleView(ctx, await loadRole(ctx, id));
+    return roleView(ctx, await loadRoleFull(ctx, id));
   },
 });
 
@@ -298,8 +329,10 @@ const update = defineTool({
     право или сменить его уровень, revoke — убрать; остальные права роли остаются. Права всех людей с этой ролью
     пересчитываются сразу — правка действует на каждого, кому роль выдана (сколько их — people_now в manage_role_get).
     Роль суперадминистратора не меняется; право portal.admin добавляет и убирает только суперадминистратор; портал не
-    может остаться без суперадминистратора. Возвращает карточку роли после правки.`,
+    может остаться без суперадминистратора. Добавить можно только права, которые есть у самого сотрудника; права и
+    «Кому можно» роли, выданной ему самому, меняет другой администратор. Возвращает карточку роли после правки.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: ROLES_RIGHTS,
   input: {
@@ -350,7 +383,12 @@ const update = defineTool({
         ...(a.reach ? { reach: reachToDb(a.reach) } : {}),
       },
     });
-    return roleView(ctx, await loadRole(ctx, role.id));
+    // У роли суперадминистратора база права и «Кому можно» не меняет — молча.
+    const warning =
+      role.locked && (a.grant?.length || a.revoke?.length || a.reach)
+        ? "Права и «Кому можно» этой роли не меняются (роль суперадминистратора) — изменены только название, описание и цвет"
+        : undefined;
+    return { warning, ...(await roleView(ctx, await loadRoleFull(ctx, role.id))) };
   },
 });
 
@@ -435,14 +473,26 @@ async function loadAssignment(ctx: ToolContext, id: string): Promise<Assignment>
   return found[0];
 }
 
-/** Роль без прав «в клубе»: клубы не важны — область «вся сеть», как в окне «Назначить роль». */
+/**
+ * Роль без прав «в клубе»: клубы не важны — область «вся сеть», как в окне
+ * «Назначить роль». Если просили другую область — `warning` словами.
+ */
 function finalScope(
-  role: AccessRole,
+  role: RoleBase,
   perms: PermissionDef[],
   scope: ScopeArgs,
-): { scope_type: string; scope_ids: string[] } {
-  if (!hasStudioPerms(role.permissions, perms)) return { scope_type: "all", scope_ids: [] };
-  return { scope_type: scopeToDb(scope.scope), scope_ids: scope.scope_ids ?? [] };
+  asked = true,
+): { db: { scope_type: string; scope_ids: string[] }; warning?: string } {
+  if (!hasStudioPerms(role.permissions, perms)) {
+    return {
+      db: { scope_type: "all", scope_ids: [] },
+      warning:
+        asked && scope.scope !== "all"
+          ? `У роли «${role.name}» нет прав «в клубе», поэтому область — «вся сеть»: выбранные клубы и бренды на неё не влияют`
+          : undefined,
+    };
+  }
+  return { db: { scope_type: scopeToDb(scope.scope), scope_ids: scope.scope_ids ?? [] } };
 }
 
 const assign = defineTool({
@@ -451,15 +501,23 @@ const assign = defineTool({
   title: "Назначить роль",
   description: `Выдаёт роль — окно «Назначить роль»: человеку (user_id), подразделению (unit_id — всем или только
     руководителям и заместителям, с подразделениями ниже или без; роль получат и будущие сотрудники) или должности
-    (position_id). Укажите ровно одного получателя. ${SCOPE_HELP} Срок — valid_from / valid_until (временный и
+    (position_id). Укажите ровно одного получателя; нескольким людям сразу — user_ids (у каждого своё назначение, в
+    ответе — кому выдано и кому отказано с причиной). ${SCOPE_HELP} Срок — valid_from / valid_until (временный и
     демо-доступ). Права начинают действовать сразу. База не даст выдать больше своих прав: только с правом «Управляет
     пользователями», в своих клубах и не шире своих прав; подразделению и должности роль выдаёт администратор всех
     пользователей; себе — только суперадминистратор. Возвращает назначение (assignment_id).`,
   write: true,
+  destructive: true,
   rights: USERS_RIGHTS,
   input: {
     role_id: zRole,
     user_id: zId("Человеку: id из manage_users_list или people_find").optional(),
+    user_ids: z
+      .array(zId("id человека"))
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("Нескольким людям сразу (до 100) — вместо user_id"),
     unit_id: zId("Подразделению: id из manage_units_tree").optional(),
     position_id: zId("Должности: id из manage_positions_list").optional(),
     unit_who: z
@@ -477,32 +535,67 @@ const assign = defineTool({
     note: z.string().max(500).optional().describe("Заметка к назначению"),
   },
   async run(a, ctx) {
-    const subjects = [a.user_id, a.unit_id, a.position_id].filter(Boolean);
+    const subjects = [a.user_id, a.user_ids, a.unit_id, a.position_id].filter(Boolean);
     if (subjects.length !== 1) {
-      throw new ToolError("Укажите ровно одного получателя: user_id, unit_id или position_id");
+      throw new ToolError(
+        "Укажите ровно одного получателя: user_id, user_ids, unit_id или position_id",
+      );
     }
     checkScope(a);
     const from = isoOrNull(a.valid_from);
     const until = isoOrNull(a.valid_until);
     checkTerm(from, until);
     const [role, perms] = await Promise.all([loadRole(ctx, a.role_id), loadCatalog(ctx)]);
-    const id = await ctx.rpc<string>("access_assignment_save", {
-      p: {
-        id: null,
-        role_id: role.id,
-        subject_type: a.user_id ? "user" : a.unit_id ? "unit" : "position",
-        user_id: a.user_id ?? null,
-        unit_id: a.unit_id ?? null,
-        position_id: a.position_id ?? null,
-        unit_members: a.unit_who,
-        with_subunits: a.with_subunits,
-        ...finalScope(role, perms, a),
-        valid_from: from,
-        valid_until: until,
-        note: a.note ?? "",
-      },
-    });
-    return { assigned: true, ...(await assignmentView(ctx, id)) };
+    const scope = finalScope(role, perms, a);
+    const save = (userId: string | null) =>
+      ctx.rpc<string>("access_assignment_save", {
+        p: {
+          id: null,
+          role_id: role.id,
+          subject_type: userId ? "user" : a.unit_id ? "unit" : "position",
+          user_id: userId,
+          unit_id: a.unit_id ?? null,
+          position_id: a.position_id ?? null,
+          unit_members: a.unit_who,
+          with_subunits: a.with_subunits,
+          ...scope.db,
+          valid_from: from,
+          valid_until: until,
+          note: a.note ?? "",
+        },
+      });
+    if (!a.user_ids) {
+      const id = await save(a.user_id ?? null);
+      return { warning: scope.warning, assigned: true, ...(await assignmentView(ctx, id)) };
+    }
+    // Нескольким: по очереди, отказ одному не мешает остальным.
+    const ids = [...new Set(a.user_ids)];
+    const done: { user_id: string; assignment_id: string }[] = [];
+    const refused: { user_id: string; reason: string }[] = [];
+    for (const userId of ids) {
+      try {
+        done.push({ user_id: userId, assignment_id: await save(userId) });
+      } catch (e) {
+        if (!(e instanceof ToolError)) throw e;
+        refused.push({ user_id: userId, reason: e.message });
+      }
+    }
+    const people = await ctx.people(ids);
+    const sample = done[0] ? await assignmentView(ctx, done[0].assignment_id) : null;
+    return {
+      warning: scope.warning,
+      assigned: done.length,
+      refused_count: refused.length,
+      role: { id: role.id, name: role.name },
+      scope: sample && "scope" in sample ? sample.scope : undefined,
+      valid_from: sample && "valid_from" in sample ? sample.valid_from : undefined,
+      valid_until: sample && "valid_until" in sample ? sample.valid_until : undefined,
+      refused: refused.map((r) => ({ ...person(r.user_id, people), reason: r.reason })),
+      assigned_to: done.map((d) => ({
+        ...person(d.user_id, people),
+        assignment_id: d.assignment_id,
+      })),
+    };
   },
 });
 
@@ -515,6 +608,7 @@ const assignmentUpdate = defineTool({
     новое. Передавайте только то, что меняется; valid_from / valid_until = null — убрать срок. Права пересчитываются
     сразу. Те же ограничения, что у manage_role_assign.`,
   write: true,
+  destructive: true,
   idempotent: true,
   rights: USERS_RIGHTS,
   input: {
@@ -529,11 +623,15 @@ const assignmentUpdate = defineTool({
     valid_from: zValidFrom
       .nullable()
       .optional()
-      .describe("С какого дня действует (ГГГГ-ММ-ДД); null — сразу"),
+      .describe(
+        "С какого момента действует — ISO 8601 со смещением, например 2026-12-25T10:00:00+03:00; null — сразу",
+      ),
     valid_until: zValidUntil
       .nullable()
       .optional()
-      .describe("По какой день действует (ГГГГ-ММ-ДД); null — бессрочно"),
+      .describe(
+        "До какого момента действует — ISO 8601 со смещением, например 2026-12-31T23:59:00+03:00; null — бессрочно",
+      ),
     note: z.string().max(500).optional().describe("Заметка; пустая строка — убрать"),
   },
   async run(a, ctx) {
@@ -549,6 +647,7 @@ const assignmentUpdate = defineTool({
     const until = a.valid_until === undefined ? old.valid_until : isoOrNull(a.valid_until);
     checkTerm(from, until);
     const [role, perms] = await Promise.all([loadRole(ctx, old.role_id), loadCatalog(ctx)]);
+    const final = finalScope(role, perms, scope, !!a.scope);
     await ctx.rpc("access_assignment_save", {
       p: {
         id: old.id,
@@ -559,13 +658,13 @@ const assignmentUpdate = defineTool({
         position_id: old.position_id,
         unit_members: a.unit_who ?? old.unit_members,
         with_subunits: a.with_subunits ?? old.with_subunits,
-        ...finalScope(role, perms, scope),
+        ...final.db,
         valid_from: from,
         valid_until: until,
         note: a.note ?? old.note ?? "",
       },
     });
-    return { updated: true, ...(await assignmentView(ctx, old.id)) };
+    return { warning: final.warning, updated: true, ...(await assignmentView(ctx, old.id)) };
   },
 });
 

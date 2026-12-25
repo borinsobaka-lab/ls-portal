@@ -293,3 +293,94 @@ export const zCourseId = zId("id курса — из academy_courses (коман
 export const zStepId = zId(
   "id шага курса (урока или теста) — из academy_course_full или academy_course",
 );
+
+// ---------------------------------------------------------------- текст урока частями
+
+/** Окно чтения текста урока (знаков Markdown) — по умолчанию и предел. */
+export const LESSON_WINDOW = 40_000;
+export const LESSON_WINDOW_MAX = 50_000;
+
+export const zLessonOffset = z
+  .number()
+  .int()
+  .min(0)
+  .default(0)
+  .describe("С какого знака текста читать — next_offset из прошлого ответа");
+export const zLessonMaxChars = z
+  .number()
+  .int()
+  .min(1000)
+  .max(LESSON_WINDOW_MAX)
+  .default(LESSON_WINDOW)
+  .describe("Сколько знаков текста вернуть за вызов");
+
+export const LESSON_PARTS_HELP =
+  "Длинный текст приходит частями: next_offset в ответе — передайте его в offset, чтобы получить продолжение.";
+
+/** Часть текста: рвётся по границе блока (пустая строка), чтобы не резать абзац и таблицу. */
+export function lessonPage(md: string, offset: number, maxChars: number) {
+  const total = md.length;
+  const start = Math.min(offset, total);
+  let end = Math.min(start + maxChars, total);
+  if (end < total) {
+    const cut = md.lastIndexOf("\n\n", end);
+    if (cut > start + maxChars / 2) end = cut;
+  }
+  let next = end;
+  while (next < total && md[next] === "\n") next += 1;
+  const more = next < total;
+  return {
+    // Признаки продолжения — перед текстом: длинный ответ клиент может обрезать с конца.
+    total_chars: total,
+    part: start > 0 || more ? `знаки ${start}–${end} из ${total}` : undefined,
+    next_offset: more ? next : undefined,
+    text: md.slice(start, end).trim(),
+  };
+}
+
+export type LessonEdit = { find: string; replace: string };
+
+/**
+ * Точечная правка Markdown урока: каждый фрагмент должен встречаться ровно
+ * один раз; ошибка — ничего не меняется.
+ */
+export function applyLessonEdits(md: string, edits: LessonEdit[], append?: string): string {
+  let out = md;
+  edits.forEach((edit, i) => {
+    const count = out.split(edit.find).length - 1;
+    const label = `Правка ${i + 1}: фрагмент «${edit.find.slice(0, 60)}${edit.find.length > 60 ? "…" : ""}»`;
+    if (count === 0) {
+      throw new ToolError(
+        `${label} не найден в тексте. Возьмите точный текст из academy_lesson (с символами разметки). Ничего не сохранено`,
+      );
+    }
+    if (count > 1) {
+      throw new ToolError(
+        `${label} встречается ${count} раза — добавьте соседние слова, чтобы он был один. Ничего не сохранено`,
+      );
+    }
+    out = out.replace(edit.find, () => edit.replace);
+  });
+  if (append?.trim()) out = out.trim() ? `${out}\n\n${append.trim()}` : append.trim();
+  return out;
+}
+
+/**
+ * Можно ли заменить текст урока целиком присланным: длинный урок агент читает
+ * частями, и замена текстом одной части обрезала бы хвост. Возвращает причину
+ * отказа или null.
+ */
+export function fullTextProblem(
+  currentLength: number,
+  newLength: number,
+  fullText: boolean,
+): string | null {
+  if (currentLength <= LESSON_WINDOW) return null;
+  if (!fullText) {
+    return `Урок длинный (${currentLength} знаков — больше одной части чтения), а text заменяет его целиком: без остальных частей хвост урока пропадёт. Для правки фрагмента используйте academy_lesson_edit; чтобы заменить весь текст, прочитайте все части (academy_lesson, offset) и передайте полный текст с full_text: true. Ничего не сохранено`;
+  }
+  if (newLength < currentLength * 0.8) {
+    return `Присланный текст (${newLength} знаков) заметно короче текущего (${currentLength}) — похоже, это не весь урок. Проверьте, что собраны все части (academy_lesson, offset до конца). Сократить урок можно через academy_lesson_edit (replace: "" удаляет фрагмент). Ничего не сохранено`;
+  }
+  return null;
+}

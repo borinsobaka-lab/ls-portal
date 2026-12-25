@@ -19,7 +19,16 @@ import {
   type ToolContext,
   type ToolDef,
 } from "../tool";
-import { loadTask, person, taskBrief, zNumber, type TaskRow } from "./tasks-shared.server";
+import {
+  completeOrder,
+  loadTask,
+  pageOf,
+  person,
+  taskBrief,
+  zNumber,
+  zOffset,
+  type TaskRow,
+} from "./tasks-shared.server";
 
 /**
  * «Задачи» — проекты (каталог, участники, этапы канбана) и «Мой план»
@@ -59,12 +68,11 @@ async function loadProject(ctx: ToolContext, id: string): Promise<ProjectFull> {
 
 async function projectView(ctx: ToolContext, id: string) {
   const p = await loadProject(ctx, id);
-  const [names, tz, units] = await Promise.all([
+  const [names, tz, unit] = await Promise.all([
     ctx.people(collectIds(p.members, /^user_id$/)),
     ctx.timeZone(),
-    p.unit_id
-      ? ctx.rpc<{ id: string; name: string }[] | null>("company_structure")
-      : Promise.resolve(null),
+    // Одна строка подразделения, а не вся оргструктура с людьми.
+    p.unit_id ? ctx.db.from("org_units").select("name").eq("id", p.unit_id).maybeSingle() : null,
   ]);
   const stages = p.stages ?? [];
   return {
@@ -76,7 +84,7 @@ async function projectView(ctx: ToolContext, id: string) {
     unit: p.unit_id
       ? {
           id: p.unit_id,
-          name: (units ?? []).find((u) => u.id === p.unit_id)?.name,
+          name: (unit?.data as { name?: string } | null)?.name,
           who: p.unit_scope === "heads" ? "только руководители" : "все сотрудники",
           with_subunits: p.with_subunits,
         }
@@ -108,11 +116,13 @@ const projects = defineTool({
     задач» видит все). У проекта — id, вид (отдел, город, проект), роль сотрудника (владелец, модератор, участник
     или «не участник» — в открытый можно вступить через tasks_project_join), число участников, открытых и
     просроченных задач. Id проекта нужен для tasks_list (project_id) и tasks_create. Подробности, этапы и
-    участники — tasks_project_get.`,
+    участники — tasks_project_get. has_more — есть ещё (следующая страница — offset = next_offset).`,
   input: {
     query: z.string().max(120).optional().describe("Часть названия проекта"),
     only_mine: z.boolean().default(false).describe("Только проекты, где сотрудник участник"),
     include_archived: z.boolean().default(false).describe("Вместе с проектами в архиве"),
+    limit: zLimit(200, 50),
+    offset: zOffset,
   },
   async run(a, ctx) {
     const rows = (await ctx.rpc<Project[] | null>("task_projects_list")) ?? [];
@@ -123,11 +133,15 @@ const projects = defineTool({
         (!a.only_mine || !!p.my_role) &&
         (!q || p.title.toLowerCase().includes(q)),
     );
+    const page = pageOf(shown, a.offset, a.limit);
     return {
-      projects: shown.map((p) => projectBrief(p, ctx)),
+      total: page.total,
+      has_more: page.has_more || undefined,
+      next_offset: page.has_more ? page.next_offset : undefined,
       archived_hidden:
         rows.filter((p) => p.archived_at).length - shown.filter((p) => p.archived_at).length ||
         undefined,
+      projects: page.items.map((p) => projectBrief(p, ctx)),
     };
   },
 });
@@ -424,6 +438,7 @@ const memberRemove = defineTool({
     подразделения проекта (from_unit), так не убрать — его ведёт оргструктура. Последнего владельца убрать нельзя.
     Его задачи в проекте остаются. Возвращает участников проекта.`,
   write: true,
+  destructive: true,
   input: {
     project_id: zProject,
     user_id: zId("Кого убрать (id из tasks_project_get); свой id — выйти из проекта"),
@@ -441,8 +456,8 @@ const memberRemove = defineTool({
 
 // ================================================================ этапы канбана
 
-async function stagesView(ctx: ToolContext, id: string) {
-  const p = await loadProject(ctx, id);
+/** Этапы проекта для ответа; `p` — уже загруженный (и поправленный на месте) проект. */
+function stagesView(ctx: ToolContext, p: ProjectFull) {
   const stages = p.stages ?? [];
   return {
     project: { id: p.id, title: p.title, url: PROJECT_URL(ctx, p.id) },
@@ -455,6 +470,8 @@ async function stagesView(ctx: ToolContext, id: string) {
   };
 }
 
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 const stageSave = defineTool({
   name: "tasks_stage_save",
   section: "tasks",
@@ -463,7 +480,7 @@ const stageSave = defineTool({
     правка существующего (stage_id): новое название и порядок карточек в этапе (cards_order: deadline — по сроку,
     created — по дате создания). Первый этап «Входящие» и последний «Готово» постоянные — их нельзя
     переименовать, только сменить порядок карточек. Может владелец, модератор или «Администратор задач».
-    Возвращает этапы проекта.`,
+    Возвращает этапы проекта; warning — этап сохранён, а порядок карточек нет (повторите с этим stage_id).`,
   write: true,
   input: {
     project_id: zProject,
@@ -490,10 +507,21 @@ const stageSave = defineTool({
         p_title: a.title,
       });
     }
+    // Этап уже сохранён: сбой второго шага — не ошибка всего вызова (повтор создал бы дубль).
+    let warning: string | undefined;
     if (a.cards_order !== undefined && id) {
-      await ctx.rpc("task_stage_sort", { p_id: id, p_mode: a.cards_order });
+      try {
+        await ctx.rpc("task_stage_sort", { p_id: id, p_mode: a.cards_order });
+      } catch (e) {
+        if (a.title === undefined) throw e;
+        warning = `Этап сохранён, но порядок карточек не изменён: ${errorText(e)}. Повторите с stage_id = ${id} и только cards_order — новый этап не создавайте`;
+      }
     }
-    return { stage_id: id, ...(await stagesView(ctx, a.project_id)) };
+    return {
+      stage_id: id,
+      warning,
+      ...stagesView(ctx, await loadProject(ctx, a.project_id)),
+    };
   },
 });
 
@@ -516,7 +544,8 @@ const stageDelete = defineTool({
       throw new ToolError("В этом проекте нет такого этапа — id этапов в tasks_project_get");
     }
     await ctx.rpc("task_stage_delete", { p_id: a.stage_id });
-    return stagesView(ctx, a.project_id);
+    project.stages = project.stages.filter((s) => s.id !== a.stage_id);
+    return stagesView(ctx, project);
   },
 });
 
@@ -525,8 +554,8 @@ const stagesReorder = defineTool({
   section: "tasks",
   title: "Порядок этапов проекта",
   description: `Расставляет этапы канбана проекта: stage_ids — id своих этапов слева направо. «Входящие» всегда
-    остаются первыми, «Готово» — последним, их можно не передавать. Может владелец, модератор или «Администратор
-    задач». Возвращает этапы проекта.`,
+    остаются первыми, «Готово» — последним, их можно не передавать; не названные этапы встают после названных в
+    прежнем порядке. Может владелец, модератор или «Администратор задач». Возвращает этапы проекта.`,
   write: true,
   input: {
     project_id: zProject,
@@ -537,8 +566,25 @@ const stagesReorder = defineTool({
       .describe("Этапы в новом порядке"),
   },
   async run(a, ctx) {
-    await ctx.rpc("task_stages_reorder", { p_project: a.project_id, p_ids: a.stage_ids });
-    return stagesView(ctx, a.project_id);
+    const project = await loadProject(ctx, a.project_id);
+    const stages = project.stages ?? [];
+    const all = stages.map((s) => s.id);
+    if (a.stage_ids.some((id) => !all.includes(id))) {
+      throw new ToolError(
+        "В списке есть этап, которого нет в проекте, — id этапов в tasks_project_get",
+      );
+    }
+    // Края постоянные; неполный список дополняем — иначе не названные этапы перемешались бы с названными.
+    const middle = all.slice(1, -1);
+    const order = completeOrder(a.stage_ids, middle);
+    await ctx.rpc("task_stages_reorder", { p_project: a.project_id, p_ids: order });
+    const byId = new Map(stages.map((s) => [s.id, s]));
+    project.stages = [
+      ...all.slice(0, 1),
+      ...order,
+      ...(all.length > 1 ? all.slice(-1) : []),
+    ].flatMap((id) => byId.get(id) ?? []);
+    return stagesView(ctx, project);
   },
 });
 
@@ -558,11 +604,13 @@ const setStage = defineTool({
   async run(a, ctx) {
     const task = await loadTask(ctx, a.number);
     if (!task.project_id) throw new ToolError("Задача не в проекте — этапов у неё нет");
+    const project = await loadProject(ctx, task.project_id);
+    if (!(project.stages ?? []).some((s) => s.id === a.stage_id)) {
+      throw new ToolError("В проекте задачи нет такого этапа — id этапов в tasks_project_get");
+    }
     await ctx.rpc("task_set_stage", { p_task: task.id, p_stage: a.stage_id });
-    const [next, project] = await Promise.all([
-      loadTask(ctx, a.number),
-      loadProject(ctx, task.project_id),
-    ]);
+    // Статус мог смениться (новая → в работе) — перечитываем задачу.
+    const next = await loadTask(ctx, a.number);
     return {
       number: next.number,
       title: next.title,
@@ -622,68 +670,117 @@ async function loadPlan(ctx: ToolContext): Promise<Plan> {
   return normalizePlan({ columns: plan?.columns ?? [], cards: plan?.cards ?? [] });
 }
 
-async function planView(ctx: ToolContext, plan: Plan) {
-  const [names, tz] = await Promise.all([
-    ctx.people(collectIds(plan.cards, /^user_id$/)),
-    ctx.timeZone(),
-  ]);
-  const card = (c: PlanCard) => {
-    const b = taskBrief(c.task, names, tz, ctx);
-    return {
-      number: b.number,
-      title: b.title,
-      status: b.status,
-      urgent: b.urgent,
-      deadline: b.deadline,
-      overdue: b.overdue,
-      project: b.project,
-      creator: b.creator,
-      my_roles: b.my_roles,
-      returned_for_rework: c.returned ? (c.returned.comment ?? true) : undefined,
-      added_manually: c.added || undefined,
-      comments_new: b.comments_new,
-      url: b.url,
-    };
-  };
-  const open = plan.cards.filter((c) => c.task.status !== "done" && c.task.status !== "review");
-  const review = plan.cards.filter((c) => c.task.status === "review");
-  const done = plan.cards.filter((c) => c.task.status === "done");
-  return {
-    stages: [
-      {
-        column_id: null,
-        title: "Входящие",
-        fixed: true,
-        cards: planColumnCards(open, null).map(card),
-      },
-      ...plan.columns.map((col) => ({
-        column_id: col.id,
-        title: col.title,
-        color: col.color,
-        cards: planColumnCards(open, col.id).map(card),
-      })),
-      ...(review.length ? [{ title: "На проверке", fixed: true, cards: review.map(card) }] : []),
-      {
-        title: "Готово",
-        fixed: true,
-        cards: done.map(card),
-        has_more: done.length >= 50 ? "ещё завершённые — tasks_plan_done" : undefined,
-      },
-    ],
-    url: ctx.link("/tasks/plan"),
-  };
-}
+const isOpenCard = (c: PlanCard) => c.task.status !== "done" && c.task.status !== "review";
+
+/** Сколько завершённых отдаёт сама доска (`task_plan_get`); дальше — tasks_plan_done. */
+const PLAN_DONE_PAGE = 50;
 
 const plan = defineTool({
   name: "tasks_plan",
   section: "tasks",
   title: "Мой план",
   description: `${PLAN_HELP} Возвращает этапы по порядку с карточками сверху вниз: номер, название, статус, срок,
-    проект, постановщик; returned_for_rework — задачу вернули на доработку (комментарий постановщика). В «Готово»
-    — последние 50 завершённых, дальше — tasks_plan_done. Перенести карточку — tasks_plan_move.`,
-  input: {},
-  async run(_a, ctx) {
-    return planView(ctx, await loadPlan(ctx));
+    проект, постановщик; returned_for_rework — задачу вернули на доработку (комментарий постановщика). В каждом
+    этапе — первые limit карточек и total; has_more — в этапе есть ещё: запросите его отдельно (stage, offset).
+    В «Готово» доска держит последние 50 завершённых, дальше — tasks_plan_done. Перенести карточку —
+    tasks_plan_move.`,
+  input: {
+    stage: z
+      .string()
+      .max(40)
+      .optional()
+      .describe(
+        "Только один этап: inbox — «Входящие», review — «На проверке», done — «Готово» или id своего этапа (column_id)",
+      ),
+    limit: zLimit(100, 20).describe("Сколько карточек отдать в каждом этапе (до 100)"),
+    offset: zOffset.describe("Сколько карточек этапа пропустить — только вместе со stage"),
+  },
+  async run(a, ctx) {
+    const board = await loadPlan(ctx);
+    const open = board.cards.filter(isOpenCard);
+    const review = board.cards.filter((c) => c.task.status === "review");
+    const done = board.cards.filter((c) => c.task.status === "done");
+    type Stage = {
+      key: string;
+      column_id?: string | null;
+      title: string;
+      color?: string | null;
+      fixed?: true;
+      cards: PlanCard[];
+    };
+    const all: Stage[] = [
+      {
+        key: "inbox",
+        column_id: null,
+        title: "Входящие",
+        fixed: true,
+        cards: planColumnCards(open, null),
+      },
+      ...board.columns.map((col) => ({
+        key: col.id,
+        column_id: col.id,
+        title: col.title,
+        color: col.color,
+        cards: planColumnCards(open, col.id),
+      })),
+      ...(review.length || a.stage === "review"
+        ? [{ key: "review", title: "На проверке", fixed: true as const, cards: review }]
+        : []),
+      { key: "done", title: "Готово", fixed: true, cards: done },
+    ];
+    const stages = a.stage ? all.filter((s) => s.key === a.stage) : all;
+    if (a.stage && stages.length === 0) {
+      throw new ToolError(
+        "Нет такого этапа: stage — inbox, review, done или id своего этапа из tasks_plan",
+      );
+    }
+    const offset = a.stage ? a.offset : 0;
+    const pages = stages.map((s) => ({ stage: s, page: pageOf(s.cards, offset, a.limit) }));
+    const [names, tz] = await Promise.all([
+      ctx.people(
+        collectIds(
+          pages.flatMap((x) => x.page.items),
+          /^user_id$/,
+        ),
+      ),
+      ctx.timeZone(),
+    ]);
+    const card = (c: PlanCard) => {
+      const b = taskBrief(c.task, names, tz, ctx);
+      return {
+        number: b.number,
+        title: b.title,
+        status: b.status,
+        urgent: b.urgent,
+        deadline: b.deadline,
+        overdue: b.overdue,
+        project: b.project,
+        creator: b.creator,
+        my_roles: b.my_roles,
+        returned_for_rework: c.returned ? (c.returned.comment ?? true) : undefined,
+        added_manually: c.added || undefined,
+        comments_new: b.comments_new,
+        url: b.url,
+      };
+    };
+    return {
+      url: ctx.link("/tasks/plan"),
+      // Счётчики и has_more — перед карточками: длинный ответ обрезается с конца.
+      stages: pages.map(({ stage: s, page }) => ({
+        column_id: s.column_id,
+        title: s.title,
+        color: s.color,
+        fixed: s.fixed,
+        total: page.total,
+        has_more: page.has_more || undefined,
+        next_offset: page.has_more ? page.next_offset : undefined,
+        older:
+          s.key === "done" && s.cards.length >= PLAN_DONE_PAGE
+            ? "ещё завершённые — tasks_plan_done"
+            : undefined,
+        cards: page.items.map(card),
+      })),
+    };
   },
 });
 
@@ -733,7 +830,7 @@ const planMove = defineTool({
     column_id — id своего этапа из tasks_plan; null — «Входящие». before_number — номер задачи того же этапа, перед
     которой встать; без него — в конец этапа. Новая задача, перенесённая из «Входящих» в свой этап, становится
     «В работе» (постановщик увидит смену статуса). Завершённые и сданные на проверку карточки не двигаются.
-    Возвращает доску.`,
+    Возвращает этап и порядок карточек в нём (номера задач сверху вниз).`,
   write: true,
   input: {
     number: zNumber,
@@ -761,22 +858,31 @@ const planMove = defineTool({
     if (a.column_id && !current.columns.some((c) => c.id === a.column_id)) {
       throw new ToolError("У сотрудника нет такого этапа — id этапов в tasks_plan");
     }
-    const open = current.cards.filter(
-      (c) => c.task.status !== "done" && c.task.status !== "review",
-    );
-    const ids = planColumnCards(open, a.column_id)
-      .map((c) => c.task.id)
-      .filter((id) => id !== card.task.id);
+    const open = current.cards.filter(isOpenCard);
+    const stage = planColumnCards(open, a.column_id).filter((c) => c.task.id !== card.task.id);
+    const ids = stage.map((c) => c.task.id);
     let at = -1;
     if (a.before_number) {
-      const before = open.find((c) => Number(c.task.number) === a.before_number);
-      at = before ? ids.indexOf(before.task.id) : -1;
+      at = stage.findIndex((c) => Number(c.task.number) === a.before_number);
       if (at < 0) throw new ToolError("Задачи before_number нет в этом этапе");
     }
-    if (at < 0) ids.push(card.task.id);
-    else ids.splice(at, 0, card.task.id);
+    if (at < 0) at = ids.length;
+    ids.splice(at, 0, card.task.id);
+    stage.splice(at, 0, card);
     await ctx.rpc("task_plan_place", { p_column: a.column_id, p_tasks: ids });
-    return planView(ctx, await loadPlan(ctx));
+    // Ответ — из уже загруженной доски: второй раз весь план не читаем.
+    const started = card.task.status === "new" && !card.column_id && !!a.column_id;
+    return {
+      number: a.number,
+      title: card.task.title,
+      stage: a.column_id ? current.columns.find((c) => c.id === a.column_id)?.title : "Входящие",
+      position: at + 1,
+      status_note: started
+        ? "новая задача ушла из «Входящих» — портал ставит ей «В работе», если сотрудник может её начать"
+        : undefined,
+      stage_order: stage.map((c) => Number(c.task.number)),
+      url: ctx.link("/tasks/plan"),
+    };
   },
 });
 
@@ -798,16 +904,14 @@ const planRemove = defineTool({
   },
 });
 
-async function planColumnsView(ctx: ToolContext) {
-  const p = await loadPlan(ctx);
+/** Свои этапы для ответа; `p` — уже загруженная (и поправленная на месте) доска. */
+function planColumnsView(ctx: ToolContext, p: Plan) {
   return {
     columns: p.columns.map((c) => ({
       column_id: c.id,
       title: c.title,
       color: c.color,
-      cards: p.cards.filter(
-        (x) => x.column_id === c.id && x.task.status !== "done" && x.task.status !== "review",
-      ).length,
+      cards: p.cards.filter((x) => x.column_id === c.id && isOpenCard(x)).length,
     })),
     url: ctx.link("/tasks/plan"),
   };
@@ -819,7 +923,8 @@ const planColumnSave = defineTool({
   title: "Мой план: добавить или изменить этап",
   description: `Свой этап личной доски: новый (без column_id, нужен title; до 10 этапов, встаёт последним из своих)
     или новое название и цвет существующего (column_id из tasks_plan). color = null — без цвета. «Входящие», «На
-    проверке» и «Готово» — постоянные, их не изменить. Возвращает свои этапы.`,
+    проверке» и «Готово» — постоянные, их не изменить. Возвращает свои этапы; warning — этап сохранён, а цвет нет
+    (повторите с этим column_id).`,
   write: true,
   input: {
     column_id: zId("id своего этапа из tasks_plan — изменить его").optional(),
@@ -838,10 +943,17 @@ const planColumnSave = defineTool({
         p_title: a.title,
       });
     }
+    // Этап уже сохранён: сбой второго шага — не ошибка всего вызова (повтор создал бы дубль).
+    let warning: string | undefined;
     if (a.color !== undefined && id) {
-      await ctx.rpc("task_plan_column_color", { p_id: id, p_color: a.color });
+      try {
+        await ctx.rpc("task_plan_column_color", { p_id: id, p_color: a.color });
+      } catch (e) {
+        if (a.title === undefined) throw e;
+        warning = `Этап сохранён, но цвет не изменён: ${errorText(e)}. Повторите с column_id = ${id} и только color — новый этап не создавайте`;
+      }
     }
-    return { column_id: id, ...(await planColumnsView(ctx)) };
+    return { column_id: id, warning, ...planColumnsView(ctx, await loadPlan(ctx)) };
   },
 });
 
@@ -860,7 +972,10 @@ const planColumnDelete = defineTool({
       throw new ToolError("У сотрудника нет такого этапа — id этапов в tasks_plan");
     }
     await ctx.rpc("task_plan_column_delete", { p_id: a.column_id });
-    return planColumnsView(ctx);
+    return planColumnsView(ctx, {
+      columns: current.columns.filter((c) => c.id !== a.column_id),
+      cards: current.cards,
+    });
   },
 });
 
@@ -887,9 +1002,16 @@ const planColumnsReorder = defineTool({
       );
     }
     // Не названные этапы остаются после названных в прежнем порядке.
-    const rest = current.columns.map((c) => c.id).filter((id) => !a.column_ids.includes(id));
-    await ctx.rpc("task_plan_columns_reorder", { p_ids: [...a.column_ids, ...rest] });
-    return planColumnsView(ctx);
+    const order = completeOrder(
+      a.column_ids,
+      current.columns.map((c) => c.id),
+    );
+    await ctx.rpc("task_plan_columns_reorder", { p_ids: order });
+    const byId = new Map(current.columns.map((c) => [c.id, c]));
+    return planColumnsView(ctx, {
+      columns: order.flatMap((id) => byId.get(id) ?? []),
+      cards: current.cards,
+    });
   },
 });
 

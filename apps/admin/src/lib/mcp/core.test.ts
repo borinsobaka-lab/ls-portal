@@ -75,7 +75,7 @@ describe("токены MCP", () => {
       role: "authenticated",
       sub: "user-1",
       iat: now / 1000,
-      exp: now / 1000 + 120,
+      exp: now / 1000 + 300,
       mcp_connection: "conn-1",
     });
     expect(signature).toBe(

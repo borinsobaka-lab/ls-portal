@@ -2,13 +2,14 @@ import { z } from "zod/v4";
 
 import { tagDiff } from "@/lib/kb/tags";
 
-import { blocksToMarkdown } from "../markdown";
+import { blocksToMarkdown, type MergeResult } from "../markdown";
 import { zonedIso } from "../time";
 import { defineTool, ToolError, zId, type ToolContext, type ToolDef } from "../tool";
 import {
   baseWithLevel,
   canEdit,
   changed,
+  allRows,
   ensure,
   hasFiles,
   kbNames,
@@ -16,6 +17,7 @@ import {
   loadNode,
   loadNodeFull,
   MARKDOWN_HELP,
+  MAX_PART_CHARS,
   mergeMarkdown,
   NODE_COLUMNS,
   nodeUrl,
@@ -25,6 +27,7 @@ import {
   requireArticle,
   rows,
   STATUS_LABEL,
+  withoutTemplateFiles,
   zBase,
   zMaxChars,
   zNode,
@@ -116,27 +119,81 @@ const zText = z.string().max(300_000);
 const zDraftVersion = z
   .string()
   .max(40)
+  .refine((v) => !Number.isNaN(Date.parse(v)), { message: "нужна draft_version из kb_draft_get" })
   .optional()
   .describe(
-    "Версия черновика, с которой вы работали, — draft_version из kb_draft_get или из прошлого ответа сохранения. Обязательна, если у статьи уже есть черновик: защищает правки другого редактора",
+    "Версия текста, с которой вы работали, — draft_version из kb_draft_get или из прошлого ответа сохранения: защищает правки другого редактора",
   );
 
 const sameMoment = (a: string, b: string) => Date.parse(a) === Date.parse(b);
 
-/** Статья, её черновик и документ, от которого идёт правка (черновик или опубликованный текст). */
+const NOT_EDITOR =
+  "Править текст статьи может только редактор базы (уровень edit или manage в kb_bases)";
+
+/**
+ * Статья, её черновик и документ, от которого идёт правка (черновик или
+ * опубликованный текст). Право правки проверяется ПЕРВЫМ — до любых ответов
+ * о содержимом (иначе «фрагмент не найден» подсказывал бы читателю текст
+ * защищённой статьи).
+ */
 async function editable(ctx: ToolContext, nodeId: string) {
   const node = await loadNodeFull(ctx, nodeId);
+  const { level } = await baseWithLevel(ctx, node.base_id);
+  if (!canEdit(level)) throw new ToolError(NOT_EDITOR);
   if (node.kind !== "article") throw new ToolError("Это папка — текст есть только у статьи");
   const draft = await loadDraft(ctx, node.id);
   return { node, draft, previous: (draft?.content ?? node.content ?? []) as unknown[] };
 }
 
-async function draftOwner(ctx: ToolContext, node: Node, draft: Draft) {
+/** Версия текста без черновика — метка опубликованной статьи. */
+const publishedVersion = (node: Node) => node.published_at ?? node.updated_at;
+
+async function draftOwner(
+  ctx: ToolContext,
+  node: Node,
+  draft: Pick<Draft, "updated_by" | "updated_at">,
+) {
   const [names, tz] = await Promise.all([
     kbNames(ctx, [node.base_id], [draft.updated_by]),
     ctx.timeZone(),
   ]);
   return `${names[draft.updated_by ?? ""] ?? "другой редактор"}, ${zonedIso(draft.updated_at, tz)}`;
+}
+
+/**
+ * Версия, с которой работал агент, против нынешней. `required` — когда без
+ * версии сохранять нельзя (есть что затереть).
+ */
+async function checkVersion(
+  ctx: ToolContext,
+  node: Node,
+  draft: Draft | null,
+  version: string | undefined,
+  required: boolean,
+) {
+  if (draft) {
+    if (!version && required) {
+      throw new ToolError(
+        `У статьи есть неопубликованные правки (${await draftOwner(ctx, node, draft)}). Прочитайте их kb_draft_get и передайте draft_version из ответа — иначе правки будут затёрты`,
+      );
+    }
+    if (version && !sameMoment(version, draft.updated_at)) {
+      throw new ToolError(
+        `Черновик изменился после того, как вы его читали (${await draftOwner(ctx, node, draft)}). Прочитайте его заново (kb_draft_get), перенесите свои правки и сохраните с новой draft_version [kb_draft_conflict]`,
+      );
+    }
+    return;
+  }
+  if (!version && required) {
+    throw new ToolError(
+      "Передайте draft_version из kb_draft_get: без неё можно затереть текст, который вы не читали",
+    );
+  }
+  if (version && !sameMoment(version, publishedVersion(node))) {
+    throw new ToolError(
+      "Текст статьи изменился после того, как вы его читали: правки опубликовали, отменили или статью опубликовали заново. Перечитайте статью (kb_draft_get) и повторите с новой draft_version [kb_draft_conflict]",
+    );
+  }
 }
 
 /** Сохранить документ черновиком; конфликт версий база объяснит сама (kb_draft_conflict). */
@@ -153,14 +210,14 @@ function savedView(
   node: Node,
   version: string,
   previous: unknown[],
-  doc: unknown[],
+  merged: MergeResult,
 ) {
-  const removed = removedSpecialBlocks(previous, doc);
+  const removed = removedSpecialBlocks(previous, merged.blocks);
   return {
     id: node.id,
     title: node.title,
     draft_version: version,
-    chars: blocksToMarkdown(doc).length,
+    chars: blocksToMarkdown(merged.blocks).length,
     removed_blocks: removed.length
       ? {
           blocks: removed,
@@ -168,6 +225,14 @@ function savedView(
             "Этих картинок, файлов или блоков в новом тексте нет — они удалены из черновика. Если это не задумано, верните их метки {{block:id}} и сохраните снова (прежний текст — kb_get или kb_revisions)",
         }
       : undefined,
+    lost_formatting: merged.lostFormatting.length
+      ? {
+          blocks: merged.lostFormatting.slice(0, 30),
+          warning:
+            "У этих изменённых блоков не удалось сохранить оформление, которого нет в Markdown (цвет, подчёркивание, ширины и объединённые ячейки таблицы) — сотруднику стоит проверить их в портале",
+        }
+      : undefined,
+    warnings: merged.warnings,
     note:
       node.status === "published"
         ? "Сохранено черновиком: читатели видят прежний текст, пока правки не опубликованы (kb_publish)"
@@ -186,7 +251,8 @@ const create = defineTool({
     статьи — вложенная статья; папку в статью вложить нельзя), без него — на верхнем уровне базы base_id (папка
     верхнего уровня — раздел). Встаёт последней; порядок — kb_move. Папка видна сразу (пустую читатели не видят).
     Статья создаётся ЧЕРНОВИКОМ: text сохраняется как черновик, читатели увидят статью только после kb_publish.
-    template_id — взять текст шаблона (kb_templates) вместо text; файлы шаблона при этом не копируются.
+    template_id — взять текст шаблона (kb_templates) вместо text; картинки и файлы шаблона не копируются — на их
+    месте остаётся пометка. Если узел создан, а текст или теги не сохранились, в ответе partial = true и id.
     ${MARKDOWN_HELP} Возвращает id и ссылку.`,
   write: true,
   input: {
@@ -231,11 +297,15 @@ const create = defineTool({
     if (!node) throw new ToolError("Не удалось создать — нет права на правку этой базы знаний");
 
     const warnings: string[] = [];
+    let partial = false;
     if (a.tag_ids?.length) {
       const { error } = await ctx.db
         .from("kb_node_tags")
         .insert(a.tag_ids.map((tag_id) => ({ node_id: node.id, tag_id, base_id: baseId })));
-      if (error) warnings.push(`Теги не сохранились: ${error.message}`);
+      if (error) {
+        partial = true;
+        warnings.push(`Теги не сохранились (kb_set_tags): ${error.message}`);
+      }
     }
     let draftVersion: string | undefined;
     if (a.kind === "article" && (a.text || a.template_id)) {
@@ -246,18 +316,22 @@ const create = defineTool({
             ctx.db.from("kb_templates").select("content").eq("id", a.template_id),
           );
           if (!template) throw new ToolError("Шаблон не найден");
-          doc = template.content ?? [];
-          if (hasFiles(doc))
+          const cleaned = withoutTemplateFiles(template.content ?? []);
+          doc = cleaned.doc;
+          if (cleaned.replaced > 0)
             warnings.push(
-              "В шаблоне есть картинки или файлы: в статье они остались ссылками на папку шаблона, читатели их не увидят. Откройте статью в портале и загрузите их заново (портал копирует файлы сам только при создании статьи кнопкой)",
+              `В шаблоне есть картинки или файлы (${cleaned.replaced}): агент их не копирует, на их месте в статье — пометка «загрузите в портале». Чтобы статья получила файлы шаблона, создайте её кнопкой «Статья по шаблону» в портале`,
             );
         } else {
-          doc = mergeMarkdown(a.text!, []);
+          const merged = mergeMarkdown(a.text!, []);
+          doc = merged.blocks;
+          warnings.push(...merged.warnings);
         }
         draftVersion = await saveDraft(ctx, node, doc, null);
       } catch (e) {
+        partial = true;
         warnings.push(
-          `Статья создана, но текст не сохранился: ${e instanceof Error ? e.message : String(e)}`,
+          `Статья создана, но текст НЕ сохранился: ${e instanceof Error ? e.message : String(e)}. Не создавайте её заново — сохраните текст в эту (kb_draft_save с node_id = id)`,
         );
       }
     }
@@ -267,6 +341,7 @@ const create = defineTool({
       title: node.title,
       status: STATUS_LABEL[node.status],
       draft_version: draftVersion,
+      partial: partial || undefined,
       note:
         node.kind === "article"
           ? "Статья — черновик: читатели увидят её после kb_publish"
@@ -354,6 +429,7 @@ const setStatus = defineTool({
     показать читателям, kb_publish); publish_folder — опубликовать папку-черновик. Статью публикует kb_publish.
     Удалить — kb_trash.`,
   write: true,
+  destructive: true,
   idempotent: true,
   input: {
     node_id: zNode(),
@@ -394,18 +470,13 @@ const draftGet = defineTool({
   section: "kb",
   title: "Черновик статьи",
   description: `Текст статьи для правки в Markdown: черновик неопубликованных правок, а если его нет — опубликованный
-    текст (has_draft = false). ${EDITOR_ONLY} В ответе draft_version — версия черновика: передайте её в
-    kb_draft_save, чтобы не затереть правки другого редактора. Кто и когда правил черновик — updated_by,
-    updated_at. ${PARTS_HELP} Перед сохранением через kb_draft_save соберите ВЕСЬ текст (все части); для точечной
-    правки длинной статьи удобнее kb_draft_edit.`,
+    текст (has_draft = false). ${EDITOR_ONLY} В ответе draft_version — версия текста: передайте её в kb_draft_save,
+    kb_draft_edit или kb_publish, чтобы не затереть правки другого редактора. Кто и когда правил черновик —
+    updated_by, updated_at. ${PARTS_HELP} Статью длиннее одной части правьте kb_draft_edit (kb_draft_save её не
+    примет).`,
   input: { node_id: zNode("Статья"), offset: zOffset, max_chars: zMaxChars },
   async run(a, ctx) {
     const { node, draft, previous } = await editable(ctx, a.node_id);
-    const { level } = await baseWithLevel(ctx, node.base_id);
-    if (!canEdit(level))
-      throw new ToolError(
-        "Черновики видят только редакторы базы; опубликованный текст статьи — kb_get",
-      );
     const [names, tz] = await Promise.all([
       kbNames(ctx, [node.base_id], [draft?.updated_by]),
       ctx.timeZone(),
@@ -415,7 +486,7 @@ const draftGet = defineTool({
       title: node.title,
       status: STATUS_LABEL[node.status],
       has_draft: !!draft,
-      draft_version: draft?.updated_at,
+      draft_version: draft?.updated_at ?? publishedVersion(node),
       updated_by: draft ? names[draft.updated_by ?? ""] : undefined,
       updated_at: draft ? zonedIso(draft.updated_at, tz) : undefined,
       source: draft ? "черновик правок" : "опубликованный текст (черновика нет)",
@@ -431,12 +502,14 @@ const draftSave = defineTool({
   title: "Сохранить текст статьи черновиком",
   description: `Заменяет текст статьи целиком — сохраняет его ЧЕРНОВИКОМ. ${EDITOR_ONLY} Читатели видят прежний
     опубликованный текст, пока правки не опубликованы (kb_publish). Чтобы дополнить или поправить статью, возьмите
-    текущий текст из kb_draft_get (весь, все части), измените и верните целиком. ${MARKDOWN_HELP} Блоки, которые вы
-    не меняли, сохраняют оформление (цвет, выравнивание, ширину колонок таблицы). Если у статьи уже есть черновик,
-    обязателен draft_version из kb_draft_get: версия устарела (черновик правил другой редактор) — будет отказ,
-    прочитайте черновик заново. В ответе — новая draft_version и removed_blocks, если из текста пропали картинки
-    или файлы. Для небольшой правки длинной статьи — kb_draft_edit.`,
+    текущий текст из kb_draft_get, измените и верните целиком. ${MARKDOWN_HELP} Блоки, которые вы не меняли,
+    сохраняют оформление (цвет, выравнивание, ширину колонок таблицы). Если у статьи уже есть текст, обязателен
+    draft_version из kb_draft_get: версия устарела (текст правил другой редактор) — будет отказ, прочитайте заново.
+    Статью длиннее ${MAX_PART_CHARS} знаков (не помещается в одну часть kb_draft_get) инструмент не принимает —
+    правьте её kb_draft_edit. В ответе — новая draft_version, removed_blocks (из текста пропали картинки или файлы)
+    и lost_formatting (у изменённых блоков потеряно оформление).`,
   write: true,
+  destructive: true,
   input: {
     node_id: zNode("Статья"),
     text: zText.describe("Новый текст статьи целиком — Markdown"),
@@ -444,24 +517,16 @@ const draftSave = defineTool({
   },
   async run(a, ctx) {
     const { node, draft, previous } = await editable(ctx, a.node_id);
-    if (draft && !a.draft_version) {
+    await checkVersion(ctx, node, draft, a.draft_version, previous.length > 0);
+    const current = blocksToMarkdown(previous);
+    if (current.length > MAX_PART_CHARS) {
       throw new ToolError(
-        `У статьи есть неопубликованные правки (${await draftOwner(ctx, node, draft)}). Прочитайте их kb_draft_get и передайте draft_version из ответа — иначе правки будут затёрты`,
+        `Статья длинная (${current.length} знаков — больше одной части kb_draft_get): замена целиком рискует потерять текст на стыках частей. Правьте её по местам — kb_draft_edit (замены фрагментов и append). Ничего не сохранено`,
       );
     }
-    if (draft && a.draft_version && !sameMoment(a.draft_version, draft.updated_at)) {
-      throw new ToolError(
-        `Черновик изменился после того, как вы его читали (${await draftOwner(ctx, node, draft)}). Прочитайте его заново (kb_draft_get), перенесите свои правки и сохраните с новой draft_version [kb_draft_conflict]`,
-      );
-    }
-    if (!draft && a.draft_version) {
-      throw new ToolError(
-        "Черновика с этой версией уже нет: правки опубликовали или отменили. Прочитайте статью заново (kb_draft_get) и повторите без draft_version [kb_draft_conflict]",
-      );
-    }
-    const doc = mergeMarkdown(a.text, previous);
-    const version = await saveDraft(ctx, node, doc, draft);
-    return savedView(ctx, node, version, previous, doc);
+    const merged = mergeMarkdown(a.text, previous);
+    const version = await saveDraft(ctx, node, merged.blocks, draft);
+    return savedView(ctx, node, version, previous, merged);
   },
 });
 
@@ -474,7 +539,8 @@ const draftEdit = defineTool({
     черновика, а если его нет — от опубликованного текста. find — точный фрагмент Markdown, как его отдаёт
     kb_draft_get (с теми же символами разметки); он должен встречаться в тексте ровно один раз — иначе добавьте
     соседние слова. replace — на что заменить (пустая строка — удалить). Остальной текст, картинки и файлы не
-    затрагиваются. ${MARKDOWN_HELP}`,
+    затрагиваются. Если у статьи есть черновик, который последним правил другой редактор, обязателен draft_version
+    из kb_draft_get. ${MARKDOWN_HELP}`,
   write: true,
   input: {
     node_id: zNode("Статья"),
@@ -493,19 +559,14 @@ const draftEdit = defineTool({
       .default([])
       .describe("Замены — применяются по порядку"),
     append: z.string().max(100_000).optional().describe("Дописать в конец статьи — Markdown"),
-    draft_version: zDraftVersion.describe(
-      "Необязательно: версия черновика из kb_draft_get — отказ, если черновик с тех пор изменили",
-    ),
+    draft_version: zDraftVersion,
   },
   async run(a, ctx) {
     if (a.edits.length === 0 && !a.append?.trim())
       throw new ToolError("Не передано ни одной правки: нужен edits или append");
     const { node, draft, previous } = await editable(ctx, a.node_id);
-    if (a.draft_version && (!draft || !sameMoment(a.draft_version, draft.updated_at))) {
-      throw new ToolError(
-        "Черновик изменился после того, как вы его читали — прочитайте заново (kb_draft_get) [kb_draft_conflict]",
-      );
-    }
+    const foreign = !!draft && draft.updated_by !== ctx.userId;
+    await checkVersion(ctx, node, draft, a.draft_version, foreign);
     let md = blocksToMarkdown(previous);
     a.edits.forEach((edit, i) => {
       const count = md.split(edit.find).length - 1;
@@ -521,9 +582,15 @@ const draftEdit = defineTool({
       md = md.replace(edit.find, () => edit.replace);
     });
     if (a.append?.trim()) md = `${md}\n\n${a.append.trim()}`;
-    const doc = mergeMarkdown(md, previous);
-    const version = await saveDraft(ctx, node, doc, draft);
-    return savedView(ctx, node, version, previous, doc);
+    const merged = mergeMarkdown(md, previous);
+    const version = await saveDraft(ctx, node, merged.blocks, draft);
+    return {
+      ...savedView(ctx, node, version, previous, merged),
+      over_draft:
+        foreign && draft
+          ? `Правка легла поверх черновика другого редактора (${await draftOwner(ctx, node, draft)})`
+          : undefined,
+    };
   },
 });
 
@@ -560,12 +627,28 @@ const publish = defineTool({
   description: `Публикует статью: текст черновика становится опубликованным, и статью СРАЗУ видят читатели — все,
     кому открыта база или раздел. ${EDITOR_ONLY} Прежний текст остаётся в версиях (kb_revisions), черновик
     исчезает. У тех, кто читал статью раньше, она станет «прочитана прежняя версия». Статья внутри
-    неопубликованной папки читателям не видна, пока не опубликована папка. Публикуйте, когда сотрудник явно
+    неопубликованной папки читателям не видна, пока не опубликована папка. Если черновик последним правил другой
+    редактор, обязателен draft_version из kb_draft_get (вы публикуете и его правки — прочитайте их). Уже
+    опубликованную статью без новых правок и пустую статью опубликовать нельзя. Публикуйте, когда сотрудник явно
     попросил опубликовать.`,
   write: true,
-  input: { node_id: zNode("Статья") },
+  destructive: true,
+  input: { node_id: zNode("Статья"), draft_version: zDraftVersion },
   async run(a, ctx) {
-    const node = await requireArticle(ctx, a.node_id);
+    const { node, draft, previous } = await editable(ctx, a.node_id);
+    if (!draft && node.status === "published") {
+      throw new ToolError(
+        "У статьи нет неопубликованных правок — она уже опубликована в этом виде. Повторная публикация сбросила бы «прочитано» у всех читателей",
+      );
+    }
+    if (blocksToMarkdown(previous, { verify: false }).trim() === "") {
+      throw new ToolError(
+        "В статье нет текста — публиковать нечего. Сначала сохраните текст (kb_draft_save)",
+      );
+    }
+    const foreign = !!draft && draft.updated_by !== ctx.userId;
+    await checkVersion(ctx, node, draft, a.draft_version, foreign);
+    const owner = foreign && draft ? await draftOwner(ctx, node, draft) : null;
     const at = await ctx.rpc<string>("kb_publish", { p_node: node.id });
     const [next, tz] = await Promise.all([loadNode(ctx, node.id), ctx.timeZone()]);
     return {
@@ -573,6 +656,9 @@ const publish = defineTool({
       title: next.title,
       status: STATUS_LABEL[next.status],
       published_at: zonedIso(at, tz),
+      published_draft_of: owner
+        ? `Опубликованы правки, которые последним вносил другой редактор: ${owner}`
+        : undefined,
       visible_to_readers: next.reader_visible,
       note: next.reader_visible
         ? undefined
@@ -617,9 +703,16 @@ const move = defineTool({
         : a.parent_id;
     if (after && after.base_id !== node.base_id)
       throw new ToolError("after_id — из другой базы: переносить можно только внутри своей базы");
-    let query = ctx.db.from("kb_nodes").select("id").eq("base_id", node.base_id);
-    query = parentId ? query.eq("parent_id", parentId) : query.is("parent_id", null);
-    const siblings = (await rows<{ id: string }>(query.order("sort_order").order("created_at")))
+    const siblings = (
+      await allRows<{ id: string }>((from, to) => {
+        const query = ctx.db.from("kb_nodes").select("id").eq("base_id", node.base_id);
+        return (parentId ? query.eq("parent_id", parentId) : query.is("parent_id", null))
+          .order("sort_order")
+          .order("created_at")
+          .order("id")
+          .range(from, to);
+      })
+    )
       .map((s) => s.id)
       .filter((id) => id !== node.id);
     const index = after ? siblings.indexOf(after.id) + 1 : a.first ? 0 : siblings.length;
@@ -734,14 +827,15 @@ const tagDelete = defineTool({
   destructive: true,
   input: { tag_id: zId("Тег — id из kb_tags") },
   async run(a, ctx) {
-    const used = await rows<{ node_id: string }>(
-      ctx.db.from("kb_node_tags").select("node_id").eq("tag_id", a.tag_id),
-    );
+    const { count: used } = await ctx.db
+      .from("kb_node_tags")
+      .select("node_id", { count: "exact", head: true })
+      .eq("tag_id", a.tag_id);
     const [gone] = await changed<{ id: string; name: string }>(
       ctx.db.from("kb_tags").delete().eq("id", a.tag_id).select("id, name"),
       "тегов этой базы",
     );
-    return { deleted: gone.name, removed_from_articles: used.length };
+    return { deleted: gone.name, removed_from_articles: used ?? undefined };
   },
 });
 

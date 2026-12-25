@@ -7,10 +7,14 @@ import { blocksToMarkdown, markdownToBlocks } from "../markdown";
 import { zonedIso } from "../time";
 import { defineTool, ToolError, zId, zLimit, type ToolContext, type ToolDef } from "../tool";
 import {
+  applyLessonEdits,
   COURSE_COLUMNS,
   COURSE_STATUS_HELP,
   courseUrl,
   CREATOR_ONLY,
+  fullTextProblem,
+  LESSON_WINDOW,
+  lessonPage,
   LIVE_EDIT_NOTE,
   loadCourse,
   loadQuestions,
@@ -184,7 +188,8 @@ const courseFull = defineTool({
   title: "Курс целиком (для команды)",
   description: `Курс для тех, кто его ведёт: настройки и шаги по порядку с id; у теста — вопросы с вариантами,
     отметками верных, пояснениями и критериями свободных ответов. include_lessons: true — ещё и тексты уроков
-    (Markdown; ответ большой), иначе текст одного урока — academy_lesson. Отмечает, что помешает ученикам
+    (Markdown, всего до ${LESSON_WINDOW} знаков: что не поместилось, помечено text_next_offset или text_omitted —
+    дочитать academy_lesson), иначе текст одного урока — academy_lesson. Отмечает, что помешает ученикам
     (publish_issues: курс без шагов, тест без вопросов), у каких тестов стоит перепроверить вопросы (recheck:
     после их правки изменились уроки) и какие уроки-копии статей базы знаний устарели (article_changed).
     ${TEAM_ONLY} Ученикам верные ответы не отдаются — им academy_course.`,
@@ -217,6 +222,24 @@ const courseFull = defineTool({
     const recheck = quizzesToRecheck(steps, counts);
     const stale = staleLessons(steps, sources);
     const sourceOf = new Map(sources.map((s) => [s.step_id, s]));
+    // Тексты уроков — в общий предел ответа: остальное дочитывают academy_lesson.
+    let budget = LESSON_WINDOW;
+    const lessonText = (s: StepRow & { content?: unknown }) => {
+      if (!a.include_lessons || s.kind !== "lesson") return {};
+      const md = blocksToMarkdown(s.content);
+      if (!md) return {};
+      if (budget < 1000) {
+        return { version: s.content_updated_at, text_chars: md.length, text_omitted: true };
+      }
+      const page = lessonPage(md, 0, budget);
+      budget -= page.text.length;
+      return {
+        version: s.content_updated_at,
+        text_chars: page.next_offset === undefined ? undefined : md.length,
+        text_next_offset: page.next_offset,
+        text: page.text,
+      };
+    };
     return {
       ...courseView(course, folders.find((f) => f.id === course.folder_id)?.title, tz, ctx),
       publish_issues: publishIssues(steps, counts, course.sequential),
@@ -237,7 +260,7 @@ const courseFull = defineTool({
               }
             : undefined,
           article_changed: stale.has(s.id) ? true : undefined,
-          text: a.include_lessons && s.kind === "lesson" ? blocksToMarkdown(s.content) : undefined,
+          ...lessonText(s),
           recheck: recheck.has(s.id) ? recheckText(recheck.get(s.id)!) : undefined,
           questions:
             s.kind === "quiz"
@@ -258,8 +281,8 @@ const courseSave = defineTool({
   title: "Создать или изменить курс",
   description: `Без course_id создаёт курс (черновик; обязательно название), с course_id меняет его настройки —
     передавайте только то, что меняется. ${COURSE_STATUS_HELP} Публикация (status: published) открывает курс всем,
-    кому он назначен; ответ предупредит о недоделках (warnings: нет шагов, тест без вопросов) — тогда сначала
-    уточните у сотрудника. ${LIVE_EDIT_NOTE} sequential — шаги проходят строго по порядку. pass_percent — сколько
+    кому он назначен; с недоделками (нет шагов, тест без вопросов) курс не публикуется, пока сотрудник не
+    подтвердил, — тогда publish_with_issues: true. ${LIVE_EDIT_NOTE} sequential — шаги проходят строго по порядку. pass_percent — сколько
     процентов баллов нужно, чтобы сдать тест. default_due_days — срок, который подставляется новым назначениям.
     Обложку курса ставят в портале. ${CREATOR_ONLY} Уроки и тесты — academy_lesson_save, academy_quiz_save;
     назначить ученикам — academy_assign.`,
@@ -294,6 +317,10 @@ const courseSave = defineTool({
       .nullable()
       .optional()
       .describe("Срок по умолчанию для назначений — дней с назначения; null — без срока"),
+    publish_with_issues: z
+      .boolean()
+      .optional()
+      .describe("true — опубликовать, несмотря на недоделки (после подтверждения сотрудника)"),
   },
   async run(a, ctx) {
     const row: Record<string, unknown> = {};
@@ -312,17 +339,37 @@ const courseSave = defineTool({
 
     let saved: CourseRow;
     let publishing = a.status === "published";
+    let issues: string[] = [];
+    // Недоделки считаем ДО записи: опубликованный курс ученики видят сразу.
+    const refuseIssues = () => {
+      if (issues.length > 0 && !a.publish_with_issues) {
+        throw new ToolError(
+          `Курс не опубликован — есть недоделки: ${issues.join(" ")} Исправьте их или, если сотрудник подтвердил публикацию как есть, повторите с publish_with_issues: true. Ничего не сохранено`,
+        );
+      }
+    };
     if (a.course_id) {
       if (Object.keys(row).length === 0)
         throw new ToolError("Не передано ни одного поля для изменения");
       const before = await loadCourse(ctx, a.course_id);
       publishing = publishing && before.status !== "published";
+      if (publishing) {
+        issues = await courseIssues(ctx, {
+          ...before,
+          sequential: a.sequential ?? before.sequential,
+        });
+        refuseIssues();
+      }
       [saved] = await writeRows<CourseRow>(
         ctx.db.from("acad_courses").update(row).eq("id", a.course_id).select(COURSE_COLUMNS),
         "Курс",
       );
     } else {
       if (!row.title) throw new ToolError("Для нового курса нужно название (title)");
+      if (publishing) {
+        issues = publishIssues([], {}, a.sequential ?? true);
+        refuseIssues();
+      }
       const created = await write<CourseRow>(
         ctx.db
           .from("acad_courses")
@@ -337,7 +384,7 @@ const courseSave = defineTool({
     return {
       ...courseView(saved, folders.find((f) => f.id === saved.folder_id)?.title, tz, ctx),
       created: a.course_id ? undefined : true,
-      warnings: publishing ? await courseIssues(ctx, saved) : undefined,
+      warnings: publishing && issues.length > 0 ? issues : undefined,
       note: publishing
         ? `Курс опубликован: его видят все, кому он назначен. ${LIVE_EDIT_NOTE}`
         : undefined,
@@ -435,13 +482,88 @@ function stepResult(ctx: ToolContext, s: StepRow, extra?: Record<string, unknown
   };
 }
 
+const zLessonVersion = z
+  .string()
+  .max(64)
+  .refine((v) => !Number.isNaN(Date.parse(v)), { message: "нужна version из academy_lesson" })
+  .optional()
+  .describe(
+    "Необязательно: version урока из academy_lesson или academy_course_full — отказ, если текст с тех пор изменили",
+  );
+
+const BLOCK_MARK = /\{\{block:[^\s}]+/g;
+
+/** Сколько меток {{block:…}} (картинок, файлов, видео) пропало из текста. */
+function removedBlocks(before: string, after: string): number {
+  const kept = new Set(after.match(BLOCK_MARK) ?? []);
+  return (before.match(BLOCK_MARK) ?? []).filter((m) => !kept.has(m)).length;
+}
+
+type LessonStep = StepRow & { content: unknown };
+
+/** Версия, которую читал агент, устарела — отказ до записи. */
+function checkLessonVersion(step: LessonStep, version: string | undefined) {
+  if (!version) return;
+  if (!step.content_updated_at || Date.parse(version) !== Date.parse(step.content_updated_at)) {
+    throw new ToolError(
+      "Текст урока изменили после того, как вы его читали. Перечитайте урок (academy_lesson) и повторите правку. Ничего не сохранено [acad_lesson_conflict]",
+    );
+  }
+}
+
+/**
+ * Запись урока. Текст — условно: только если он не менялся с момента чтения
+ * (`content_updated_at` ставит триггер при каждой смене текста) — иначе правка
+ * человека в портале была бы молча затёрта.
+ */
+async function updateLesson(
+  ctx: ToolContext,
+  step: LessonStep,
+  row: Record<string, unknown>,
+): Promise<StepRow> {
+  let query = ctx.db.from("acad_steps").update(row).eq("id", step.id);
+  if ("content" in row) {
+    query = step.content_updated_at
+      ? query.eq("content_updated_at", step.content_updated_at)
+      : query.is("content_updated_at", null);
+  }
+  const rows = (await write<StepRow[]>(query.select(STEP_COLUMNS))) ?? [];
+  if (rows.length > 0) return rows[0];
+  if ("content" in row) {
+    const now = await read<{ content_updated_at: string | null }>(
+      ctx.db.from("acad_steps").select("content_updated_at").eq("id", step.id).maybeSingle(),
+    );
+    if (now && now.content_updated_at !== step.content_updated_at) {
+      throw new ToolError(
+        "Урок изменили, пока шла правка. Перечитайте урок (academy_lesson) и повторите. Ничего не сохранено [acad_lesson_conflict]",
+      );
+    }
+  }
+  throw new ToolError(
+    "Урок: не найден или нет прав на изменение (нужно право «Академия: создаёт курсы») [acad_not_found]",
+  );
+}
+
+function lessonResult(ctx: ToolContext, saved: StepRow, before?: string, after?: string) {
+  return stepResult(ctx, saved, {
+    version: saved.content_updated_at,
+    text_chars: after?.length,
+    removed_blocks:
+      before !== undefined && after !== undefined
+        ? removedBlocks(before, after) || undefined
+        : undefined,
+  });
+}
+
 const lessonSave = defineTool({
   name: "academy_lesson_save",
   section: "academy",
   title: "Создать или изменить урок",
   description: `С course_id добавляет в конец курса урок (название и текст), со step_id меняет урок — название и /
-    или текст. Текст — Markdown и заменяется целиком: чтобы дополнить, возьмите текущий (academy_lesson) и верните
-    с правкой; метки {{block:…}} картинок, файлов и видео оставьте на месте — убранная метка удаляет блок. Новые
+    или текст. Текст — Markdown и заменяется ЦЕЛИКОМ: метки {{block:…}} картинок, файлов и видео оставьте на
+    месте — убранная метка удаляет блок (removed_blocks в ответе); блоки, которые вы не меняли, сохраняют
+    оформление. Поправить или дополнить часть урока — academy_lesson_edit. Урок длиннее одной части чтения
+    (${LESSON_WINDOW} знаков) заменяется только с full_text: true — когда собраны все части academy_lesson. Новые
     картинки и файлы добавляют в портале. ${LIVE_EDIT_NOTE} После правки урока перед тестом портал напомнит
     проверить вопросы теста. Порядок шагов — academy_reorder. ${CREATOR_ONLY}`,
   write: true,
@@ -455,6 +577,11 @@ const lessonSave = defineTool({
       .optional()
       .describe("Название урока (обязательно для нового)"),
     text: z.string().max(200_000).optional().describe("Текст урока целиком — Markdown"),
+    full_text: z
+      .boolean()
+      .optional()
+      .describe("true — text содержит ВЕСЬ текст длинного урока (все части academy_lesson)"),
+    version: zLessonVersion,
   },
   async run(a, ctx) {
     if (!a.course_id === !a.step_id) {
@@ -468,13 +595,23 @@ const lessonSave = defineTool({
         throw new ToolError("Этот шаг — тест: его меняет academy_quiz_save");
       const row: Record<string, unknown> = {};
       if (a.title !== undefined) row.title = a.title.trim();
-      if (a.text !== undefined) row.content = markdownToBlocks(a.text, step.content);
+      let before: string | undefined;
+      if (a.text !== undefined) {
+        checkLessonVersion(step, a.version);
+        before = blocksToMarkdown(step.content);
+        const problem = fullTextProblem(before.length, a.text.trim().length, !!a.full_text);
+        if (problem) throw new ToolError(problem);
+        // Прежний документ — в слияние: неизменённые блоки сохраняют id и оформление.
+        row.content = markdownToBlocks(a.text, step.content);
+      }
       if (Object.keys(row).length === 0) throw new ToolError("Не передано ни название, ни текст");
-      const [saved] = await writeRows<StepRow>(
-        ctx.db.from("acad_steps").update(row).eq("id", step.id).select(STEP_COLUMNS),
-        "Урок",
+      const saved = await updateLesson(ctx, step, row);
+      return lessonResult(
+        ctx,
+        saved,
+        before,
+        a.text === undefined ? undefined : blocksToMarkdown(row.content),
       );
-      return stepResult(ctx, saved);
     }
     const title = a.title?.trim();
     if (!title) throw new ToolError("Для нового урока нужно название (title)");
@@ -492,7 +629,50 @@ const lessonSave = defineTool({
         .single(),
     );
     if (!saved) throw new ToolError("Урок не создан");
-    return stepResult(ctx, saved, { created: true });
+    return stepResult(ctx, saved, { created: true, version: saved.content_updated_at });
+  },
+});
+
+const lessonEdit = defineTool({
+  name: "academy_lesson_edit",
+  section: "academy",
+  title: "Точечно поправить текст урока",
+  description: `Правит часть текста урока, не пересылая его целиком: заменяет фрагменты и/или дописывает в конец.
+    find — точный фрагмент Markdown, как его отдаёт academy_lesson (с теми же символами разметки); он должен
+    встречаться в тексте ровно один раз — иначе добавьте соседние слова. replace — на что заменить (пустая
+    строка — удалить). Остальной текст, картинки и файлы не затрагиваются. ${LIVE_EDIT_NOTE} ${CREATOR_ONLY}`,
+  write: true,
+  input: {
+    step_id: zId("Урок (step_id из academy_course_full)"),
+    edits: z
+      .array(
+        z.object({
+          find: z
+            .string()
+            .min(1)
+            .max(20_000)
+            .describe("Точный фрагмент текущего текста (Markdown)"),
+          replace: z.string().max(100_000).describe("Новый текст вместо него (Markdown)"),
+        }),
+      )
+      .max(50)
+      .default([])
+      .describe("Замены — применяются по порядку"),
+    append: z.string().max(100_000).optional().describe("Дописать в конец урока — Markdown"),
+    version: zLessonVersion,
+  },
+  async run(a, ctx) {
+    if (a.edits.length === 0 && !a.append?.trim())
+      throw new ToolError("Не передано ни одной правки: нужен edits или append");
+    const step = await loadStep(ctx, a.step_id);
+    if (step.kind !== "lesson")
+      throw new ToolError("Этот шаг — тест: его меняют academy_quiz_save и academy_question_save");
+    checkLessonVersion(step, a.version);
+    const before = blocksToMarkdown(step.content);
+    const md = applyLessonEdits(before, a.edits, a.append);
+    const content = markdownToBlocks(md, step.content);
+    const saved = await updateLesson(ctx, step, { content });
+    return lessonResult(ctx, saved, before, blocksToMarkdown(content));
   },
 });
 
@@ -880,6 +1060,7 @@ export const ACADEMY_BUILDER_TOOLS: ToolDef[] = [
   folderSave,
   folderDelete,
   lessonSave,
+  lessonEdit,
   lessonFromArticle,
   quizSave,
   questionSave,

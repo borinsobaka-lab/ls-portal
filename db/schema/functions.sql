@@ -1532,6 +1532,28 @@ begin
 end;
 $function$;
 
+-- access_can_view_user(_actor access_user_rights, _target uuid) — выдана: —
+CREATE OR REPLACE FUNCTION public.access_can_view_user(_actor access_user_rights, _target uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select _target = _actor.user_id
+      or 'portal.admin' = any (_actor.rights) or coalesce(_actor.manage_all, false)
+      or _actor.rights && array['audit.view', 'roles.manage', 'structure.manage']
+      or exists (
+        select 1
+          from public.portal_users pu
+          left join public.access_user_rights r on r.user_id = pu.user_id
+         where pu.user_id = _target
+           and (pu.created_by = _actor.user_id
+                or exists (select 1 from public.access_assignments x
+                            where x.subject_type = 'user' and x.user_id = pu.user_id
+                              and x.scope_type = 'studios' and x.scope_ids && _actor.manage_studio_ids)
+                or (r.effective->'studios') ?| array(select s::text from unnest(_actor.manage_studio_ids) s)))
+$function$;
+
 -- access_compile(_user_id uuid) — выдана: service_role
 CREATE OR REPLACE FUNCTION public.access_compile(_user_id uuid)
  RETURNS void
@@ -1794,7 +1816,8 @@ declare
 begin
   if p_user is distinct from auth.uid() then
     me := public.access_actor();
-    if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+    if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage'])
+       or not coalesce(public.access_can_view_user(me, p_user), false) then
       raise exception 'access_forbidden' using errcode = '42501';
     end if;
   end if;
@@ -2135,7 +2158,11 @@ CREATE OR REPLACE FUNCTION public.access_log_add(_action text, _summary text, _t
  SET search_path TO 'public'
 AS $function$
   insert into public.access_log (actor_id, action, target_user, target_role, summary, details)
-  values (auth.uid(), _action, _target_user, _target_role, _summary, coalesce(_details, '{}'))
+  values (auth.uid(), _action, _target_user, _target_role, _summary,
+          coalesce(_details, '{}')
+          || case when public.mcp_request()
+                  then jsonb_build_object('agent', public.mcp_request_connection())
+                  else '{}'::jsonb end)
 $function$;
 
 -- access_log_list(p_user uuid, p_limit integer) — выдана: authenticated, service_role
@@ -2192,6 +2219,51 @@ AS $function$
     'manage_studio_ids', coalesce((select to_jsonb(r.manage_studio_ids) from public.access_user_rights r
                                     where r.user_id = auth.uid() and r.portal), '[]'::jsonb)
   )
+$function$;
+
+-- access_perm_grant_problem(_actor access_user_rights, _perm_key text, _target_id uuid, _level text) — выдана: —
+CREATE OR REPLACE FUNCTION public.access_perm_grant_problem(_actor access_user_rights, _perm_key text, _target_id uuid, _level text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c public.access_permissions;
+  v_my jsonb := coalesce(_actor.effective, '{}'::jsonb);
+begin
+  if 'portal.admin' = any (_actor.rights) then
+    return null;
+  end if;
+  select * into c from public.access_permissions where key = _perm_key;
+  if not found then
+    return null;  -- неизвестный ключ отклонит внешний ключ таблицы
+  end if;
+  if _perm_key = 'kb.base' then
+    if 'kb.admin' = any (_actor.rights) then
+      return null;
+    end if;
+    if _target_id is null then
+      return 'Доступ ко всем базам знаний добавляет в роль администратор баз знаний';
+    end if;
+    if coalesce(v_my->'kb'->>(_target_id::text), '') = ''
+       or (_level = 'edit' and v_my->'kb'->>(_target_id::text) <> 'edit') then
+      return format('Нельзя добавить в роль «%s» на базу, где у вас нет такого доступа', c.label);
+    end if;
+  elsif _perm_key = 'scripts' then
+    if v_my->'rails' <> 'null'::jsonb and not coalesce(
+         v_my->'rails' ? (case when _level = 'edit' then 'scripts-edit' else 'scripts' end), false) then
+      return format('Нельзя добавить в роль «%s» — у вас его нет', c.label);
+    end if;
+  elsif c.scope = 'network' then
+    if not (_perm_key = any (_actor.rights)) then
+      return format('Нельзя добавить в роль «%s» — у вас его нет', c.label);
+    end if;
+  elsif not coalesce(_actor.manage_all, false) then
+    return format('Права «в клубе» («%s») добавляет в роль администратор всех пользователей', c.label);
+  end if;
+  return null;
+end;
 $function$;
 
 -- access_personal_save(p_user uuid, p_perms jsonb) — выдана: authenticated, service_role
@@ -2643,6 +2715,10 @@ declare
   v_old jsonb;
   v_admin boolean := 'portal.admin' = any (me.rights);
   v_reach jsonb;
+  v_after jsonb;
+  v_problem text;
+  v_mine boolean := false;
+  r record;
 begin
   if v_id is not null then
     select * into v_role from public.access_roles where id = v_id and personal_user_id is null;
@@ -2656,6 +2732,23 @@ begin
        or exists (select 1 from jsonb_array_elements(v_perms) e where e->>'perm_key' = 'portal.admin') then
       raise exception 'access_superadmin_only' using errcode = '42501';
     end if;
+    -- Добавляемое в роль право — только то, что человек мог бы выдать сам.
+    for r in
+      select distinct e->>'perm_key' as k, nullif(e->>'target_id', '')::uuid as t,
+             coalesce(e->>'level', 'on') as l
+        from jsonb_array_elements(v_perms) e
+       where not exists (select 1 from public.access_role_permissions rp
+                          where rp.role_id = v_id and rp.perm_key = e->>'perm_key'
+                            and rp.target_id is not distinct from nullif(e->>'target_id', '')::uuid
+                            and rp.level = coalesce(e->>'level', 'on'))
+    loop
+      v_problem := public.access_perm_grant_problem(me, r.k, r.t, r.l);
+      if v_problem is not null then
+        raise exception 'access_role_grant' using errcode = '42501', detail = v_problem;
+      end if;
+    end loop;
+    -- Роль выдана самому человеку (лично, подразделению, должности).
+    v_mine := v_id is not null and coalesce(auth.uid() = any (public.access_role_user_ids(v_id)), false);
   end if;
   -- Права «в клубе» без доступа к данным клуба ничего не дают.
   if exists (select 1 from jsonb_array_elements(v_perms) e
@@ -2706,18 +2799,25 @@ begin
        and rp.level <> coalesce(e->>'level', 'on');
   end if;
 
+  select coalesce(jsonb_agg(jsonb_build_object('perm_key', perm_key, 'target_id', target_id, 'level', level)
+                            order by perm_key, target_id), '[]') into v_after
+    from public.access_role_permissions where role_id = v_role.id;
+  -- Права своей роли меняет другой администратор.
+  if v_mine and v_old is distinct from v_after then
+    raise exception 'access_role_self' using errcode = '42501';
+  end if;
   perform public.access_log_add(
     case when v_id is null then 'role.create' else 'role.update' end,
     format(case when v_id is null then 'Создана роль «%s»' else 'Изменена роль «%s»' end, v_role.name),
     null, v_role.id,
-    jsonb_build_object('before', v_old, 'after', (
-      select coalesce(jsonb_agg(jsonb_build_object('perm_key', perm_key, 'target_id', target_id, 'level', level)
-                                order by perm_key, target_id), '[]')
-        from public.access_role_permissions where role_id = v_role.id)));
+    jsonb_build_object('before', v_old, 'after', v_after));
   -- «Кому можно»: роль суперадминистратора ограничений не знает.
   if p ? 'reach' and not v_role.locked then
     v_reach := public.access_reach_json(v_role.id, null);
     if public.access_reach_write(v_role.id, null, p->'reach') then
+      if v_mine then
+        raise exception 'access_role_self' using errcode = '42501';
+      end if;
       perform public.access_reach_compile(public.access_role_user_ids(v_role.id));
       perform public.access_log_add('role.reach', format('Роль «%s»: кому можно', v_role.name), null, v_role.id,
         jsonb_build_object('before', v_reach, 'after', public.access_reach_json(v_role.id, null)));
@@ -2835,7 +2935,8 @@ begin
   if v_uid is null or not exists (
        select 1 from public.access_log l
         where l.at = now() and l.actor_id = v_uid
-          and (l.action in ('member.set', 'studio.owners', 'studio.update', 'studio.delete')
+          and (l.action in ('member.set', 'studio.owners', 'studio.update', 'studio.delete',
+                            'user.update', 'user.create')
                or l.action like 'unit.%' or l.action like 'brand.%' or l.action like 'position.%')) then
     return;
   end if;
@@ -2924,7 +3025,9 @@ declare
   v jsonb;
 begin
   me := public.access_actor();
-  if p_user <> me.user_id and not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+  if p_user <> me.user_id
+     and (not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage'])
+          or not coalesce(public.access_can_view_user(me, p_user), false)) then
     raise exception 'access_forbidden' using errcode = '42501';
   end if;
   select jsonb_build_object(
@@ -3000,7 +3103,8 @@ declare
   v_people uuid[];
   v_total integer;
 begin
-  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage'])
+     or not coalesce(public.access_can_view_user(me, p_user), false) then
     raise exception 'access_forbidden' using errcode = '42501';
   end if;
   select * into r from public.access_reach_rights where user_id = p_user;
@@ -3034,7 +3138,8 @@ declare
   v_people uuid[];
   v_bad uuid[];
 begin
-  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage']) then
+  if not (me.rights && array['users.manage', 'roles.manage', 'audit.view', 'structure.manage'])
+     or not coalesce(public.access_can_view_user(me, p_user), false) then
     raise exception 'access_forbidden' using errcode = '42501';
   end if;
   v_people := array(select x from public.portal_people_ids() x where x <> p_user);
@@ -3121,6 +3226,13 @@ begin
   -- Должность и тип меняет только тот, кто управляет человеком; себе — данные.
   if p_user = me.user_id and not ('portal.admin' = any (me.rights)) then
     p := p - 'user_type' - 'position_id' - 'access_until';
+  end if;
+  -- Тип «Управляющая компания» открывает ИИ-агентов (mcp_can_use).
+  if nullif(p->>'user_type', '') = 'hq'
+     and not ('portal.admin' = any (me.rights) or coalesce(me.manage_all, false)
+              or 'mcp.use' = any (me.rights))
+     and not coalesce((select pu.user_type = 'hq' from public.portal_users pu where pu.user_id = p_user), false) then
+    raise exception 'access_hq_forbidden' using errcode = '42501';
   end if;
 
   if not v_exists then
@@ -14182,6 +14294,29 @@ begin
 end;
 $function$;
 
+-- cal_event_series_changes(p_id uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.cal_event_series_changes(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  e public.cal_events := public.cal_require_event(p_id, 'view');
+  v_changed integer := 0;
+begin
+  perform public.chat_require_portal();
+  if e.rrule is null then
+    return jsonb_build_object('changed', 0, 'cancelled', 0);
+  end if;
+  select count(*) into v_changed from public.cal_events c where c.series_id = e.id;
+  -- Изменённое повторение тоже стоит в exdates серии — отменённые считаем без них.
+  return jsonb_build_object(
+    'changed', v_changed,
+    'cancelled', greatest(coalesce(cardinality(e.exdates), 0) - v_changed, 0));
+end;
+$function$;
+
 -- cal_events_cleanup_ad() — выдана: service_role
 CREATE OR REPLACE FUNCTION public.cal_events_cleanup_ad()
  RETURNS trigger
@@ -16042,6 +16177,41 @@ begin
 end;
 $function$;
 
+-- chat_brief(p_chat uuid) — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.chat_brief(p_chat uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  res jsonb;
+begin
+  if v_uid is null or public.chat_role(p_chat, v_uid) is null then
+    raise exception 'chat_forbidden' using errcode = '42501';
+  end if;
+  select jsonb_build_object(
+           'id', c.id, 'kind', c.kind, 'title', c.title, 'description', c.description,
+           'settings', c.settings,
+           'peer_id', case when c.kind = 'direct' then (
+             select o.user_id from public.chat_members o
+              where o.chat_id = c.id and o.user_id <> v_uid limit 1) end,
+           'parent_id', c.parent_id,
+           'parent_title', (select g.title from public.chat_chats g where g.id = c.parent_id),
+           'member_count', (select count(*)::int from public.chat_members x where x.chat_id = c.id),
+           'my_role', cm.role, 'notify', cm.notify, 'muted_until', cm.muted_until,
+           'pinned_at', cm.pinned_at,
+           'last_seq', c.last_seq, 'last_read_seq', cm.last_read_seq,
+           'created_at', c.created_at, 'created_by', c.created_by)
+    into res
+    from public.chat_members cm
+    join public.chat_chats c on c.id = cm.chat_id
+   where cm.chat_id = p_chat and cm.user_id = v_uid;
+  return res;
+end;
+$function$;
+
 -- chat_broadcast(p_chat uuid, p_event jsonb, p_only uuid[]) — выдана: —
 CREATE OR REPLACE FUNCTION public.chat_broadcast(p_chat uuid, p_event jsonb, p_only uuid[] DEFAULT NULL::uuid[])
  RETURNS void
@@ -17398,7 +17568,7 @@ begin
                                            'forward', true),
          last_message_at = m.created_at, updated_at = now()
    where id = p_to;
-  update public.chat_members set last_read_seq = m.seq where chat_id = p_to and user_id = p_uid;
+  perform public.chat_sender_read(p_to, p_uid, m.seq);
   perform public.chat_notify_message(m);
   perform public.chat_broadcast(p_to, jsonb_build_object('type', 'message', 'seq', m.seq));
 end;
@@ -18496,8 +18666,8 @@ begin
     raise exception 'chat_schedule_too_many' using errcode = '22023';
   end if;
   insert into public.chat_scheduled (chat_id, author_id, content, body_text, reply_to_seq,
-                                     attachments, send_at)
-  values (p_chat, v_uid, p_content, v_text, p_reply_to, v_files, p_send_at)
+                                     attachments, send_at, via_agent)
+  values (p_chat, v_uid, p_content, v_text, p_reply_to, v_files, p_send_at, public.mcp_request())
   returning * into s;
   return public.chat_scheduled_json(s);
 end;
@@ -18545,15 +18715,19 @@ begin
     return false;
   end if;
   perform set_config('request.jwt.claim.sub', s.author_id::text, true);
+  -- Отложил агент — отправка, как и его обычная, чужое непрочитанное не гасит.
+  perform set_config('chat.via_agent', case when s.via_agent then 'on' else 'off' end, true);
   begin
     perform public.chat_send(s.chat_id, s.content, s.body_text, s.reply_to_seq, s.attachments, s.id);
     perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
+    perform set_config('chat.via_agent', 'off', true);
     delete from public.chat_scheduled where id = s.id;
     return true;
   exception when others then
     v_err := sqlerrm;
   end;
   perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
+  perform set_config('chat.via_agent', 'off', true);
   update public.chat_scheduled
      set status = 'failed', error = left(v_err, 200), updated_at = now()
    where id = s.id;
@@ -18830,11 +19004,34 @@ begin
          last_message_at = m.created_at,
          updated_at = now()
    where id = p_chat;
-  update public.chat_members set last_read_seq = m.seq where chat_id = p_chat and user_id = v_uid;
+  perform public.chat_sender_read(p_chat, v_uid, m.seq);
 
   perform public.chat_notify_message(m);
   perform public.chat_broadcast(p_chat, jsonb_build_object('type', 'message', 'seq', m.seq));
   return public.chat_message_json(m, v_uid);
+end;
+$function$;
+
+-- chat_sender_read(p_chat uuid, p_user uuid, p_seq bigint) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.chat_sender_read(p_chat uuid, p_user uuid, p_seq bigint)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if public.mcp_request() or coalesce(current_setting('chat.via_agent', true), '') = 'on' then
+    -- Агент: чужое непрочитанное остаётся непрочитанным.
+    update public.chat_members cm set last_read_seq = p_seq
+     where cm.chat_id = p_chat and cm.user_id = p_user and cm.last_read_seq < p_seq
+       and not exists (
+         select 1 from public.chat_messages x
+          where x.chat_id = p_chat and x.seq > cm.last_read_seq and x.seq < p_seq
+            and x.author_id is distinct from p_user and x.deleted_at is null);
+  else
+    update public.chat_members set last_read_seq = p_seq
+     where chat_id = p_chat and user_id = p_user;
+  end if;
 end;
 $function$;
 
@@ -19136,8 +19333,7 @@ begin
                                            'system', p_system, 'text', ''),
          last_message_at = now(), updated_at = now()
    where id = p_chat;
-  update public.chat_members set last_read_seq = v_seq
-   where chat_id = p_chat and user_id = p_actor;
+  perform public.chat_sender_read(p_chat, p_actor, v_seq);
 end;
 $function$;
 
@@ -20904,6 +21100,45 @@ begin
     left join public.portal_presence pr on pr.user_id = u.id
    order by 2;
 end;
+$function$;
+
+-- company_people_find(p_query text, p_limit integer, p_offset integer) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.company_people_find(p_query text DEFAULT NULL::text, p_limit integer DEFAULT 20, p_offset integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  with words as (
+    select array(select w from regexp_split_to_table(
+                   replace(lower(btrim(coalesce(p_query, ''))), 'ё', 'е'), '\s+') w
+                  where w <> '') as list
+  ),
+  found as (
+    select cp.*
+      from public.company_people() cp, words
+     where not exists (
+       select 1 from unnest(words.list) w
+        where position(w in replace(lower(concat_ws(' ',
+                cp.full_name, cp.position_name, cp.email,
+                (select string_agg(u->>'name', ' ') from jsonb_array_elements(cp.units) u),
+                array_to_string(cp.cities, ' '),
+                (select string_agg(c->>'name', ' ') from jsonb_array_elements(cp.clubs) c))), 'ё', 'е')) = 0)
+  )
+  select jsonb_build_object(
+    'total', (select count(*) from found),
+    'people', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'user_id', p.user_id, 'full_name', p.full_name, 'email', p.email, 'phone', p.phone,
+               'user_type', p.user_type, 'position_name', p.position_name, 'units', p.units,
+               'clubs', p.clubs, 'cities', p.cities, 'last_seen_at', p.last_seen_at,
+               'visible', p.visible, 'can_message', p.can_message, 'can_task', p.can_task,
+               'can_meet', p.can_meet) order by p.ord)
+        from (select f.*, row_number() over (order by lower(f.full_name), f.user_id) as ord
+                from found f
+               order by lower(f.full_name), f.user_id
+               limit greatest(1, least(coalesce(p_limit, 20), 100))
+              offset greatest(coalesce(p_offset, 0), 0)) p), '[]'::jsonb))
 $function$;
 
 -- company_presence() — выдана: authenticated, service_role
@@ -24544,16 +24779,17 @@ begin
 end;
 $function$;
 
--- mcp_call_log(p_connection uuid, p_user uuid, p_tool text, p_ok boolean, p_error text, p_ms integer) — выдана: service_role
-CREATE OR REPLACE FUNCTION public.mcp_call_log(p_connection uuid, p_user uuid, p_tool text, p_ok boolean, p_error text, p_ms integer)
+-- mcp_call_log(p_connection uuid, p_user uuid, p_tool text, p_ok boolean, p_error text, p_ms integer, p_subject text) — выдана: service_role
+CREATE OR REPLACE FUNCTION public.mcp_call_log(p_connection uuid, p_user uuid, p_tool text, p_ok boolean, p_error text, p_ms integer, p_subject text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 begin
-  insert into public.mcp_calls (connection_id, user_id, tool, ok, error, ms)
-  values (p_connection, p_user, left(p_tool, 100), p_ok, left(p_error, 500), greatest(coalesce(p_ms, 0), 0));
+  insert into public.mcp_calls (connection_id, user_id, tool, ok, error, ms, subject)
+  values (p_connection, p_user, left(p_tool, 100), p_ok, left(p_error, 500),
+          greatest(coalesce(p_ms, 0), 0), nullif(left(p_subject, 500), ''));
   update public.mcp_connections set calls_count = calls_count + 1 where id = p_connection;
 end;
 $function$;
@@ -24568,7 +24804,7 @@ AS $function$
   select coalesce(jsonb_agg(to_jsonb(x) order by x.id desc), '[]'::jsonb)
     from (
       select l.id, l.connection_id, c.name as connection_name, l.tool, l.ok, l.error, l.ms,
-             l.created_at
+             l.subject, l.created_at
         from public.mcp_calls l
         join public.mcp_connections c on c.id = l.connection_id
        where l.user_id = auth.uid()
@@ -24719,6 +24955,8 @@ AS $function$
 declare
   v public.mcp_auth_codes;
   c public.mcp_connections;
+  v_host text;
+  r record;
 begin
   select * into v from public.mcp_auth_codes
    where code_hash = p_code_hash and used_at is not null and connection_id is null
@@ -24729,11 +24967,23 @@ begin
   if not public.mcp_can_use(v.user_id) then
     raise exception 'mcp_forbidden' using errcode = '42501';
   end if;
+  v_host := substring(v.redirect_uri from '^[a-z][a-z0-9+.-]*://([^/?#]+)');
+  -- Тот же клиент подключён заново — прежнее подключение заменяется.
+  for r in
+    select id from public.mcp_connections
+     where user_id = v.user_id and kind = 'oauth' and revoked_at is null
+       and client_id = v.client_id and redirect_host is not distinct from v_host
+  loop
+    perform public.mcp_connection_close(r.id, v.user_id);
+  end loop;
+  if (select count(*) from public.mcp_connections
+       where user_id = v.user_id and revoked_at is null) >= 30 then
+    raise exception 'mcp_too_many' using errcode = '54000';
+  end if;
   insert into public.mcp_connections
     (user_id, kind, client_id, name, redirect_host, sections, can_write, compact, resource)
   values
-    (v.user_id, 'oauth', v.client_id, v.client_name,
-     substring(v.redirect_uri from '^[a-z][a-z0-9+.-]*://([^/?#]+)'),
+    (v.user_id, 'oauth', v.client_id, v.client_name, v_host,
      v.sections, v.can_write, v.compact, v.resource)
   returning * into c;
   update public.mcp_auth_codes set connection_id = c.id where code_hash = p_code_hash;
@@ -24956,6 +25206,33 @@ begin
     (p_new_refresh_hash, c.id, 'refresh', now() + make_interval(secs => p_refresh_seconds));
   return jsonb_build_object('connection_id', c.id, 'user_id', c.user_id,
                             'sections', to_jsonb(c.sections), 'can_write', c.can_write);
+end;
+$function$;
+
+-- mcp_request() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.mcp_request()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+AS $function$
+  select public.mcp_request_connection() is not null
+$function$;
+
+-- mcp_request_connection() — выдана: authenticated, service_role
+CREATE OR REPLACE FUNCTION public.mcp_request_connection()
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE
+AS $function$
+declare
+  v text := nullif(coalesce(auth.jwt(), '{}'::jsonb)->>'mcp_connection', '');
+begin
+  if v is null then
+    return null;
+  end if;
+  return v::uuid;
+exception when others then
+  return null;
 end;
 $function$;
 
@@ -26692,6 +26969,11 @@ declare
   me public.access_user_rights := public.access_require('structure.manage');
   v_before integer := public.access_superadmin_count();
 begin
+  -- Себя руководителем не назначают: руководителям подразделения идут роли и задачи подчинённых.
+  if p_user = auth.uid() and p_role in ('head', 'deputy')
+     and not ('portal.admin' = any (me.rights)) then
+    raise exception 'access_structure_self' using errcode = '42501';
+  end if;
   if p_role is null then
     delete from public.org_unit_members where unit_id = p_unit and user_id = p_user;
   else
@@ -33323,6 +33605,32 @@ begin
 end;
 $function$;
 
+-- task_checklist_create(p_task uuid, p_title text, p_items jsonb) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_checklist_create(p_task uuid, p_title text, p_items jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_items jsonb := case when jsonb_typeof(p_items) = 'array' then p_items else '[]'::jsonb end;
+  v_id uuid;
+  x jsonb;
+begin
+  -- Права, пределы, «Кому можно» и уведомления — у самих функций кнопок.
+  perform public.chat_require_portal();
+  if jsonb_array_length(v_items) > 100 then
+    raise exception 'task_too_many_items' using errcode = '22023';
+  end if;
+  v_id := public.task_checklist_save(p_task, null, p_title);
+  for x in select e from jsonb_array_elements(v_items) with ordinality as a(e, n) order by n
+  loop
+    perform public.task_check_item_save(v_id, null, x->>'text', nullif(x->>'assignee_id', '')::uuid);
+  end loop;
+  return v_id;
+end;
+$function$;
+
 -- task_checklist_delete(p_id uuid) — выдана: authenticated
 CREATE OR REPLACE FUNCTION public.task_checklist_delete(p_id uuid)
  RETURNS void
@@ -34243,7 +34551,9 @@ begin
   if not found or cardinality(public.task_roles(t.id, v_uid)) = 0 then
     raise exception 'task_not_found' using errcode = '42501';
   end if;
-  if exists (select 1 from public.task_members where task_id = t.id and user_id = v_uid) then
+  -- Агент (MCP) читает от имени человека: просмотренной задачу это не делает.
+  if not coalesce(public.mcp_request(), false)
+     and exists (select 1 from public.task_members where task_id = t.id and user_id = v_uid) then
     v_unseen := not exists (select 1 from public.task_user_state s
                              where s.task_id = t.id and s.user_id = v_uid
                                and s.seen_at >= t.activity_at);
@@ -34269,6 +34579,42 @@ begin
   return query
   select e.id, e.actor_id, e.kind, e.data, e.reason, e.created_at
     from public.task_events e where e.task_id = p_task order by e.id desc limit 500;
+end;
+$function$;
+
+-- task_ids_by_numbers(p_numbers bigint[]) — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_ids_by_numbers(p_numbers bigint[])
+ RETURNS TABLE(number bigint, id uuid, title text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  if coalesce(cardinality(p_numbers), 0) > 200 then
+    raise exception 'too_many' using errcode = '22023';
+  end if;
+  return query
+  select t.number, t.id, t.title
+    from public.tasks t
+   where t.number = any (coalesce(p_numbers, '{}'::bigint[]))
+     and cardinality(public.task_roles(t.id, v_uid)) > 0
+   order by t.number;
+end;
+$function$;
+
+-- task_is_admin() — выдана: authenticated
+CREATE OR REPLACE FUNCTION public.task_is_admin()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid uuid := public.chat_require_portal();
+begin
+  return coalesce(public.access_has_right(v_uid, 'tasks.admin'), false);
 end;
 $function$;
 

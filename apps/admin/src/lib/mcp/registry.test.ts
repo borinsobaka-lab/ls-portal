@@ -51,6 +51,23 @@ const FORBIDDEN_CALLS = [
 ];
 
 describe("реестр инструментов MCP", () => {
+  // Аудит 2026-12-24: файл с 12 инструментами «Задач» был написан, но в реестр
+  // не подключён — агенты их не видели.
+  test("каждый инструмент из tools/*.server.ts подключён к реестру", async () => {
+    const dir = new URL("./tools/", import.meta.url).pathname;
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const registered = new Set(ALL_TOOLS.map((t) => t.name));
+    const lost: string[] = [];
+    for (const file of readdirSync(dir)) {
+      if (!file.endsWith(".server.ts")) continue;
+      const source = readFileSync(dir + file, "utf8");
+      for (const m of source.matchAll(/defineTool\(\{\s*name:\s*"([a-z0-9_]+)"/g)) {
+        if (!registered.has(m[1])) lost.push(`${file}: ${m[1]}`);
+      }
+    }
+    expect(lost).toEqual([]);
+  });
+
   test("имена: латиница snake_case, до 64 знаков, без повторов, с приставкой раздела", () => {
     const seen = new Set<string>();
     for (const tool of ALL_TOOLS) {

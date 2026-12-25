@@ -8,7 +8,8 @@ import { CALLS_PAGE, loadAgentCalls } from "@/lib/mcp/data";
 
 /**
  * «Журнал»: что агенты делали от имени человека — время, подключение,
- * инструмент, итог. Хранится 90 дней; текста запросов и ответов в журнале нет.
+ * инструмент, над чем (id и короткие параметры), итог. Хранится 90 дней; текста
+ * запросов и ответов в журнале нет.
  */
 export function CallsLog() {
   const calls = useInfiniteQuery({
@@ -52,6 +53,9 @@ export function CallsLog() {
                   <span className="font-mono text-xs break-all">{r.tool}</span>
                   <span className="text-muted-foreground">{r.connection_name}</span>
                 </div>
+                {r.subject && (
+                  <p className="font-mono text-xs break-all text-muted-foreground">{r.subject}</p>
+                )}
                 {r.error && <p className="break-words text-muted-foreground">{r.error}</p>}
               </div>
               <time className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">

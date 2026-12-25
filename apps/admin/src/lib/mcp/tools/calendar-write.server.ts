@@ -15,7 +15,10 @@ import {
   loadEvent,
   remindersView,
   repeatToRule,
+  requireOccurrence,
   RESPONSE_TEXT,
+  seriesChanges,
+  seriesTimeChanged,
   timesPatch,
   zAccess,
   zEventId,
@@ -180,12 +183,15 @@ const eventUpdate = defineTool({
     Передавайте только то, что меняется. ${TIME_HELP} Одно start без end переносит событие с той же
     длительностью. Если событие на весь день становится событием со временем (или наоборот), а reminders не
     переданы, напоминания ставятся по умолчанию. У серии start и end — время первого повторения (repeat.series_start из calendar_event_get):
-    чтобы сдвинуть время всей серии, передайте дату первого повторения с новым временем; смена времени или
-    повтора серии сбрасывает её изменённые и отменённые отдельные повторения. Участников меняют списком целиком
+    чтобы сдвинуть время всей серии, передайте дату первого повторения с новым временем. Смена времени, пояса
+    или повтора серии безвозвратно сбрасывает её изменённые и отменённые отдельные повторения: если они есть,
+    будет отказ, пока не передан reset_changed_occurrences: true (после подтверждения сотрудника); в ответе
+    occurrences_reset — сколько сброшено. Участников меняют списком целиком
     (attendee_ids) или точечно (add_attendee_ids, remove_attendee_ids): новым приходит приглашение, остальным при
     переносе — «Встреча перенесена», убранным — «Вас убрали из встречи». Править может организатор и тот, у кого в
     календаре события уровень edit или manage. Возвращает обновлённую карточку.`,
   write: true,
+  destructive: true,
   input: {
     event_id: zEventId,
     ...editFields,
@@ -197,6 +203,12 @@ const eventUpdate = defineTool({
     calendar_id: zId(
       "Перенести событие в другой календарь (нужен уровень edit или manage)",
     ).optional(),
+    reset_changed_occurrences: z
+      .boolean()
+      .optional()
+      .describe(
+        "true — сменить время, пояс или повтор серии, сбросив её изменённые и отменённые повторения",
+      ),
   },
   async run(a, ctx) {
     const e = await loadEvent(ctx, a.event_id);
@@ -212,8 +224,21 @@ const eventUpdate = defineTool({
     }
     if (Object.keys(p).length === 0)
       throw new ToolError("Не передано ни одного поля для изменения");
+    // Серия: смена времени удалит её отдельные повторения — только с явного согласия.
+    let reset: { changed: number; cancelled: number } | undefined;
+    if (seriesTimeChanged(e, p)) {
+      const changes = await seriesChanges(ctx, e.id);
+      if (changes.changed + changes.cancelled > 0) {
+        if (!a.reset_changed_occurrences) {
+          throw new ToolError(
+            `У серии есть отдельные повторения: изменённых — ${changes.changed}, отменённых — ${changes.cancelled}. Смена времени, пояса или повтора серии их сбросит: изменённые вернутся к общему виду, отменённые появятся снова. Чтобы изменить одно повторение — calendar_occurrence_update; чтобы всё же изменить серию — уточните у сотрудника и повторите с reset_changed_occurrences: true. Ничего не сохранено`,
+          );
+        }
+        reset = changes;
+      }
+    }
     await ctx.rpc("cal_event_save", { p_id: e.id, p });
-    return eventView(ctx, await loadEvent(ctx, e.id));
+    return { occurrences_reset: reset, ...(await eventView(ctx, await loadEvent(ctx, e.id))) };
   },
 });
 
@@ -235,6 +260,7 @@ const occurrenceUpdate = defineTool({
   },
   async run(a, ctx) {
     const e = await loadEvent(ctx, a.event_id, a.occurrence);
+    requireOccurrence(e, a.occurrence);
     const time = timesPatch(a, e.tz, e);
     const p = { ...editPatch(a, e.attendees), ...time.patch };
     if (time.allDay !== e.all_day && a.reminders === undefined)
@@ -282,11 +308,7 @@ const eventDelete = defineTool({
         "Это повторяющееся событие: передайте occurrence, чтобы отменить одно повторение, или all_occurrences = true, чтобы удалить всю серию",
       );
     }
-    if (series && a.occurrence && Date.parse(e.occ_start) !== Date.parse(a.occurrence)) {
-      throw new ToolError(
-        "У события нет повторения в этот момент — возьмите occurrence из calendar_events",
-      );
-    }
+    requireOccurrence(e, a.occurrence);
     await ctx.rpc("cal_event_delete", {
       p_id: e.id,
       p_occ: series && a.occurrence ? a.occurrence : null,

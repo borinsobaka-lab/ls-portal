@@ -425,4 +425,55 @@ describe.skipIf(!url)("MCP — подключения ИИ-агентов (ба�
       expect((await tx`select revoked_at from mcp_connections`)[0].revoked_at).not.toBeNull();
     });
   });
+
+  // db/migrations/2026-12-26_a_mcp_core.sql — правки по аудиту.
+  test("запрос агента узнаётся по токену; предмет вызова — в журнале; журнал ролей помечает агента", async () => {
+    await scenario(async (tx) => {
+      const hq = await person(tx, "Анна УК", "hq");
+      const c = await connect(tx, hq, "1");
+      await tx`select mcp_call_log(${c.connection_id}::uuid, ${hq}::uuid, 'tasks_update', true, null, 5, 'task_number=15 status=done')`;
+      await as(tx, hq);
+      const [{ l }] = await tx`select mcp_calls_list() as l`;
+      expect(l[0]).toMatchObject({ tool: "tasks_update", subject: "task_number=15 status=done" });
+
+      expect((await tx`select mcp_request() as r`)[0].r).toBe(false);
+      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: hq, role: "authenticated", mcp_connection: c.connection_id })}, true)`;
+      expect((await tx`select mcp_request() as r`)[0].r).toBe(true);
+      expect((await tx`select mcp_request_connection() as r`)[0].r).toBe(c.connection_id);
+      await root(tx);
+      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: hq, mcp_connection: c.connection_id })}, true)`;
+      await tx`select access_log_add('test.agent', 'проверка')`;
+      const [row] = await tx`select details from access_log where action = 'test.agent'`;
+      expect(row.details.agent).toBe(c.connection_id);
+      await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: hq, mcp_connection: "не uuid" })}, true)`;
+      expect((await tx`select mcp_request() as r`)[0].r).toBe(false);
+      await tx`select set_config('request.jwt.claims', '', true)`;
+    });
+  });
+
+  test("тот же клиент подключён заново — прежнее подключение заменяется; не больше 30 живых", async () => {
+    await scenario(async (tx) => {
+      const hq = await person(tx, "Анна УК", "hq");
+      const first = await connect(tx, hq, "1");
+      const second = await connect(tx, hq, "2");
+      await service(tx);
+      expect(await check(tx, "a-1")).toBeNull();
+      expect((await check(tx, "a-2"))?.connection_id).toBe(second.connection_id);
+      await as(tx, hq);
+      const [{ l }] = await tx`select mcp_connections_list() as l`;
+      const active = l.filter((x: { active: boolean }) => x.active);
+      expect(active.map((x: { id: string }) => x.id)).toEqual([second.connection_id]);
+      expect(first.connection_id).not.toBe(second.connection_id);
+
+      await service(tx);
+      for (let i = 0; i < 29; i++) {
+        await tx`select mcp_key_create(${hq}::uuid, ${`Ключ ${i}`}, ${["tasks"]}::text[], false, ${`k-${i}`}, null)`;
+      }
+      await client(tx, "lfp_client_2");
+      await tx`select mcp_code_create(${hq}::uuid, 'lfp_client_2', 'https://claude.ai/api/mcp/auth_callback',
+                                      'challenge', null, ${["tasks"]}::text[], true, 'code-x')`;
+      await tx`select mcp_code_take('code-x')`;
+      await fails(tx, () => tx`select mcp_connection_create('code-x', 'a-x', 'r-x', 3600, 7776000)`, "mcp_too_many");
+    });
+  });
 });

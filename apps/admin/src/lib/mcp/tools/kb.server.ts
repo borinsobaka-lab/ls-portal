@@ -9,6 +9,7 @@ import { KB_EDIT_TOOLS } from "./kb-edit.server";
 import { KB_MANAGE_TOOLS } from "./kb-manage.server";
 import { KB_REPORT_TOOLS } from "./kb-reports.server";
 import {
+  allRows,
   baseWithLevel,
   canEdit,
   chunks,
@@ -17,7 +18,7 @@ import {
   LEVEL_HELP,
   loadBase,
   loadBases,
-  loadDraft,
+  loadDraftMeta,
   loadLevels,
   loadNode,
   loadNodeFull,
@@ -57,6 +58,13 @@ import {
  * `kb-manage.server.ts` (корзина, версии, «Кто видит», шаблоны); аналитика —
  * `kb-reports.server.ts`.
  */
+
+/** Начало дня (полночь) в поясе сотрудника — моментом со смещением. */
+export function dayStart(date: string, timeZone: string): string {
+  const iso = zonedIso(new Date(`${date}T12:00:00Z`), timeZone) ?? "";
+  const offset = /[+-]\d{2}:\d{2}$/.exec(iso)?.[0] ?? "+03:00";
+  return `${date}T00:00:00${offset}`;
+}
 
 const zOffsetRows = z
   .number()
@@ -162,8 +170,13 @@ const tree = defineTool({
     const drafts = editor
       ? new Set(
           (
-            await rows<{ node_id: string }>(
-              ctx.db.from("kb_drafts").select("node_id").eq("base_id", a.base_id),
+            await allRows<{ node_id: string }>((from, to) =>
+              ctx.db
+                .from("kb_drafts")
+                .select("node_id")
+                .eq("base_id", a.base_id)
+                .order("node_id")
+                .range(from, to),
             )
           ).map((d) => d.node_id),
         )
@@ -306,7 +319,7 @@ const get = defineTool({
     }
     const [tags, draft, favorite] = await Promise.all([
       tagsOf(ctx, node),
-      editor ? loadDraft(ctx, node.id) : null,
+      editor ? loadDraftMeta(ctx, node.id) : null,
       rows<{ node_id: string }>(
         ctx.db.from("kb_favorites").select("node_id").eq("node_id", node.id),
       ),
@@ -455,7 +468,7 @@ const articles = defineTool({
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "нужна дата ГГГГ-ММ-ДД")
       .optional()
-      .describe("Обновлённые начиная с этой даты — ГГГГ-ММ-ДД"),
+      .describe("Обновлённые начиная с этой даты (в часовом поясе сотрудника) — ГГГГ-ММ-ДД"),
     sort: z
       .enum(["updated", "published", "title"])
       .default("updated")
@@ -474,23 +487,33 @@ const articles = defineTool({
     if (a.tag_id) {
       narrow(
         (
-          await rows<{ node_id: string }>(
-            ctx.db.from("kb_node_tags").select("node_id").eq("tag_id", a.tag_id),
+          await allRows<{ node_id: string }>((from, to) =>
+            ctx.db
+              .from("kb_node_tags")
+              .select("node_id")
+              .eq("tag_id", a.tag_id)
+              .order("node_id")
+              .range(from, to),
           )
         ).map((r) => r.node_id),
       );
     }
     if (a.with_draft) {
-      let q = ctx.db.from("kb_drafts").select("node_id");
-      if (a.base_id) q = q.eq("base_id", a.base_id);
-      narrow((await rows<{ node_id: string }>(q)).map((r) => r.node_id));
+      narrow(
+        (
+          await allRows<{ node_id: string }>((from, to) => {
+            const q = ctx.db.from("kb_drafts").select("node_id");
+            return (a.base_id ? q.eq("base_id", a.base_id) : q).order("node_id").range(from, to);
+          })
+        ).map((r) => r.node_id),
+      );
     }
     const filtered = (ids?: string[]) => {
       let q = ctx.db.from("kb_nodes").select(NODE_COLUMNS).eq("kind", "article");
       if (a.base_id) q = q.eq("base_id", a.base_id);
       if (folder) q = q.contains("path", [folder.id]);
       if (a.status) q = q.eq("status", a.status);
-      if (a.updated_since) q = q.gte("updated_at", `${a.updated_since}T00:00:00+03:00`);
+      if (a.updated_since) q = q.gte("updated_at", dayStart(a.updated_since, tz));
       if (ids) q = q.in("id", ids);
       return q;
     };
@@ -563,8 +586,14 @@ const tags = defineTool({
     const base = await loadBase(ctx, a.base_id);
     const [list, links] = await Promise.all([
       rows<Tag>(ctx.db.from("kb_tags").select("id, base_id, name, color").eq("base_id", a.base_id)),
-      rows<{ tag_id: string }>(
-        ctx.db.from("kb_node_tags").select("tag_id").eq("base_id", a.base_id),
+      allRows<{ tag_id: string }>((from, to) =>
+        ctx.db
+          .from("kb_node_tags")
+          .select("tag_id")
+          .eq("base_id", a.base_id)
+          .order("node_id")
+          .order("tag_id")
+          .range(from, to),
       ),
     ]);
     const counts = new Map<string, number>();

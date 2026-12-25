@@ -9,9 +9,23 @@ const SERVER_AUTH = { persistSession: false, autoRefreshToken: false } as const;
  * Клиент от имени пользователя: запросы идут с его JWT, RLS действует.
  * Основной клиент серверного кода.
  */
-export function createUserClient(accessToken: string): SupabaseClient {
+export function createUserClient(accessToken: string, timeoutMs?: number): SupabaseClient {
+  // timeoutMs — предел ожидания ответа базы (сервер MCP: зависший запрос не
+  // должен держать вызов инструмента дольше, чем живёт токен на этот вызов).
+  const base: typeof fetch | undefined = timeoutMs
+    ? (input, init) => {
+        const timeout = AbortSignal.timeout(timeoutMs);
+        return fetch(input, {
+          ...init,
+          signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+        });
+      }
+    : undefined;
   return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${accessToken}` }, fetch: withSchemaRetry() },
+    global: {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      fetch: withSchemaRetry(base),
+    },
     auth: SERVER_AUTH,
   });
 }

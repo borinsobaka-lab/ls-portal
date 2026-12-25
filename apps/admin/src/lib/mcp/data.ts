@@ -35,6 +35,8 @@ export type AgentCall = {
   ok: boolean;
   error: string | null;
   ms: number | null;
+  /** Над чем был вызов: id и короткие параметры (текстов нет). */
+  subject: string | null;
   created_at: string;
 };
 
