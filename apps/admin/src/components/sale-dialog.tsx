@@ -23,7 +23,7 @@ import {
   type PaymentMethod,
   type SaleKind,
 } from "@/lib/payments";
-import { celebrateSale } from "@/lib/confetti";
+import { celebrate } from "@/lib/confetti";
 import { clientName, formatDate, formatMoney, formatMoneyPrecise, todayISO } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -426,7 +426,7 @@ function SaleForm({
         }
       }
       toast.success("Продажа создана");
-      celebrateSale();
+      celebrate();
       // Продажа сразу появляется в «Абонементах» — откуда бы
       // её ни оформили (из «Абонементов» или из карточки клиента).
       queryClient.invalidateQueries({ queryKey: ["client_packages_list"] });
