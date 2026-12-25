@@ -773,13 +773,6 @@ export const NOTIFICATIONS_ITEMS: NavItem[] = [
   { title: "Все уведомления", url: NOTIFICATIONS_URL, icon: Bell, exact: true },
   { title: "Настройки", url: NOTIFICATIONS_SETTINGS_URL, icon: Settings },
 ];
-/**
- * «ИИ-агенты» — подключение своих ИИ-агентов к порталу по MCP (MCP.md):
- * личная настройка, поэтому рядом с настройками уведомлений; пункт виден
- * тем, кому подключение разрешено (`mcp_status`).
- */
-export const AGENTS_URL = "/agents";
-export const AGENTS_ITEM: NavItem = { title: "ИИ-агенты", url: AGENTS_URL, icon: Cpu };
 
 /**
  * Все разделы рейки — и скрытые на первом этапе (lib/launch.ts): по ним
@@ -903,8 +896,13 @@ const EXPORT_ITEMS: NavItem[] = [
 
 /** Чат-боты Telegram и MAX: чаты и личные уведомления (lib/messengers/). */
 const MESSENGERS_URL = "/messengers";
-/** Подключения ИИ-агентов всех сотрудников — суперадминистратору (MCP.md). */
+/**
+ * «ИИ-агенты» (MCP.md): «Статистика» по всем сотрудникам — суперадминистратору,
+ * «Мои подключённые» — тем, кому можно подключать агентов (`access.agents`).
+ */
 const AGENT_CONNECTIONS_URL = "/agent-connections";
+/** Прежний адрес своих подключений: ведёт на вкладку «Мои подключённые». */
+const OLD_AGENTS_URL = "/agents";
 const STUDIOS_ITEMS: NavItem[] = [{ title: "Настройки", url: "/studios", icon: Widget3 }];
 // «Импорт из 1С» скрыт, «Клубы» и «Экспорт» — по праву preview.club
 // (lib/launch.ts).
@@ -943,14 +941,14 @@ export const ADMIN_SECTIONS: RailSection[] = [
     fullTitle: "Уведомления",
     url: NOTIFICATIONS_URL,
     icon: Bell,
-    paths: [NOTIFICATIONS_SETTINGS_URL, AGENTS_URL],
+    paths: [NOTIFICATIONS_SETTINGS_URL],
   },
   {
     key: "manage",
     title: "Управ\u00ADление",
     fullTitle: "Управление",
     url: MANAGE_URLS[0],
-    paths: MANAGE_URLS.slice(1),
+    paths: [...MANAGE_URLS.slice(1), OLD_AGENTS_URL],
     icon: Settings,
   },
 ];
@@ -1046,7 +1044,8 @@ function canOpenManagePath(access: AdminAccess, pathname: string): boolean {
   if (matches(pathname, KB_BASES_URL)) return access.kbAdmin;
   if (matches(pathname, PORTAL_SPEED_URL)) return any("portal.admin");
   if (matches(pathname, MESSENGERS_URL)) return any("portal.admin", "chats.bots");
-  if (matches(pathname, AGENT_CONNECTIONS_URL)) return any("portal.admin");
+  if (matches(pathname, AGENT_CONNECTIONS_URL) || matches(pathname, OLD_AGENTS_URL))
+    return !!access.agents || any("portal.admin", "mcp.use");
   if (matches(pathname, "/import-1c") || EXPORT_ITEMS.some((i) => matches(pathname, i.url)))
     return Object.values(access.studios).some((s) => s.owner);
   if (matches(pathname, "/access/log")) return any("audit.view", "roles.manage");
@@ -1068,7 +1067,8 @@ export function firstAllowedUrl(access: AdminAccess, studioId: string | null): s
     ...CLUB_GROUPS.flatMap((g) => g.items.map((i) => i.url)),
     STAFF_NAV_ITEM.url,
     ...SECTIONS.flatMap((s) => (s.url && s.key !== "club" && !everyone.has(s.key) ? [s.url] : [])),
-    ...MANAGE_URLS,
+    // «ИИ-агенты» открыты всей управляющей компании — это не рабочий раздел.
+    ...MANAGE_URLS.filter((url) => url !== AGENT_CONNECTIONS_URL),
     DEV_URL,
     CHATS_URL,
     TASKS_URL,

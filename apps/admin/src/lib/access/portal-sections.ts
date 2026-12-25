@@ -88,7 +88,7 @@ export function anMeFromRights(rights: string[]): AnMe {
 }
 
 /** Права человека в том виде, в каком их читают рейка и меню. */
-function accessFromEffective(e: Effective): AdminAccess {
+function accessFromEffective(e: Effective, hq: boolean): AdminAccess {
   const rights = (e.rights ?? []) as AccessRight[];
   const superadmin = rights.includes("portal.admin" as AccessRight);
   const kbAdmin = superadmin || rights.includes("kb.admin" as AccessRight);
@@ -102,6 +102,8 @@ function accessFromEffective(e: Effective): AdminAccess {
   }
   return {
     rights,
+    // Сотруднику управляющей компании подключение агентов открыто без права.
+    agents: hq,
     kbAdmin,
     kb: e.kb ?? {},
     manageAll: !!e.manage?.all || superadmin,
@@ -162,11 +164,16 @@ function sectionItems(
 /**
  * Разделы портала, открытые человеку, с подразделами. Клуб — по любому из
  * его клубов (разделы клуба по клубам — в блоке «Клубы» рядом).
- * `kbBases` — названия баз знаний (id → название) для подразделов базы.
+ * `kbBases` — названия баз знаний (id → название) для подразделов базы;
+ * `hq` — человек с типом «Управляющая компания» (в итоге прав типа нет).
  */
-export function portalSections(e: Effective, kbBases: Map<string, string>): PortalSection[] {
+export function portalSections(
+  e: Effective,
+  kbBases: Map<string, string>,
+  hq = false,
+): PortalSection[] {
   if (!e.portal) return [];
-  const access = accessFromEffective(e);
+  const access = accessFromEffective(e, hq);
   const studioIds = Object.keys(access.studios);
   const canOpen = (url: string) =>
     (studioIds.length ? studioIds : [null]).some((id) => canOpenPath(access, id, url));

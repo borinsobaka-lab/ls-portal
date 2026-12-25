@@ -9,6 +9,7 @@ import { kbBasesQuery, kbOwnGrantsQuery } from "@/lib/kb/data";
 import { acadAccessQuery } from "@/lib/academy/data";
 import { anMeQuery } from "@/lib/analytics/data";
 import { accessMeQuery } from "@/lib/access/data";
+import { mcpStatusQuery } from "@/lib/mcp/data";
 import { ACCESS_RIGHTS, type AccessRight } from "@/lib/access/logic";
 
 type OwnPermissions = {
@@ -60,6 +61,7 @@ export function useAdminAccess(): AdminAccess | null {
   const { data: academy, isLoading: academyLoading } = useQuery(acadAccessQuery);
   const { data: me, isLoading: meLoading } = useQuery(accessMeQuery);
   const { data: analytics, isLoading: analyticsLoading } = useQuery(anMeQuery);
+  const { data: agents, isLoading: agentsLoading } = useQuery(mcpStatusQuery);
 
   if (
     studiosLoading ||
@@ -68,7 +70,8 @@ export function useAdminAccess(): AdminAccess | null {
     kbGrantsLoading ||
     academyLoading ||
     meLoading ||
-    analyticsLoading
+    analyticsLoading ||
+    agentsLoading
   )
     return null;
   const list = studios ?? [];
@@ -95,6 +98,7 @@ export function useAdminAccess(): AdminAccess | null {
     kb,
     academy,
     analytics,
+    agents: !!agents?.allowed,
     rail: legacyOwner ? null : (own?.rail ?? null),
     studios: Object.fromEntries(
       list.map((s) => [

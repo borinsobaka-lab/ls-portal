@@ -49,7 +49,7 @@ export function toolProblem(tool: ToolDef, scope: ToolScope): string | null {
   const section = tool.section;
   if (section !== "core") {
     if (!scope.sections.includes(section)) {
-      return "Этот раздел не открыт подключению — сотрудник может открыть его в портале: «Мой аккаунт» → «ИИ-агенты»";
+      return "Этот раздел не открыт подключению — сотрудник может открыть его в портале: «Управление» → «ИИ-агенты»";
     }
     if (!sectionOpen(section, scope.rights)) return "Этот раздел портала сотруднику не открыт";
   }
@@ -60,7 +60,7 @@ export function toolProblem(tool: ToolDef, scope: ToolScope): string | null {
     return "У сотрудника нет прав на это действие";
   }
   if (tool.write && !scope.canWrite) {
-    return "Подключение — «только чтение»: действия сотрудник разрешает в портале: «Мой аккаунт» → «ИИ-агенты»";
+    return "Подключение — «только чтение»: действия сотрудник разрешает в портале: «Управление» → «ИИ-агенты»";
   }
   return null;
 }
