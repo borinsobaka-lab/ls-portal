@@ -7,6 +7,8 @@ import { UnsavedChangesDialog, UnsavedFormProvider } from "@/components/ui/unsav
 import { WINDOW_CLOSE_PLACE } from "@/components/ui/window-button-place";
 import { WindowButton, WindowCloseIcon } from "@/components/ui/window-button";
 import { useUnsavedFormHandlers, useUnsavedGuard } from "@/hooks/use-unsaved-changes";
+import { useSharedRef } from "@/hooks/use-shared-ref";
+import { WindowStage } from "@/hooks/use-window-stage";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -24,7 +26,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] pointer-coarse:backdrop-blur-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
     )}
     {...props}
@@ -47,18 +49,10 @@ const DialogContent = React.forwardRef<
     { className, children, anchor = "center", onEscapeKeyDown, onInteractOutside, ...props },
     ref,
   ) => {
-    const contentRef = React.useRef<HTMLDivElement | null>(null);
+    const [contentRef, setRefs] = useSharedRef(ref);
     const closeRef = React.useRef<HTMLButtonElement | null>(null);
     // Правили форму окна — закрыть молча нельзя (components/ui/unsaved-changes.tsx).
     const guard = useUnsavedGuard(contentRef);
-    const setRefs = React.useCallback(
-      (el: HTMLDivElement | null) => {
-        contentRef.current = el;
-        if (typeof ref === "function") ref(el);
-        else if (ref) ref.current = el;
-      },
-      [ref],
-    );
     return (
       <DialogPortal>
         <DialogOverlay />
@@ -72,7 +66,9 @@ const DialogContent = React.forwardRef<
             // 16px с каждой стороны. max-w-* страниц (max-w-lg, max-w-2xl) на
             // телефоне снимает max-sm:max-w-none: twMerge оставляет оба класса
             // (разные варианты), а медиа-вариант в CSS идёт позже.
-            "fixed z-50 flex flex-col overflow-hidden border bg-background outline-none shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+            "fixed z-50 flex flex-col overflow-hidden border bg-background outline-none shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out",
+            // На телефоне шторка только едет, на компьютере — проявляется и чуть растёт.
+            "ease-window data-[state=closed]:duration-180 data-[state=open]:duration-280 sm:data-[state=closed]:duration-150 sm:data-[state=open]:duration-200 sm:data-[state=closed]:fade-out-0 sm:data-[state=open]:fade-in-0",
             "inset-x-0 bottom-0 max-h-[92dvh] w-full max-w-lg rounded-t-xl max-sm:max-w-none data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
             "sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:max-h-[85dvh] sm:w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-lg sm:data-[state=closed]:slide-out-to-bottom-0 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95",
             anchor === "top" && "sm:top-[7vh] sm:translate-y-0",
@@ -97,7 +93,9 @@ const DialogContent = React.forwardRef<
           }}
           {...props}
         >
-          <UnsavedFormProvider guard={guard}>{children}</UnsavedFormProvider>
+          <WindowStage window={contentRef}>
+            <UnsavedFormProvider guard={guard}>{children}</UnsavedFormProvider>
+          </WindowStage>
           <DialogPrimitive.Close asChild>
             <WindowButton
               ref={closeRef}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, startTransition, Suspense, useEffect, useState } from "react";
 import {
   createFileRoute,
   defaultStringifySearch,
@@ -30,9 +30,10 @@ import { portalSettingsQuery } from "@/lib/notifications/data";
 import { setFiltersUser, urlFiltersToRestore } from "@/lib/remembered-filters";
 import { clearBootCache, restoreBootCache, saveBootCache, watchBootCache } from "@/lib/boot-cache";
 import { useActiveStudioId } from "@/hooks/use-active-studio";
-import { canOpenPath, firstAllowedUrl } from "@/lib/nav-sections";
+import { canOpenPath, canOpenSection, firstAllowedUrl } from "@/lib/nav-sections";
 import { usePreloadSections } from "@/hooks/use-preload-sections";
 import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
+import { useRootFlag } from "@/hooks/use-root-flag";
 import { PortalBackground } from "@/components/notifications/portal-background";
 import { PushPrompt } from "@/components/notifications/push-prompt";
 import { InstallBanner } from "@/components/install/install-banner";
@@ -43,10 +44,11 @@ import { useTaskCopy, useTaskWindow } from "@/lib/tasks/task-window";
 const CallLayer = lazy(() =>
   import("@/components/chats/call-layer").then((m) => ({ default: m.CallLayer })),
 );
-// Окно задачи из уведомлений — чанк карточки задачи грузится по нажатию.
-const TaskWindowHost = lazy(() =>
-  import("@/components/tasks/task-window-host").then((m) => ({ default: m.TaskWindowHost })),
-);
+// Окно задачи поверх любой страницы (из чата, уведомления) — отдельный чанк.
+const loadTaskWindow = () => import("@/components/tasks/task-window-host");
+const TaskWindowHost = lazy(() => loadTaskWindow().then((m) => ({ default: m.TaskWindowHost })));
+/** Когда готовить окно задачи заранее: открытая страница уже получила своё. */
+const TASK_WINDOW_WARM_MS = 2500;
 // Звонок встречи календаря — чанк грузится, только когда в него вошли.
 const EventCallLayer = lazy(() =>
   import("@/components/calendar/event-call-layer").then((m) => ({ default: m.EventCallLayer })),
@@ -299,12 +301,26 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   usePreloadSections();
   useKeyboardViewport();
+  useRootFlag("shell");
   const eventCall = useEventCall();
   // Раз открытое окно задачи держим смонтированным — закрытие с анимацией.
   const [taskWindowUsed, setTaskWindowUsed] = useState(false);
   const taskWindow = useTaskWindow();
   const taskCopy = useTaskCopy();
   if ((taskWindow || taskCopy) && !taskWindowUsed) setTaskWindowUsed(true);
+  // Кому открыты «Задачи» — закрытое окно готовим заранее: иначе первое нажатие
+  // на задачу в чате ждало бы его код.
+  const tasksOpen = canOpenSection(useAdminAccess(), "tasks");
+  useEffect(() => {
+    if (!tasksOpen) return;
+    const timer = window.setTimeout(() => {
+      void loadTaskWindow().then(
+        () => startTransition(() => setTaskWindowUsed(true)),
+        () => {},
+      );
+    }, TASK_WINDOW_WARM_MS);
+    return () => window.clearTimeout(timer);
+  }, [tasksOpen]);
   return (
     // Меню всегда развёрнуто: кнопку сворачивания убрали, а сохранённое в
     // cookie «свёрнуто» иначе оставило бы меню свёрнутым без пути назад.

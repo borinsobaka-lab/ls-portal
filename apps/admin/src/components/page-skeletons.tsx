@@ -12,6 +12,7 @@ import {
 } from "@/components/skeletons";
 import { FieldHint } from "@/components/ui/field-hint";
 import { StatTile } from "@/components/ui/stat-tile";
+import { TaskCardSkeleton } from "@/components/tasks/task-card-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAdminAccess } from "@/hooks/use-admin-access";
@@ -4448,49 +4449,10 @@ export function CalendarPageSkeleton() {
 
 /** Задача своей страницей (/tasks/1234): основное и боковая панель. */
 export function TaskPageSkeleton() {
-  // Как карточка (task-card.tsx): шапка с крошками, слева содержимое,
-  // справа комментарии с полем ввода внизу.
   return (
     <ShellSkeleton title="Задача">
-      <div className="@container/card flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center gap-2 border-b px-4 py-3 sm:px-6">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="ml-auto h-8 w-28 rounded-full" />
-        </div>
-        <div className="grid min-h-0 flex-1 @4xl/card:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-          <div className="@container space-y-4 sm:space-y-6 px-4 py-5 sm:px-6">
-            <Skeleton className="h-7 w-2/3" />
-            <div className="grid gap-x-8 gap-y-4 @xl:grid-cols-2">
-              {[0, 1].map((c) => (
-                <div key={c} className="space-y-4">
-                  <Skeleton className="h-3 w-20" />
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="space-y-1.5">
-                      <Skeleton className="h-4 w-24" />
-                      <Skeleton className="h-9 w-full" />
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-            {["h-28", "h-20"].map((h, i) => (
-              <div key={i} className="space-y-3">
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className={`${h} w-full`} />
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-col gap-4 bg-muted/40 p-4 @max-4xl/card:hidden @4xl/card:border-l">
-            <Skeleton className="h-5 w-32" />
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="space-y-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            ))}
-            <Skeleton className="mt-auto h-24 w-full" />
-          </div>
-        </div>
+      <div className="h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-xl border bg-card">
+        <TaskCardSkeleton />
       </div>
     </ShellSkeleton>
   );

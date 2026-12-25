@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, Download, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { WindowOpenFlag } from "@/hooks/use-window-stage";
 import { cn } from "@/lib/utils";
 
 export type LightboxImage = { src: string; name: string };
@@ -89,6 +90,7 @@ export function KbImageLightbox({
             protect && "kb-no-copy",
           )}
         >
+          <WindowOpenFlag />
           <DialogPrimitive.Title className="sr-only">
             {image?.name || "Картинка"}
           </DialogPrimitive.Title>

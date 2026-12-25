@@ -23,6 +23,34 @@
 @import "@fontsource/roboto/600.css";
 @import "@fontsource/roboto/700.css";
 
+/* Появление и исчезновение окон, меню и подсказок (animate-in / animate-out)
+   без filter: у tw-animate-css в кадрах анимации стоит blur(0) — ненужный
+   слой-фильтр на всё окно, на телефоне шторка ехала рывками. Размытие
+   (blur-in, blur-out) поэтому не действует. Имена разные: по ним Radix
+   понимает, что пошла анимация закрытия. */
+@theme inline {
+  --animate-in: window-enter var(--tw-animation-duration, var(--tw-duration, 0.15s))
+    var(--tw-ease, ease) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1)
+    var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+  --animate-out: window-exit var(--tw-animation-duration, var(--tw-duration, 0.15s))
+    var(--tw-ease, ease) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1)
+    var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+  @keyframes window-enter {
+    from {
+      opacity: var(--tw-enter-opacity, 1);
+      transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0)
+        scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), 1);
+    }
+  }
+  @keyframes window-exit {
+    to {
+      opacity: var(--tw-exit-opacity, 1);
+      transform: translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0)
+        scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), 1);
+    }
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -42,6 +70,9 @@
 /* Без inline: телефон меняет эти ступени сам (@media ниже), а inline вшил бы
    числа прямо в классы. */
 @theme {
+  /* Ход окон и шторок: быстрый старт, мягкая остановка (как у iOS). */
+  --ease-window: cubic-bezier(0.32, 0.72, 0, 1);
+
   /* Типографическая шкала: база 14px (плотный рабочий инструмент),
      коэффициент ~1.25 → 14 · 18 · 22 · 28 · 34 · 44.
      xs/sm/base (12/14/16) не трогаем: на них держатся таблицы и чипы, а 11px
@@ -908,14 +939,14 @@ input[type="number"]::-webkit-outer-spin-button {
    Конец статьи, таблицы и пагинация прокручиваются из-под кнопок. */
 /* Полоса «Раздел в разработке» под шапкой (components/preview-mark.tsx,
    h-9): её высоту вычитают страницы с высотой по экрану (календарь). */
-:root:has(.preview-stripe) {
+:root[data-preview-stripe] {
   --preview-stripe-h: 2.25rem;
 }
 /* Нижняя панель телефона (components/mobile-nav.tsx): её высота — для
    плавающего поверх страницы (подсказка про уведомления, свёрнутый звонок,
    метка стенда), чтобы не закрывать панель. */
 @media (max-width: 767px) {
-  :root:has(nav[data-mobile-tabbar]:not(.hidden)) {
+  :root[data-tabbar] {
     --mobile-tabbar-h: calc(4.375rem + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -937,7 +968,7 @@ input[type="number"]::-webkit-outer-spin-button {
   }
   /* Под каркасом — цвет подложки: если каркас на долю пикселя ниже экрана,
      у полосы навигации Android не видно белого фона body. */
-  body:has([data-app-shell]) {
+  html[data-shell] body {
     background-color: var(--canvas);
   }
 }
@@ -999,11 +1030,24 @@ input[type="number"]::-webkit-outer-spin-button {
    (overscroll contain). На телефоне рабочая область не тянется совсем:
    шапка раздела (MobileHeader) и закреплённые фильтры лежат внутри её
    прокрутки, и «резинка» iOS оттягивала их вместе с содержимым. */
-html:has([data-app-shell]),
-html:has([data-app-shell]) body {
+html[data-shell],
+html[data-shell] body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+}
+/* Окно (Radix) при открытии ставит на body эту переменную — ширину полосы
+   прокрутки. Под каркасом полосы нет и значение всегда 0: стоит заранее —
+   значит, не меняется, и стили всей страницы не пересчитываются. */
+html[data-shell] body {
+  --removed-body-scroll-bar-size: 0px;
+}
+/* Пока открыто окно с подложкой, запрет нажатий на body (его ставит Radix)
+   не нужен: мимо окна нажатия ловит подложка. Он наследуется — вся страница
+   пересчитывалась бы при открытии и ещё раз при закрытии
+   (hooks/use-window-stage.tsx). */
+html[data-window-open] body {
+  pointer-events: auto !important;
 }
 [data-app-shell] main {
   overscroll-behavior-y: contain;

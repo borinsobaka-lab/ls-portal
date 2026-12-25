@@ -13,6 +13,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { Wrench } from "lucide-react";
 
 import { BugReportButton } from "@/components/bug-report";
+import { useRootFlag } from "@/hooks/use-root-flag";
 import { isPreviewSection, railSectionKey } from "@/lib/nav-sections";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,7 @@ export function PreviewDot({ className }: { className?: string }) {
  * страницы с высотой по экрану (`--preview-stripe-h` в styles.css).
  */
 function PreviewStripe({ className }: { className?: string }) {
+  useRootFlag("preview-stripe");
   return (
     <div
       role="note"
