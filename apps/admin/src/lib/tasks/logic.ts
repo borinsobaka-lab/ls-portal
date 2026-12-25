@@ -13,9 +13,11 @@ import { SORT_OPTIONS, STATUS_ORDER } from "./search";
 import { dayKind, type DayKind } from "./work-calendar";
 import type {
   DeadlineRule,
+  ProjectBrief,
   ProjectRole,
   RecurrenceRule,
   RoleTab,
+  TaskAncestor,
   TaskEvent,
   TaskFilters,
   TaskFull,
@@ -238,23 +240,64 @@ export function taskPerms(
   };
 }
 
+type StatusStep = { action: StatusAction; status: TaskStatus };
+
+/** Куда ведёт действие (зеркало `task_set_status`). */
+function statusAfter(a: StatusAction, requiresReview: boolean, boss: boolean): TaskStatus {
+  switch (a) {
+    case "start":
+    case "return":
+    case "reopen":
+      return "in_progress";
+    case "complete":
+      return requiresReview && !boss ? "review" : "done";
+    case "accept":
+      return "done";
+    case "defer":
+      return "deferred";
+    case "cancel":
+      return "cancelled";
+  }
+}
+
 /**
- * Кнопки шапки карточки (решение владельца 2026-12-23: начать, сдать,
- * принять, вернуть — на виду). Первая — следующий шаг задачи, она главная;
- * «Отложить» и «Отменить» — только в списке статусов.
+ * Поле «Статус» карточки (решение владельца 2026-12-25): `next` — стрелка
+ * «в следующий статус» (новая и отложенная → в работе → на проверке или
+ * завершена → завершена), `done` — галочка «готово» из любого открытого
+ * статуса. null — такого шага у человека сейчас нет.
  */
-export function mainActions(
-  perms: Pick<TaskPerms, "actions">,
-): { action: StatusAction; label: string; primary: boolean }[] {
-  return perms.actions
-    .filter((a) => a.action !== "defer" && a.action !== "cancel")
-    .map((a, i) => ({ action: a.action, label: a.label, primary: i === 0 }));
+export function statusSteps(
+  t: Pick<TaskRow, "my_roles" | "status" | "requires_review">,
+  perms: Pick<TaskPerms, "actions" | "boss"> = taskPerms(t),
+): { next: StatusStep | null; done: StatusStep | null } {
+  const step = (...wanted: StatusAction[]): StatusStep | null => {
+    const action = wanted.find((w) => perms.actions.some((a) => a.action === w));
+    return action ? { action, status: statusAfter(action, t.requires_review, perms.boss) } : null;
+  };
+  const fresh = t.status === "new" || t.status === "deferred";
+  return {
+    next: fresh ? step("start") : step("complete", "accept"),
+    done: step("complete", "accept"),
+  };
+}
+
+/**
+ * Хлебные крошки карточки (решение владельца 2026-12-25): проект → все
+ * родительские задачи → эта. Проект — самой верхней задачи цепочки, где он
+ * есть. Задача без проекта и без родительской — пусто: выше идти некуда.
+ */
+export function taskCrumbs(t: Pick<TaskFull, "project" | "ancestors">): {
+  project: ProjectBrief | null;
+  ancestors: TaskAncestor[];
+} {
+  const ancestors = t.ancestors ?? [];
+  for (const a of ancestors) if ("id" in a && a.project) return { project: a.project, ancestors };
+  return { project: t.project, ancestors };
 }
 
 /**
  * Статус задачи выпадающим списком (решение владельца 2026-12-18): все
- * переходы, доступные человеку; главные из них — ещё и кнопками рядом
- * (`mainActions`). Пункты — статусы, в которые
+ * переходы, доступные человеку. Пункты — статусы, в которые
  * человек может перевести задачу сейчас, и действие базы для каждого
  * (`task_set_status`); первый — текущий статус без действия.
  */
@@ -262,27 +305,11 @@ export function statusOptions(
   t: Pick<TaskRow, "my_roles" | "status" | "requires_review">,
   perms: Pick<TaskPerms, "actions" | "boss"> = taskPerms(t),
 ): { status: TaskStatus; action: StatusAction | null }[] {
-  const target = (a: StatusAction): TaskStatus => {
-    switch (a) {
-      case "start":
-      case "return":
-      case "reopen":
-        return "in_progress";
-      case "complete":
-        return t.requires_review && !perms.boss ? "review" : "done";
-      case "accept":
-        return "done";
-      case "defer":
-        return "deferred";
-      case "cancel":
-        return "cancelled";
-    }
-  };
   const out: { status: TaskStatus; action: StatusAction | null }[] = [
     { status: t.status, action: null },
   ];
   for (const { action } of perms.actions) {
-    const status = target(action);
+    const status = statusAfter(action, t.requires_review, perms.boss);
     if (!out.some((o) => o.status === status)) out.push({ status, action });
   }
   const order: TaskStatus[] = ["new", "in_progress", "deferred", "review", "done", "cancelled"];

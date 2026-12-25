@@ -32,6 +32,7 @@ type TaskJson = {
   has_result: boolean;
   result?: { text: string; by: string; at: string } | null;
   parent?: (Brief & { hidden?: boolean }) | { number: number; hidden: true } | null;
+  ancestors?: unknown[];
   subtasks?: Brief[];
   source?: { chat_id: string; seq: number } | null;
 };
@@ -179,6 +180,31 @@ describe.skipIf(!url)("подзадачи, задача из сообщения,
       await tx`select task_update(${sub.id}, '{"parent_id": null}'::jsonb)`;
       await as(tx, a);
       expect((await get(tx, parent.number)).subtasks_total).toBe(0);
+    });
+  });
+
+  test("хлебные крошки: вся цепочка родительских, невидимые — без названия", async () => {
+    await scenario(async (tx) => {
+      const { a, b, c, d } = await people(tx);
+      await as(tx, a);
+      const [{ r: proj }] = await tx`select task_project_save(null, '{"title": "Казань"}'::jsonb) as r`;
+      const top = (await create(tx, { title: "Открыть клуб", assignees: [b], project_id: proj })).tasks[0];
+      const mid = (await create(tx, { title: "Помещение", assignees: [b], parent_id: top.id })).tasks[0];
+      await as(tx, b);
+      const low = (await create(tx, { title: "Договор", assignees: [c], parent_id: mid.id })).tasks[0];
+
+      expect((await get(tx, top.number)).ancestors).toEqual([]);
+      const chain = (await get(tx, low.number)).ancestors as { title: string; number: number; project: { title: string } | null }[];
+      expect(chain.map((x) => x.title)).toEqual(["Открыть клуб", "Помещение"]);
+      expect(chain.map((x) => x.number)).toEqual([top.number, mid.number]);
+      expect(chain[0].project?.title).toBe("Казань");
+      expect(chain[1].project).toBeNull();
+
+      // Исполнитель подзадачи верхних задач не видит — ни названий, ни номеров.
+      await as(tx, c);
+      expect((await get(tx, low.number)).ancestors).toEqual([{ hidden: true }, { hidden: true }]);
+      // Сама функция браузеру не выдана.
+      expect(await failure(tx, () => tx`select task_ancestors(${low.id}, ${d})`)).toContain("permission denied");
     });
   });
 
