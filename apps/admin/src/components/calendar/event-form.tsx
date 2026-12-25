@@ -6,9 +6,10 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Loader2, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Loader2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { useConfirm } from "@/components/confirm-dialog";
 import { ColorGrid } from "@/components/color-grid";
 import { DescriptionField } from "@/components/description-field";
 import { PeopleField } from "@/components/tasks/task-bits";
@@ -36,7 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useStaffProfile } from "@/hooks/use-staff-profile";
-import { calendarsQuery, saveEvent, saveOccurrence } from "@/lib/calendar/data";
+import { calendarsQuery, deleteEvent, saveEvent, saveOccurrence } from "@/lib/calendar/data";
 import {
   calColor,
   calErrorText,
@@ -234,6 +235,34 @@ function EventFormBody({
     }
   };
 
+  // «Удалить» — и при правке (в карточке события — такая же кнопка).
+  const { confirm, confirmDialog } = useConfirm();
+  const remove = async () => {
+    if (!editing) return;
+    const one = !!editing.rrule && scope === "one";
+    const ok = await confirm({
+      title: one
+        ? `Удалить это повторение «${editing.title}»?`
+        : editing.rrule
+          ? `Удалить «${editing.title}» со всеми повторениями?`
+          : `Удалить «${editing.title}»?`,
+      description:
+        editing.attendees.length > 1 ? "Участники получат уведомление об отмене." : undefined,
+      confirmLabel: "Удалить",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await deleteEvent(qc, editing.id, one ? editing.occ_start : null);
+      toast.success(one ? "Это повторение отменено" : "Удалено");
+      onClose();
+    } catch (e) {
+      toast.error(calErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const title = !editing
     ? "Новое событие"
     : editing.rrule && scope === "one"
@@ -243,102 +272,138 @@ function EventFormBody({
         : "Событие";
 
   return (
-    <DialogForm onSubmit={submit}>
-      <DialogHeader className="border-b px-4 py-4 sm:px-6">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>
-          {editing?.rrule && scope === "all"
-            ? "Смена времени или повтора сбросит изменённые и отменённые отдельно повторения."
-            : "Встреча, планёрка, акция или напоминание себе."}
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody className="space-y-4">
-        <FormField label="Название" required htmlFor="cal-title" error={titleProblem}>
-          <Input
-            id="cal-title"
-            autoFocus={!editing}
-            maxLength={200}
-            value={f.title}
-            placeholder="Например: Планёрка отдела маркетинга"
-            onChange={(e) => set({ title: e.target.value })}
-          />
-        </FormField>
-
-        <div className="flex items-start gap-3">
-          <FormField label="Календарь" required tip={TIPS.calendar} className="min-w-0 flex-1">
-            <Select
-              value={f.calendarId}
-              disabled={calendarLocked}
-              onValueChange={(v) => set({ calendarId: v })}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Календарь" />
-              </SelectTrigger>
-              <SelectContent>
-                {calOptions.map((c) => (
-                  <SelectItem key={c.id} value={c.id} disabled={c.level === "view"}>
-                    <span className="inline-flex items-center gap-2">
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: calColor(c.color) }}
-                      />
-                      {c.name}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
-          <FormField label="Цвет" htmlFor={null} tip={TIPS.color} className="shrink-0">
-            <ColorPicker
-              value={f.color}
-              calendarColor={currentCal?.color ?? editing?.calendar.color}
-              onChange={(color) => set({ color })}
+    <>
+      <DialogForm onSubmit={submit}>
+        <DialogHeader className="border-b px-4 py-4 sm:px-6">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            {editing?.rrule && scope === "all"
+              ? "Смена времени или повтора сбросит изменённые и отменённые отдельно повторения."
+              : "Встреча, планёрка, акция или напоминание себе."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          <FormField label="Название" required htmlFor="cal-title" error={titleProblem}>
+            <Input
+              id="cal-title"
+              autoFocus={!editing}
+              maxLength={200}
+              value={f.title}
+              placeholder="Например: Планёрка отдела маркетинга"
+              onChange={(e) => set({ title: e.target.value })}
             />
           </FormField>
-        </div>
 
-        <FormField label="Срок" required htmlFor={null} error={timeProblem}>
-          <WhenField f={f} tz={tz} set={set} />
-        </FormField>
-
-        {recurrenceShown && (
-          <div className="space-y-3">
-            <FormField label="Повтор" error={repeatProblem}>
-              <SegmentedControl
-                aria-label="Повтор"
-                fullWidth
-                value={f.freq}
-                onChange={(v) => set({ freq: v as RRuleFreq | "none" })}
-                options={
-                  // «По рабочим дням» больше не предлагаем — только у старого события с ним.
-                  f.freq === "workdays"
-                    ? [...FREQ_OPTIONS.slice(0, 2), WORKDAYS_OPTION, ...FREQ_OPTIONS.slice(2)]
-                    : FREQ_OPTIONS
-                }
+          <div className="flex items-start gap-3">
+            <FormField label="Календарь" required tip={TIPS.calendar} className="min-w-0 flex-1">
+              <Select
+                value={f.calendarId}
+                disabled={calendarLocked}
+                onValueChange={(v) => set({ calendarId: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Календарь" />
+                </SelectTrigger>
+                <SelectContent>
+                  {calOptions.map((c) => (
+                    <SelectItem key={c.id} value={c.id} disabled={c.level === "view"}>
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: calColor(c.color) }}
+                        />
+                        {c.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Цвет" htmlFor={null} tip={TIPS.color} className="shrink-0">
+              <ColorPicker
+                value={f.color}
+                calendarColor={currentCal?.color ?? editing?.calendar.color}
+                onChange={(color) => set({ color })}
               />
             </FormField>
-            {f.freq === "monthly" && (
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Числа месяца">
-                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-                    const on = f.monthdays.includes(d);
+          </div>
+
+          <FormField label="Срок" required htmlFor={null} error={timeProblem}>
+            <WhenField f={f} tz={tz} set={set} />
+          </FormField>
+
+          {recurrenceShown && (
+            <div className="space-y-3">
+              <FormField label="Повтор" error={repeatProblem}>
+                <SegmentedControl
+                  aria-label="Повтор"
+                  fullWidth
+                  value={f.freq}
+                  onChange={(v) => set({ freq: v as RRuleFreq | "none" })}
+                  options={
+                    // «По рабочим дням» больше не предлагаем — только у старого события с ним.
+                    f.freq === "workdays"
+                      ? [...FREQ_OPTIONS.slice(0, 2), WORKDAYS_OPTION, ...FREQ_OPTIONS.slice(2)]
+                      : FREQ_OPTIONS
+                  }
+                />
+              </FormField>
+              {f.freq === "monthly" && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Числа месяца">
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                      const on = f.monthdays.includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          aria-pressed={on}
+                          className={cn(
+                            "h-9 rounded-full border text-sm font-medium tabular-nums transition-colors",
+                            on
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "bg-background hover:bg-muted",
+                          )}
+                          onClick={() =>
+                            set({
+                              monthdays: normalizeMonthdays(
+                                on ? f.monthdays.filter((x) => x !== d) : [...f.monthdays, d],
+                              ),
+                            })
+                          }
+                        >
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {f.monthdays.some((d) => d > 28) && (
+                    <p className="text-xs text-muted-foreground">
+                      Если в месяце нет такого числа — в последний день месяца.
+                    </p>
+                  )}
+                </div>
+              )}
+              {f.freq === "weekly" && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Дни недели">
+                  {WEEKDAYS.map((d, i) => {
+                    const on = f.weekdays.includes(i + 1);
                     return (
                       <button
                         key={d}
                         type="button"
                         aria-pressed={on}
                         className={cn(
-                          "h-9 rounded-full border text-sm font-medium tabular-nums transition-colors",
+                          "size-9 rounded-full border text-sm font-medium transition-colors",
                           on
                             ? "border-primary bg-primary text-primary-foreground"
                             : "bg-background hover:bg-muted",
                         )}
                         onClick={() =>
                           set({
-                            monthdays: normalizeMonthdays(
-                              on ? f.monthdays.filter((x) => x !== d) : [...f.monthdays, d],
-                            ),
+                            weekdays: on
+                              ? f.weekdays.filter((x) => x !== i + 1)
+                              : [...f.weekdays, i + 1],
                           })
                         }
                       >
@@ -347,135 +412,115 @@ function EventFormBody({
                     );
                   })}
                 </div>
-                {f.monthdays.some((d) => d > 28) && (
-                  <p className="text-xs text-muted-foreground">
-                    Если в месяце нет такого числа — в последний день месяца.
-                  </p>
-                )}
-              </div>
-            )}
-            {f.freq === "weekly" && (
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Дни недели">
-                {WEEKDAYS.map((d, i) => {
-                  const on = f.weekdays.includes(i + 1);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      aria-pressed={on}
-                      className={cn(
-                        "size-9 rounded-full border text-sm font-medium transition-colors",
-                        on
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "bg-background hover:bg-muted",
-                      )}
-                      onClick={() =>
-                        set({
-                          weekdays: on
-                            ? f.weekdays.filter((x) => x !== i + 1)
-                            : [...f.weekdays, i + 1],
-                        })
-                      }
+              )}
+              {f.freq !== "none" && (
+                <div className="grid grid-cols-2 gap-3">
+                  {f.freq !== "workdays" ? (
+                    <FormField
+                      label="Каждые"
+                      htmlFor="cal-interval"
+                      hint={intervalUnit(f.freq, f.interval)}
                     >
-                      {d}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {f.freq !== "none" && (
-              <div className="grid grid-cols-2 gap-3">
-                {f.freq !== "workdays" ? (
-                  <FormField
-                    label="Каждые"
-                    htmlFor="cal-interval"
-                    hint={intervalUnit(f.freq, f.interval)}
-                  >
+                      <Input
+                        id="cal-interval"
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={f.interval}
+                        onChange={(e) =>
+                          set({ interval: Math.max(1, Number(e.target.value) || 1) })
+                        }
+                      />
+                    </FormField>
+                  ) : (
+                    <div />
+                  )}
+                  <FormField label="До" optional htmlFor="cal-until" hint="Пусто — без конца">
                     <Input
-                      id="cal-interval"
-                      type="number"
-                      min={1}
-                      max={99}
-                      value={f.interval}
-                      onChange={(e) => set({ interval: Math.max(1, Number(e.target.value) || 1) })}
+                      id="cal-until"
+                      type="date"
+                      value={f.until}
+                      min={f.dayFrom}
+                      onChange={(e) => set({ until: e.target.value })}
                     />
                   </FormField>
-                ) : (
-                  <div />
-                )}
-                <FormField label="До" optional htmlFor="cal-until" hint="Пусто — без конца">
-                  <Input
-                    id="cal-until"
-                    type="date"
-                    value={f.until}
-                    min={f.dayFrom}
-                    onChange={(e) => set({ until: e.target.value })}
-                  />
-                </FormField>
-              </div>
-            )}
-          </div>
-        )}
+                </div>
+              )}
+            </div>
+          )}
 
-        <FormField label="Участники" htmlFor={null} tip={TIPS.attendees}>
-          <div className="space-y-2">
-            {organizer && (
-              <p className="text-xs text-muted-foreground">
-                Организатор — {organizer === me?.id ? "вы" : <OrganizerName id={organizer} />}
-              </p>
-            )}
-            <PeopleField
-              reach="meet"
-              title="Кого пригласить"
-              value={f.attendees}
-              exclude={organizer ? [organizer] : []}
-              onChange={(attendees) => set({ attendees })}
-              addLabel="Пригласить"
+          <FormField label="Участники" htmlFor={null} tip={TIPS.attendees}>
+            <div className="space-y-2">
+              {organizer && (
+                <p className="text-xs text-muted-foreground">
+                  Организатор — {organizer === me?.id ? "вы" : <OrganizerName id={organizer} />}
+                </p>
+              )}
+              <PeopleField
+                reach="meet"
+                title="Кого пригласить"
+                value={f.attendees}
+                exclude={organizer ? [organizer] : []}
+                onChange={(attendees) => set({ attendees })}
+                addLabel="Пригласить"
+              />
+              <AwayNote ids={f.attendees} from={f.dayFrom} to={f.allDay ? f.dayTo : f.dayFrom} />
+            </div>
+          </FormField>
+
+          <SwitchRow
+            title="Звонок"
+            tip={TIPS.video}
+            hint={
+              f.video
+                ? callsEnabled
+                  ? "Участники увидят в событии кнопку «Подключиться»"
+                  : "Видеозвонки ещё не настроены на сервере портала — кнопка появится, когда их включат"
+                : undefined
+            }
+            checked={f.video}
+            onCheckedChange={(video) => set({ video })}
+          />
+
+          <FormField label="Описание" optional htmlFor="cal-description">
+            <DescriptionField
+              id="cal-description"
+              value={f.description}
+              onChange={(description) => set({ description })}
             />
-            <AwayNote ids={f.attendees} from={f.dayFrom} to={f.allDay ? f.dayTo : f.dayFrom} />
-          </div>
-        </FormField>
+          </FormField>
 
-        <SwitchRow
-          title="Звонок"
-          tip={TIPS.video}
-          hint={
-            f.video
-              ? callsEnabled
-                ? "Участники увидят в событии кнопку «Подключиться»"
-                : "Видеозвонки ещё не настроены на сервере портала — кнопка появится, когда их включат"
-              : undefined
-          }
-          checked={f.video}
-          onCheckedChange={(video) => set({ video })}
-        />
-
-        <FormField label="Описание" optional htmlFor="cal-description">
-          <DescriptionField
-            id="cal-description"
-            value={f.description}
-            onChange={(description) => set({ description })}
-          />
-        </FormField>
-
-        <FormField label="Напоминания" htmlFor={null} tip={TIPS.reminders}>
-          <ReminderPicker
-            value={f.reminders}
-            allDay={f.allDay}
-            onChange={(reminders) => set({ reminders })}
-          />
-        </FormField>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Отмена
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2 className="size-4 animate-spin" />}
-          {editing ? "Сохранить" : f.attendees.length ? "Пригласить" : "Создать"}
-        </Button>
-      </DialogFooter>
-    </DialogForm>
+          <FormField label="Напоминания" htmlFor={null} tip={TIPS.reminders}>
+            <ReminderPicker
+              value={f.reminders}
+              allDay={f.allDay}
+              onChange={(reminders) => set({ reminders })}
+            />
+          </FormField>
+        </DialogBody>
+        <DialogFooter>
+          {editing?.can_delete && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive hover:text-destructive sm:mr-auto"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              <Trash2 className="size-4" /> Удалить
+            </Button>
+          )}
+          <Button variant="outline" onClick={onClose}>
+            Отмена
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            {editing ? "Сохранить" : f.attendees.length ? "Пригласить" : "Создать"}
+          </Button>
+        </DialogFooter>
+      </DialogForm>
+      {confirmDialog}
+    </>
   );
 }
 

@@ -109,6 +109,8 @@ export type TaskReminder = {
 export type TaskFull = TaskRow & {
   description: unknown[] | null;
   deadline_rule: DeadlineRule;
+  /** Удаляет только постановщик (решение владельца 2026-12-25). */
+  can_delete: boolean;
   checklists: Checklist[];
   files: TaskFile[];
   reminders: TaskReminder[];

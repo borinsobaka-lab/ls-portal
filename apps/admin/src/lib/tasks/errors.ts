@@ -8,6 +8,7 @@ export function taskErrorText(e: unknown): string {
     task_not_found: "Задача не найдена или нет доступа",
     reach_task: "Этому человеку вам нельзя ставить задачи",
     task_forbidden: "Это может только постановщик задачи",
+    task_delete_forbidden: "Удалить задачу может только её постановщик",
     task_status_forbidden: "Это действие сейчас недоступно",
     task_title_invalid: "Название — от 1 до 300 символов",
     task_reason_required: "Напишите причину переноса срока",

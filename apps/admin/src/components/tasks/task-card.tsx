@@ -12,7 +12,7 @@
  * (lib/tasks/logic.ts), последнее слово — у базы. Части — task-card-parts.tsx.
  */
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
@@ -24,6 +24,7 @@ import {
   Loader2,
   Share,
   Tag,
+  Trash2,
   UserPen,
   UserCog,
   UserRound,
@@ -36,6 +37,7 @@ import { TaskChecklists } from "@/components/tasks/task-checklists";
 import { TaskComments } from "@/components/tasks/task-comments";
 import { TaskFiles } from "@/components/tasks/task-files";
 import { TaskOrigin, TaskResult, TaskSubtasks } from "@/components/tasks/task-subtasks";
+import { useDeleteTask } from "@/components/tasks/use-delete-task";
 import { TaskTagsField } from "@/components/tasks/task-tags";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
@@ -252,6 +254,18 @@ function TaskCardBody({
   // Пока статус меняется, список не открывается второй раз.
   const [statusLock, setStatusLock] = useState(false);
   const { confirm, confirmDialog } = useConfirm();
+  const navigate = useNavigate();
+  const deleteWithConfirm = useDeleteTask(confirm);
+  const [deleting, setDeleting] = useState(false);
+  const remove = async () => {
+    setDeleting(true);
+    const gone = await deleteWithConfirm(task);
+    setDeleting(false);
+    if (!gone) return;
+    // Окно — закрыть, своя страница задачи — к списку.
+    if (onClose) onClose();
+    else void navigate({ to: "/tasks", replace: true });
+  };
   const projects = useMyProjects();
   const assignee = assigneeOf(task);
   const creator = creatorOf(task);
@@ -427,6 +441,21 @@ function TaskCardBody({
           <Share className="size-4" />
           <span className="max-md:hidden">Поделиться</span>
         </Button>
+        {/* Удаляет только постановщик (решение владельца 2026-12-25). */}
+        {task.can_delete && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive hover:text-destructive max-md:w-8 max-md:px-0"
+            title="Удалить задачу навсегда"
+            aria-label="Удалить задачу"
+            disabled={deleting}
+            onClick={() => void remove()}
+          >
+            <Trash2 className="size-4" />
+            <span className="max-md:hidden">Удалить</span>
+          </Button>
+        )}
       </header>
 
       {/* Телефон: задача и комментарии — по очереди, во весь экран. */}
