@@ -344,7 +344,7 @@ export async function eventView(ctx: ToolContext, e: CalEvent) {
     call: !e.video
       ? undefined
       : e.call_provider !== "zoom"
-        ? "звонок LadyFit Meet — подключаются в портале"
+        ? "звонок LadyFitPro — подключаются в портале"
         : e.zoom?.url
           ? `звонок в Zoom: ${e.zoom.url}`
           : e.zoom?.state === "disconnected"

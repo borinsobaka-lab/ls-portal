@@ -328,7 +328,7 @@ export type EventForm = {
   color: string | null;
   /** В событии есть звонок — приглашённые видят «Подключиться». */
   video: boolean;
-  /** Где звонок: LadyFit Meet или Zoom. */
+  /** Где звонок: LadyFitPro или Zoom. */
   callProvider: CallProvider;
 };
 
@@ -551,7 +551,7 @@ const ERRORS: Record<string, string> = {
   cal_personal_delete: "Личный календарь не удаляется",
   cal_google_not_connected: "Google Календарь не подключён",
   cal_google_disabled: "Интеграция с Google не настроена на сервере портала",
-  cal_zoom_not_connected: "Сначала войдите в свой Zoom или выберите LadyFit Meet",
+  cal_zoom_not_connected: "Сначала войдите в свой Zoom или выберите LadyFitPro",
   cal_zoom_disabled: "Zoom не настроен на сервере портала",
   cal_zoom_pending: "Встреча в Zoom ещё создаётся — попробуйте через минуту",
   cal_invalid: "Проверьте данные события",
@@ -567,6 +567,6 @@ export function calErrorText(e: unknown): string {
 
 /** Где идёт звонок события. */
 export const CALL_PROVIDER_LABEL: Record<CallProvider, string> = {
-  meet: "LadyFit Meet",
+  meet: "LadyFitPro",
   zoom: "Zoom",
 };

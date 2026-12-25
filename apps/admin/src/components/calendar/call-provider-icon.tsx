@@ -1,4 +1,4 @@
-/** Где звонок события — значок и название: LadyFit Meet или Zoom. */
+/** Где звонок события — значок и название: LadyFitPro или Zoom. */
 import type { CallProvider } from "@/lib/calendar/types";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,7 @@ export function CallProviderIcon({
 }) {
   return (
     <img
-      src={provider === "zoom" ? "/logos/zoom.svg" : "/icon-192.png"}
+      src={provider === "zoom" ? "/logos/zoom.svg?v=2" : "/icon-192.png"}
       alt=""
       aria-hidden
       draggable={false}

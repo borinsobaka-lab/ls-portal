@@ -129,7 +129,7 @@ describe.skipIf(!url)("календарь: Zoom (база)", () => {
     });
   });
 
-  test("звонок выключили, сменили на LadyFit Meet, удалили календарь", async () => {
+  test("звонок выключили, сменили на LadyFitPro, удалили календарь", async () => {
     await scenario(async (tx) => {
       const a = await staff(tx, "Анна");
       await as(tx, a);
@@ -152,7 +152,7 @@ describe.skipIf(!url)("календарь: Zoom (база)", () => {
     });
   });
 
-  test("комната LadyFit Meet убирается, когда звонок переводят в Zoom", async () => {
+  test("комната LadyFitPro убирается, когда звонок переводят в Zoom", async () => {
     await scenario(async (tx) => {
       const a = await staff(tx, "Анна");
       await as(tx, a);
@@ -186,7 +186,7 @@ describe.skipIf(!url)("календарь: Zoom (база)", () => {
       expect(await purge(tx)).toEqual([]);
       const [{ r: two }] = await tx`select cal_event_occurrence_save(${id}, '2027-02-04T10:00:00Z',
         '{"title":"Ещё"}'::jsonb) as r`;
-      // Серию перевели на LadyFit Meet — повторению с Zoom нужна своя встреча.
+      // Серию перевели на LadyFitPro — повторению с Zoom нужна своя встреча.
       await save(tx, id, { call_provider: "meet" });
       expect(await purge(tx)).toEqual(["9"]);
       expect((await claim(tx)).map((x) => x.event_id)).toEqual([two]);

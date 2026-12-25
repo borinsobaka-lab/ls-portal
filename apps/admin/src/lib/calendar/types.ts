@@ -49,7 +49,7 @@ export type RRule = {
   until?: string;
 };
 
-/** Где звонок события: LadyFit Meet (комната Kinescope) или Zoom. */
+/** Где звонок события: LadyFitPro (комната Kinescope) или Zoom. */
 export type CallProvider = "meet" | "zoom";
 
 /** Встреча Zoom события: ссылка и почему её ещё нет. */

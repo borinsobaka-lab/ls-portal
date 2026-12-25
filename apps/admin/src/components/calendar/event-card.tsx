@@ -3,7 +3,7 @@
  * «Приду / Возможно / Не приду», мои напоминания, правка и удаление
  * (повторение или вся серия). Чата у встречи нет (решение владельца
  * 2026-12-17); звонок — переключатель в событии и «Подключиться» здесь:
- * LadyFit Meet — окно портала (комната Kinescope одна на событие,
+ * LadyFitPro — окно портала (комната Kinescope одна на событие,
  * lib/calendar/call.functions.ts), Zoom — новая вкладка со ссылкой встречи.
  */
 import { useState, type ReactNode } from "react";
@@ -231,10 +231,10 @@ function EventCardView({
       <DialogBody className="space-y-4">
         {e.video && (
           <div className="space-y-3 rounded-md border bg-muted/30 p-3">
-            <p className="flex items-center gap-2 text-sm">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
               <CallProviderIcon provider={e.call_provider} />
               Звонок в {CALL_PROVIDER_LABEL[e.call_provider]}
-            </p>
+            </h3>
             {zoom && !zoom.url ? (
               <ZoomPending
                 e={e}
@@ -253,7 +253,6 @@ function EventCardView({
                 {zoom?.url ? (
                   <Button asChild>
                     <a href={zoom.url} target="_blank" rel="noreferrer">
-                      <CallProviderIcon provider="zoom" />
                       Подключиться
                     </a>
                   </Button>
@@ -274,11 +273,7 @@ function EventCardView({
                       })
                     }
                   >
-                    {busy === "call" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <CallProviderIcon provider="meet" />
-                    )}
+                    {busy === "call" && <Loader2 className="size-4 animate-spin" />}
                     Подключиться
                   </Button>
                 )}
@@ -435,7 +430,7 @@ function ZoomPending({ e, busy, onRetry }: { e: CalEvent; busy: boolean; onRetry
   const state = e.zoom?.state ?? "pending";
   const text =
     state === "disconnected"
-      ? "Zoom того, кто создал звонок, отключён — ссылки нет. Подключите Zoom снова или выберите LadyFit Meet."
+      ? "Zoom того, кто создал звонок, отключён — ссылки нет. Подключите Zoom снова или выберите LadyFitPro."
       : state === "error"
         ? "Встреча в Zoom не создалась — портал попробует ещё раз."
         : "Встреча в Zoom создаётся, ссылка появится через минуту.";
