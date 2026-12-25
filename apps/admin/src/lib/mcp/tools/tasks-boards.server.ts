@@ -1,11 +1,6 @@
 import { z } from "zod/v4";
 
-import {
-  DEADLINE_RULE_LABEL,
-  PROJECT_KIND_LABEL,
-  PROJECT_ROLE_LABEL,
-  planColumnCards,
-} from "@/lib/tasks/logic";
+import { DEADLINE_RULE_LABEL, PROJECT_ROLE_LABEL, planColumnCards } from "@/lib/tasks/logic";
 import { PALETTE } from "@/lib/palette";
 import type { Project, ProjectFull } from "@/lib/tasks/types";
 
@@ -51,7 +46,6 @@ function projectBrief(p: Project, ctx: ToolContext) {
   return {
     id: p.id,
     title: p.title,
-    kind: PROJECT_KIND_LABEL[p.kind]?.toLowerCase() ?? p.kind,
     visibility: VISIBILITY[p.visibility] ?? p.visibility,
     my_role: p.my_role ? PROJECT_ROLE_LABEL[p.my_role].toLowerCase() : "не участник",
     can_manage: p.can_manage || undefined,
@@ -118,7 +112,7 @@ const projects = defineTool({
   section: "tasks",
   title: "Проекты",
   description: `Проекты задач, которые видит сотрудник: где он участник и открытые проекты компании («Администратор
-    задач» видит все). У проекта — id, вид (отдел, город, проект), роль сотрудника (владелец, модератор, участник
+    задач» видит все). У проекта — id, роль сотрудника (владелец, модератор, участник
     или «не участник» — в открытый можно вступить через tasks_project_join), число участников, открытых и
     просроченных задач. Id проекта нужен для tasks_list (project_id) и tasks_create. Подробности, этапы и
     участники — tasks_project_get. has_more — есть ещё (следующая страница — offset = next_offset).`,
@@ -251,10 +245,6 @@ const projectSave = defineTool({
       .nullable()
       .optional()
       .describe("Описание — Markdown; null — убрать"),
-    kind: z
-      .enum(["project", "department", "city"])
-      .optional()
-      .describe("Вид: project — проект, department — отдел, city — город"),
     color: zColor.nullable().optional().describe("Цвет проекта; null — без цвета"),
     icon: zMarkIcon.optional().describe("Иконка проекта; folder — обычная папка"),
     visibility: z
@@ -308,7 +298,6 @@ const projectSave = defineTool({
       p.color = a.color;
       p.members = a.member_ids;
     }
-    if (a.kind !== undefined) p.kind = a.kind;
     if (a.icon !== undefined) p.icon = a.icon;
     if (a.visibility !== undefined) p.visibility = a.visibility;
     if (a.deadline_rule !== undefined) p.deadline_rule = a.deadline_rule;

@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 
 import type { CompanyPerson, CompanyUnit } from "@/lib/company";
-import { filterRows, NO_UNIT, pickRows, unitOptions, unavailableOf } from "@/lib/people-pick";
+import {
+  filterRows,
+  NO_UNIT,
+  pickRows,
+  roleOptions,
+  unitOptions,
+  unavailableOf,
+} from "@/lib/people-pick";
 
 const unit = (id: string, parent_id: string | null, sort_order = 0): CompanyUnit => ({
   id,
@@ -86,4 +93,18 @@ test("свой сохранённый список: только его люди
 test("кого человек не видит — не «Без подразделения»", () => {
   const rows = pickRows(company.map((p) => ({ ...p, visible: p.user_id !== "4" })));
   expect(filterRows(rows, units, { query: "", unit: NO_UNIT })).toEqual([]);
+});
+
+test("роли: число кандидатов, пустых нет, фильтр — и у найденного по имени", () => {
+  const roles = [
+    { id: "r1", name: "Руководитель", user_ids: ["1", "3", "чужой"] },
+    { id: "r2", name: "Партнёр", user_ids: ["чужой"] },
+  ];
+  const rows = pickRows(company);
+  expect(roleOptions(roles, rows)).toEqual([{ id: "r1", name: "Руководитель", count: 2 }]);
+  const ids = (list: typeof rows, query = "") =>
+    filterRows(list, units, { query, unit: null, role: roles[0].user_ids }).map((r) => r.user_id);
+  expect(ids(rows)).toEqual(["1", "3"]);
+  expect(ids(rows, "вера")).toEqual(["3"]);
+  expect(ids(pickRows(company, [{ user_id: "фио", full_name: "Вера" }]))).toEqual(["фио"]);
 });

@@ -1,5 +1,5 @@
 /**
- * Проект (TASKS_CHATS_PLAN.md, 4.10): название, вид, цвет, иконка, закрытый или
+ * Проект (TASKS_CHATS_PLAN.md, 4.10): название, цвет, иконка, закрытый или
  * открытый, правило срока и «Требует проверки» для новых задач, состав из
  * подразделения оргструктуры. Новый проект — окном (`NewProjectDialog`),
  * настройки — тоже окном (`ProjectSettingsDialog`).
@@ -39,15 +39,14 @@ import { companyStructureQuery, unitChildren } from "@/lib/company";
 import { paletteHex, paletteKeyOfHex } from "@/lib/palette";
 import { remindRequired } from "@/lib/required-fields";
 import { invalidateTaskRefs, invalidateTasks, taskErrorText, taskRpc } from "@/lib/tasks/data";
-import { DEADLINE_RULE_LABEL, DEFAULT_PROJECT_COLOR, PROJECT_KIND_LABEL } from "@/lib/tasks/logic";
-import type { DeadlineRule, Project, ProjectKind } from "@/lib/tasks/types";
+import { DEADLINE_RULE_LABEL, DEFAULT_PROJECT_COLOR } from "@/lib/tasks/logic";
+import type { DeadlineRule, Project } from "@/lib/tasks/types";
 
 const NONE = "none";
 
 const TIPS = {
   visibility:
     "Закрытый — проект и его задачи видят только участники. Открытый — виден всем в каталоге, вступить может любой.",
-  unit: "Все из подразделения (и ниже) становятся участниками сами — и новые сотрудники тоже.",
   rule: "Как исполнитель может переносить срок задачи проекта. Постановщик меняет срок всегда.",
   review: "Новые задачи проекта сразу с «Требует проверки» — постановщик примет работу или вернёт.",
 };
@@ -55,7 +54,6 @@ const TIPS = {
 type Values = {
   title: string;
   description: string;
-  kind: ProjectKind;
   color: string;
   icon: string | null;
   visibility: "closed" | "open";
@@ -70,7 +68,6 @@ type Values = {
 const fromProject = (p?: Project): Values => ({
   title: p?.title ?? "",
   description: p?.description ?? "",
-  kind: p?.kind ?? "project",
   color: p?.color ?? DEFAULT_PROJECT_COLOR,
   icon: p?.icon ?? null,
   visibility: p?.visibility ?? "closed",
@@ -85,7 +82,6 @@ const fromProject = (p?: Project): Values => ({
 const toPayload = (v: Values) => ({
   title: v.title.trim(),
   description: v.description.trim(),
-  kind: v.kind,
   color: v.color,
   icon: v.icon ?? "",
   visibility: v.visibility,
@@ -133,17 +129,6 @@ function ProjectFields({
           onChange={(e) => set({ title: e.target.value })}
         />
       </FormField>
-      <FormField label="Вид" htmlFor={null}>
-        <SegmentedControl
-          aria-label="Вид проекта"
-          value={v.kind}
-          onChange={(kind) => set({ kind })}
-          options={(Object.keys(PROJECT_KIND_LABEL) as ProjectKind[]).map((k) => ({
-            value: k,
-            label: PROJECT_KIND_LABEL[k],
-          }))}
-        />
-      </FormField>
       <FormField label="Цвет" htmlFor={null}>
         <ColorGrid
           required
@@ -179,7 +164,20 @@ function ProjectFields({
           ]}
         />
       </FormField>
-      <FormField label="Участники из подразделения" tip={TIPS.unit}>
+      {isNew && (
+        <FormField label="Участники" hint="Вы — владелец проекта" htmlFor={null}>
+          <PeopleField
+            reach="watch"
+            title="Участники проекта"
+            value={v.members}
+            onChange={(members) => set({ members })}
+          />
+        </FormField>
+      )}
+      <FormField
+        label="Участники из подразделения"
+        hint="Новые сотрудники подразделения попадут в проект сами"
+      >
         <Select value={v.unit_id} onValueChange={(unit_id) => set({ unit_id })}>
           <SelectTrigger>
             <SelectValue />
@@ -212,16 +210,6 @@ function ProjectFields({
             onCheckedChange={(with_subunits) => set({ with_subunits })}
           />
         </div>
-      )}
-      {isNew && (
-        <FormField label="Участники" hint="Вы — владелец проекта" htmlFor={null}>
-          <PeopleField
-            reach="watch"
-            title="Участники проекта"
-            value={v.members}
-            onChange={(members) => set({ members })}
-          />
-        </FormField>
       )}
       <FormField label="Перенос срока" tip={TIPS.rule}>
         <Select
@@ -293,7 +281,7 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
     >
       <DialogHeader className="border-b px-4 py-4 sm:px-6">
         <DialogTitle>Новый проект</DialogTitle>
-        <DialogDescription>Отдел, город или проект: свои задачи, канбан и чат.</DialogDescription>
+        <DialogDescription>Общая доска задач, участники и чат.</DialogDescription>
       </DialogHeader>
       <DialogBody>
         <ProjectFields

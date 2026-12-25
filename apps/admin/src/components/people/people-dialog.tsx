@@ -1,6 +1,6 @@
 /**
  * Окно выбора людей — одно на весь портал (решения владельца 2026-12-24).
- * Слева — откуда выбирать: все, свои списки, подразделения; посередине —
+ * Слева — откуда выбирать: все, свои списки, подразделения, роли; посередине —
  * поиск и люди; справа — кого выбрали: убрать лишних, сохранить списком. На
  * телефоне это три вкладки. Один человек (`single`) — нажали и готово.
  *
@@ -22,6 +22,7 @@ import {
   Loader2,
   Pencil,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   Users,
   X,
@@ -44,7 +45,12 @@ import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { usePeople } from "@/lib/chats/people";
-import { companyStructureQuery, isOnline } from "@/lib/company";
+import {
+  companyRolesQuery,
+  companyStructureQuery,
+  isOnline,
+  type CompanyRole,
+} from "@/lib/company";
 import {
   deletePeopleList,
   peopleListErrorText,
@@ -56,6 +62,7 @@ import {
   filterRows,
   NO_UNIT,
   pickRows,
+  roleOptions,
   unavailableOf,
   unitOptions,
   type PickPerson,
@@ -64,7 +71,7 @@ import {
 import { canReach, knownPerson, REACH_DENIED, REACH_NOTE, type Reach } from "@/lib/people-reach";
 import { cn } from "@/lib/utils";
 
-type Scope = { type: "all" } | { type: "unit"; id: string } | { type: "list"; id: string };
+type Scope = { type: "all" } | { type: "unit" | "role" | "list"; id: string };
 
 export type PeopleDialogProps = {
   title?: string;
@@ -133,6 +140,7 @@ function PeopleDialogBody({
 }: PeopleDialogProps & { changed: React.RefObject<boolean>; onClose: () => void }) {
   const { people: company, byId, loading: companyLoading } = usePeople();
   const { data: units = [], isPending: unitsPending } = useQuery(companyStructureQuery);
+  const { data: roles = [] } = useQuery(companyRolesQuery);
   const { data: lists = [] } = useQuery({ ...peopleListsQuery, enabled: withLists });
   const [selected, setSelectedState] = useState<string[]>(value);
   const [q, setQ] = useState("");
@@ -158,15 +166,17 @@ function PeopleDialogBody({
   );
   const restricted = !own && rows.length < company.length;
   const list = scope.type === "list" ? lists.find((l) => l.id === scope.id) : undefined;
+  const role = scope.type === "role" ? roles.find((r) => r.id === scope.id) : undefined;
   const found = useMemo(
     () =>
       filterRows(rows, units, {
         query: q,
         unit: scope.type === "unit" ? scope.id : null,
         only: scope.type === "list" ? (list?.user_ids ?? []) : null,
+        role: scope.type === "role" ? (role?.user_ids ?? []) : null,
         exclude,
       }),
-    [rows, units, q, scope, list, exclude],
+    [rows, units, q, scope, list, role, exclude],
   );
   const visible = found.slice(0, 200);
   const chosen = useMemo(() => new Set(selected), [selected]);
@@ -216,7 +226,7 @@ function PeopleDialogBody({
           onChange={setTab}
           options={[
             { value: "people", label: "Люди" },
-            { value: "groups", label: withLists ? "Списки, отделы" : "Отделы" },
+            { value: "groups", label: "Группы" },
             ...(single
               ? []
               : [
@@ -237,6 +247,7 @@ function PeopleDialogBody({
           exclude={exclude}
           units={units}
           unitsPending={unitsPending}
+          roles={roles}
           lists={withLists ? lists : null}
           canCreate={!single}
         />
@@ -264,6 +275,13 @@ function PeopleDialogBody({
                     ? "Без подразделения"
                     : (units.find((u) => u.id === scope.id)?.name ?? "")
                 }
+                onReset={() => setScope({ type: "all" })}
+              />
+            )}
+            {role && (
+              <ScopeLine
+                icon={ShieldCheck}
+                name={role.name}
                 onReset={() => setScope({ type: "all" })}
               />
             )}
@@ -319,8 +337,8 @@ function PeopleDialogBody({
             )}
             {found.length > visible.length && (
               <p className="px-4 py-3 text-xs text-muted-foreground">
-                Показаны первые {visible.length} из {found.length} — уточните поиск или
-                подразделение.
+                Показаны первые {visible.length} из {found.length} — уточните поиск, подразделение
+                или роль.
               </p>
             )}
             {denied.length > 0 && (
@@ -472,7 +490,7 @@ function PersonRow({
   );
 }
 
-/** Откуда выбирать: все, свои списки, дерево подразделений. */
+/** Откуда выбирать: все, свои списки, дерево подразделений, роли. */
 function ScopePane({
   className,
   scope,
@@ -481,6 +499,7 @@ function ScopePane({
   exclude,
   units,
   unitsPending,
+  roles,
   lists,
   canCreate,
 }: {
@@ -491,6 +510,7 @@ function ScopePane({
   exclude?: string[];
   units: Parameters<typeof unitOptions>[0];
   unitsPending: boolean;
+  roles: CompanyRole[];
   lists: PeopleList[] | null;
   canCreate: boolean;
 }) {
@@ -499,6 +519,7 @@ function ScopePane({
     return rows.filter((r) => !out.has(r.user_id));
   }, [rows, exclude]);
   const options = useMemo(() => unitOptions(units, free), [units, free]);
+  const byRole = useMemo(() => roleOptions(roles, free), [roles, free]);
   const noUnit = free.filter((r) => r.unitIds.length === 0 && !r.hidden).length;
   const row = (s: Scope, name: string, count: number, depth = 0) => {
     const on =
@@ -524,7 +545,7 @@ function ScopePane({
   };
   return (
     <nav
-      aria-label="Списки и подразделения"
+      aria-label="Списки, подразделения и роли"
       className={cn("w-full shrink-0 overflow-y-auto border-r py-2 sm:w-56", className)}
     >
       {row({ type: "all" }, "Все", free.length)}
@@ -548,6 +569,12 @@ function ScopePane({
         <>
           {options.map((o) => row({ type: "unit", id: o.id }, o.name, o.count, o.depth))}
           {noUnit > 0 && row({ type: "unit", id: NO_UNIT }, "Без подразделения", noUnit)}
+        </>
+      )}
+      {byRole.length > 0 && (
+        <>
+          <PaneTitle icon={ShieldCheck}>Роли</PaneTitle>
+          {byRole.map((r) => row({ type: "role", id: r.id }, r.name, r.count))}
         </>
       )}
     </nav>

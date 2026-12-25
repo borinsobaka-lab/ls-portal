@@ -1,6 +1,6 @@
 /**
  * Список людей для выбора (`components/people/people-dialog.tsx`): поиск,
- * фильтр по оргструктуре и своим спискам, число людей в подразделениях. Без
+ * фильтр по оргструктуре, ролям и своим спискам, число людей в них. Без
  * React; тест — people-pick.test.ts.
  */
 import {
@@ -8,6 +8,7 @@ import {
   unitChildren,
   unitWithDescendants,
   type CompanyPerson,
+  type CompanyRole,
   type CompanyUnit,
 } from "@/lib/company";
 
@@ -29,6 +30,8 @@ export type PickPerson = {
 
 export type PickRow = {
   user_id: string;
+  /** Id в справочнике: у кандидата без id (найден по имени) — не `user_id`. */
+  companyId: string;
   full_name: string;
   avatar_url: string | null;
   subtitle: string;
@@ -61,6 +64,7 @@ const personUnits = (p: CompanyPerson) => p.units.map((u) => u.name).join(", ");
 export function pickRows(company: CompanyPerson[], people?: PickPerson[]): PickRow[] {
   const fromCompany = (p: CompanyPerson): PickRow => ({
     user_id: p.user_id,
+    companyId: p.user_id,
     full_name: p.full_name,
     avatar_url: p.avatar_url,
     subtitle: personSubtitle(p),
@@ -79,6 +83,7 @@ export function pickRows(company: CompanyPerson[], people?: PickPerson[]): PickR
     const own = norm(`${p.full_name} ${p.subtitle ?? ""} ${p.search ?? ""}`);
     return {
       user_id: p.user_id,
+      companyId: c?.user_id ?? p.user_id,
       full_name: p.full_name,
       avatar_url: p.avatar_url ?? c?.avatar_url ?? null,
       subtitle: p.subtitle ?? (c ? personSubtitle(c) : ""),
@@ -125,6 +130,18 @@ export function unitOptions(units: CompanyUnit[], rows: PickRow[]): UnitOption[]
   return out;
 }
 
+export type RoleOption = { id: string; name: string; count: number };
+
+/** Роли с числом кандидатов; без кандидатов — нет. */
+export function roleOptions(roles: CompanyRole[], rows: PickRow[]): RoleOption[] {
+  return roles
+    .map((r) => {
+      const has = new Set(r.user_ids);
+      return { id: r.id, name: r.name, count: rows.filter((p) => has.has(p.companyId)).length };
+    })
+    .filter((r) => r.count > 0);
+}
+
 /** Фильтр «Без подразделения». */
 export const NO_UNIT = "no-unit";
 
@@ -136,17 +153,27 @@ export function filterRows(
     unit,
     exclude,
     only,
-  }: { query: string; unit: string | null; exclude?: string[]; only?: string[] | null },
+    role,
+  }: {
+    query: string;
+    unit: string | null;
+    exclude?: string[];
+    only?: string[] | null;
+    /** Люди с выбранной ролью (`CompanyRole.user_ids`). */
+    role?: string[] | null;
+  },
 ): PickRow[] {
   const q = query.trim();
   const out = new Set(exclude);
   // Свой список: только его люди.
   const inside = only ? new Set(only) : null;
+  const withRole = role ? new Set(role) : null;
   const scope = unit && unit !== NO_UNIT ? unitWithDescendants(unitChildren(units), unit) : null;
   return rows.filter(
     (r) =>
       !out.has(r.user_id) &&
       (!inside || inside.has(r.user_id)) &&
+      (!withRole || withRole.has(r.companyId)) &&
       (!q || r.match(q)) &&
       (unit !== NO_UNIT || (r.unitIds.length === 0 && !r.hidden)) &&
       (!scope || r.unitIds.some((id) => scope.has(id))),
