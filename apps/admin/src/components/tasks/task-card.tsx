@@ -398,7 +398,7 @@ function TaskCardBody({
     <div className="@container/card flex h-full min-h-0 flex-col">
       {/* Комментарии справа — когда карточке хватает ширины (на странице рядом
           ещё меню), иначе вкладкой: `@4xl/card`. */}
-      {/* ---- Шапка: статус списком, кнопки действий, проект, «Поделиться» ---- */}
+      {/* ---- Шапка: статус списком, кнопки действий, «Поделиться» ---- */}
       <header
         className={cn(
           "flex shrink-0 items-center gap-x-3 gap-y-2 border-b py-3 pl-4 max-md:gap-x-2.5 max-md:py-2 sm:pl-6 md:flex-wrap",
@@ -416,32 +416,17 @@ function TaskCardBody({
         />
         {task.urgent && <UrgentMark />}
         {late && <span className="text-sm font-medium text-destructive">Просрочена</span>}
-        {/* Проект и «Поделиться» переносятся вместе; длинное название — с троеточием. */}
-        <div className="flex min-w-0 flex-1 items-center gap-3 md:basis-64">
-          {task.project && (
-            <div className="flex min-w-0 flex-1 text-sm text-muted-foreground max-md:hidden">
-              <Link
-                to="/tasks/projects/$projectId"
-                params={{ projectId: task.project.id }}
-                title={task.project.title}
-                className="flex min-w-0 hover:underline"
-              >
-                <ProjectTag project={task.project} />
-              </Link>
-            </div>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto max-md:w-8 max-md:px-0"
-            title="Ссылка на задачу — отправить коллеге"
-            aria-label="Поделиться"
-            onClick={() => void shareTask(task)}
-          >
-            <Share className="size-4" />
-            <span className="max-md:hidden">Поделиться</span>
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto max-md:w-8 max-md:px-0"
+          title="Ссылка на задачу — отправить коллеге"
+          aria-label="Поделиться"
+          onClick={() => void shareTask(task)}
+        >
+          <Share className="size-4" />
+          <span className="max-md:hidden">Поделиться</span>
+        </Button>
       </header>
 
       {/* Телефон: задача и комментарии — по очереди, во весь экран. */}
