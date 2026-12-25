@@ -4,7 +4,10 @@
  * «Пункты на мне», «Регулярные», «Шаблоны»; блок «Аналитика» — «Подчинённые» (руководителю;
  * решение владельца 2026-12-18); «Проекты» — все видимые проекты и «Новый
  * проект» (страницы «Все проекты» нет, решение владельца 2026-12-18), архив
- * проектов — отдельным блоком; сохранённые фильтры (правой кнопкой — удалить).
+ * проектов — отдельным блоком; строка проекта закрашена его цветом, порядок —
+ * свой у каждого: нажать, удержать и перетащить (hooks/use-press-sort.ts) или
+ * «Выше» / «Ниже» в меню правой кнопки, там же «Изменить» и «Удалить» (решение
+ * владельца 2026-12-25); сохранённые фильтры (правой кнопкой — удалить).
  */
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +18,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { markIcon } from "@/components/mark-icon";
@@ -33,18 +37,30 @@ import {
   SidebarNavGroup,
   SIDEBAR_NAV_LINK_CLASS,
 } from "@/components/sidebar-nav";
-import { NewProjectDialog } from "@/components/tasks/project-form";
+import {
+  canDeleteProject,
+  ProjectDangerZone,
+  useDeleteProject,
+} from "@/components/tasks/project-danger";
+import { NewProjectDialog, ProjectSettingsDialog } from "@/components/tasks/project-form";
 import { SidebarContent, SidebarMenuItem } from "@/components/ui/sidebar";
+import { usePressSort } from "@/hooks/use-press-sort";
 import { TASKS_URL } from "@/lib/nav-sections";
+import { moveItem } from "@/lib/press-sort";
 import {
   projectsQuery,
+  reorderProjects,
   taskAction,
   taskErrorText,
   taskFiltersQuery,
   useTaskCounters,
 } from "@/lib/tasks/data";
-import { cleanFilters, projectMenuColor } from "@/lib/tasks/logic";
+import { cleanFilters } from "@/lib/tasks/logic";
 import type { Project, TaskFilters } from "@/lib/tasks/types";
+import { cn } from "@/lib/utils";
+
+/** Проект без цвета (старые) — серый. */
+const NO_COLOR = "#94a3b8";
 
 const same = (a: TaskFilters, b: TaskFilters) =>
   JSON.stringify(cleanFilters(a), Object.keys(cleanFilters(a)).sort()) ===
@@ -98,10 +114,17 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { data: saved = [] } = useQuery(taskFiltersQuery);
   const { data: projects = [] } = useQuery(projectsQuery);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { remove, confirmDialog } = useDeleteProject();
   // Отдельной страницы «Все проекты» нет (решение владельца 2026-12-18):
   // в меню — все видимые проекты (мои и открытые), архивные — блоком ниже.
   const active = projects.filter((p) => !p.archived_at);
   const archived = projects.filter((p) => p.archived_at);
+  const edited = projects.find((p) => p.id === editing && p.can_manage);
+  const activeIds = active.map((p) => p.id);
+  const reorder = (ids: string[]) =>
+    void reorderProjects(qc, ids).catch((e) => toast.error(taskErrorText(e)));
+  const sort = usePressSort<HTMLDivElement>(activeIds, reorder);
   const location = useRouterState({ select: (s) => s.location });
   const onList = location.pathname === TASKS_URL || location.pathname === `${TASKS_URL}/`;
   const search = (location.search ?? {}) as TaskFilters & { task?: number };
@@ -116,10 +139,27 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   const projectItem = (p: Project) => {
     const on = location.pathname === `/tasks/projects/${p.id}`;
-    return (
-      <SidebarMenuItem key={p.id}>
-        {/* Иконка проекта — его цвета, свечение того же цвета. */}
-        <SidebarNavButton active={on} className={p.my_role ? undefined : "text-white/60"}>
+    const color = p.color ?? NO_COLOR;
+    // Архивные не двигают: там порядок — по дате архива.
+    const index = activeIds.indexOf(p.id);
+    const sortable = index >= 0;
+    const lifted = sort.draggingId === p.id;
+    const canDelete = canDeleteProject(p);
+    const item = (
+      <SidebarMenuItem
+        key={p.id}
+        {...(sortable ? sort.itemProps(p.id) : {})}
+        className={cn("chat-touch-menu", lifted && "rounded-md shadow-lg")}
+      >
+        <SidebarNavButton
+          active={on}
+          className={cn(!p.my_role && "text-white/60", lifted && "cursor-grabbing bg-neutral-700!")}
+          style={
+            lifted
+              ? undefined
+              : { background: `color-mix(in srgb, ${color} ${on ? 38 : 18}%, transparent)` }
+          }
+        >
           <Link
             to="/tasks/projects/$projectId"
             params={{ projectId: p.id }}
@@ -129,7 +169,7 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
           >
             <SidebarNavContent
               icon={markIcon(p.icon)}
-              color={projectMenuColor(p.color)}
+              color={color}
               active={on}
               title={p.title}
               badge={p.my_role ? p.overdue_count : undefined}
@@ -138,10 +178,45 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
         </SidebarNavButton>
       </SidebarMenuItem>
     );
+    if (!sortable && !p.can_manage && !canDelete) return item;
+    return (
+      <ContextMenu key={p.id} onOpenChange={(open) => open && sort.cancel()}>
+        <ContextMenuTrigger asChild>{item}</ContextMenuTrigger>
+        <ContextMenuContent className="w-48">
+          {p.can_manage && (
+            <ContextMenuItem onSelect={() => setEditing(p.id)}>Изменить</ContextMenuItem>
+          )}
+          {sortable && (
+            <>
+              <ContextMenuItem
+                disabled={index === 0}
+                onSelect={() => reorder(moveItem(activeIds, index, index - 1))}
+              >
+                Выше
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={index === activeIds.length - 1}
+                onSelect={() => reorder(moveItem(activeIds, index, index + 1))}
+              >
+                Ниже
+              </ContextMenuItem>
+            </>
+          )}
+          {canDelete && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem className="text-destructive" onSelect={() => void remove(p)}>
+                Удалить проект
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    );
   };
 
   return (
-    <SidebarContent aria-label="Задачи" className="sidebar-scroll gap-1">
+    <SidebarContent ref={sort.listRef} aria-label="Задачи" className="sidebar-scroll gap-1">
       <SidebarNavGroup id="tasks-views" label="Вид">
         <MenuLink
           to={TASKS_URL}
@@ -226,6 +301,16 @@ export function TasksMenu({ onNavigate }: { onNavigate?: () => void }) {
         </SidebarNavGroup>
       )}
       <NewProjectDialog open={creating} onClose={() => setCreating(false)} />
+      {edited && (
+        <ProjectSettingsDialog
+          key={edited.id}
+          project={edited}
+          open
+          onClose={() => setEditing(null)}
+          danger={<ProjectDangerZone project={edited} />}
+        />
+      )}
+      {confirmDialog}
       {saved.length > 0 && (
         <SidebarNavGroup id="tasks-filters" label="Мои фильтры">
           {saved.map((f) => (

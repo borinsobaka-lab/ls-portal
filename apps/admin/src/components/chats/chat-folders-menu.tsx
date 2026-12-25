@@ -4,7 +4,7 @@
  * папки и «Новая папка». У пункта — число чатов с непрочитанным; правой
  * кнопкой — «Прочитать всё» (Д.3), у своей папки — «Изменить» и «Удалить».
  * Блоки не сворачиваются. Выбранное — в адресе `?f=`. Свои папки — со
- * своей иконкой (`lib/mark-icons.ts`) и цвета (`lib/palette.ts`), порядок — нажать, удержать и перетащить
+ * своей иконкой (`lib/mark-icons.ts`) и её цвета (`lib/palette.ts`, без подложки), порядок — нажать, удержать и перетащить
  * (hooks/use-press-sort.ts) или «Выше» / «Ниже» в меню папки.
  */
 import { useMemo, useRef, useState } from "react";
@@ -60,7 +60,7 @@ import { ActiveIndicator } from "@/components/ui/active-indicator";
 import { tabsListClass, tabsTriggerClass } from "@/components/ui/tabs-styles";
 import { useActiveIndicator } from "@/hooks/use-active-indicator";
 import { usePressSort } from "@/hooks/use-press-sort";
-import { paletteHex } from "@/lib/palette";
+import { menuIconColor, paletteHex } from "@/lib/palette";
 import { moveItem } from "@/lib/press-sort";
 import { cn } from "@/lib/utils";
 
@@ -318,13 +318,6 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
             <SidebarNavButton
               active={active}
               className={cn(lifted && "cursor-grabbing bg-neutral-700!")}
-              style={
-                color && !lifted
-                  ? {
-                      background: `color-mix(in srgb, ${color} ${active ? 38 : 18}%, transparent)`,
-                    }
-                  : undefined
-              }
             >
               <Link
                 to={chatPath}
@@ -334,7 +327,7 @@ export function ChatFoldersMenu({ onNavigate }: { onNavigate?: () => void }) {
               >
                 <SidebarNavContent
                   icon={icon}
-                  color={color ?? undefined}
+                  color={color ? menuIconColor(color) : undefined}
                   active={active}
                   title={it.title}
                   badge={unread}

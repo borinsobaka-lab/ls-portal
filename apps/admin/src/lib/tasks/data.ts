@@ -356,6 +356,19 @@ export const projectsQuery = queryOptions({
   meta: { errorMessage: "Не удалось загрузить проекты" },
 });
 
+/** Свой порядок проектов в меню: сразу на экране; не сохранился — прежний. */
+export async function reorderProjects(qc: QueryClient, ids: string[]) {
+  const key = projectsQuery.queryKey;
+  await qc.cancelQueries({ queryKey: key });
+  const place = (p: Project) => (ids.includes(p.id) ? ids.indexOf(p.id) : ids.length);
+  qc.setQueryData(key, (list) => list && [...list].sort((a, b) => place(a) - place(b)));
+  try {
+    await taskRpc("task_projects_reorder", { p_ids: ids });
+  } finally {
+    void qc.invalidateQueries({ queryKey: key });
+  }
+}
+
 /** Проекты, где я участник и которые не в архиве, — для выбора в формах. */
 export function useMyProjects() {
   const { data = [] } = useQuery(projectsQuery);
