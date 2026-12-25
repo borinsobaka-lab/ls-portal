@@ -1,13 +1,13 @@
 /**
- * Подсказка в углу экрана: «Включите уведомления» (или на iPhone — «Добавьте
- * портал на экран „Домой“»). Шаги и правила — lib/notifications/push-prompt.ts.
+ * Подсказка в углу экрана: «Включите уведомления». Шаги и правила —
+ * lib/notifications/push-prompt.ts.
  * Монтируется один раз в каркасе (routes/_authenticated/route.tsx); на
  * странице настроек уведомлений не показывается — там всё то же подробно.
  */
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, Download, Loader2, Share, X } from "lucide-react";
+import { Bell, Download, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,9 @@ import {
   enablePush,
   hasPushSubscription,
   isInstalledApp,
-  isIos,
   usePushPermission,
 } from "@/lib/notifications/push-client";
+import { detectPlatform } from "@/lib/pwa-install";
 import { DISMISS_STORAGE, dismissUntil, pushPromptStep } from "@/lib/notifications/push-prompt";
 
 function readDismissed(): number | null {
@@ -40,12 +40,16 @@ export function PushPrompt() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [dismissed, setDismissed] = useState<number | null>(null);
-  const [env, setEnv] = useState<{ ios: boolean; installed: boolean } | null>(null);
+  // «Установить» — только на компьютере: на телефоне есть плашка вверху
+  // экрана (components/install/install-banner.tsx).
+  const [env, setEnv] = useState<{ offerInstall: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [howTo, setHowTo] = useState(false);
 
   useEffect(() => {
-    setEnv({ ios: isIos(), installed: isInstalledApp() });
+    const { userAgent, maxTouchPoints } = window.navigator;
+    setEnv({
+      offerInstall: !isInstalledApp() && detectPlatform(userAgent, maxTouchPoints) === "other",
+    });
     setDismissed(readDismissed());
   }, []);
   useEffect(() => {
@@ -56,8 +60,6 @@ export function PushPrompt() {
   const step = pushPromptStep({
     permission,
     subscribed,
-    ios: env.ios,
-    installed: env.installed,
     dismissedUntil: dismissed,
     now: Date.now(),
   });
@@ -112,67 +114,32 @@ export function PushPrompt() {
       <div className="flex gap-3 pr-5">
         <Bell className="mt-0.5 size-5 shrink-0 text-brand" />
         <div className="min-w-0 space-y-2 text-sm">
-          {step === "install-ios" ? (
-            <>
-              <p className="font-medium">Уведомления на iPhone — в приложении портала</p>
-              <p className="text-muted-foreground">
-                Добавьте портал на экран «Домой»: сообщения чатов, задачи и встречи будут приходить,
-                как в обычном приложении.
-              </p>
-              {howTo && (
-                <ol className="list-decimal space-y-1 pl-5">
-                  <li>
-                    Нажмите <b>«Поделиться»</b>{" "}
-                    <Share className="inline size-4 align-text-bottom" /> внизу Safari (в iOS 26 —
-                    сначала «…»).
-                  </li>
-                  <li>
-                    Выберите <b>«На экран „Домой“»</b> → <b>«Добавить»</b>.
-                  </li>
-                  <li>Откройте портал значком с экрана «Домой» и нажмите «Включить».</li>
-                </ol>
-              )}
-              <div className="flex flex-wrap gap-2 pt-1">
-                {!howTo && (
-                  <Button size="sm" onClick={() => setHowTo(true)}>
-                    Как добавить
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" onClick={later}>
-                  Позже
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="font-medium">Включите уведомления</p>
-              <p className="text-muted-foreground">
-                Кто написал в чате, кто поставил задачу, напоминания о сроках и встречах — сразу на
-                это устройство, даже когда портал закрыт.
-              </p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button size="sm" disabled={busy} onClick={() => void enable()}>
-                  {busy && <Loader2 className="animate-spin" />} Включить
-                </Button>
-                {canInstall && !env.installed && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void promptInstall().then(
-                        (ok) => ok && toast.success("Приложение портала устанавливается"),
-                      )
-                    }
-                  >
-                    <Download /> Установить
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" asChild>
-                  <Link to="/notifications/settings">Настроить</Link>
-                </Button>
-              </div>
-            </>
-          )}
+          <p className="font-medium">Включите уведомления</p>
+          <p className="text-muted-foreground">
+            Кто написал в чате, кто поставил задачу, напоминания о сроках и встречах — сразу на это
+            устройство, даже когда портал закрыт.
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button size="sm" disabled={busy} onClick={() => void enable()}>
+              {busy && <Loader2 className="animate-spin" />} Включить
+            </Button>
+            {canInstall && env.offerInstall && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void promptInstall().then(
+                    (ok) => ok && toast.success("Приложение портала устанавливается"),
+                  )
+                }
+              >
+                <Download /> Установить
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" asChild>
+              <Link to="/notifications/settings">Настроить</Link>
+            </Button>
+          </div>
         </div>
       </div>
     </div>

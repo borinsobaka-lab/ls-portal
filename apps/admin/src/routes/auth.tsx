@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { InstallBanner } from "@/components/install/install-banner";
 import { AuthPageSkeleton } from "@/components/page-skeletons";
 import { safeRedirectPath } from "@/lib/auth-redirect";
 import { PORTAL_TITLE } from "@/lib/brand";
@@ -217,146 +218,153 @@ function AuthPage() {
 
   // Фон — белый с градиентом сверху (soft-backdrop в styles.css), не канва.
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center soft-backdrop px-4 py-6">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">
-            <h1>{PORTAL_TITLE}</h1>
-          </CardTitle>
-          <CardDescription>
-            {method === "login"
-              ? "Вход для сотрудников и партнёров — по логину и паролю из Platrum"
-              : step === "email"
-                ? "Вход для сотрудников и партнёров — по коду из письма на почту, которая служит логином в Битрикс24"
-                : "Введите код из письма"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {step === "email" && (
-            <SegmentedControl
-              aria-label="Способ входа"
-              fullWidth
-              value={method}
-              onChange={switchMethod}
-              options={[
-                { value: "login", label: "Логин и пароль" },
-                { value: "email", label: "Почта" },
-              ]}
-            />
-          )}
-          {method === "login" ? (
-            <form noValidate onSubmit={submitLogin} className="space-y-4">
-              <FormField label="Логин" required error={errorAtPassword ? null : error}>
-                <Input
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  value={login}
-                  onChange={(e) => {
-                    setLogin(e.target.value);
-                    setError(null);
-                  }}
-                />
-              </FormField>
-              <FormField label="Пароль" required error={errorAtPassword ? error : null}>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError(null);
-                  }}
-                />
-              </FormField>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading && <Loader2 className="animate-spin" />}
-                Войти
-              </Button>
-              <p className="text-xs text-muted-foreground text-center">
-                Логин и пароль — те же, что в Platrum. Нет логина — войдите по почте.
-              </p>
-            </form>
-          ) : step === "email" ? (
-            <form noValidate onSubmit={submitEmail} className="space-y-4">
-              <FormField label="Почта — логин в Битрикс24" required error={error}>
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setError(null);
-                  }}
-                />
-              </FormField>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading && <Loader2 className="animate-spin" />}
-                Получить код для входа
-              </Button>
-              <p className="text-xs text-muted-foreground text-center">
-                Укажите почту, с которой входите в Битрикс24, — на неё придёт 6-значный код. Вход
-                открыт сотрудникам и партнёрам — собственникам клубов, которым выдан доступ к
-                порталу.
-              </p>
-            </form>
-          ) : (
-            <form ref={codeFormRef} noValidate onSubmit={submitCode} className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Мы отправили {CODE_LENGTH}-значный код на{" "}
-                <span className="font-medium text-foreground">{email}</span>. Код действует 1 час и
-                работает один раз.
-              </p>
-              <FormField label="Код из письма" required error={error}>
-                <CodeInput
-                  length={CODE_LENGTH}
-                  autoFocus
-                  disabled={loading}
-                  invalid={!!error}
-                  value={code}
-                  onChange={(v) => {
-                    setCode(v);
-                    setError(null);
-                  }}
-                  // Вставили код из письма — входим сразу, без «Войти».
-                  onComplete={() => setTimeout(() => codeFormRef.current?.requestSubmit(), 0)}
-                />
-              </FormField>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading && <Loader2 className="animate-spin" />}
-                Войти
-              </Button>
-              <div className="flex items-center justify-between">
-                <Button
-                  variant="link"
-                  size="inline"
-                  onClick={() => {
-                    setCode("");
-                    setError(null);
-                    setStep("email");
-                  }}
-                >
-                  Другая почта
+    <>
+      {/* Установить лучше до входа: на iPhone в установленном портале вход свой. */}
+      <InstallBanner />
+      <div className="flex min-h-[calc(100dvh-var(--install-banner-h,0px))] flex-col items-center justify-center soft-backdrop px-4 py-6">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">
+              <h1>{PORTAL_TITLE}</h1>
+            </CardTitle>
+            <CardDescription>
+              {method === "login"
+                ? "Вход для сотрудников и партнёров — по логину и паролю из Platrum"
+                : step === "email"
+                  ? "Вход для сотрудников и партнёров — по коду из письма на почту, которая служит логином в Битрикс24"
+                  : "Введите код из письма"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {step === "email" && (
+              <SegmentedControl
+                aria-label="Способ входа"
+                fullWidth
+                value={method}
+                onChange={switchMethod}
+                options={[
+                  { value: "login", label: "Логин и пароль" },
+                  { value: "email", label: "Почта" },
+                ]}
+              />
+            )}
+            {method === "login" ? (
+              <form noValidate onSubmit={submitLogin} className="space-y-4">
+                <FormField label="Логин" required error={errorAtPassword ? null : error}>
+                  <Input
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={login}
+                    onChange={(e) => {
+                      setLogin(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                </FormField>
+                <FormField label="Пароль" required error={errorAtPassword ? error : null}>
+                  <Input
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                </FormField>
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading && <Loader2 className="animate-spin" />}
+                  Войти
                 </Button>
-                <Button variant="link" size="inline" onClick={resend} disabled={loading}>
-                  Отправить код ещё раз
+                <p className="text-xs text-muted-foreground text-center">
+                  Логин и пароль — те же, что в Platrum. Нет логина — войдите по почте.
+                </p>
+              </form>
+            ) : step === "email" ? (
+              <form noValidate onSubmit={submitEmail} className="space-y-4">
+                <FormField label="Почта — логин в Битрикс24" required error={error}>
+                  <Input
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                </FormField>
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading && <Loader2 className="animate-spin" />}
+                  Получить код для входа
                 </Button>
-              </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-      <nav className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <Link to={ABOUT_PATH} className="underline-offset-4 hover:text-foreground hover:underline">
-          О портале
-        </Link>
-        <Link
-          to={PRIVACY_PATH}
-          className="underline-offset-4 hover:text-foreground hover:underline"
-        >
-          Политика конфиденциальности
-        </Link>
-      </nav>
-    </div>
+                <p className="text-xs text-muted-foreground text-center">
+                  Укажите почту, с которой входите в Битрикс24, — на неё придёт 6-значный код. Вход
+                  открыт сотрудникам и партнёрам — собственникам клубов, которым выдан доступ к
+                  порталу.
+                </p>
+              </form>
+            ) : (
+              <form ref={codeFormRef} noValidate onSubmit={submitCode} className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Мы отправили {CODE_LENGTH}-значный код на{" "}
+                  <span className="font-medium text-foreground">{email}</span>. Код действует 1 час
+                  и работает один раз.
+                </p>
+                <FormField label="Код из письма" required error={error}>
+                  <CodeInput
+                    length={CODE_LENGTH}
+                    autoFocus
+                    disabled={loading}
+                    invalid={!!error}
+                    value={code}
+                    onChange={(v) => {
+                      setCode(v);
+                      setError(null);
+                    }}
+                    // Вставили код из письма — входим сразу, без «Войти».
+                    onComplete={() => setTimeout(() => codeFormRef.current?.requestSubmit(), 0)}
+                  />
+                </FormField>
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading && <Loader2 className="animate-spin" />}
+                  Войти
+                </Button>
+                <div className="flex items-center justify-between">
+                  <Button
+                    variant="link"
+                    size="inline"
+                    onClick={() => {
+                      setCode("");
+                      setError(null);
+                      setStep("email");
+                    }}
+                  >
+                    Другая почта
+                  </Button>
+                  <Button variant="link" size="inline" onClick={resend} disabled={loading}>
+                    Отправить код ещё раз
+                  </Button>
+                </div>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+        <nav className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <Link
+            to={ABOUT_PATH}
+            className="underline-offset-4 hover:text-foreground hover:underline"
+          >
+            О портале
+          </Link>
+          <Link
+            to={PRIVACY_PATH}
+            className="underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Политика конфиденциальности
+          </Link>
+        </nav>
+      </div>
+    </>
   );
 }

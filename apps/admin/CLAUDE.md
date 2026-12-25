@@ -2279,12 +2279,27 @@ CLAUDE.md (`2026-11-07_zz_portal_notifications.sql`).
   (`installErrorSound` в `__root.tsx`, не чаще раза в секунду). Звуки действий (все, кроме «notification», — и ошибка) —
   выключатель «Звуки действий» в настройках уведомлений, этого браузера
   (localStorage `portal.actionSounds`, `useActionSounds`).
+- **Плашка «Установите приложение»** (решение владельца 2026-12-25) —
+  `components/install/install-banner.tsx`, в самом верху экрана телефона и
+  планшета, пока портал открыт в браузере, а не со значка: в каркасе и на
+  экране входа (на iPhone вход в установленном портале свой). Закрыть нельзя;
+  «Установить» — окно с инструкцией (`install-guide.tsx`, отдельный чанк):
+  шаги, тексты и скриншоты (`src/assets/install/`) — из клиентского
+  приложения (`apps/client/src/components/install-screen.tsx`; меняем в
+  обоих), в настоящем Chrome на Android — ещё и установка в одно нажатие.
+  Когда показывать — `needsInstallBanner` (`lib/pwa-install.ts` + тест).
+  Установлен: открыт со значка — плашки нет; в браузере — отметка
+  localStorage `portal.installed` (`lib/notifications/install.ts`): её ставят
+  `appinstalled`, запуск со значка на Android (память общая с Chrome) и кнопка
+  «Портал уже установлен» в инструкции (iPhone: Safari об установке не знает),
+  снимает `beforeinstallprompt` (портал удалили). Высота плашки —
+  `--install-banner-h`: страница высотой по экрану вычитает её.
 - **Подсказка «Включите уведомления»** (решение владельца 2026-12-16) —
   `components/notifications/push-prompt.tsx` в каркасе (на телефоне внизу,
   с md — справа сверху; не на странице настроек): браузер умеет пуши, но не
   подписан — «Включить» (окно разрешения по нажатию), «Установить» (Chrome /
-  Edge), «Настроить»; iPhone во вкладке Safari — «Как добавить» на экран
-  «Домой». «Позже» — неделю тихо (localStorage `portal.pushPrompt.dismissedUntil`).
+  Edge на компьютере), «Настроить»; установить на телефон зовёт плашка (ниже).
+  «Позже» — неделю тихо (localStorage `portal.pushPrompt.dismissedUntil`).
   Шаги — `lib/notifications/push-prompt.ts` (+ тест). Нажатие на пуш при
   открытом окне: страница отвечает service worker'у «перешёл» (порт
   сообщения `portal-open`), нет ответа за 1,5 с — sw.js переходит

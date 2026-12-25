@@ -4424,7 +4424,7 @@ function BoardColumnsSkeleton({ columns = 5 }: { columns?: number }) {
 export function CalendarPageSkeleton() {
   return (
     <ShellSkeleton title="Календарь" actions={["w-44"]}>
-      <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px))] max-md:min-h-[20rem]">
+      <div className="cal-page page-to-edge flex h-full min-h-[28rem] flex-col gap-3 max-md:h-[calc(var(--app-height,100dvh)-4.25rem-var(--preview-stripe-h,0px)-var(--install-banner-h,0px))] max-md:min-h-[20rem]">
         <ToolbarSkeleton sticky search={false}>
           <div className="toolbar-full flex flex-1 items-center gap-2">
             <Skeleton className="h-9 w-24 rounded-full" />
