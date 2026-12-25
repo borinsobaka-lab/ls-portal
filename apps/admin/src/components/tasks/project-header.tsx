@@ -12,7 +12,7 @@ import { PersonChip } from "@/components/people/person-card";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
 import { PALETTE_TONES, paletteKeyOfHex } from "@/lib/palette";
-import { DEADLINE_RULE_LABEL, PROJECT_KIND_LABEL, PROJECT_ROLE_LABEL } from "@/lib/tasks/logic";
+import { DEADLINE_RULE_LABEL, PROJECT_ROLE_LABEL } from "@/lib/tasks/logic";
 import type { ProjectFull } from "@/lib/tasks/types";
 
 /** Сколько владельцев показать; остальные — числом (все — в «Участниках»). */
@@ -70,8 +70,6 @@ export function ProjectHeader({
             )}
           </span>
         )}
-        {/* «Проект» уже написан в шапке страницы — вид только у отдела и города. */}
-        {project.kind !== "project" && <StatusChip>{PROJECT_KIND_LABEL[project.kind]}</StatusChip>}
         <StatusChip tone={project.visibility === "open" ? "info" : "neutral"}>
           {project.visibility === "open" ? "Открытый" : "Закрытый"}
         </StatusChip>

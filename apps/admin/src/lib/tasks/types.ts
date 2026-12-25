@@ -207,12 +207,10 @@ export type ProjectBrief = {
   /** Ключ `lib/mark-icons.ts`, null — «Папка». */
   icon: string | null;
 };
-export type ProjectKind = "department" | "city" | "project";
 export type ProjectRole = "owner" | "moderator" | "member";
 
 export type Project = ProjectBrief & {
   description: string | null;
-  kind: ProjectKind;
   visibility: "closed" | "open";
   deadline_rule: DeadlineRule;
   requires_review: boolean;

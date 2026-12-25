@@ -13,7 +13,6 @@ import { SORT_OPTIONS, STATUS_ORDER } from "./search";
 import { dayKind, type DayKind } from "./work-calendar";
 import type {
   DeadlineRule,
-  ProjectKind,
   ProjectRole,
   RecurrenceRule,
   RoleTab,
@@ -58,12 +57,6 @@ const ROLE_LABEL: Record<TaskRole, string> = {
   manager: "Руководитель участника",
   project: "Участник проекта",
   parent: "Участник родительской задачи",
-};
-
-export const PROJECT_KIND_LABEL: Record<ProjectKind, string> = {
-  department: "Отдел",
-  city: "Город",
-  project: "Проект",
 };
 
 export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {

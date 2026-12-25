@@ -44,6 +44,7 @@ export function invalidateAccess(qc: QueryClient) {
     // Кого видно и кому что можно — в справочнике людей.
     qc.invalidateQueries({ queryKey: ["company_people"] }),
     qc.invalidateQueries({ queryKey: ["company_structure"] }),
+    qc.invalidateQueries({ queryKey: ["company_roles"] }),
     qc.invalidateQueries({ queryKey: ["person_card"] }),
   ]);
 }

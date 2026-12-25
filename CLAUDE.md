@@ -2598,6 +2598,12 @@ DEPLOY.md.
   `PersonSelect`, `PersonFilter`), с `reach` — для чего выбирают
   (`lib/people-reach.ts`): окно покажет только тех, кому это можно. Чек-лист —
   `…_zzzzzzzzz_dev_test_people_reach.sql`. Тесты — `db/people-reach.test.ts`.
+  Роли в окне выбора людей (решение владельца 2026-12-25):
+  `db/migrations/2026-12-26_l_company_roles.sql` — RPC `company_roles()` (роль
+  портала и видимые вызывающему люди с ней — из `access_reach_rights.keys`;
+  без личных ролей; любому `is_portal_user`), блок «Роли» под
+  подразделениями, инструмент MCP `company_roles`. Тесты —
+  `db/people-reach.test.ts`.
   **«Руководитель задачи»** (решение владельца 2026-12-24):
   `db/migrations/2026-12-24_zzzzzzzzzzzz_task_head.sql` — роль `head` в
   `task_members` (не больше одного, необязателен): права как у постановщика
@@ -2800,6 +2806,9 @@ DEPLOY.md.
   новой миграцией и в `palette.ts` (сверяет `palette.test.ts`). Чек-лист —
   `2026-12-26_i_dev_test_icons.sql`. Тесты —
   `db/chat-folders-round-calls.test.ts`, `db/task-projects.test.ts`.
+  Вида проекта (отдел / город / проект) в портале и MCP нет (решение владельца
+  2026-12-25: только путал); колонка `task_projects.kind` осталась и не
+  используется. «Участники из подразделения» — сразу под «Участниками».
   Цвет этапов проекта (решение владельца 2026-12-25):
   `db/migrations/2026-12-26_j_task_stage_color.sql` — `task_stages.color` (ключ
   палитры, null — без цвета), RPC `task_stage_color` (ведущий проекта; у
