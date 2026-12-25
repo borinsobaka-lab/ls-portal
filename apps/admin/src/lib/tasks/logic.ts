@@ -4,6 +4,7 @@
  * 4.4: срок — момент времени, «день» — в поясе человека, не по Тбилиси),
  * быстрые сроки по рабочим дням, колонки «Сроков», подписи истории.
  */
+import { paletteHex } from "@/lib/palette";
 import type { StatusTone } from "@/components/ui/status-chip-styles";
 import { nextSort, type TableSort } from "@/lib/table-sort";
 
@@ -77,18 +78,15 @@ export const DEADLINE_RULE_LABEL: Record<DeadlineRule, string> = {
   forbid: "Срок переносит только постановщик",
 };
 
-/** Цвета проектов — спокойные, читаются белым текстом и точкой в меню. */
-export const PROJECT_COLORS = [
-  "#3e63dd",
-  "#0d9488",
-  "#16a34a",
-  "#ca8a04",
-  "#ea580c",
-  "#dc2626",
-  "#db2777",
-  "#7c3aed",
-  "#475569",
-];
+/**
+ * Цвет иконки проекта в тёмном меню: чуть светлее самого цвета — тёмные
+ * (синий, серый) на фоне меню терялись.
+ */
+export const projectMenuColor = (color: string | null) =>
+  color ? `color-mix(in oklab, ${color} 72%, white)` : "#94a3b8";
+
+/** Цвет нового проекта: у проекта хранится сам #rrggbb из палитры. */
+export const DEFAULT_PROJECT_COLOR: string = paletteHex("blue")!;
 
 const WEEKDAY_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 

@@ -23,6 +23,7 @@ export function chatErrorText(e: unknown): string {
     chat_too_many_files: "Не больше 20 файлов в сообщении",
     chat_too_many_folders: "Не больше 20 папок",
     chat_folder_color_invalid: "Такого цвета нет — выберите из предложенных",
+    chat_folder_icon_invalid: "Такой иконки нет — выберите из предложенных",
     chat_folder_title_invalid: "Название папки — до 40 символов",
     chat_too_many_reactions: "Слишком много разных реакций",
     chat_auto_member:

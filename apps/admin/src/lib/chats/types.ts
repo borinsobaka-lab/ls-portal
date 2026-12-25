@@ -69,7 +69,7 @@ export type ChatSettings = {
   /** Группа: включены темы; кто заводит темы. */
   topics?: boolean;
   topic_create?: "admins" | "all";
-  /** Тема: цвет (ключ `TOPIC_COLORS`) и «закрыта» — пишут только админы. */
+  /** Тема: цвет (ключ палитры, lib/palette.ts) и «закрыта» — пишут только админы. */
   color?: string;
   closed?: boolean;
   /** Группа и канал: картинка — путь в `chat-files` (`<чат>/photo-<uuid>.webp`). */
@@ -212,6 +212,8 @@ export type ChatFolder = {
   chat_ids: string[];
   /** Ключ палитры `lib/palette.ts`, null — без цвета. */
   color: string | null;
+  /** Ключ `lib/mark-icons.ts`, null — «Папка». */
+  icon: string | null;
 };
 
 /** Узел документа редактора (ProseMirror JSON). */

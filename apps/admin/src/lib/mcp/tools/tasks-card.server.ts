@@ -13,6 +13,8 @@ import {
   zMoment,
   type ToolContext,
   type ToolDef,
+  PALETTE_HELP,
+  zPaletteColor,
 } from "../tool";
 import {
   loadTask,
@@ -488,18 +490,6 @@ const checkItemDelete = defineTool({
 
 // ================================================================ теги
 
-const TAG_COLORS = [
-  "gray",
-  "red",
-  "orange",
-  "yellow",
-  "green",
-  "teal",
-  "blue",
-  "purple",
-  "pink",
-] as const;
-
 type TagInfo = {
   id: string;
   name: string;
@@ -574,7 +564,10 @@ const tagSave = defineTool({
   input: {
     tag_id: zId("id тега из tasks_tags — изменить его").optional(),
     name: z.string().min(1).max(40).optional().describe("Название тега (обязательно для нового)"),
-    color: z.enum(TAG_COLORS).nullable().optional().describe("Цвет тега; null — без цвета (серый)"),
+    color: zPaletteColor
+      .nullable()
+      .optional()
+      .describe(`Цвет тега (null — серый): ${PALETTE_HELP}`),
   },
   async run(a, ctx) {
     let name = a.name;

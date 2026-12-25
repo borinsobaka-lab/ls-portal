@@ -9,6 +9,7 @@ import { Check, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { ColorGrid } from "@/components/color-grid";
+import { MarkIconPicker } from "@/components/mark-icon-picker";
 import { ChatAvatar } from "@/components/chats/chat-avatar";
 import { ChatPhotoDraft } from "@/components/chats/chat-photo";
 import { PeopleDialog } from "@/components/people/people-dialog";
@@ -42,6 +43,7 @@ import {
 import { usePeople } from "@/lib/chats/people";
 import { applyChatPhoto } from "@/lib/chats/photo";
 import type { ChatMessage, ChatRow, ChatSource } from "@/lib/chats/types";
+import { paletteHex } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
 // ---- Новый чат ------------------------------------------------------------------
@@ -473,7 +475,13 @@ export function FolderDialog({
   onCreated,
 }: {
   /** null — закрыто, {} — новая папка. */
-  folder: { id?: string; title?: string; chat_ids?: string[]; color?: string | null } | null;
+  folder: {
+    id?: string;
+    title?: string;
+    chat_ids?: string[];
+    color?: string | null;
+    icon?: string | null;
+  } | null;
   onClose: () => void;
   /** Новая папка создана — меню открывает её. */
   onCreated?: (id: string) => void;
@@ -499,7 +507,13 @@ function FolderForm({
   onClose,
   onCreated,
 }: {
-  folder: { id?: string; title?: string; chat_ids?: string[]; color?: string | null };
+  folder: {
+    id?: string;
+    title?: string;
+    chat_ids?: string[];
+    color?: string | null;
+    icon?: string | null;
+  };
   onClose: () => void;
   onCreated?: (id: string) => void;
 }) {
@@ -509,6 +523,7 @@ function FolderForm({
   const [title, setTitle] = useState(folder.title ?? "");
   const [ids, setIds] = useState<string[]>(folder.chat_ids ?? []);
   const [color, setColor] = useState<string | null>(folder.color ?? null);
+  const [icon, setIcon] = useState<string | null>(folder.icon ?? null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [titleError, setTitleError] = useState("");
@@ -526,6 +541,7 @@ function FolderForm({
         p_title: title.trim(),
         p_chat_ids: ids,
         p_color: color ?? "",
+        p_icon: icon ?? "",
       });
       await qc.invalidateQueries({ queryKey: ["chat_folders"] });
       toast.success(folder.id ? "Папка сохранена" : `Папка «${title.trim()}» создана`);
@@ -558,6 +574,9 @@ function FolderForm({
             placeholder="Например, Партнёры"
             autoFocus
           />
+        </FormField>
+        <FormField label="Иконка" htmlFor={null}>
+          <MarkIconPicker value={icon} color={paletteHex(color)} onChange={setIcon} />
         </FormField>
         <FormField label="Цвет" htmlFor={null}>
           <ColorGrid value={color} onChange={setColor} />

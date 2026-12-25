@@ -11,12 +11,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, Loader2, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { ColorGrid } from "@/components/color-grid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { normalizeTagName } from "@/lib/kb/tags";
 import { createTag, deleteTag, tagsQuery, taskErrorText, updateTag } from "@/lib/tasks/data";
-import { nextTagColor, taskTagColor, TASK_TAG_COLORS } from "@/lib/tasks/tags";
+import { nextTagColor, taskTagColor } from "@/lib/tasks/tags";
 import type { TaskTag, TaskTagInfo } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
@@ -360,23 +361,7 @@ function TagEditor({
       </label>
       <div className="flex flex-col gap-1.5 text-xs font-semibold text-muted-foreground">
         Цвет
-        <div className="grid grid-cols-5 gap-1.5">
-          {TASK_TAG_COLORS.map((x) => (
-            <button
-              key={x.key}
-              type="button"
-              title={x.label}
-              aria-label={x.label}
-              aria-pressed={x.key === color}
-              onClick={() => setColor(x.key)}
-              className={cn(
-                "h-7 rounded-sm",
-                x.key === color && "outline-2 outline-offset-2 outline-primary",
-              )}
-              style={{ background: x.bg }}
-            />
-          ))}
-        </div>
+        <ColorGrid required value={color} onChange={setColor} />
       </div>
       <div className="flex items-center justify-between gap-2">
         <Button size="sm" disabled={busy} onClick={() => void save()}>

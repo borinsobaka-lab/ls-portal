@@ -5,22 +5,12 @@
  * (`mergeTopics`: непрочитанное — сумма, последнее сообщение — самое свежее
  * с названием темы), сами темы — в колонке тем открытой группы.
  */
+import { paletteHex } from "@/lib/palette";
 import type { ChatRow } from "./types";
 
-export const TOPIC_COLORS: Record<string, { label: string; hex: string }> = {
-  blue: { label: "Синий", hex: "#3b82f6" },
-  teal: { label: "Бирюзовый", hex: "#14b8a6" },
-  green: { label: "Зелёный", hex: "#22c55e" },
-  amber: { label: "Жёлтый", hex: "#f59e0b" },
-  orange: { label: "Оранжевый", hex: "#f97316" },
-  red: { label: "Красный", hex: "#ef4444" },
-  pink: { label: "Розовый", hex: "#ec4899" },
-  purple: { label: "Фиолетовый", hex: "#a855f7" },
-  gray: { label: "Серый", hex: "#64748b" },
-};
-export const TOPIC_COLOR_KEYS = Object.keys(TOPIC_COLORS);
-export const topicColor = (c: string | null | undefined) =>
-  TOPIC_COLORS[c ?? ""]?.hex ?? TOPIC_COLORS.blue.hex;
+/** Цвет темы — ключ общей палитры; без цвета и незнакомый — синий. */
+export const topicColor = (c: string | null | undefined): string =>
+  paletteHex(c) ?? paletteHex("blue")!;
 
 /** Группа с включёнными темами. */
 export const isForum = (c: Pick<ChatRow, "kind" | "settings">) =>

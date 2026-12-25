@@ -124,8 +124,8 @@ export function SidebarNavGroup({
 /**
  * Свечение за иконкой — размытый круг цвета currentColor. У обычного пункта
  * белое и только при наведении; у активного цвета клуба, как и сама иконка,
- * горит всегда и ярче под курсором. `color` — свой цвет значка (точка
- * проекта): тогда и свечение его цвета.
+ * горит всегда и ярче под курсором. `color` — свой цвет значка (папка
+ * чатов, проект): тогда и свечение его цвета.
  */
 export function NavIconGlow({
   active,
@@ -182,7 +182,6 @@ export function SidebarNavButton({
 /** Содержимое пункта: иконка со свечением, название, счётчик. */
 export function SidebarNavContent({
   icon: Icon,
-  marker,
   color,
   active,
   title,
@@ -190,10 +189,8 @@ export function SidebarNavContent({
   badgeTitle,
   badgeTone = "urgent",
 }: {
-  icon?: NavIcon;
-  /** Вместо иконки — цветная точка (проект). */
-  marker?: string;
-  /** Свой цвет иконки (папка чатов): залитая всегда, не только у активного. */
+  icon: NavIcon;
+  /** Свой цвет иконки (папка чатов, проект): залитая всегда, не только у активного. */
   color?: string;
   active: boolean;
   title: ReactNode;
@@ -204,12 +201,8 @@ export function SidebarNavContent({
 }) {
   return (
     <>
-      <NavIconGlow active={active} color={marker ?? color}>
-        {Icon ? (
-          <Icon active={active || !!color} className="size-4.5" />
-        ) : (
-          <span className="size-2.5 rounded-full bg-current" />
-        )}
+      <NavIconGlow active={active} color={color}>
+        <Icon active={active || !!color} className="size-4.5" />
       </NavIconGlow>
       <span className="min-w-0 flex-1 truncate">{title}</span>
       {!!badge && (
@@ -234,7 +227,6 @@ export const SIDEBAR_NAV_LINK_CLASS = "flex items-center gap-2";
 export function SidebarNavLink({
   active,
   icon,
-  marker,
   title,
   badge,
   badgeTone,
@@ -244,8 +236,7 @@ export function SidebarNavLink({
   to: string;
   onClick?: () => void;
   active: boolean;
-  icon?: NavIcon;
-  marker?: string;
+  icon: NavIcon;
   title: ReactNode;
   badge?: number;
   badgeTone?: "urgent" | "quiet";
@@ -255,7 +246,6 @@ export function SidebarNavLink({
       <Link to={to} className={SIDEBAR_NAV_LINK_CLASS} onClick={onClick}>
         <SidebarNavContent
           icon={icon}
-          marker={marker}
           active={active}
           title={title}
           badge={badge}

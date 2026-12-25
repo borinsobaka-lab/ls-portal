@@ -2776,6 +2776,22 @@ DEPLOY.md.
   здесь. Чек-лист — `…_g_dev_test_agents_audit.sql`. Тесты — `db/mcp.test.ts`,
   `db/access-escalation.test.ts`, `db/mcp-tasks.test.ts`,
   `db/mcp-chats.test.ts`, `db/mcp-calendar.test.ts`.
+  **Одна палитра и иконки папок и проектов** (решения владельца 2026-12-25):
+  `db/migrations/2026-12-26_h_palette_mark_icons.sql` — `palette_colors()` (20
+  ключей общей палитры портала, `apps/admin/src/lib/palette.ts`; по ней
+  проверяются цвета `chat_folders`, `task_plan_columns`,
+  `task_plan_stage_colors`, `task_tags`, `kb_tags`, `cal_calendars` — у давних
+  календарей остаются `amber` и `violet`, — `cal_events` — прежние ключи Google
+  у старых событий остаются; проект хранит #rrggbb палитры — прежние девять ярких цветов заменены ближайшими, — тема группы — ключ
+  в настройках), `chat_folders.icon` и `task_projects.icon` (ключ
+  `lib/mark-icons.ts`, null — «Папка»). Актуальные определения
+  `cal_event_colors`, `task_plan_column_color`, `task_plan_stage_color`,
+  `task_tag_save`, `chat_folders_list`, `chat_folder_save` (+ `p_icon`),
+  `task_project_brief`, `task_project_json`, `task_project_save`,
+  `cal_source_options` — здесь. Новый цвет палитры — ключ в `palette_colors()`
+  новой миграцией и в `palette.ts` (сверяет `palette.test.ts`). Чек-лист —
+  `2026-12-26_i_dev_test_icons.sql`. Тесты —
+  `db/chat-folders-round-calls.test.ts`, `db/task-projects.test.ts`.
   Рейтинг тренеров и чаевые: `db/migrations/2026-10-11_zzzzzzzzzzzzz_trainer_ratings.sql`
   — `trainer_reviews` (оценка 1–5, одна от учётной записи на тренера; клиент
   читает и правит свою, ставит — тренеру, которого видит в приложении,

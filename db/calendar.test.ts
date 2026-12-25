@@ -532,7 +532,7 @@ describe.skipIf(!url)("календарь (база)", () => {
             title: "x",
             starts_at: "2099-11-10T07:00:00Z",
             ends_at: "2099-11-10T08:00:00Z",
-            color: "red",
+            color: "azure",
           }),
         ),
       ).toContain("cal_invalid");

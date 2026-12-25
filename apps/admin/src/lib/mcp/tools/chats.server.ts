@@ -582,7 +582,7 @@ const folders = defineTool({
   name: "chats_folders",
   section: "chats",
   title: "Папки чатов",
-  description: `Свои папки сотрудника в разделе «Чаты» (видит только он): id, название, цвет и чаты в папке. Чаты
+  description: `Свои папки сотрудника в разделе «Чаты» (видит только он): id, название, цвет, иконка и чаты в папке. Чаты
     одной папки со счётчиками — chats_list с folder_id. Готовые папки «Личные», «Группы», «Каналы», «Проекты» — это
     chats_list с параметром type.`,
   input: {},
@@ -600,6 +600,7 @@ const folders = defineTool({
         id: f.id,
         title: f.title,
         color: f.color,
+        icon: f.icon ?? undefined,
         chats: (f.chat_ids ?? []).flatMap((id) => {
           const c = byId.get(id);
           return c ? [{ id, title: chatName(c, chats, names), unread: c.unread || undefined }] : [];

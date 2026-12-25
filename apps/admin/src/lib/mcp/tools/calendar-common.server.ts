@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { CAL_COLORS, EVENT_COLORS, reminderLabel, rruleText } from "@/lib/calendar/logic";
+import { reminderLabel, rruleText } from "@/lib/calendar/logic";
 import type {
   CalAccessRow,
   CalEvent,
@@ -175,15 +175,6 @@ export const RESPONSE_TEXT: Record<Response, string> = {
 
 export const LEVEL_HELP =
   "Уровни: view — смотрит, edit — добавляет и правит события, manage — управляет календарём (название, кому открыт, удаление).";
-
-export const CAL_COLOR_HELP = Object.entries(CAL_COLORS)
-  .map(([key, c]) => `${key} — ${c.label.toLowerCase()}`)
-  .join(", ");
-
-export const EVENT_COLOR_KEYS = EVENT_COLORS.map((c) => c.key) as [string, ...string[]];
-export const EVENT_COLOR_HELP = EVENT_COLORS.map((c) => `${c.key} — ${c.name.toLowerCase()}`).join(
-  ", ",
-);
 
 export const person = (id: string | null | undefined, names: Record<string, string>) =>
   id ? { id, name: names[id] ?? "Сотрудник" } : undefined;

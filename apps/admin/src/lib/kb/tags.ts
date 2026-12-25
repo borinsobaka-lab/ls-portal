@@ -4,77 +4,48 @@
  * каждой базы, имя без регистра уникально, у статьи — до 10 тегов.
  */
 
+import { PALETTE, paletteKey, type PaletteKey } from "@/lib/palette";
+
 export type KbTag = { id: string; name: string; color?: KbTagColor | null };
 
 /**
- * Цвета тегов (решение владельца 2026-10-25): текст — насыщенный тон, подложка —
- * светлый того же цвета; в тёмной теме базы — светлый текст на приглушённой
- * подложке. Ключ хранится в kb_tags.color (проверка — в миграции
- * 2026-10-25_zzzzzzzzzzz_kb_tag_colors.sql); null — серый.
- * Классы — целиком строками, чтобы их нашёл Tailwind.
+ * Цвет тега — ключ палитры портала (`lib/palette.ts`; kb_tags.color, null —
+ * серый): текст — насыщенный тон, подложка — светлая того же цвета; в тёмной теме базы — светлый текст на
+ * приглушённой подложке. Классы — целиком строками, чтобы их нашёл Tailwind.
  */
-export const KB_TAG_COLORS = [
-  {
-    key: "gray",
-    label: "Серый",
-    chip: "bg-slate-100 text-slate-700 dark:bg-slate-400/15 dark:text-slate-300",
-    dot: "bg-slate-500",
-  },
-  {
-    key: "red",
-    label: "Красный",
-    chip: "bg-red-100 text-red-700 dark:bg-red-400/15 dark:text-red-300",
-    dot: "bg-red-500",
-  },
-  {
-    key: "orange",
-    label: "Оранжевый",
-    chip: "bg-orange-100 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300",
-    dot: "bg-orange-500",
-  },
-  {
-    key: "yellow",
-    label: "Жёлтый",
-    chip: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300",
-    dot: "bg-amber-400",
-  },
-  {
-    key: "green",
-    label: "Зелёный",
-    chip: "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
-    dot: "bg-emerald-500",
-  },
-  {
-    key: "teal",
-    label: "Бирюзовый",
-    chip: "bg-teal-100 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300",
-    dot: "bg-teal-500",
-  },
-  {
-    key: "blue",
-    label: "Синий",
-    chip: "bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
-    dot: "bg-blue-500",
-  },
-  {
-    key: "purple",
-    label: "Фиолетовый",
-    chip: "bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300",
-    dot: "bg-violet-500",
-  },
-  {
-    key: "pink",
-    label: "Розовый",
-    chip: "bg-pink-100 text-pink-700 dark:bg-pink-400/15 dark:text-pink-300",
-    dot: "bg-pink-500",
-  },
-] as const;
+export type KbTagColor = PaletteKey;
 
-export type KbTagColor = (typeof KB_TAG_COLORS)[number]["key"];
+const CHIP: Record<KbTagColor, string> = {
+  gray: "bg-slate-100 text-slate-700 dark:bg-slate-400/15 dark:text-slate-300",
+  red: "bg-red-100 text-red-700 dark:bg-red-400/15 dark:text-red-300",
+  orange: "bg-orange-100 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300",
+  yellow: "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300",
+  green: "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300",
+  teal: "bg-teal-100 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300",
+  blue: "bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
+  purple: "bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300",
+  pink: "bg-pink-100 text-pink-700 dark:bg-pink-400/15 dark:text-pink-300",
+  sky: "bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+  lime: "bg-lime-100 text-lime-800 dark:bg-lime-400/15 dark:text-lime-300",
+  mint: "bg-[#8fd9c4]/35 text-[#1c5546] dark:bg-[#8fd9c4]/15 dark:text-[#8fd9c4]",
+  sand: "bg-[#d9b98a]/35 text-[#553d17] dark:bg-[#d9b98a]/15 dark:text-[#d9b98a]",
+  peach: "bg-[#f5bfa0]/35 text-[#6b3416] dark:bg-[#f5bfa0]/15 dark:text-[#f5bfa0]",
+  rose: "bg-[#eeb0c0]/35 text-[#662a3b] dark:bg-[#eeb0c0]/15 dark:text-[#eeb0c0]",
+  lilac: "bg-[#c9b8ee]/35 text-[#43306f] dark:bg-[#c9b8ee]/15 dark:text-[#c9b8ee]",
+  indigo: "bg-[#8088d8]/35 text-[#1f2560] dark:bg-[#8088d8]/15 dark:text-[#8088d8]",
+  olive: "bg-[#b5b56a]/35 text-[#42421a] dark:bg-[#b5b56a]/15 dark:text-[#b5b56a]",
+  plum: "bg-[#b98ccf]/35 text-[#432055] dark:bg-[#b98ccf]/15 dark:text-[#b98ccf]",
+  coffee: "bg-[#b8978a]/35 text-[#48291d] dark:bg-[#b8978a]/15 dark:text-[#b8978a]",
+};
 
 /** Цвет тега; незнакомый или пустой — серый. */
-export function kbTagColor(color: string | null | undefined) {
-  return KB_TAG_COLORS.find((c) => c.key === color) ?? KB_TAG_COLORS[0];
+export function kbTagColor(color: string | null | undefined): {
+  key: KbTagColor;
+  label: string;
+  chip: string;
+} {
+  const key = paletteKey(color) ?? "gray";
+  return { key, label: PALETTE.find((c) => c.key === key)!.label, chip: CHIP[key] };
 }
 
 /** Теги статей базы: статья → id её тегов. */
