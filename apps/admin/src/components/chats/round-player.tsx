@@ -2,7 +2,8 @@
  * Кружочек в ленте: первый кадр (~10 КБ) и «Смотреть»; само видео грузится
  * только по нажатию — лента с десятком кружочков не съедает трафик и память
  * телефона. Нажатие — со звуком, ещё раз — пауза; по краю — кольцо хода.
- * Звучит одно сообщение за раз (lib/chats/playback.ts).
+ * Звучит одно сообщение за раз (lib/chats/playback.ts). Пока играет, кружочек
+ * крупный; пауза или конец — прежний размер (решение владельца 2026-12-25).
  */
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, Play } from "lucide-react";
@@ -43,6 +44,7 @@ export function RoundPlayer({ file }: { file: ChatAttachment }) {
   const { data: url, isError } = useChatFileUrl(file.path);
   const poster = useChatTileUrl(file.thumb ? file : null);
   const video = useRef<HTMLVideoElement>(null);
+  const box = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<"idle" | "loading" | "playing" | "paused">("idle");
   const [time, setTime] = useState(0);
   const [broken, setBroken] = useState(false);
@@ -54,6 +56,27 @@ export function RoundPlayer({ file }: { file: ChatAttachment }) {
       if (el) releasePlayback(el, true);
     };
   }, []);
+
+  // Подгрузка посреди просмотра размер не меняет.
+  const large = state === "playing" || state === "loading";
+
+  // Растёт вниз — у нижнего края ленты ушёл бы под поле ввода: пока меняется
+  // размер, держим кружочек на экране целиком. Кадр ждём, чтобы лента успела
+  // учесть новую высоту сообщения.
+  useEffect(() => {
+    const el = box.current;
+    if (!large || !el || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
+    });
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, [large]);
 
   const toggle = async () => {
     const el = video.current;
@@ -92,12 +115,17 @@ export function RoundPlayer({ file }: { file: ChatAttachment }) {
   const started = state !== "idle";
   return (
     <button
+      ref={box}
       type="button"
       onClick={() => void toggle()}
       aria-label={
         state === "playing" ? "Пауза" : `Смотреть видеосообщение, ${Math.round(duration)} с`
       }
-      className="relative block size-52 rounded-full bg-muted text-chat-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-60"
+      className={cn(
+        "relative block aspect-square max-w-full scroll-my-10 rounded-full bg-muted text-chat-accent transition-[width] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+        // Крупный — по размеру ленты (cq — контейнер ленты в chat-view.tsx).
+        large ? "w-[max(15rem,min(28rem,85cqw,75cqh))]" : "w-52 sm:w-60",
+      )}
     >
       <span className="absolute inset-1.5 overflow-hidden rounded-full bg-neutral-800">
         <video

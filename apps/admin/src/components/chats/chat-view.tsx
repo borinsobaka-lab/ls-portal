@@ -804,8 +804,9 @@ export function ChatView({
         </button>
       )}
 
-      {/* Фон ленты ровный: градиент мешал читать (решение владельца 2026-12-24). */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* Фон ленты ровный: градиент мешал читать (решение владельца 2026-12-24).
+          Контейнер — по нему считает свой размер играющий кружочек. */}
+      <div className="relative flex min-h-0 flex-1 flex-col [container-type:size]">
         <div
           ref={scroller}
           onScroll={() => void onScroll()}
