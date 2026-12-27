@@ -9,7 +9,9 @@
  * `.admin-main` в styles.css).
  *
  * - Раздел, где стоишь, — на подложке с разноцветным свечением, как в рейке
- *   (`tabbar-glow` в styles.css), с маленьким шевроном вверх.
+ *   (`tabbar-glow` в styles.css), с маленьким шевроном вверх. Подложка одна
+ *   на панель и переезжает к нажатому разделу (`TabGlow`, решение владельца
+ *   2026-12-27).
  * - Нажатие на другой раздел — переход в него; на раздел, где человек уже
  *   стоит, — меню раздела шторкой снизу (папки чатов, дерево базы знаний,
  *   фильтры календаря — `MobileSidebar` в ui/sidebar.tsx, то же меню, что на
@@ -111,6 +113,31 @@ function TabBadge({ count, left = false }: { count?: number; left?: boolean }) {
   );
 }
 
+/**
+ * Подложка активного раздела — одна на все кнопки: при переключении едет к
+ * новому разделу. Кнопки равной ширины, поэтому место считается без замеров,
+ * двигается только transform (не дёргается, пока рисуется новая страница).
+ * Открыт раздел не из панели — гаснет на месте и оттуда же поедет дальше.
+ */
+function TabGlow({ keys, activeKey }: { keys: RailSectionKey[]; activeKey: RailSectionKey }) {
+  const shown = keys.includes(activeKey);
+  const [lastKey, setLastKey] = useState<RailSectionKey | null>(shown ? activeKey : null);
+  if (shown && lastKey !== activeKey) setLastKey(activeKey);
+  const index = lastKey ? keys.indexOf(lastKey) : -1;
+  if (index < 0) return null;
+  return (
+    <span
+      aria-hidden
+      data-tab-glow=""
+      className={cn(
+        "tabbar-glow pointer-events-none absolute inset-y-0 left-0 rounded-full transition-[transform,opacity] duration-350 ease-window will-change-transform motion-reduce:transition-none",
+        !shown && "opacity-0",
+      )}
+      style={{ width: `${100 / keys.length}%`, transform: `translateX(${index * 100}%)` }}
+    />
+  );
+}
+
 export function MobileTabBar() {
   const { activeKey: routeKey, main, admin } = useRailEntries();
   const { openMobile: menuOpen, setOpenMobile } = useSidebar();
@@ -163,31 +190,38 @@ export function MobileTabBar() {
             )}
           >
             <div className="flex h-14 items-stretch gap-2.5">
-              <div className="mobile-tabbar-surface pointer-events-auto flex min-w-0 flex-1 items-stretch overflow-hidden rounded-full p-1">
-                {entries &&
-                  barKeys.map((key) => {
-                    const { section, badge } = byKey.get(key)!;
-                    const active = key === activeKey;
-                    const label = plainTitle(section);
-                    const aria = badge ? `${label}, ${railBadgeLabel(key)}: ${badge}` : label;
-                    return (
-                      <Link
-                        key={key}
-                        to={section.url ?? "/"}
-                        aria-current={active ? "page" : undefined}
-                        aria-label={active ? `${aria} — открыть меню раздела` : aria}
-                        className={cn(TAB_CLASS, active && "tabbar-glow")}
-                        onClick={(e) => {
-                          if (bottomNavTapAction(key, activeKey) === "section-menu") {
-                            e.preventDefault();
-                            openSectionMenu();
-                          } else {
-                            setTappedSection(key);
-                          }
-                        }}
-                      >
-                        <span className="relative inline-flex items-center gap-1 text-foreground">
-                          <span className="relative inline-flex">
+              <div className="mobile-tabbar-surface pointer-events-auto isolate flex min-w-0 flex-1 overflow-hidden rounded-full p-1">
+                <div className="relative flex min-w-0 flex-1 items-stretch">
+                  {entries && <TabGlow keys={barKeys} activeKey={activeKey} />}
+                  {entries &&
+                    barKeys.map((key) => {
+                      const { section, badge } = byKey.get(key)!;
+                      const active = key === activeKey;
+                      const label = plainTitle(section);
+                      const aria = badge ? `${label}, ${railBadgeLabel(key)}: ${badge}` : label;
+                      return (
+                        <Link
+                          key={key}
+                          to={section.url ?? "/"}
+                          aria-current={active ? "page" : undefined}
+                          aria-label={active ? `${aria} — открыть меню раздела` : aria}
+                          className={TAB_CLASS}
+                          onClick={(e) => {
+                            if (bottomNavTapAction(key, activeKey) === "section-menu") {
+                              e.preventDefault();
+                              openSectionMenu();
+                            } else {
+                              setTappedSection(key);
+                            }
+                          }}
+                        >
+                          {/* Иконка уступает место шеврону сдвигом — вместе с подложкой. */}
+                          <span
+                            className={cn(
+                              "relative inline-flex text-foreground transition-transform duration-350 ease-window motion-reduce:transition-none",
+                              active && "-translate-x-[9px]",
+                            )}
+                          >
                             <SectionIcon
                               section={section}
                               active={active}
@@ -195,18 +229,19 @@ export function MobileTabBar() {
                             />
                             {isPreviewSection(key) && <PreviewDot className="ring-background" />}
                             <TabBadge count={badge} left={active} />
-                          </span>
-                          {active && (
                             <ChevronUp
                               aria-hidden
-                              className="size-3.5 text-foreground/60"
+                              className={cn(
+                                "absolute top-1/2 left-full ml-1 size-3.5 -translate-y-1/2 text-foreground/60 transition-opacity duration-200 motion-reduce:transition-none",
+                                !active && "opacity-0",
+                              )}
                               strokeWidth={3}
                             />
-                          )}
-                        </span>
-                      </Link>
-                    );
-                  })}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                </div>
               </div>
               {entries && (
                 <button
